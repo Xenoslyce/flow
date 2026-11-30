@@ -40,13 +40,21 @@ fun musicOverrideRows(
     )
 }
 
-/** The same switches as a section of the player settings, for the video that is playing. */
+/**
+ * The same switches as a section of the player settings, for the video that is playing. The view
+ * model is asked for only once there is a video to show, so a sheet with none needs no Hilt host.
+ */
 @Composable
-fun MusicOverrideSection(
-    video: Video?,
+fun MusicOverrideSection(video: Video?) {
+    if (video == null || !video.canScrobbleAsMusic()) return
+    MusicOverrideGroup(video)
+}
+
+@Composable
+private fun MusicOverrideGroup(
+    video: Video,
     viewModel: MusicOverrideViewModel = hiltViewModel(),
 ) {
-    if (video == null || !video.canScrobbleAsMusic()) return
     val marks by viewModel.overrides.collectAsStateWithLifecycle()
     val rows = if (video.channelId.isNotBlank()) 2 else 1
     FlowSectionHeader(stringResource(R.string.scrobbling_override_section))
