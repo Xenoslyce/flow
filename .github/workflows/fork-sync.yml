@@ -5,9 +5,12 @@ name: Fork sync and build
 # updater looks.
 #
 # Upstream is merged inside the runner and nothing is pushed back, so this
-# workflow never rewrites a branch. When the merge conflicts, the run stops
-# before building and lists the files; fix it locally with
-#   git fetch upstream && git merge upstream/main && git push origin bandit
+# workflow never rewrites a branch. The merge goes through
+# .github/fork/merge-upstream.sh, which leaves upstream's own workflows and
+# Dependabot out, so only this fork's Linux builds ever run here. When the merge
+# conflicts, the run stops before building and lists the files; fix it locally:
+#   git fetch upstream && git checkout bandit && .github/fork/merge-upstream.sh
+#   # resolve, then: git commit && git push origin bandit
 # A scheduled run with nothing new on either side skips the build.
 
 on:
@@ -62,9 +65,9 @@ jobs:
           upstream_sha=$(git rev-parse "upstream/$UPSTREAM_BRANCH")
           echo "bandit=$bandit_sha" >> "$GITHUB_OUTPUT"
           echo "upstream=$upstream_sha" >> "$GITHUB_OUTPUT"
-          if ! git merge --no-edit "upstream/$UPSTREAM_BRANCH"; then
+          if ! bash .github/fork/merge-upstream.sh "upstream/$UPSTREAM_BRANCH"; then
             conflicts=$(git diff --name-only --diff-filter=U)
-            git merge --abort
+            git merge --abort || true
             {
               echo "## Upstream no longer merges cleanly"
               echo
@@ -75,7 +78,7 @@ jobs:
               echo "Nothing was built or published. Fix it locally:"
               echo
               echo '```'
-              echo 'git fetch upstream && git checkout bandit && git merge upstream/main'
+              echo 'git fetch upstream && git checkout bandit && .github/fork/merge-upstream.sh'
               echo '# resolve, then: git commit && git push origin bandit'
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
