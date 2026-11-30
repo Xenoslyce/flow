@@ -141,6 +141,8 @@ fun AudioSettingsSheet(onDismiss: () -> Unit) {
                     shape = flowRowGroupShape(1, OUTPUT_ROWS),
                 )
             }
+
+            if (normalizationEnabled) ReplayGainSection()
         }
     }
 }

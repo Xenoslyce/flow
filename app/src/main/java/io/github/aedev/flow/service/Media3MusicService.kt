@@ -45,6 +45,7 @@ import com.google.common.util.concurrent.SettableFuture
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.aedev.flow.MainActivity
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.audio.ReplayGainStore
 import io.github.aedev.flow.data.audio.eq.EqualizerRepository
 import io.github.aedev.flow.data.download.DownloadUtil
 import io.github.aedev.flow.data.download.LegacySongDownloads
@@ -78,6 +79,7 @@ import io.github.aedev.flow.player.PlaybackPriority
 import io.github.aedev.flow.player.PlaylistQueueOrder
 import io.github.aedev.flow.player.audio.AudioSessionAnnouncer
 import io.github.aedev.flow.player.audio.AudioSessionRegistry
+import io.github.aedev.flow.player.audio.LocalReplayGain
 import io.github.aedev.flow.player.audio.LoudnessGain
 import io.github.aedev.flow.player.audio.eq.EqualizerAudioProcessor
 import io.github.aedev.flow.player.audio.shouldHandleAudioFocus
@@ -283,6 +285,10 @@ class Media3MusicService : MediaLibraryService() {
     lateinit var musicOverrides: io.github.aedev.flow.data.scrobble.override.MusicOverrideStore
 
     @Inject
+    lateinit var replayGain: ReplayGainStore
+    private val localReplayGain = LocalReplayGain()
+
+    @Inject
     lateinit var videoSwitch: MusicVideoSwitch
 
     @Inject
@@ -368,6 +374,7 @@ class Media3MusicService : MediaLibraryService() {
                 applyLoudnessGain()
             }
         }
+        lifecycleScope.launch { replayGain.settings.collect { applyLoudnessGain() } }
         lifecycleScope.launch {
             var lastQuality: io.github.aedev.flow.data.local.MusicAudioQuality? = null
             prefs.musicAudioQuality.collect { quality ->
@@ -403,7 +410,15 @@ class Media3MusicService : MediaLibraryService() {
             player.currentMediaItem
                 ?.mediaId
                 ?.takeIf { loudnessNormalizationEnabled && !LocalMediaIds.isLocal(it) }
-        val gainDb = mediaId?.let { MusicPlayerUtils.cachedLoudnessGainDb(it) ?: downloadUtil.knownDownloadedLoudnessGainDb(it) }
+        // Files on this device have no YouTube level; their own ReplayGain tags stand in for it.
+        val localGainDb =
+            player.currentMediaItem
+                ?.mediaId
+                ?.takeIf { loudnessNormalizationEnabled && LocalMediaIds.isLocal(it) }
+                ?.let { localReplayGain.gainDb(player, replayGain.settings.value) }
+        val gainDb =
+            localGainDb
+                ?: mediaId?.let { MusicPlayerUtils.cachedLoudnessGainDb(it) ?: downloadUtil.knownDownloadedLoudnessGainDb(it) }
         player.volume = LoudnessGain.volume(gainDb) * (crossfader?.sessionScale ?: 1f)
         // The crossfade calls this on every volume step, so each song is looked up once.
         if (mediaId != null && gainDb == null && mediaId != downloadGainLookupFor) {
@@ -623,10 +638,15 @@ class Media3MusicService : MediaLibraryService() {
             object : Player.Listener {
                 override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
                     updateNotification()
+                    applyLoudnessGain()
                     // A connected app rearranges the queue it shows; without one (a media button
                     // started the service), this order is the only one, so rearrange it here.
                     val appConnected = io.github.aedev.flow.player.EnhancedMusicPlayerManager.playerInstance.value != null
                     if (shuffleModeEnabled && !applyingSavedShuffle && !appConnected) shuffleFromCurrentItem()
+                }
+
+                override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                    applyLoudnessGain()
                 }
 
                 override fun onRepeatModeChanged(repeatMode: Int) {
