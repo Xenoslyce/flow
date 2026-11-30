@@ -28,6 +28,8 @@ internal data class GitHubAsset(
     val size: Long = 0,
     val digest: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null,
+    // Fork: the API address, the only one a token can download from in a private repository.
+    @SerialName("url") val apiUrl: String = "",
 )
 
 internal fun parseGitHubRelease(json: String): GitHubRelease = ReleaseJson.decodeFromString(GitHubRelease.serializer(), json)
@@ -95,7 +97,7 @@ internal fun selectApk(
 private fun GitHubAsset.toReleaseApk(): ReleaseApk =
     ReleaseApk(
         name = name,
-        url = downloadUrl,
+        url = apiUrl.ifBlank { downloadUrl },
         sizeBytes = size,
         sha256 = digest?.takeIf { it.startsWith(SHA256_PREFIX) }?.removePrefix(SHA256_PREFIX)?.lowercase(),
     )

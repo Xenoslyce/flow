@@ -17,6 +17,7 @@ import io.github.aedev.flow.MainActivity
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.update.UpdateEntryPoint
 import io.github.aedev.flow.data.update.UpdateFailure
+import io.github.aedev.flow.data.update.fork.ForkUpdateAuth
 import io.github.aedev.flow.notification.NotificationHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -82,7 +83,13 @@ class UpdateDownloadWorker(
                 .cache(null)
                 .build()
         val digest = MessageDigest.getInstance("SHA-256")
-        client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+        val request =
+            Request
+                .Builder()
+                .url(url)
+                .apply { ForkUpdateAuth.from(applicationContext).authorizeDownload(this, url) }
+                .build()
+        client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             val total = response.body.contentLength().takeIf { it > 0 }
             var read = 0L

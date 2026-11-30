@@ -3,6 +3,8 @@ package io.github.aedev.flow.data.update
 import android.os.Build
 import io.github.aedev.flow.BuildConfig
 import io.github.aedev.flow.data.local.LocalDataManager
+import io.github.aedev.flow.data.update.fork.ForkUpdateAuth
+import io.github.aedev.flow.data.update.fork.ForkUpdates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,8 +21,9 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private const val STABLE_RELEASE_API = "https://api.github.com/repos/Flow-Tube/Flow/releases/latest"
-private const val NIGHTLY_RELEASE_API = "https://api.github.com/repos/Flow-Tube/Flow/releases/tags/nightly"
+// Fork: releases come from the private fork, signed in with the token from ForkUpdateAuth.
+private const val STABLE_RELEASE_API = "${ForkUpdates.API}/releases/latest"
+private const val NIGHTLY_RELEASE_API = "${ForkUpdates.API}/releases/tags/nightly"
 private const val NIGHTLY_CHANNEL = "nightly"
 private const val GITHUB_JSON = "application/vnd.github+json"
 
@@ -65,6 +68,7 @@ class UpdateRepository
     constructor(
         private val client: OkHttpClient,
         private val dataManager: LocalDataManager,
+        private val forkAuth: ForkUpdateAuth,
     ) {
         private val mutex = Mutex()
         private val isNightly = BuildConfig.UPDATE_CHANNEL == NIGHTLY_CHANNEL
@@ -116,6 +120,7 @@ class UpdateRepository
                             .url(if (isNightly) NIGHTLY_RELEASE_API else STABLE_RELEASE_API)
                             .header("Accept", GITHUB_JSON)
                             .cacheControl(CacheControl.FORCE_NETWORK)
+                            .apply { forkAuth.authorize(this) }
                             .build()
                     client.newCall(request).execute().use { response ->
                         if (!response.isSuccessful) throw IOException("Update check failed: HTTP ${response.code}")

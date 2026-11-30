@@ -18,6 +18,7 @@ import io.github.aedev.flow.ui.components.shared.DeepFlowState
 import io.github.aedev.flow.ui.components.shared.FlowNavRow
 import io.github.aedev.flow.ui.components.shared.FlowSwitchRow
 import io.github.aedev.flow.ui.components.shared.deepFlowStatus
+import io.github.aedev.flow.ui.screens.settings.forkupdate.forkUpdateTokenRow
 import io.github.aedev.flow.ui.screens.settings.index.DestinationIndex
 import io.github.aedev.flow.ui.screens.settings.index.HomeIndex
 
@@ -145,6 +146,7 @@ internal fun SettingsListScope.homeContent(
                 showChevron = false,
                 icon = HomeRowIcons.Updates,
             )
+            forkUpdateTokenRow()
         }
         nav(HomeIndex.support, onClick = actions.onOpenDonations, icon = HomeRowIcons.Support)
     }
