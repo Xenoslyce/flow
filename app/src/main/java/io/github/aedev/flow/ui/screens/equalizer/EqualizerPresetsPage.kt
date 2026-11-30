@@ -87,6 +87,7 @@ internal fun EqualizerPresetsPage(
                 }
             }
         }
+        item("outputs") { EqFramed { EqualizerOutputsSection(state) } }
         if (state.userPresets.isNotEmpty()) {
             item("yours-header") { EqFramed { FlowSectionHeader(stringResource(R.string.eq_your_presets)) } }
             itemsIndexed(state.userPresets, key = { _, preset -> preset.id }) { index, preset ->

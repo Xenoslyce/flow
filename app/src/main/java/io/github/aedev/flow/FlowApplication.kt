@@ -10,6 +10,7 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import dagger.hilt.android.HiltAndroidApp
 import io.github.aedev.flow.applock.AppLock
+import io.github.aedev.flow.data.audio.eq.OutputDeviceEq
 import io.github.aedev.flow.data.contentfilter.aislist.AiListRepository
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.SubscriptionRepository
@@ -128,6 +129,9 @@ class FlowApplication :
     lateinit var playlistDownloadFollower: PlaylistDownloadFollower
 
     @Inject
+    lateinit var outputDeviceEq: OutputDeviceEq
+
+    @Inject
     lateinit var heapSampler: HeapSampler
 
     @Inject
@@ -162,6 +166,7 @@ class FlowApplication :
         dailyLimitGuard.install()
         appLock.install()
         playlistDownloadFollower.install()
+        outputDeviceEq.install()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             // Left by the InnerTube HTTP cache of older builds; nothing writes to it any more.
             cacheDir.resolve("innertube_http_cache").deleteRecursively()

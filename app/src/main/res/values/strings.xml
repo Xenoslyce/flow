@@ -2883,6 +2883,17 @@
     <string name="eq_preset_saved">Preset saved</string>
     <string name="eq_import_title">Import preset</string>
     <string name="eq_import_summary">%1$d filters, preamp %2$s</string>
+    <string name="eq_outputs_section">Per output</string>
+    <string name="eq_outputs_now">Playing through this now</string>
+    <string name="eq_outputs_desc">Flow switches to this whenever this output starts playing.</string>
+    <string name="eq_outputs_keep">Don\'t switch</string>
+    <string name="eq_outputs_keep_desc">Leave the equalizer as it is</string>
+    <string name="eq_outputs_off">Equalizer off</string>
+    <string name="eq_outputs_missing">Deleted preset</string>
+    <string name="eq_output_speaker">Phone speaker</string>
+    <string name="eq_output_wired">Wired headphones</string>
+    <string name="eq_output_line">Line out</string>
+    <string name="eq_output_hdmi">HDMI</string>
     <string name="eq_import_graphic">GraphicEQ with %1$d points, fitted to the 10 graphic sliders.</string>
     <string name="eq_import_skipped">%1$d empty or unsupported filters skipped.</string>
     <string name="eq_import_truncated">Only the first 20 filters are kept.</string>
