@@ -280,6 +280,9 @@ class Media3MusicService : MediaLibraryService() {
     lateinit var scrobbler: io.github.aedev.flow.data.scrobble.Scrobbler
 
     @Inject
+    lateinit var musicOverrides: io.github.aedev.flow.data.scrobble.override.MusicOverrideStore
+
+    @Inject
     lateinit var videoSwitch: MusicVideoSwitch
 
     @Inject
@@ -843,11 +846,20 @@ class Media3MusicService : MediaLibraryService() {
     private var learnScrobbled = false
     private var scrobbleCheck: Job? = null
 
+    /**
+     * What a listen scrobbles as: the song itself, or for a video from a video list, which never
+     * scrobbles (#1657), the video read as a song when the viewer marked it or its channel as music.
+     */
+    private fun scrobbleTrack(
+        track: MusicTrack?,
+        fromVideoList: Boolean,
+    ): MusicTrack? = if (fromVideoList) track?.let(musicOverrides::songIfMarked) else track
+
     /** Queues the scrobble the moment the listen counts, so a process killed later in the song cannot lose it. */
     private fun scheduleScrobbleCheck() {
         scrobbleCheck?.cancel()
-        if (learnScrobbled || learnPlayingSinceMs < 0 || learnFromVideoList) return
-        val track = learnTrack?.takeIf { it.videoId == learnMediaId } ?: return
+        if (learnScrobbled || learnPlayingSinceMs < 0) return
+        val track = scrobbleTrack(learnTrack, learnFromVideoList)?.takeIf { it.videoId == learnMediaId } ?: return
         val durationMs = if (track.duration > 0) track.duration.toLong() * 1000 else learnDurationMs
         val thresholdMs = ScrobbleRules.thresholdMs(durationMs) ?: return
         val playedMs = learnPlayedMs + (android.os.SystemClock.elapsedRealtime() - learnPlayingSinceMs)
@@ -862,8 +874,8 @@ class Media3MusicService : MediaLibraryService() {
 
     /** Once per listen, when it really starts playing rather than when the item merely loads. */
     private fun announceNowPlaying() {
-        val track = learnTrack?.takeIf { it.videoId == learnMediaId } ?: return
-        if (learnAnnounced || learnFromVideoList) return
+        val track = scrobbleTrack(learnTrack, learnFromVideoList)?.takeIf { it.videoId == learnMediaId } ?: return
+        if (learnAnnounced) return
         learnAnnounced = true
         val durationMs = if (track.duration > 0) track.duration.toLong() * 1000 else learnDurationMs
         scrobbler.onNowPlaying(track, durationMs)
@@ -952,6 +964,11 @@ class Media3MusicService : MediaLibraryService() {
         learnPlayedMs = 0L
         if (fromVideoList) {
             Log.d(TAG, "listen finalize skipped: $mediaId is a video from a video list (#1657)")
+            val marked = scrobbleTrack(pinnedTrack?.takeIf { it.videoId == mediaId }, fromVideoList = true)
+            val markedDurationMs = marked?.let { if (it.duration > 0) it.duration.toLong() * 1000 else pinnedDurationMs } ?: 0L
+            if (marked != null && !alreadyScrobbled && markedDurationMs > 0) {
+                scrobbler.onListened(marked, markedDurationMs, playedMs, startedAtMs)
+            }
             return
         }
         if (mediaId.isNullOrBlank() || playedMs <= 0) {

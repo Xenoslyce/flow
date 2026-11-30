@@ -10,4 +10,6 @@ import io.github.aedev.flow.player.LifecyclePlaybackPreferences
 @InstallIn(SingletonComponent::class)
 interface PlaybackServiceEntryPoint {
     fun lifecyclePlaybackPreferences(): LifecyclePlaybackPreferences
+
+    fun videoMusicScrobbles(): VideoMusicScrobbles
 }

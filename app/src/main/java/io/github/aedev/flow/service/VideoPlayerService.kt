@@ -76,12 +76,16 @@ class VideoPlayerService : MediaSessionService() {
         FlowCrashHandler.recordPhase("video-service", "onCreate")
         serviceLog("onCreate")
 
-        EnhancedPlayerManager.getInstance().initialize(applicationContext)
+        val manager = EnhancedPlayerManager.getInstance()
+        manager.initialize(applicationContext)
+        EntryPointAccessors
+            .fromApplication(applicationContext, PlaybackServiceEntryPoint::class.java)
+            .videoMusicScrobbles()
+            .attach(manager.playerState, GlobalPlayerState.currentVideo) { manager.getPlayer()?.duration }
 
         lifecycleScope.launch {
             // A headphone Play after a video must not start the saved music queue (#1450).
-            EnhancedPlayerManager
-                .getInstance()
+            manager
                 .playerState
                 .map { it.isPlaying }
                 .distinctUntilChanged()
