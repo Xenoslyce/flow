@@ -34,7 +34,7 @@ import javax.inject.Inject
 
 private const val OPEN_AUDIO_FILE_ROUTE = "openAudioFile?uri={uri}"
 
-/** The route that plays an audio file another app opened in Flow, with the rest of its folder after it. */
+/** The route that plays an audio file another app opened in Flow, with the rest of its folder in track order. */
 internal fun openAudioFileRoute(uri: Uri): String = "openAudioFile?uri=${Uri.encode(uri.toString())}"
 
 /** An opened file's folder as a queue: [start] is the opened song. */
@@ -73,7 +73,7 @@ class OpenAudioFileViewModel
                         )
                     return@withContext OpenedQueue(listOf(track), start = 0, title = name)
                 }
-                val folder = music.filter { it.folderId == opened.folderId }.sortedWith(LocalTrackOrder.byFileName)
+                val folder = music.filter { it.folderId == opened.folderId }.sortedWith(LocalTrackOrder.byTrack)
                 OpenedQueue(
                     tracks = folder.map { it.toMusicTrack() },
                     start = folder.indexOfFirst { it.mediaId == mediaId }.coerceAtLeast(0),

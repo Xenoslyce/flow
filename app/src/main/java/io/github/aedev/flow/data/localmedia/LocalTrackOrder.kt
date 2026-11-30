@@ -8,6 +8,16 @@ object LocalTrackOrder {
     val byFileName: Comparator<LocalMediaItem> =
         Comparator { a, b -> compareNatural(a.fileName.ifEmpty { a.title }, b.fileName.ifEmpty { b.title }) }
 
+    /**
+     * Poweramp's folder order: folder by folder, tagged tracks first by disc and track number, then
+     * the rest by file name. Within one folder it is simply the album's order.
+     */
+    val byTrack: Comparator<LocalMediaItem> =
+        Comparator<LocalMediaItem> { a, b -> compareNatural(a.path, b.path) }
+            .thenBy { it.track <= 0 }
+            .thenBy { it.track }
+            .then(byFileName)
+
     /** Compares [a] and [b] ignoring case, reading each run of digits as one number. */
     fun compareNatural(
         a: String,

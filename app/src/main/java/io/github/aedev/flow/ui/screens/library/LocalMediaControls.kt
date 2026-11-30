@@ -23,6 +23,7 @@ internal fun LocalMediaFilterBar(
     onViewChange: (LocalView) -> Unit,
     onFiltersChange: ((LocalFilters) -> LocalFilters) -> Unit,
     modifier: Modifier = Modifier,
+    defaultSort: LocalSort = LocalSort.DATE_ADDED,
 ) {
     LazyRow(
         modifier = modifier,
@@ -45,11 +46,11 @@ internal fun LocalMediaFilterBar(
         }
         item(key = "sort") {
             FlowSortChip(
-                options = LocalSort.entries,
+                options = if (isVideos) LocalSort.entries - LocalSort.TRACK else LocalSort.entries,
                 selected = filters.sort,
-                default = LocalSort.DATE_ADDED,
+                default = defaultSort,
                 label = { stringResource(it.labelRes) },
-                onSelected = { sort -> onFiltersChange { it.copy(sort = sort) } },
+                onSelected = { sort -> onFiltersChange { it.copy(sort = sort, sortPicked = true) } },
             )
         }
         item(key = "length") {

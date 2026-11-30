@@ -257,13 +257,15 @@ fun LocalMediaScreen(
                     },
                 )
                 if (access != MediaAccess.NONE) {
+                    val musicFolder = state.openFolder != null && !isVideos
                     LocalMediaFilterBar(
                         isVideos = isVideos,
                         view = state.selection.view,
-                        filters = state.selection.filters,
+                        filters = state.selection.filters.forFolder(musicFolder),
                         onViewChange = viewModel::selectView,
                         onFiltersChange = viewModel::updateFilters,
                         modifier = Modifier.padding(bottom = 4.dp),
+                        defaultSort = defaultSortFor(musicFolder),
                     )
                 }
                 Crossfade(

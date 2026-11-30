@@ -7,6 +7,8 @@ class LocalTrackOrderTest {
     private fun song(
         fileName: String,
         title: String = fileName,
+        track: Int = 0,
+        path: String = "Music/Album/",
     ) = LocalMediaItem(
         id = fileName.hashCode().toLong(),
         isVideo = false,
@@ -16,7 +18,39 @@ class LocalTrackOrderTest {
         durationMs = 1L,
         sizeBytes = 1L,
         dateAddedMs = 0L,
+        path = path,
+        track = track,
     )
+
+    @Test
+    fun `tagged tracks play by disc and number, then untagged files by name`() {
+        val songs =
+            listOf(
+                song("b.flac"),
+                song("z.flac", track = 2001),
+                song("y.flac", track = 1010),
+                song("a.flac"),
+                song("x.flac", track = 1002),
+            )
+
+        val sorted = songs.sortedWith(LocalTrackOrder.byTrack).map { it.fileName }
+
+        assertThat(sorted).containsExactly("x.flac", "y.flac", "z.flac", "a.flac", "b.flac").inOrder()
+    }
+
+    @Test
+    fun `track order keeps each folder together`() {
+        val songs =
+            listOf(
+                song("1.flac", track = 1, path = "Music/B/"),
+                song("2.flac", track = 2, path = "Music/A/"),
+                song("1.flac", track = 1, path = "Music/A/"),
+            )
+
+        val sorted = songs.sortedWith(LocalTrackOrder.byTrack).map { it.path + it.fileName }
+
+        assertThat(sorted).containsExactly("Music/A/1.flac", "Music/A/2.flac", "Music/B/1.flac").inOrder()
+    }
 
     @Test
     fun `numbers in file names sort as numbers`() {

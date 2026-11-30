@@ -3,6 +3,7 @@ package io.github.aedev.flow.ui.screens.library
 import androidx.annotation.StringRes
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.localmedia.LocalMediaItem
+import io.github.aedev.flow.data.localmedia.LocalTrackOrder
 import io.github.aedev.flow.utils.searchWords
 
 private const val MINUTE_MS = 60_000L
@@ -19,6 +20,9 @@ enum class LocalSort(
     LENGTH(R.string.local_sort_length),
     SIZE(R.string.local_sort_size),
     RECENTLY_PLAYED(R.string.local_sort_recently_played),
+
+    /** Fork: folder by folder in track order, as Poweramp lists them; the default inside a music folder. */
+    TRACK(R.string.local_sort_track),
 }
 
 /** YouTube search's length bands. */
@@ -70,6 +74,8 @@ data class LocalFilters(
     val quality: QualityFilter = QualityFilter.ANY,
     val portraitOnly: Boolean = false,
     val unwatchedOnly: Boolean = false,
+    /** Fork: the viewer picked [sort] themselves, so a music folder keeps it instead of its track order. */
+    val sortPicked: Boolean = false,
 ) {
     val isFiltering: Boolean
         get() = length != LengthFilter.ANY || quality != QualityFilter.ANY || portraitOnly || unwatchedOnly
@@ -129,6 +135,10 @@ fun List<LocalMediaItem>.applyLocalFilters(
                     compareByDescending<LocalMediaItem> {
                         playback.lastPlayedMs[it.mediaId] ?: 0L
                     }.thenByDescending { it.dateAddedMs }
+                }
+
+                LocalSort.TRACK -> {
+                    LocalTrackOrder.byTrack
                 }
             },
         ).toList()

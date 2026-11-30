@@ -122,12 +122,13 @@ internal fun buildState(
     val folders = shown.folders()
     val openFolder = selection.openFolderId?.let { id -> folders.firstOrNull { it.id == id } }
     val source = openFolder?.items ?: shown
+    val filters = selection.filters.forFolder(musicFolder = openFolder != null && selection.kind == MediaKind.Music)
     return LocalMediaUiState(
         isLoading = false,
         failed = library.failed,
         selection = selection,
         settings = settings,
-        items = source.applyLocalFilters(selection.filters, playback, nowMs),
+        items = source.applyLocalFilters(filters, playback, nowMs),
         totalCount = shown.size,
         folders = folders,
         openFolder = openFolder,
