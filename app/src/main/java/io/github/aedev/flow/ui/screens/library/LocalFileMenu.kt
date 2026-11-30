@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FolderOff
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.QueuePlayNext
@@ -39,7 +40,7 @@ import io.github.aedev.flow.utils.formatYouTubeRelativeTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private enum class LocalMenuPage { Actions, Details }
+private enum class LocalMenuPage { Actions, Details, Cover }
 
 /** What the file menu can do; the screen owns queueing, sharing and deleting. */
 internal class LocalFileActions(
@@ -72,6 +73,10 @@ internal fun LocalFileMenu(
                 onClose = sheet::close,
             )
             MediaDetailRows(details = localFileDetails(item))
+            return@QuickActionsSheet
+        }
+        if (page == LocalMenuPage.Cover) {
+            LocalCoverSearchPage(item = item, onBack = { page = LocalMenuPage.Actions }, onClose = sheet::close)
             return@QuickActionsSheet
         }
         QuickActionsHeader(
@@ -124,6 +129,12 @@ internal fun LocalFileMenu(
             rows =
                 listOfNotNull(
                     actionRow("details", Icons.Outlined.Info, stringResource(R.string.details_metadata)) { page = LocalMenuPage.Details },
+                    // Fork: pick a cover from MusicBrainz, kept in Flow.
+                    if (item.isVideo) {
+                        null
+                    } else {
+                        actionRow("cover", Icons.Outlined.Image, stringResource(R.string.local_cover_find)) { page = LocalMenuPage.Cover }
+                    },
                     item.folderName.takeIf { it.isNotBlank() }?.let { folder ->
                         actionRow("hide_folder", Icons.Outlined.FolderOff, stringResource(R.string.local_menu_hide_folder), folder) {
                             sheet.hideThen { actions.onHideFolder(item) }

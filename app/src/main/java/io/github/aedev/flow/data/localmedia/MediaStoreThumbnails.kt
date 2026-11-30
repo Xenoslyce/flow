@@ -7,6 +7,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.util.Size
+import io.github.aedev.flow.data.localmedia.covers.PickedCovers
 
 private const val MEDIA_AUTHORITY = "media"
 internal const val AUDIO_MEDIA_PATH = "/audio/media/"
@@ -29,6 +30,8 @@ object MediaStoreThumbnails {
     ): Bitmap? =
         runCatching {
             if (isAudio(uri)) {
+                // Fork: a cover picked in Flow wins over the one in the file.
+                PickedCovers.find(context, uri)?.let { decodeSampled(it, sizePx) }?.let { return@runCatching it }
                 runCatching { embeddedCover(context, uri, sizePx) }.getOrNull()?.let { return@runCatching it }
                 LocalCovers.find(context, uri)?.let { decodeSampled(it, sizePx) }?.let { return@runCatching it }
             }

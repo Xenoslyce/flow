@@ -4413,6 +4413,17 @@
     <string name="local_menu_hide_folder">Hide this folder</string>
     <string name="local_menu_delete_trash">Moves it to the trash for 30 days</string>
     <string name="local_menu_delete_permanent">Deletes it from this device</string>
+    <string name="local_cover_find">Find cover art</string>
+    <string name="local_cover_title">Cover art</string>
+    <string name="local_cover_scope_song">This song</string>
+    <string name="local_cover_scope_album">Whole album</string>
+    <string name="local_cover_note">Searches MusicBrainz and keeps the cover from the Cover Art Archive in Flow. Your music files aren\'t changed.</string>
+    <string name="local_cover_remove">Remove picked cover</string>
+    <string name="local_cover_pick_hint">Tap a cover to use it</string>
+    <string name="local_cover_empty">No albums found. Try fewer words, or search by title.</string>
+    <string name="local_cover_search_failed">Couldn\'t reach MusicBrainz. Check your connection and try again.</string>
+    <string name="local_cover_save_failed">That album has no cover to download. Try another.</string>
+    <string name="local_cover_saving">Saving cover…</string>
     <plurals name="local_files_trashed">
         <item quantity="one">Moved %1$d file to the trash</item>
         <item quantity="other">Moved %1$d files to the trash</item>
