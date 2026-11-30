@@ -87,7 +87,10 @@ class VideoMusicScrobbles
             if (state.isLive || playing.isLive || playing.isShort) return
             if (!marks.marks(playing.id, playing.channelId)) return
             val durationMs =
-                playing.duration.toLong().takeIf { it > 0 }?.times(1000)
+                playing.duration
+                    .toLong()
+                    .takeIf { it > 0 }
+                    ?.times(1000)
                     ?: playerDurationMs()?.takeIf { it > 0 }
                     ?: return
             val thresholdMs = ScrobbleRules.thresholdMs(durationMs) ?: return

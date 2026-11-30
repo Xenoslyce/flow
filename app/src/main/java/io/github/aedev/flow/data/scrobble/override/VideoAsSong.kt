@@ -47,8 +47,16 @@ object VideoAsSong {
             if (artist.isNotEmpty() && song.isNotEmpty()) return artist to song
         }
         QUOTED_SONG.matchEntire(cleaned)?.let { match ->
-            val artist = match.groups["artist"]?.value?.squash().orEmpty()
-            val song = match.groups["song"]?.value?.squash().orEmpty()
+            val artist =
+                match.groups["artist"]
+                    ?.value
+                    ?.squash()
+                    .orEmpty()
+            val song =
+                match.groups["song"]
+                    ?.value
+                    ?.squash()
+                    .orEmpty()
             if (artist.isNotEmpty() && song.isNotEmpty()) return artist to song
         }
         return channelArtist to cleaned
