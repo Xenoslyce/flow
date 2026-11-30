@@ -536,6 +536,7 @@ fun NavGraphBuilder.flowAppGraph(
     musicRoutes(navController, mediaNavigator, currentRoute, playerViewModel, defaultStartRoute, onMusicStarted)
 
     widgetPlaybackRoutes(navController, defaultStartRoute, playerViewModel, onMusicStarted)
+    openAudioFileRoutes(navController, defaultStartRoute, playerViewModel, onMusicStarted)
 
     linkPlaybackRoutes(
         navController = navController,

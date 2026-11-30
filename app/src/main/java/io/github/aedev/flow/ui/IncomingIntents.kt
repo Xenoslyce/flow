@@ -10,6 +10,7 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import io.github.aedev.flow.R
 import io.github.aedev.flow.applock.AppLock
+import io.github.aedev.flow.data.localmedia.OpenedAudioFile
 import io.github.aedev.flow.data.playlist.PlaylistImport
 import io.github.aedev.flow.data.playlist.PlaylistTransfer
 import io.github.aedev.flow.data.profile.SwitchIntentQueue
@@ -109,6 +110,11 @@ internal class IncomingIntents(
         val playlistFile = SwitchIntentQueue.heldPlaylist(activity, intent) ?: playlistFileIn(intent)
         if (playlistFile != null) {
             if (!isRestoringState) importPlaylistFile(playlistFile)
+            return
+        }
+        val audioFile = OpenedAudioFile.uriIn(activity.contentResolver, intent)
+        if (audioFile != null) {
+            if (!isRestoringState) links.openRoute(openAudioFileRoute(audioFile))
             return
         }
         val notificationVideoId = intent.getStringExtra("notification_video_id") ?: intent.getStringExtra("video_id")

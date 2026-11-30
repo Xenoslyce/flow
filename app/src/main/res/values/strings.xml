@@ -2702,6 +2702,7 @@
     <string name="replaygain_preamp_desc">0 dB matches streamed songs. Files are only ever turned down, never up.</string>
     <string name="replaygain_untagged">Files without tags: %1$s dB</string>
     <string name="replaygain_untagged_desc">For files with no ReplayGain tags</string>
+    <string name="open_audio_file_not_found">Flow can\'t find this file in your music. Allow music access in Local media, or try again once the phone has scanned it.</string>
     <string name="music_audio_offload_title">Audio offload</string>
     <string name="music_audio_offload_desc">Saves battery. Some phones play silence with it on</string>
     <string name="section_other_versions">Other versions</string>
