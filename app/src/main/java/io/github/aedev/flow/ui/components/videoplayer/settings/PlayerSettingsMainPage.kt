@@ -33,6 +33,7 @@ import io.github.aedev.flow.ui.components.shared.FlowRowGroup
 import io.github.aedev.flow.ui.components.shared.FlowSectionHeader
 import io.github.aedev.flow.ui.components.shared.FlowSwitchRow
 import io.github.aedev.flow.ui.components.shared.flowRowGroupShape
+import io.github.aedev.flow.ui.components.shared.musicoverride.PlayingVideoMusicOverrideSection
 import io.github.aedev.flow.ui.components.shared.playbackSpeedLabel
 import io.github.aedev.flow.utils.formatDurationMillis
 
@@ -297,4 +298,6 @@ internal fun PlayerSettingsMainPage(
             onClick = onStatsForNerds,
         )
     }
+
+    PlayingVideoMusicOverrideSection(playerState.currentVideoId)
 }

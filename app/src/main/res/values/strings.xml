@@ -5408,6 +5408,17 @@
     <string name="scrobbling_now_playing_summary">Services see the song while it plays</string>
     <string name="scrobbling_local">Scrobble files on this device</string>
     <string name="scrobbling_local_summary">Uses each file\'s artist and title tags</string>
+    <string name="scrobbling_override_section">Scrobbling</string>
+    <string name="scrobbling_override_video">Scrobble as music</string>
+    <string name="scrobbling_override_video_summary">Counts this video as a song when it plays</string>
+    <string name="scrobbling_override_video_by_channel">On for every video from this channel</string>
+    <string name="scrobbling_override_channel">Scrobble this channel as music</string>
+    <string name="scrobbling_override_channel_summary">Counts every video from %1$s as a song</string>
+    <string name="scrobbling_override_group">Treated as music</string>
+    <string name="scrobbling_override_group_footer">Videos and channels here scrobble like songs, read as Artist - Title. Turn one off to stop.</string>
+    <string name="scrobbling_override_empty">Nothing yet</string>
+    <string name="scrobbling_override_empty_summary">Turn on Scrobble as music in a video\'s menu or the player settings</string>
+    <string name="scrobbling_override_channel_entry">Every video from this channel</string>
     <string name="scrobbling_send_now">Send waiting listens</string>
     <plurals name="scrobbling_waiting">
         <item quantity="one">%d waiting</item>

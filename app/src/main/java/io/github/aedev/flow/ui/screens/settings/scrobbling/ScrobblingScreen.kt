@@ -28,6 +28,7 @@ import io.github.aedev.flow.ui.components.settings.SettingsPage
 import io.github.aedev.flow.ui.components.settings.nav
 import io.github.aedev.flow.ui.components.settings.switch
 import io.github.aedev.flow.ui.components.shared.FlowNavRow
+import io.github.aedev.flow.ui.components.shared.musicoverride.MusicOverrideViewModel
 import io.github.aedev.flow.ui.screens.settings.index.ScrobblingIndex
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -37,8 +38,10 @@ internal fun ScrobblingScreen(
     onBack: (() -> Unit)?,
     highlight: String?,
     viewModel: ScrobblingViewModel = hiltViewModel(),
+    overrideViewModel: MusicOverrideViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val overrides by overrideViewModel.overrides.collectAsStateWithLifecycle()
     val lastFmReady by viewModel.lastFmReady.collectAsStateWithLifecycle()
     val signIn by viewModel.signIn.collectAsStateWithLifecycle()
     val importing by viewModel.importing.collectAsStateWithLifecycle()
@@ -132,6 +135,7 @@ internal fun ScrobblingScreen(
                 )
             }
         }
+        musicOverrideGroup(overrides, overrideViewModel)
     }
 
     when (dialog) {

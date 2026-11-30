@@ -61,6 +61,7 @@ import io.github.aedev.flow.ui.components.shared.card.rememberCollaboratorChanne
 import io.github.aedev.flow.ui.components.shared.card.rememberCollaboratorItems
 import io.github.aedev.flow.ui.components.shared.card.rememberWatchProgress
 import io.github.aedev.flow.ui.components.shared.collaboratorRows
+import io.github.aedev.flow.ui.components.shared.musicoverride.musicOverrideRows
 import io.github.aedev.flow.ui.components.shared.rememberChannelOrganizeActions
 import io.github.aedev.flow.ui.components.shared.rememberVideoShareAction
 import io.github.aedev.flow.ui.components.shared.sharedSubscriptionBellViewModel
@@ -160,6 +161,7 @@ fun VideoQuickActionsBottomSheet(
                     title = stringResource(R.string.section_algorithm),
                     rows = feedRows(video, viewModel, close, onReportAi = { page = VideoMenuPage.ReportAi }),
                 )
+                QuickActionsGroup(title = stringResource(R.string.scrobbling_override_section), rows = musicOverrideRows(video))
                 val removeRow =
                     if (onRemoveFromCollection != null && removeFromCollectionLabel != null) {
                         actionRow("remove", removeFromCollectionIcon, removeFromCollectionLabel, destructive = true) {
