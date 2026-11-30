@@ -91,6 +91,7 @@ files_dir	filesDir	main:data/backup/FlowBackupAgent.kt	DEVICE	-	Root for the res
 files_dir	local_embedded_tags.json	main:data/localmedia/LocalEmbeddedTags.kt	DEVICE	-	Tags read from local files.
 files_dir	local_subtitles.json	main:data/localmedia/LocalSubtitleStore.kt	DEVICE	-	Subtitle choices for local media.
 files_dir	fake_stream_wall, fake_stream_wall_all	main:player/datasource/FakeStreamWallDataSource.kt	DEVICE	-	Debug switch files.
+files_dir	cover_picks/	main:data/localmedia/covers/PickedCovers.kt	DEVICE	-	Fork only: covers picked for songs on this device from MusicBrainz; never backed up or synced.
 no_backup_dir	headphone_resume_off	main:service/HeadphoneResume.kt	DEVICE	-	Player control; written during a switch so no headset resumes.
 no_backup_dir	aislist/	main:data/contentfilter/aislist/AiListRepository.kt	DEVICE	-	AiSList channel list and its handle index; re-downloadable, the same for every profile, never backed up or synced.
 no_backup_dir	linked_sync_running	main:sync2/service/LinkedSync.kt	DEVICE	-	An empty file that stands while a linked sync runs, so the next start skips its sync after one that never finished.
