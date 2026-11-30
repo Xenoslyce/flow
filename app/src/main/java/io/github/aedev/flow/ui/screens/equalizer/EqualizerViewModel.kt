@@ -23,9 +23,11 @@ import io.github.aedev.flow.data.audio.eq.EqState
 import io.github.aedev.flow.data.audio.eq.EqStateJson
 import io.github.aedev.flow.data.audio.eq.EqualizerRepository
 import io.github.aedev.flow.data.audio.eq.GraphicEq
+import io.github.aedev.flow.data.audio.eq.GraphicEqFormat
 import io.github.aedev.flow.data.audio.eq.addBand
 import io.github.aedev.flow.data.audio.eq.deletePreset
 import io.github.aedev.flow.data.audio.eq.duplicatePreset
+import io.github.aedev.flow.data.audio.eq.importGraphicPreset
 import io.github.aedev.flow.data.audio.eq.importPreset
 import io.github.aedev.flow.data.audio.eq.isNameAvailable
 import io.github.aedev.flow.data.audio.eq.normalizedPresetName
@@ -239,7 +241,7 @@ class EqualizerViewModel
             text: String,
             suggestedName: String? = null,
         ) {
-            val parsed = AutoEqFormat.parse(text)
+            val parsed = GraphicEqFormat.parse(text) ?: AutoEqFormat.parse(text)
             if (parsed == null || parsed.curve.bands.isEmpty()) {
                 _messages.tryEmit(EqMessage(R.string.eq_import_failed))
                 return
@@ -272,7 +274,12 @@ class EqualizerViewModel
             val preview = _importPreview.value ?: return
             val clean = normalizedPresetName(name)
             if (!isNameAvailable(clean)) return
-            edit { it.importPreset(EqStateJson.newPresetId(), clean, preview.result.curve) }
+            val id = EqStateJson.newPresetId()
+            if (preview.result.graphicPoints > 0) {
+                edit { it.importGraphicPreset(id, clean, preview.result.curve) }
+            } else {
+                edit { it.importPreset(id, clean, preview.result.curve) }
+            }
             _importPreview.value = null
             _messages.tryEmit(EqMessage(R.string.eq_imported))
         }

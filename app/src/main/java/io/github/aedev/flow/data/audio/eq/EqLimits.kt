@@ -73,9 +73,15 @@ object GraphicEq {
      * fit on a log grid, with a penalty on the step between neighbouring bands so the sliders do not zigzag, then refined
      * against the real, overlapping filters.
      */
-    fun fit(curve: EqCurve): EqCurve {
+    fun fit(curve: EqCurve): EqCurve = fitResponse(curve.preamp) { EqFilterMath.magnitudeDb(curve.bands, it) }
+
+    /** As [fit], for any response given as its gain in dB at a frequency, such as a GraphicEQ line. */
+    fun fitResponse(
+        preamp: Double,
+        response: (Double) -> Double,
+    ): EqCurve {
         val grid = List(FIT_POINTS) { EqFilterMath.frequencyAt(it.toDouble() / (FIT_POINTS - 1)) }
-        val target = grid.map { EqFilterMath.magnitudeDb(curve.bands, it) }
+        val target = grid.map(response)
         val basis =
             FREQUENCIES.map { centre ->
                 val unit = listOf(EqBand(centre, 1.0, Q))
@@ -88,7 +94,7 @@ object GraphicEq {
             val step = solveDamped(basis, residual)
             gains = gains.mapIndexed { i, gain -> (gain + step[i]).coerceIn(-MAX_GAIN, MAX_GAIN) }
         }
-        return curveOf(gains.map { round(it / STEP) * STEP + 0.0 }, curve.preamp)
+        return curveOf(gains.map { round(it / STEP) * STEP + 0.0 }, preamp)
     }
 
     /** Solves (B·Bᵀ + λ·DᵀD)·x = B·r, D being the difference between neighbouring bands, by Gaussian elimination. */

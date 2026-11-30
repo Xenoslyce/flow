@@ -200,6 +200,7 @@ private fun ImportPreviewDialog(
                 Text(stringResource(R.string.eq_import_summary, bands.size, formatGain(result.curve.preamp)))
                 val notes =
                     buildList {
+                        if (result.graphicPoints > 0) add(stringResource(R.string.eq_import_graphic, result.graphicPoints))
                         if (result.skippedFilters > 0) add(stringResource(R.string.eq_import_skipped, result.skippedFilters))
                         if (result.truncatedFilters > 0) add(stringResource(R.string.eq_import_truncated))
                         if (peak > 0.0) add(stringResource(R.string.eq_import_peak, formatGain(peak)))

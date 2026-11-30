@@ -4,12 +4,16 @@ import java.util.Locale
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-/** What an EqualizerAPO / AutoEQ `ParametricEQ.txt` import produced, and what it left out. */
+/**
+ * What an EqualizerAPO / AutoEQ `ParametricEQ.txt` import produced, and what it left out. A nonzero
+ * [graphicPoints] means a `GraphicEQ.txt` line with that many points was fitted onto the ten graphic bands.
+ */
 data class AutoEqImport(
     val curve: EqCurve,
     val skippedFilters: Int,
     val ignoredLines: Int,
     val truncatedFilters: Int,
+    val graphicPoints: Int = 0,
 )
 
 /**

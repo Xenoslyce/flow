@@ -2883,6 +2883,7 @@
     <string name="eq_preset_saved">Preset saved</string>
     <string name="eq_import_title">Import preset</string>
     <string name="eq_import_summary">%1$d filters, preamp %2$s</string>
+    <string name="eq_import_graphic">GraphicEQ with %1$d points, fitted to the 10 graphic sliders.</string>
     <string name="eq_import_skipped">%1$d empty or unsupported filters skipped.</string>
     <string name="eq_import_truncated">Only the first 20 filters are kept.</string>
     <string name="eq_import_peak">Peaks at %1$s. Auto preamp brings it to 0 dB.</string>
