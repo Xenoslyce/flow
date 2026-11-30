@@ -1,0 +1,86 @@
+name: Fork guard
+
+# Fork only. This repository runs nothing but its own Linux builds
+# (fork-sync.yml) and this guard. Any other workflow that turns up, from an
+# upstream merge or anywhere else, is switched off here and its queued or
+# running jobs are cancelled, so no Windows or macOS job ever runs on this
+# repository's minutes. The run fails when it had to do that, so GitHub emails
+# you about it; the next run is green again.
+#
+# Upstream merges go through .github/fork/merge-upstream.sh, which already
+# leaves upstream's workflows out. This is the backstop.
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "7 9 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: fork-guard-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  actions: write
+
+jobs:
+  guard:
+    name: Turn off every other workflow
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Disable other workflows and cancel their runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ours='^\\.github/workflows/fork-(sync|guard)\\.yml'
+
+          # Each listing goes through a variable first, so a failed API call fails the run.
+          listed=$(gh api "repos/$GH_REPO/actions/workflows?per_page=100" --jq "
+            .workflows[]
+            | select(.state == \"active\")
+            | select(.path | startswith(\".github/workflows/\"))
+            | select(.path | test(\"$ours\") | not)
+            | \"\\(.id)\\t\\(.path)\"")
+          workflows=()
+          [ -z "$listed" ] || mapfile -t workflows <<< "$listed"
+
+          runs=()
+          for status in requested queued pending waiting in_progress; do
+            listed=$(gh api "repos/$GH_REPO/actions/runs?status=$status&per_page=100" --jq "
+              .workflow_runs[]
+              | select(.path | startswith(\".github/workflows/\"))
+              | select(.path | test(\"$ours\") | not)
+              | \"\\(.id)\\t\\(.name)\"")
+            [ -z "$listed" ] || mapfile -t -O "${#runs[@]}" runs <<< "$listed"
+          done
+
+          for entry in "${workflows[@]}"; do
+            id=${entry%%$'\t'*}
+            path=${entry#*$'\t'}
+            echo "::error::Turned off $path"
+            gh api -X PUT "repos/$GH_REPO/actions/workflows/$id/disable" >/dev/null ||
+              echo "::error::Could not turn off $path"
+          done
+
+          for entry in "${runs[@]}"; do
+            id=${entry%%$'\t'*}
+            name=${entry#*$'\t'}
+            echo "::error::Cancelled run $id of $name"
+            gh api -X POST "repos/$GH_REPO/actions/runs/$id/cancel" >/dev/null ||
+              echo "::error::Could not cancel run $id of $name"
+          done
+
+          if [ "${#workflows[@]}" -gt 0 ] || [ "${#runs[@]}" -gt 0 ]; then
+            {
+              echo "## Another workflow turned up"
+              echo
+              echo "This fork only runs fork-sync.yml and fork-guard.yml. Everything else was turned off"
+              echo "and its runs cancelled; see the errors above. Delete the file from bandit too."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Only this fork's own workflows are active."
