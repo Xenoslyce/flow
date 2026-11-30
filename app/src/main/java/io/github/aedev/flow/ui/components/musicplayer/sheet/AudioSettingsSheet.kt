@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -18,8 +19,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -27,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
+import io.github.aedev.flow.player.audio.HiResOutputSetting
 import io.github.aedev.flow.ui.components.equalizer.EqQuickPanel
 import io.github.aedev.flow.ui.components.equalizer.PanelRow
 import io.github.aedev.flow.ui.components.layout.navigation.LocalMediaNavigator
@@ -43,7 +47,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private const val TEMPO_ROWS = 3
-private const val OUTPUT_ROWS = 2
+private const val OUTPUT_ROWS = 3
 private const val PITCH_STEPS = 23
 private val SliderRowPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
 
@@ -58,6 +62,8 @@ fun AudioSettingsSheet(onDismiss: () -> Unit) {
     val preferences = remember { PlayerPreferences(context) }
     val normalizationEnabled by preferences.musicLoudnessNormalizationEnabled.collectAsState(initial = true)
     val offloadEnabled by preferences.musicAudioOffloadEnabled.collectAsState(initial = false)
+    val hiResSetting = remember { HiResOutputSetting(context) }
+    var hiResOutput by remember { mutableStateOf(hiResSetting.isEnabled()) }
     val customSpeedsEnabled by preferences.customSpeedsEnabled.collectAsState(initial = false)
     val customSpeedPresetsRaw by preferences.customSpeedPresets.collectAsState(initial = "")
     val scope = rememberCoroutineScope()
@@ -139,6 +145,18 @@ fun AudioSettingsSheet(onDismiss: () -> Unit) {
                     onCheckedChange = { enabled -> scope.launch { preferences.setMusicAudioOffloadEnabled(enabled) } },
                     leadingIcon = Icons.Filled.BatterySaver,
                     shape = flowRowGroupShape(1, OUTPUT_ROWS),
+                )
+                // Fork: hi-res float output, off by default.
+                FlowSwitchRow(
+                    title = stringResource(R.string.music_hires_output_title),
+                    supportingText = stringResource(R.string.music_hires_output_desc),
+                    checked = hiResOutput,
+                    onCheckedChange = { enabled ->
+                        hiResOutput = enabled
+                        hiResSetting.setEnabled(enabled)
+                    },
+                    leadingIcon = Icons.Filled.HighQuality,
+                    shape = flowRowGroupShape(2, OUTPUT_ROWS),
                 )
             }
 

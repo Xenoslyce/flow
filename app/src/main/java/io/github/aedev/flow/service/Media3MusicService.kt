@@ -79,6 +79,8 @@ import io.github.aedev.flow.player.PlaybackPriority
 import io.github.aedev.flow.player.PlaylistQueueOrder
 import io.github.aedev.flow.player.audio.AudioSessionAnnouncer
 import io.github.aedev.flow.player.audio.AudioSessionRegistry
+import io.github.aedev.flow.player.audio.HiResAudioRenderer
+import io.github.aedev.flow.player.audio.HiResOutputSetting
 import io.github.aedev.flow.player.audio.LocalReplayGain
 import io.github.aedev.flow.player.audio.LoudnessGain
 import io.github.aedev.flow.player.audio.eq.EqualizerAudioProcessor
@@ -210,6 +212,9 @@ class Media3MusicService : MediaLibraryService() {
             .setUsage(C.USAGE_MEDIA)
             .build()
     private var handlesAudioFocus = true
+
+    /** Fork: whether this player writes hi-res files as float, read once when it is built. */
+    private var floatOutput = false
     private var applyingSavedShuffle = false
     private lateinit var connectivityObserver: NetworkConnectivityObserver
 
@@ -564,7 +569,44 @@ class Media3MusicService : MediaLibraryService() {
                 androidx.media3.exoplayer.audio.DefaultAudioSink
                     .Builder(context)
                     .setAudioProcessors(arrayOf(processor))
+                    // Fork: hi-res output, off unless switched on in the audio settings.
+                    .setEnableFloatOutput(floatOutput)
                     .build()
+
+            override fun buildAudioRenderers(
+                context: android.content.Context,
+                extensionRendererMode: Int,
+                mediaCodecSelector: androidx.media3.exoplayer.mediacodec.MediaCodecSelector,
+                enableDecoderFallback: Boolean,
+                audioSink: androidx.media3.exoplayer.audio.AudioSink,
+                eventHandler: android.os.Handler,
+                eventListener: androidx.media3.exoplayer.audio.AudioRendererEventListener,
+                out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>,
+            ) {
+                super.buildAudioRenderers(
+                    context,
+                    extensionRendererMode,
+                    mediaCodecSelector,
+                    enableDecoderFallback,
+                    audioSink,
+                    eventHandler,
+                    eventListener,
+                    out,
+                )
+                if (!floatOutput) return
+                val index = out.indexOfFirst { it.javaClass == androidx.media3.exoplayer.audio.MediaCodecAudioRenderer::class.java }
+                if (index < 0) return
+                out[index] =
+                    HiResAudioRenderer(
+                        context,
+                        codecAdapterFactory,
+                        mediaCodecSelector,
+                        enableDecoderFallback,
+                        eventHandler,
+                        eventListener,
+                        audioSink,
+                    )
+            }
         }.setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
 
     private fun initializePlayer() {
@@ -577,6 +619,7 @@ class Media3MusicService : MediaLibraryService() {
                 maxVideoHeight = { MusicVideoFormats.maxHeight(NetworkState.isOnWifi(this)) },
             )
 
+        floatOutput = HiResOutputSetting(this).isEnabled()
         val renderersFactory = musicRenderers(equalizer)
 
         // A whole song plus ten minutes already played is up to 24 MB, too much of a small heap (#2204).
