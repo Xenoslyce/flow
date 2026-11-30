@@ -2,6 +2,7 @@ package io.github.aedev.flow.sync.mapping
 
 import io.github.aedev.flow.data.audio.eq.EqStateJson
 import io.github.aedev.flow.data.local.SettingsBackup
+import io.github.aedev.flow.data.scrobble.override.MusicOverrides
 import io.github.aedev.flow.sync.canonical.CanonicalSetting
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -82,6 +83,7 @@ object SettingsMapper {
             Entry("preferred_audio_language", "preferred_audio_language", Ty.STRING),
             Entry("preferred_subtitle_language", "preferred_subtitle_language", Ty.STRING),
             Entry("equalizer", EqStateJson.KEY, Ty.STRING),
+            Entry(MusicOverrides.KEY, MusicOverrides.KEY, Ty.STRING),
         )
 
     private val byCanonical = WHITELIST.associateBy { it.canonical }
