@@ -16,6 +16,11 @@ name: Fork sync and build
 on:
   push:
     branches: [ bandit ]
+    # A push that only touches the fork's CI helpers needs no new APK.
+    paths:
+      - '**'
+      - '!.github/**'
+      - '.github/workflows/fork-sync.yml'
   schedule:
     # 09:17 UTC, early morning in New York.
     - cron: '17 9 * * *'
