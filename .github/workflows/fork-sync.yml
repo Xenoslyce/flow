@@ -110,9 +110,22 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Use CI Gradle properties
+      # Private repositories get 2-core, 8 GB runners, half the memory upstream's
+      # ci-gradle.properties (4 GB Gradle plus a 6 GB Kotlin daemon) assumes; with
+      # it the runner shut down mid-build. Here one JVM compiles and shrinks.
+      - name: Use Gradle properties sized for this runner
         if: steps.state.outputs.build == 'true'
-        run: mkdir -p ~/.gradle && cp .github/ci-gradle.properties ~/.gradle/gradle.properties
+        run: |
+          mkdir -p ~/.gradle
+          cat > ~/.gradle/gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8
+          kotlin.compiler.execution.strategy=in-process
+          org.gradle.workers.max=2
+          org.gradle.parallel=true
+          org.gradle.caching=true
+          org.gradle.configuration-cache=true
+          kotlin.incremental=false
+          EOF
 
       - name: Set up Gradle
         if: steps.state.outputs.build == 'true'
@@ -132,14 +145,18 @@ jobs:
             echo "::warning::NIGHTLY_KEYSTORE_BASE64 is not set, so this build is debug-signed and is not published."
           fi
 
-      # -Pflow.prBuild gives the app id io.github.aedev.flow.nightly.pr, so this
-      # build installs beside the official app and the official nightly.
-      - name: Check formatting, run unit tests, build the APK
+      - name: Check formatting and run unit tests
         if: steps.state.outputs.build == 'true'
-        run: >
-          ./gradlew spotlessCheck :app:testGithubDebugUnitTest :app:assembleGithubNightly
-          -Pflow.prBuild=true
-          --build-cache --stacktrace
+        run: ./gradlew spotlessCheck :app:testGithubDebugUnitTest -Pflow.prBuild=true --build-cache --stacktrace
+
+      # -Pflow.prBuild gives the app id io.github.aedev.flow.nightly.pr, so this
+      # build installs beside the official app and the official nightly. Stopping
+      # the daemon first hands the release build the whole heap.
+      - name: Build the APK
+        if: steps.state.outputs.build == 'true'
+        run: |
+          ./gradlew --stop
+          ./gradlew :app:assembleGithubNightly -Pflow.prBuild=true --build-cache --stacktrace
         env:
           NIGHTLY_STORE_PASSWORD: ${{ secrets.NIGHTLY_STORE_PASSWORD }}
           NIGHTLY_KEY_ALIAS: ${{ secrets.NIGHTLY_KEY_ALIAS }}
