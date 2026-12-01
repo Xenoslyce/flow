@@ -23,13 +23,19 @@ On top of upstream Flow, this fork adds:
 - **Track order in folders:** music folders play in disc and track order; the sort menu has Track number.
 - **Cover art for local songs:** a local song's menu > Find cover art. Covers come from MusicBrainz and the Cover Art Archive; your files aren't changed.
 - **Updates from this repository:** Settings > Check for Updates. The GitHub token row under it is only needed if this repository goes private.
-- **Better song recognition:** Music tab > Recognize music, or the Recognize song quick settings tile. Flow sends short growing samples and stops at the first match, retries on bad connections and server errors, and shows Open in links from song.link.
+- **Better song recognition:** Music tab > Recognize music, or the Recognize song quick settings tile. Flow sends short growing samples and stops at the first match, retries on bad connections and server errors, and shows Open in links from song.link. The recognition screen can also listen to audio playing on your phone and keep trying while it stays open.
+- **Named queues and DJ order:** the music player's queue sheet has a queue menu (the bookmark button) that saves the current queue, loads a saved one, and reorders the queue by your listening taste (DJ order).
+- **Learn from song titles:** a fork-only opt-in switch, being wired into Settings > Playback > Music, that teaches music recommendations from song-title topics. It is off by default.
+- **Word-by-word lyrics:** a Word-by-word lyrics switch, being wired into the music player's lyrics panel, that highlights each word as it is sung.
+- **Replay:** a Replay view being wired into the Music tab with your top tracks, artists and genres, listening time and an activity heatmap over a chosen period.
+- **Podcasts:** a Podcasts view being wired into the Music tab for subscribing by feed URL and resuming episodes where you left off.
+- **Import a playlist from CSV:** an Import playlist from CSV action being wired into Backup & restore for playlists exported by other apps.
 
 Each build merges the newest upstream code first. Flow's own README is [here](../README.md).
 
 ## Credits
 
-Song recognition improvements take ideas from [Audile](https://github.com/AudileTeam/Audile), Copyright (C) 2023-2026 Aleksey Saenko, GPL-3.0-or-later.
+Song recognition improvements take ideas from [Audile](https://github.com/AudileTeam/Audile), Copyright (C) 2023-2026 Aleksey Saenko, GPL-3.0-or-later. The growing-sample recording scheme and the stop-at-the-first-match loop follow Audile's approach.
 
 ## License
 
