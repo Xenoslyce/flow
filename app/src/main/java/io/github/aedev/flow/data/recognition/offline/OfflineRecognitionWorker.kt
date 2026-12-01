@@ -14,6 +14,7 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import io.github.aedev.flow.data.recognition.MusicRecognitionRepository
 import io.github.aedev.flow.utils.NetworkConnectivityObserver
 import io.github.aedev.flow.utils.NetworkState
 import kotlinx.coroutines.CancellationException
@@ -33,6 +34,9 @@ class OfflineRecognitionWorker(
         fun queue(): OfflineRecognitionQueueStore
 
         fun hooks(): OfflineRecognitionHookRegistry
+
+        /** Constructing the repository binds the process-local recognition hook. */
+        fun repository(): MusicRecognitionRepository
     }
 
     private val dependencies by lazy {
@@ -42,6 +46,7 @@ class OfflineRecognitionWorker(
     override suspend fun doWork(): Result {
         if (!awaitOnline()) return Result.retry()
         val queue = dependencies.queue()
+        dependencies.repository()
         val hooks = dependencies.hooks()
         if (!hooks.isBound) {
             Log.w(TAG, "No offline recognition hook is bound")

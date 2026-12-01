@@ -49,13 +49,28 @@ class RecognitionViewModel
 
         private var recognitionJob: Job? = null
         private var savedResult: RecognitionResult? = null
+        private var lastSource: RecognitionAudioSource = RecognitionAudioSource.Microphone
+
+        init {
+            viewModelScope.launch {
+                status.collect { state ->
+                    if (state is RecognitionStatus.NoMatch) {
+                        launch(Dispatchers.IO) { enqueueFallbackSlice(lastSource) }
+                    }
+                }
+            }
+        }
 
         fun hasRecordPermission(): Boolean = recognitionRepository.hasRecordPermission()
 
         fun startRecognition(source: RecognitionAudioSource = RecognitionAudioSource.Microphone) {
             if (recognitionJob?.isActive == true) return
+            lastSource = source
             recognitionJob = viewModelScope.launch { recognitionRepository.recognize(source) }
         }
+
+        suspend fun enqueueFallbackSlice(source: RecognitionAudioSource = RecognitionAudioSource.Microphone): Boolean =
+            recognitionRepository.enqueueFallbackSlice(source)
 
         fun cancel() {
             recognitionJob?.cancel()
