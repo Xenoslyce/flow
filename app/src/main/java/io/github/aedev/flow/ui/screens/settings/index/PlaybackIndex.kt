@@ -437,6 +437,22 @@ internal object PlaybackIndex {
             section = R.string.settings_section_music,
             destination = page,
         )
+    val musicHiResOutput =
+        SettingEntry(
+            key = "playback.music_hires_output",
+            title = R.string.music_hires_output_title,
+            summary = R.string.music_hires_output_desc,
+            section = R.string.settings_section_music,
+            destination = page,
+        )
+    val musicReplayGain =
+        SettingEntry(
+            key = "playback.music_replaygain",
+            title = R.string.replaygain_title,
+            summary = R.string.replaygain_desc,
+            section = R.string.settings_section_music,
+            destination = page,
+        )
     val musicResume =
         SettingEntry(
             key = "playback.music_resume",
@@ -541,6 +557,8 @@ internal object PlaybackIndex {
                 endlessRadio,
                 pauseMusicWhenMuted,
                 musicNormalizeVolume,
+                musicHiResOutput,
+                musicReplayGain,
             ) +
             PlaybackCrossfadeIndex.all +
             listOf(

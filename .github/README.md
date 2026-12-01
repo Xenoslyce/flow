@@ -8,16 +8,21 @@
 > - Things change when I need them to and can break without warning.
 > - If you want Flow, get it from the [official repository](https://github.com/Flow-Tube/Flow).
 
-## What's different
+## What's different, and where to find it
 
 On top of upstream Flow, this fork adds:
 
-- Treat any video or channel as music, so it scrobbles to Last.fm like a song.
-- ReplayGain levelling for music files on the device.
-- AutoEQ GraphicEQ.txt import for the graphic equalizer, and an equalizer preset for each audio output.
-- Opening audio files from other apps, music folders played in track order, and cover art from MusicBrainz for local songs.
-- A hi-res output switch for the music player.
-- Updates from this repository's own releases.
+- **Scrobble videos as music:** a video's menu or the video player's settings > Scrobble as music, for the video or its whole channel. Settings > Scrobbling > Treated as music lists them all.
+- **Last.fm history import:** Settings > Scrobbling > Last.fm > Import Last.fm history. Pick the scrobbles export and the loved tracks export together, CSV or JSON.
+- **YouTube Music history:** Settings > Backup & restore > YouTube and Google Takeout > Import from Google Takeout. With History exported as JSON and My Activity included, plays and liked songs also teach music recommendations.
+- **ReplayGain for your own files:** Settings > Playback > Music > ReplayGain, or the music player's menu > Audio Effects. Needs Normalize volume on.
+- **Hi-res output:** Settings > Playback > Music > Hi-res output, or the music player's menu > Audio Effects. Applies the next time music starts.
+- **AutoEQ import:** Settings > Playback > Equalizer > Presets > Import a file (or paste the text). GraphicEQ.txt works too.
+- **An equalizer preset per output:** Settings > Playback > Equalizer > Presets > Per output.
+- **Open audio files from other apps:** open any audio file in a file manager and pick Flow. The rest of its folder queues after it.
+- **Track order in folders:** music folders play in disc and track order; the sort menu has Track number.
+- **Cover art for local songs:** a local song's menu > Find cover art. Covers come from MusicBrainz and the Cover Art Archive; your files aren't changed.
+- **Updates from this repository:** Settings > Check for Updates. The GitHub token row under it is only needed if this repository goes private.
 
 Each build merges the newest upstream code first. Flow's own README is [here](../README.md).
 

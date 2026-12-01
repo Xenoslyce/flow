@@ -2693,6 +2693,7 @@
     <string name="music_normalize_volume_desc">Level every track to the YouTube Music loudness target</string>
     <string name="replaygain_section">Files on this device</string>
     <string name="replaygain_title">ReplayGain</string>
+    <string name="replaygain_needs_normalize">Turn on Normalize volume above to use the ReplayGain tags of your own files</string>
     <string name="replaygain_desc">Levels your own files by the ReplayGain tags they carry, to the same loudness as streamed songs.</string>
     <string name="replaygain_mode_off">Off</string>
     <string name="replaygain_mode_off_desc">Files play at their own level</string>
