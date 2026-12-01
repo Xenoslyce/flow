@@ -90,10 +90,12 @@ import io.github.aedev.flow.ui.components.shared.FlowSpinner
 import io.github.aedev.flow.ui.components.shared.FlowStateIcon
 import io.github.aedev.flow.ui.components.shared.flowActionShape
 import io.github.aedev.flow.ui.components.shared.flowHeroArtworkSize
+import kotlinx.coroutines.delay
 
 private val MicButtonSize = 200.dp
 private val MicIconSize = 72.dp
 private const val SUBTITLE_ALPHA = 0.8f
+private const val CONTINUOUS_COOLDOWN_MS = 8_000L
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -107,6 +109,7 @@ fun RecognitionScreen(
 ) {
     val status by viewModel.status.collectAsStateWithLifecycle()
     val links by viewModel.links.collectAsStateWithLifecycle()
+    val continuous by viewModel.continuous.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val projectionManager =
@@ -153,6 +156,13 @@ fun RecognitionScreen(
         if (autoStart && status is RecognitionStatus.Ready) start()
     }
 
+    LaunchedEffect(status, continuous) {
+        if (continuous && status is RecognitionStatus.NoMatch) {
+            delay(CONTINUOUS_COOLDOWN_MS)
+            start()
+        }
+    }
+
     val motion = MaterialTheme.motionScheme
 
     Scaffold(
@@ -197,6 +207,8 @@ fun RecognitionScreen(
                             onStart = ::start,
                             useDeviceAudio = useDeviceAudio,
                             onDeviceAudioChange = { useDeviceAudio = it },
+                            continuous = continuous,
+                            onContinuousChange = viewModel::setContinuousEnabled,
                         )
                     }
 
@@ -297,6 +309,8 @@ private fun RecognitionIdle(
     onStart: () -> Unit,
     useDeviceAudio: Boolean,
     onDeviceAudioChange: (Boolean) -> Unit,
+    continuous: Boolean,
+    onContinuousChange: (Boolean) -> Unit,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -321,6 +335,17 @@ private fun RecognitionIdle(
                 )
                 Switch(checked = useDeviceAudio, onCheckedChange = onDeviceAudioChange)
             }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.recognition_continuous),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Switch(checked = continuous, onCheckedChange = onContinuousChange)
         }
     }
 }

@@ -38,6 +38,23 @@ class RecognitionSettings
                 .map { it[KEY_ODESLI_LINKS] != false }
                 .stateIn(scope, SharingStarted.Eagerly, true)
 
+        val continuous: StateFlow<Boolean> =
+            store.data
+                .map { it[KEY_CONTINUOUS] == true }
+                .stateIn(scope, SharingStarted.Eagerly, false)
+
+        suspend fun continuousEnabled(): Boolean = store.data.first()[KEY_CONTINUOUS] == true
+
+        suspend fun setContinuousEnabled(enabled: Boolean) {
+            store.edit { prefs ->
+                if (enabled) {
+                    prefs[KEY_CONTINUOUS] = true
+                } else {
+                    prefs.remove(KEY_CONTINUOUS)
+                }
+            }
+        }
+
         suspend fun linksEnabled(): Boolean = store.data.first()[KEY_ODESLI_LINKS] != false
 
         suspend fun setLinksEnabled(enabled: Boolean) {
@@ -52,5 +69,6 @@ class RecognitionSettings
 
         private companion object {
             val KEY_ODESLI_LINKS = booleanPreferencesKey("odesli_links")
+            val KEY_CONTINUOUS = booleanPreferencesKey("continuous")
         }
     }

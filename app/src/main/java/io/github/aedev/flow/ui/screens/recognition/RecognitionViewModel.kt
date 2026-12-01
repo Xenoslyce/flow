@@ -37,6 +37,7 @@ class RecognitionViewModel
 
         private val _links = MutableStateFlow<List<ServiceLink>>(emptyList())
         val links: StateFlow<List<ServiceLink>> = _links
+        val continuous: StateFlow<Boolean> = recognitionSettings.continuous
 
         private val searchQuery = MutableStateFlow("")
         val query: StateFlow<String> = searchQuery
@@ -97,6 +98,10 @@ class RecognitionViewModel
                     recognitionRepository.publishSuccess(updated)
                 }
             }
+        }
+
+        fun setContinuousEnabled(enabled: Boolean) {
+            viewModelScope.launch(Dispatchers.IO) { recognitionSettings.setContinuousEnabled(enabled) }
         }
 
         fun onQueryChange(value: String) {
