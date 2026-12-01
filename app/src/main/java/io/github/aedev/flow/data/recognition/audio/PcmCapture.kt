@@ -142,7 +142,7 @@ class PcmCapture
         ): AudioRecord =
             AudioRecord
                 .Builder()
-                .setAudioPlaybackCaptureConfiguration(
+                .setAudioPlaybackCaptureConfig(
                     AudioPlaybackCaptureConfiguration
                         .Builder(projection)
                         .addMatchingUsage(AudioAttributes.USAGE_MEDIA)

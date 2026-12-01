@@ -86,6 +86,7 @@ internal fun NavGraphBuilder.musicRoutes(
     }
 
     page("podcasts") {
+        val musicPlayerViewModel = sharedMusicPlayerViewModel()
         io.github.aedev.flow.ui.screens.podcasts.PodcastsScreen(
             onBackClick = { navController.popBackStack() },
             onPlayEpisode = { episode, _ ->
