@@ -79,6 +79,11 @@ fun PodcastsScreen(
             item(key = "add_feed") {
                 PodcastAddFeedField(
                     url = feedUrl,
+                    source = state.source,
+                    onSourceChange = { source ->
+                        feedUrl = ""
+                        viewModel.setSource(source)
+                    },
                     onUrlChange = { url ->
                         feedUrl = url
                         viewModel.clearSubscribeError()

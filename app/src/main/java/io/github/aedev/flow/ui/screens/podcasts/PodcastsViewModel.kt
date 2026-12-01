@@ -9,6 +9,8 @@ import io.github.aedev.flow.data.podcasts.PodcastFeedParser
 import io.github.aedev.flow.data.podcasts.PodcastResumePolicy
 import io.github.aedev.flow.data.podcasts.PodcastStore
 import io.github.aedev.flow.data.podcasts.PodcastSubscription
+import io.github.aedev.flow.data.podcasts.youtube.YouTubePodcastRef
+import io.github.aedev.flow.data.podcasts.youtube.YouTubePodcastSource
 import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +40,7 @@ class PodcastsViewModel
         val uiState: StateFlow<PodcastsUiState> =
             combine(store.subscriptions(), store.positions(), view) { subscriptions, positions, state ->
                 PodcastsUiState(
+                    source = state.source,
                     subscriptions = subscriptions,
                     positions = positions,
                     selectedFeedUrl = state.selectedFeedUrl,
@@ -49,27 +52,43 @@ class PodcastsViewModel
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PodcastsUiState())
 
-        fun subscribe(rawUrl: String) {
-            val httpUrl = rawUrl.trim().toHttpUrlOrNull()
-            if (httpUrl == null) {
+        fun subscribe(rawInput: String) {
+            val input = rawInput.trim()
+            val resolved =
+                when (view.value.source) {
+                    PodcastSource.RSS -> {
+                        input.toHttpUrlOrNull()?.let { ResolvedFeed(key = it.toString(), titleFallback = it.host) }
+                    }
+
+                    PodcastSource.YOUTUBE -> {
+                        YouTubePodcastRef.parse(input)?.let { ResolvedFeed(key = it.key, titleFallback = it.key) }
+                    }
+                }
+            if (resolved == null) {
                 view.update { it.copy(subscribeFailed = true) }
                 return
             }
-            val url = httpUrl.toString()
-            if (url in inFlight) return
+            val key = resolved.key
+            if (key in inFlight) return
+            inFlight += key
             view.update { it.copy(subscribing = true, subscribeFailed = false) }
             viewModelScope.launch {
-                val feed = fetchFeed(url)
+                val feed =
+                    try {
+                        fetchFeed(key)
+                    } finally {
+                        inFlight -= key
+                    }
                 view.update { it.copy(subscribing = false) }
                 if (feed == null) {
                     view.update { it.copy(subscribeFailed = true) }
                     return@launch
                 }
-                feedCache[url] = feed
+                feedCache[key] = feed
                 store.subscribe(
                     PodcastSubscription(
-                        feedUrl = url,
-                        title = feed.title.ifBlank { httpUrl.host },
+                        feedUrl = key,
+                        title = feed.title.ifBlank { resolved.titleFallback },
                         description = feed.description,
                         artworkUrl = feed.artworkUrl,
                         addedAtMillis = System.currentTimeMillis(),
@@ -77,13 +96,18 @@ class PodcastsViewModel
                 )
                 view.update {
                     it.copy(
-                        selectedFeedUrl = url,
+                        selectedFeedUrl = key,
                         feed = feed,
                         loadingFeed = false,
                         feedFailed = false,
                     )
                 }
             }
+        }
+
+        fun setSource(source: PodcastSource) {
+            if (view.value.source == source) return
+            view.update { it.copy(source = source, subscribeFailed = false) }
         }
 
         fun selectFeed(feedUrl: String) {
@@ -166,19 +190,29 @@ class PodcastsViewModel
 
         private suspend fun fetchFeed(feedUrl: String): PodcastFeed? =
             withContext(PerformanceDispatcher.networkIO) {
-                try {
-                    val request = Request.Builder().url(feedUrl).build()
-                    httpClient.newCall(request).execute().use { response ->
-                        if (!response.isSuccessful) {
-                            null
-                        } else {
-                            PodcastFeedParser.parse(response.body?.string().orEmpty()).takeIf { it.episodes.isNotEmpty() }
+                val youtubeRef = YouTubePodcastRef.fromKey(feedUrl)
+                if (youtubeRef != null) {
+                    YouTubePodcastSource.load(youtubeRef)
+                } else {
+                    try {
+                        val request = Request.Builder().url(feedUrl).build()
+                        httpClient.newCall(request).execute().use { response ->
+                            if (!response.isSuccessful) {
+                                null
+                            } else {
+                                PodcastFeedParser.parse(response.body?.string().orEmpty()).takeIf { it.episodes.isNotEmpty() }
+                            }
                         }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
                 }
             }
     }
+
+private data class ResolvedFeed(
+    val key: String,
+    val titleFallback: String = "",
+)

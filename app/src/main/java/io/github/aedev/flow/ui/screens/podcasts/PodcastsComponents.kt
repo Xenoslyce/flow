@@ -26,12 +26,15 @@ import io.github.aedev.flow.R
 import io.github.aedev.flow.data.podcasts.PodcastEpisode
 import io.github.aedev.flow.data.podcasts.PodcastSubscription
 import io.github.aedev.flow.ui.components.shared.ArtworkThumbnail
+import io.github.aedev.flow.ui.components.shared.FlowFilterChip
 import io.github.aedev.flow.ui.components.shared.MediaRow
 import io.github.aedev.flow.ui.components.shared.MediaRowAction
 
 @Composable
 internal fun PodcastAddFeedField(
     url: String,
+    source: PodcastSource,
+    onSourceChange: (PodcastSource) -> Unit,
     onUrlChange: (String) -> Unit,
     onSubmit: () -> Unit,
     subscribing: Boolean,
@@ -46,6 +49,18 @@ internal fun PodcastAddFeedField(
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
         )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowFilterChip(
+                label = stringResource(R.string.podcast_source_rss),
+                selected = source == PodcastSource.RSS,
+                onClick = { onSourceChange(PodcastSource.RSS) },
+            )
+            FlowFilterChip(
+                label = stringResource(R.string.podcast_source_youtube),
+                selected = source == PodcastSource.YOUTUBE,
+                onClick = { onSourceChange(PodcastSource.YOUTUBE) },
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,

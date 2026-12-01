@@ -3984,6 +3984,8 @@
     <string name="replay_heatmap">Listening activity</string>
     <string name="replay_empty">No listening history yet</string>
     <string name="podcasts_title">Podcasts</string>
+    <string name="podcast_source_youtube">YouTube</string>
+    <string name="podcast_source_rss">RSS feed</string>
     <string name="podcast_add_feed">Add feed</string>
     <string name="podcast_feed_url">Feed URL</string>
     <string name="podcast_subscribe">Subscribe</string>

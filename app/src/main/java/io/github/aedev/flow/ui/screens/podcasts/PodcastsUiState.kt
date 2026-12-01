@@ -7,7 +7,13 @@ import io.github.aedev.flow.data.podcasts.PodcastResumePolicy
 import io.github.aedev.flow.data.podcasts.PodcastSubscription
 import io.github.aedev.flow.utils.formatDurationMillis
 
+enum class PodcastSource {
+    RSS,
+    YOUTUBE,
+}
+
 internal data class PodcastViewState(
+    val source: PodcastSource = PodcastSource.RSS,
     val selectedFeedUrl: String? = null,
     val feed: PodcastFeed = PodcastFeed.EMPTY,
     val loadingFeed: Boolean = false,
@@ -17,6 +23,7 @@ internal data class PodcastViewState(
 )
 
 data class PodcastsUiState(
+    val source: PodcastSource = PodcastSource.RSS,
     val subscriptions: List<PodcastSubscription> = emptyList(),
     val positions: Map<String, PlaybackPosition> = emptyMap(),
     val selectedFeedUrl: String? = null,
