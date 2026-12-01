@@ -42,6 +42,32 @@ class UntilFirstMatchTest {
             assertEquals(2, provider.calls)
         }
 
+    @Test
+    fun retriesBadConnectionsAtMostTwice() =
+        runTest {
+            val provider =
+                FakeProvider(
+                    RemoteResult.Error.BadConnection,
+                    RemoteResult.Error.BadConnection,
+                    RemoteResult.Success(result),
+                )
+            val outcome = recognizeUntilFirstMatch(flowOf(slice()), provider)
+            assertEquals(RemoteResult.Success(result), outcome)
+            assertEquals(3, provider.calls)
+        }
+
+    @Test
+    fun retriesServerErrorsButNotClientErrors() =
+        runTest {
+            val serverError = FakeProvider(RemoteResult.Error.Http(500), RemoteResult.Success(result))
+            assertEquals(RemoteResult.Success(result), recognizeUntilFirstMatch(flowOf(slice()), serverError))
+            assertEquals(2, serverError.calls)
+
+            val clientError = FakeProvider(RemoteResult.Error.Http(400), RemoteResult.Success(result))
+            assertEquals(RemoteResult.Error.Http(400), recognizeUntilFirstMatch(flowOf(slice()), clientError))
+            assertEquals(1, clientError.calls)
+        }
+
     private fun slice() =
         PcmSlice(
             data = ByteArray(2),

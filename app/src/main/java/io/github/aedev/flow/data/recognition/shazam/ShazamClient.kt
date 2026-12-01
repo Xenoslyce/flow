@@ -65,51 +65,21 @@ class ShazamClient
             val cacheKey = signature.hashCode().toString()
             getCached(cacheKey)?.let { return RemoteResult.Success(it) }
 
-            var lastError: RemoteResult.Error = RemoteResult.Error.Other(null)
-            for (attempt in 0 until MAX_RETRIES) {
-                val result =
-                    try {
-                        requestMutex.withLock {
-                            enforceRateLimit()
-                            performRecognition(signature, sampleDurationMs)
-                        }
-                    } catch (ce: CancellationException) {
-                        throw ce
-                    } catch (e: IOException) {
-                        RemoteResult.Error.BadConnection
-                    } catch (e: Exception) {
-                        RemoteResult.Error.Other(e)
+            val result =
+                try {
+                    requestMutex.withLock {
+                        enforceRateLimit()
+                        performRecognition(signature, sampleDurationMs)
                     }
-                when (result) {
-                    is RemoteResult.Success -> {
-                        cache(cacheKey, result.result)
-                        return result
-                    }
-
-                    is RemoteResult.Error.Http -> {
-                        lastError = result
-                        if (result.code in 500..599 && attempt < MAX_RETRIES - 1) {
-                            delay(INITIAL_RETRY_DELAY_MS * (1L shl attempt))
-                            continue
-                        }
-                        return result
-                    }
-
-                    is RemoteResult.Error.BadConnection -> {
-                        lastError = result
-                        if (attempt < MAX_RETRIES - 1) {
-                            delay(INITIAL_RETRY_DELAY_MS * (1L shl attempt))
-                            continue
-                        }
-                        return result
-                    }
-
-                    else -> {
-                        return result
-                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (e: IOException) {
+                    RemoteResult.Error.BadConnection
+                } catch (e: Exception) {
+                    RemoteResult.Error.Other(e)
                 }
-            }
-            return lastError
+            if (result is RemoteResult.Success) cache(cacheKey, result.result)
+            return result
         }
 
         private suspend fun performRecognition(
@@ -252,8 +222,6 @@ class ShazamClient
 
         private companion object {
             const val MIN_REQUEST_INTERVAL_MS = 1000L
-            const val MAX_RETRIES = 3
-            const val INITIAL_RETRY_DELAY_MS = 2000L
             const val CACHE_DURATION_MS = 300_000L
 
             val USER_AGENTS =
