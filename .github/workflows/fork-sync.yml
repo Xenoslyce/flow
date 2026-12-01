@@ -11,19 +11,11 @@ name: Fork sync and build
 # conflicts, the run stops before building and lists the files; fix it locally:
 #   git fetch upstream && git checkout bandit && .github/fork/merge-upstream.sh
 #   # resolve, then: git commit && git push origin bandit
-# A scheduled run with nothing new on either side skips the build.
+# A run with nothing new on either side skips the build unless forced.
 
 on:
-  push:
-    branches: [ bandit ]
-    # A push that only touches the fork's CI helpers needs no new APK.
-    paths:
-      - '**'
-      - '!.github/**'
-      - '.github/workflows/fork-sync.yml'
-  schedule:
-    # 09:17 UTC, early morning in New York.
-    - cron: '17 9 * * *'
+  # Started by hand only (the Actions tab, or `gh workflow run fork-sync.yml`), so
+  # the private repository's free Actions minutes last the month.
   workflow_dispatch:
     inputs:
       force:
@@ -98,7 +90,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           STATE: bandit=${{ steps.merge.outputs.bandit }} upstream=${{ steps.merge.outputs.upstream }}
-          FORCE: ${{ github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.force) }}
+          FORCE: ${{ inputs.force }}
         run: |
           set -euo pipefail
           echo "line=<!-- fork-state $STATE -->" >> "$GITHUB_OUTPUT"
