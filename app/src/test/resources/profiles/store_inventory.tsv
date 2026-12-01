@@ -6,6 +6,7 @@ prefs_datastore	audio_settings	main:data/local/AudioSettingsPersistence.kt	PROFI
 prefs_datastore	app_ui_mode	main:data/local/AppUiModePreferences.kt	DEVICE	-	TV or phone is a property of the hardware.
 prefs_datastore	local_media	main:data/localmedia/LocalMediaPreferences.kt	DEVICE	-	Describes the device's media folders.
 prefs_datastore	fork_updates	main:data/update/fork/ForkUpdates.kt	DEVICE	-	Fork only: the optional GitHub token for updates from the fork; never backed up or synced. Migrated from the SharedPreferences file of the same name.
+prefs_datastore	fork_recognition	main:data/recognition/RecognitionSettings.kt	DEVICE	-	Fork only: song recognition choices; never backed up or synced.
 prefs_datastore	subscriptions	main:data/local/SubscriptionRepository.kt	PROFILE	library	Followed channels.
 prefs_datastore	liked_videos	main:data/local/LikedVideosRepository.kt	PROFILE	library	Likes.
 prefs_datastore	playlists	main:data/music/PlaylistRepository.kt	PROFILE	library	Music playlists.

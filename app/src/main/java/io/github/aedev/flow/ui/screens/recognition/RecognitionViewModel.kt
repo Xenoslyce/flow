@@ -8,7 +8,10 @@ import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.recognition.MusicRecognitionRepository
 import io.github.aedev.flow.data.recognition.RecognitionHistoryRepository
 import io.github.aedev.flow.data.recognition.RecognitionResult
+import io.github.aedev.flow.data.recognition.RecognitionSettings
 import io.github.aedev.flow.data.recognition.RecognitionStatus
+import io.github.aedev.flow.data.recognition.odesli.OdesliClient
+import io.github.aedev.flow.data.recognition.odesli.ServiceLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,8 +29,13 @@ class RecognitionViewModel
     constructor(
         private val recognitionRepository: MusicRecognitionRepository,
         private val historyRepository: RecognitionHistoryRepository,
+        private val recognitionSettings: RecognitionSettings,
+        private val odesliClient: OdesliClient,
     ) : ViewModel() {
         val status: StateFlow<RecognitionStatus> = recognitionRepository.status
+
+        private val _links = MutableStateFlow<List<ServiceLink>>(emptyList())
+        val links: StateFlow<List<ServiceLink>> = _links
 
         private val searchQuery = MutableStateFlow("")
         val query: StateFlow<String> = searchQuery
@@ -50,6 +58,7 @@ class RecognitionViewModel
         fun cancel() {
             recognitionJob?.cancel()
             recognitionJob = null
+            _links.value = emptyList()
             recognitionRepository.reset()
         }
 
@@ -59,9 +68,14 @@ class RecognitionViewModel
                 is RecognitionStatus.Success,
                 is RecognitionStatus.NoMatch,
                 is RecognitionStatus.Error,
-                -> recognitionRepository.reset()
+                -> {
+                    _links.value = emptyList()
+                    recognitionRepository.reset()
+                }
 
-                else -> Unit
+                else -> {
+                    Unit
+                }
             }
         }
 
@@ -69,7 +83,19 @@ class RecognitionViewModel
         fun saveToHistory(result: RecognitionResult) {
             if (savedResult === result) return
             savedResult = result
-            viewModelScope.launch(Dispatchers.IO) { historyRepository.save(result) }
+            viewModelScope.launch(Dispatchers.IO) {
+                val id = historyRepository.save(result)
+                if (!recognitionSettings.linksEnabled()) return@launch
+                val enriched = odesliClient.links(result) ?: return@launch
+                _links.value = enriched.links
+                val videoId = result.youtubeVideoId ?: enriched.youtubeVideoId
+                if (!videoId.isNullOrBlank() && videoId != result.youtubeVideoId) {
+                    val updated = result.copy(youtubeVideoId = videoId)
+                    historyRepository.updateYoutubeVideoId(id, videoId)
+                    savedResult = updated
+                    recognitionRepository.publishSuccess(updated)
+                }
+            }
         }
 
         fun onQueryChange(value: String) {

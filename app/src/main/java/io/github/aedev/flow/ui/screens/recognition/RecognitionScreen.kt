@@ -11,6 +11,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -60,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -71,6 +74,8 @@ import coil3.compose.AsyncImage
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.recognition.RecognitionResult
 import io.github.aedev.flow.data.recognition.RecognitionStatus
+import io.github.aedev.flow.data.recognition.odesli.LinkPlatform
+import io.github.aedev.flow.data.recognition.odesli.ServiceLink
 import io.github.aedev.flow.ui.components.layout.LocalFlowBottomInsets
 import io.github.aedev.flow.ui.components.layout.topbar.FlowTopBar
 import io.github.aedev.flow.ui.components.music.common.rememberMusicArtworkColors
@@ -94,6 +99,7 @@ fun RecognitionScreen(
     viewModel: RecognitionViewModel = hiltViewModel(),
 ) {
     val status by viewModel.status.collectAsStateWithLifecycle()
+    val links by viewModel.links.collectAsStateWithLifecycle()
 
     var hasPermission by remember { mutableStateOf(viewModel.hasRecordPermission()) }
     val permissionLauncher =
@@ -177,6 +183,7 @@ fun RecognitionScreen(
                     is RecognitionStatus.Success -> {
                         RecognitionResultCard(
                             result = state.result,
+                            links = links,
                             onPlay = onPlay,
                             onSearch = onSearch,
                             onTryAgain = ::start,
@@ -301,6 +308,7 @@ private fun RecognitionInProgress(
 @Composable
 private fun RecognitionResultCard(
     result: RecognitionResult,
+    links: List<ServiceLink>,
     onPlay: (RecognitionResult) -> Unit,
     onSearch: (RecognitionResult) -> Unit,
     onTryAgain: () -> Unit,
@@ -313,6 +321,7 @@ private fun RecognitionResultCard(
     val colors = rememberMusicArtworkColors(coverUrl)
     val artworkSize = flowHeroArtworkSize()
     val buttonHeight = ButtonDefaults.MediumContainerHeight
+    val uriHandler = LocalUriHandler.current
 
     Card(
         shape = MaterialTheme.shapes.extraLarge,
@@ -371,6 +380,25 @@ private fun RecognitionResultCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+
+            if (links.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.recognition_open_in),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.onContainer,
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    links.forEach { link ->
+                        AssistChip(
+                            onClick = { uriHandler.openUri(link.url) },
+                            label = { Text(text = stringResource(link.platform.labelRes())) },
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -505,3 +533,16 @@ private fun RecognitionMessage(
         }
     }
 }
+
+private fun LinkPlatform.labelRes(): Int =
+    when (this) {
+        LinkPlatform.SPOTIFY -> R.string.recognition_link_spotify
+        LinkPlatform.APPLE_MUSIC -> R.string.recognition_link_apple_music
+        LinkPlatform.YOUTUBE_MUSIC -> R.string.recognition_link_youtube_music
+        LinkPlatform.YOUTUBE -> R.string.recognition_link_youtube
+        LinkPlatform.DEEZER -> R.string.recognition_link_deezer
+        LinkPlatform.TIDAL -> R.string.recognition_link_tidal
+        LinkPlatform.SOUNDCLOUD -> R.string.recognition_link_soundcloud
+        LinkPlatform.AMAZON_MUSIC -> R.string.recognition_link_amazon_music
+        LinkPlatform.SONG_LINK -> R.string.recognition_link_song_link
+    }

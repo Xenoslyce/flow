@@ -82,6 +82,7 @@ class BackupRulesTest {
             "flow_file_tombstones",
             "music_home_cache_prefs",
             "fork_updates",
+            "fork_recognition",
         )
 
     private fun includes(

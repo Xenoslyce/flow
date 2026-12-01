@@ -3980,6 +3980,16 @@
     <string name="recognition_service_unavailable">The recognition service is unavailable. Try again.</string>
     <string name="recognition_error_code">Recognition failed (error %1$d).</string>
     <string name="recognition_error">Recognition failed</string>
+    <string name="recognition_open_in">Open in</string>
+    <string name="recognition_link_spotify">Spotify</string>
+    <string name="recognition_link_apple_music">Apple Music</string>
+    <string name="recognition_link_youtube_music">YouTube Music</string>
+    <string name="recognition_link_youtube">YouTube</string>
+    <string name="recognition_link_deezer">Deezer</string>
+    <string name="recognition_link_tidal">Tidal</string>
+    <string name="recognition_link_soundcloud">SoundCloud</string>
+    <string name="recognition_link_amazon_music">Amazon Music</string>
+    <string name="recognition_link_song_link">song.link</string>
     <string name="try_again">Try again</string>
     <string name="search_in_flow">Search in Flow</string>
     <string name="recognition_search_history">Search recognized songs</string>

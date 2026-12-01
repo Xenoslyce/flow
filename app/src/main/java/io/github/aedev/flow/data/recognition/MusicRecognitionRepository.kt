@@ -44,6 +44,11 @@ class MusicRecognitionRepository
             _status.value = RecognitionStatus.Ready
         }
 
+        /** Publishes an enriched copy of the last success after the result was already shown. */
+        fun publishSuccess(result: RecognitionResult) {
+            if (_status.value is RecognitionStatus.Success) _status.value = RecognitionStatus.Success(result)
+        }
+
         suspend fun recognize(): RecognitionStatus =
             withContext(Dispatchers.IO) {
                 if (!hasRecordPermission()) {
