@@ -52,6 +52,9 @@ internal fun NavGraphBuilder.musicRoutes(
             onReplayClick = {
                 navController.navigate("musicReplay")
             },
+            onPodcastsClick = {
+                navController.navigate("podcasts")
+            },
             onAlbumClick = { albumId ->
                 mediaNavigator.openAlbum(albumId)
             },
@@ -79,6 +82,25 @@ internal fun NavGraphBuilder.musicRoutes(
     page("musicReplay") {
         io.github.aedev.flow.ui.screens.replay.ReplayScreen(
             onBack = { navController.popBackStack() },
+        )
+    }
+
+    page("podcasts") {
+        io.github.aedev.flow.ui.screens.podcasts.PodcastsScreen(
+            onBackClick = { navController.popBackStack() },
+            onPlayEpisode = { episode, _ ->
+                val track =
+                    io.github.aedev.flow.data.music.model.MusicTrack(
+                        videoId = episode.id,
+                        title = episode.title,
+                        artist = "Podcast",
+                        thumbnailUrl = episode.artworkUrl.orEmpty(),
+                        duration = (episode.durationMs / 1000).toInt(),
+                        sourceUrl = episode.audioUrl,
+                    )
+                musicPlayerViewModel.loadAndPlayTrack(track, listOf(track), "podcasts")
+                onMusicStarted()
+            },
         )
     }
 
