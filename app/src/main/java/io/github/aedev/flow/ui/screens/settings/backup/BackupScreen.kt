@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -30,11 +31,15 @@ import io.github.aedev.flow.data.backup.ExportKind
 import io.github.aedev.flow.data.backup.ImportKind
 import io.github.aedev.flow.data.local.LocalDataManager.AutoBackupFrequency
 import io.github.aedev.flow.data.local.LocalDataManager.AutoBackupType
+import io.github.aedev.flow.data.playlist.PlaylistImport
+import io.github.aedev.flow.data.playlist.playlistTransfer
+import io.github.aedev.flow.ui.components.library.message
 import io.github.aedev.flow.ui.components.settings.SettingsPage
 import io.github.aedev.flow.ui.components.settings.SettingsTabs
 import io.github.aedev.flow.ui.components.settings.notice
 import io.github.aedev.flow.ui.components.shared.FlowConfirmDialog
 import io.github.aedev.flow.ui.components.shared.FlowConnectedToggleGroup
+import io.github.aedev.flow.ui.components.shared.FlowNavRow
 import io.github.aedev.flow.ui.components.shared.FlowProgressBanner
 import io.github.aedev.flow.ui.components.shared.FlowToggleOption
 import io.github.aedev.flow.ui.utils.rememberDocumentPickerAvailable
@@ -45,6 +50,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 private val HeaderSpacing = 8.dp
+private val CsvMimeTypes = arrayOf("text/csv", "text/comma-separated-values", "text/plain")
 
 /**
  * Export, import and automatic backups on one page. Work runs in the backup coordinator, so it
@@ -70,6 +76,23 @@ internal fun BackupScreen(
     val scope = rememberCoroutineScope()
     val busy = stringResource(R.string.backup_busy)
     val start: (Boolean) -> Unit = { started -> if (!started) scope.launch { snackbarHostState.showSnackbar(busy) } }
+    val context = LocalContext.current
+    val csvTransfer = remember { playlistTransfer(context) }
+    val csvFallbackName = stringResource(R.string.imported_playlist_default_name)
+    val csvPicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                val result = csvTransfer.importCsv(uri, csvFallbackName)
+                val message =
+                    if (result is PlaylistImport.Imported) {
+                        context.getString(R.string.playlist_csv_imported)
+                    } else {
+                        result.message(context)
+                    }
+                snackbarHostState.showSnackbar(message)
+            }
+        }
 
     (operation as? BackupOperation.Confirming)?.let { confirming ->
         FlowConfirmDialog(
@@ -193,6 +216,16 @@ internal fun BackupScreen(
                 importPage { kind ->
                     pendingImport = kind
                     if (kind.takesSeveralFiles) multiImportPicker.launch(kind.mimeTypes) else importPicker.launch(kind.mimeTypes)
+                }
+                group(key = "backup.import.playlist_csv") {
+                    row(key = "backup.import.playlist_csv") { shape ->
+                        FlowNavRow(
+                            title = stringResource(R.string.import_playlist_csv),
+                            onClick = { csvPicker.launch(CsvMimeTypes) },
+                            showChevron = false,
+                            shape = shape,
+                        )
+                    }
                 }
             }
 

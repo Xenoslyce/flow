@@ -2,14 +2,22 @@ package io.github.aedev.flow.data.playlist
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.annotation.StringRes
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.local.LikedVideoInfo
 import io.github.aedev.flow.data.local.LikedVideosRepository
 import io.github.aedev.flow.data.local.PlaylistRepository
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.model.toVideo
+import io.github.aedev.flow.data.playlist.importcsv.PlaylistCsvParser
+import io.github.aedev.flow.data.playlist.importcsv.PlaylistCsvRead
+import io.github.aedev.flow.data.playlist.importcsv.toVideos
 import io.github.aedev.flow.utils.sharedFileUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -143,6 +151,55 @@ class PlaylistTransfer
             fallbackName: String,
         ): PlaylistImport = importAll(listOf(source), fallbackName)
 
+        /** Adds a Spotify or Apple Music CSV export as a new music playlist. */
+        suspend fun importCsv(
+            source: Uri,
+            fallbackName: String,
+        ): PlaylistImport =
+            withContext(Dispatchers.IO) {
+                val read =
+                    runCatching {
+                        context.contentResolver.openInputStream(source)?.use { stream ->
+                            PlaylistCsvParser.parse(stream.bufferedReader(Charsets.UTF_8))
+                        }
+                    }.getOrNull() ?: return@withContext PlaylistImport.Unreadable
+                when (read) {
+                    is PlaylistCsvRead.Read -> {
+                        val name =
+                            source
+                                .displayName()
+                                .removeSuffix(".csv")
+                                .trim()
+                                .ifEmpty { fallbackName }
+                        val id = playlists.importPlaylist(name, "", read.tracks.toVideos(), isMusic = true)
+                        PlaylistImport.Imported(id, name, read.tracks.size, isMusic = true)
+                    }
+
+                    PlaylistCsvRead.NotAPlaylist -> {
+                        PlaylistImport.NotAPlaylist
+                    }
+
+                    PlaylistCsvRead.Empty -> {
+                        PlaylistImport.Empty
+                    }
+
+                    PlaylistCsvRead.TooLarge -> {
+                        PlaylistImport.Unreadable
+                    }
+
+                    PlaylistCsvRead.Unreadable -> {
+                        PlaylistImport.Unreadable
+                    }
+                }
+            }
+
+        private fun Uri.displayName(): String =
+            runCatching {
+                context.contentResolver.query(this, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+            }.getOrNull().orEmpty()
+
         /**
          * Imports every playlist file in [sources], each a single file or a zip of them. An empty
          * playlist in a zip is kept, so a whole library comes back as it was saved.
@@ -271,3 +328,15 @@ private val PlaylistFileKind.titleRes: Int
             PlaylistFileKind.LIKED_MUSIC -> R.string.liked_music_playlist
             PlaylistFileKind.SAVED_SHORTS -> R.string.library_saved_shorts_label
         }
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface PlaylistTransferEntryPoint {
+    fun playlistTransfer(): PlaylistTransfer
+}
+
+/** Reaches [PlaylistTransfer] from the settings screen, which Hilt cannot construct directly. */
+fun playlistTransfer(context: Context): PlaylistTransfer =
+    EntryPointAccessors
+        .fromApplication(context.applicationContext, PlaylistTransferEntryPoint::class.java)
+        .playlistTransfer()
