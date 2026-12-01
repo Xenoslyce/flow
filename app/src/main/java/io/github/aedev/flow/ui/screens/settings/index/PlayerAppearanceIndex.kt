@@ -72,6 +72,10 @@ internal object PlayerAppearanceIndex {
         )
     val musicBackground =
         entry("music_background", R.string.player_background_style_title, section = R.string.settings_section_music_player)
+    val musicTitleAlign =
+        entry("music_title_align", R.string.music_player_title_align, section = R.string.settings_section_music_player)
+    val musicLayoutStyle =
+        entry("music_layout_style", R.string.music_player_layout_style, section = R.string.settings_section_music_player)
     val followLightTheme =
         entry(
             "music_follow_light_theme",
@@ -391,6 +395,8 @@ internal object PlayerAppearanceIndex {
             scrubPreview,
             frameStep,
             musicBackground,
+            musicTitleAlign,
+            musicLayoutStyle,
             followLightTheme,
             lyricsOnCover,
             hideMusicArtwork,

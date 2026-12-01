@@ -23,6 +23,8 @@ import io.github.aedev.flow.data.local.MiniCoverTap
 import io.github.aedev.flow.data.local.MiniLongPress
 import io.github.aedev.flow.data.local.MusicPlainControlColors
 import io.github.aedev.flow.data.local.MusicPlayerBackgroundStyle
+import io.github.aedev.flow.data.local.MusicPlayerLayoutStyle
+import io.github.aedev.flow.data.local.MusicPlayerTitleAlign
 import io.github.aedev.flow.data.local.PlayerOverlayPreferences
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.QueueSwipeAction
@@ -52,6 +54,8 @@ class PlayerAppearanceViewModel
         val scrubPreview = preferences.scrubPreviewStyle.asState(overlayDefaults.scrubPreviewStyle)
         val frameStepButtons = preferences.frameStepButtonsEnabled.asState(overlayDefaults.frameStepButtonsEnabled)
         val musicBackground = preferences.musicPlayerBackgroundStyle.asState(MusicPlayerBackgroundStyle.BLUR_GRADIENT)
+        val musicTitleAlign = preferences.musicPlayerTitleAlign.asState(MusicPlayerTitleAlign.START)
+        val musicLayoutStyle = preferences.musicPlayerLayoutStyle.asState(MusicPlayerLayoutStyle.DEFAULT)
         val hideMusicArtwork = preferences.hideMusicPlayerArtwork.asState(false)
         val followLightTheme = preferences.musicPlayerFollowLightTheme.asState(false)
         val lyricsOnCover = preferences.immersiveLyricsOnCover.asState(false)
@@ -118,6 +122,10 @@ class PlayerAppearanceViewModel
         fun setFrameStepButtons(value: Boolean) = write { preferences.setFrameStepButtonsEnabled(value) }
 
         fun setMusicBackground(value: MusicPlayerBackgroundStyle) = write { preferences.setMusicPlayerBackgroundStyle(value) }
+
+        fun setMusicTitleAlign(value: MusicPlayerTitleAlign) = write { preferences.setMusicPlayerTitleAlign(value) }
+
+        fun setMusicLayoutStyle(value: MusicPlayerLayoutStyle) = write { preferences.setMusicPlayerLayoutStyle(value) }
 
         fun setHideMusicArtwork(value: Boolean) = write { preferences.setHideMusicPlayerArtwork(value) }
 

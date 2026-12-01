@@ -33,9 +33,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.local.MusicPlayerTitleAlign
 import io.github.aedev.flow.player.RepeatMode
 import io.github.aedev.flow.ui.components.musicplayer.controls.PlayerMainActionButtons
 import io.github.aedev.flow.ui.components.musicplayer.controls.PlayerSecondaryActions
@@ -96,55 +98,100 @@ internal fun PlayerTrackHeader(
     onDownloadClick: () -> Unit,
     onAddToPlaylist: () -> Unit,
     modifier: Modifier = Modifier,
+    titleAlign: MusicPlayerTitleAlign = MusicPlayerTitleAlign.START,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            AnimatedContent(
-                targetState = title,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "title",
-            ) { value ->
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.trackTextMarquee(animateTrackText),
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            AnimatedContent(
-                targetState = artist,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "artist",
-            ) { value ->
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable(onClick = onArtistClick).trackTextMarquee(animateTrackText),
-                )
+    val actions: @Composable () -> Unit = {
+        PlayerMainActionButtons(
+            isLiked = isLiked,
+            isDownloaded = isDownloaded,
+            onLikeClick = onLikeClick,
+            onDownloadClick = onDownloadClick,
+            onAddToPlaylist = onAddToPlaylist,
+        )
+    }
+    if (titleAlign == MusicPlayerTitleAlign.CENTER) {
+        Box(modifier = modifier.fillMaxWidth()) {
+            TrackTitleText(
+                title = title,
+                artist = artist,
+                onArtistClick = onArtistClick,
+                animateTrackText = animateTrackText,
+                centered = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (showLibraryActions) {
+                Row(modifier = Modifier.align(Alignment.CenterEnd)) { actions() }
             }
         }
+    } else {
+        Row(
+            modifier = modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TrackTitleText(
+                title = title,
+                artist = artist,
+                onArtistClick = onArtistClick,
+                animateTrackText = animateTrackText,
+                centered = false,
+                modifier = Modifier.weight(1f).padding(end = 12.dp),
+            )
+            if (showLibraryActions) {
+                Spacer(modifier = Modifier.width(12.dp))
+                actions()
+            }
+        }
+    }
+}
 
-        if (showLibraryActions) {
-            Spacer(modifier = Modifier.width(12.dp))
-            PlayerMainActionButtons(
-                isLiked = isLiked,
-                isDownloaded = isDownloaded,
-                onLikeClick = onLikeClick,
-                onDownloadClick = onDownloadClick,
-                onAddToPlaylist = onAddToPlaylist,
+@Composable
+private fun TrackTitleText(
+    title: String,
+    artist: String,
+    onArtistClick: () -> Unit,
+    animateTrackText: Boolean,
+    centered: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val textAlign = if (centered) TextAlign.Center else TextAlign.Start
+    val textModifier: Modifier = if (centered) Modifier.fillMaxWidth() else Modifier
+    Column(
+        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+        modifier = modifier,
+    ) {
+        AnimatedContent(
+            targetState = title,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "title",
+        ) { value ->
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge,
+                color = colorScheme.onSurface,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = textAlign,
+                modifier = textModifier.trackTextMarquee(animateTrackText),
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        AnimatedContent(
+            targetState = artist,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "artist",
+        ) { value ->
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyLarge,
+                color = colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = textAlign,
+                modifier = textModifier.clickable(onClick = onArtistClick).trackTextMarquee(animateTrackText),
             )
         }
     }

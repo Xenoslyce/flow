@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import io.github.aedev.flow.data.local.MusicPlayerBackgroundStyle
+import io.github.aedev.flow.data.local.MusicPlayerLayoutStyle
+import io.github.aedev.flow.data.local.MusicPlayerTitleAlign
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.player.SleepTimerManager
@@ -64,6 +66,8 @@ internal fun FullMusicPlayerContent(
     backgroundStyle: MusicPlayerBackgroundStyle,
     hideArtwork: Boolean,
     sleepTimerButton: Boolean,
+    titleAlign: MusicPlayerTitleAlign = MusicPlayerTitleAlign.START,
+    layoutStyle: MusicPlayerLayoutStyle = MusicPlayerLayoutStyle.DEFAULT,
     splitTransport: Boolean = false,
     lyricsOnCover: Boolean = false,
     // The transport, seek bar, like and download and the action row draw with this scheme.
@@ -264,6 +268,7 @@ internal fun FullMusicPlayerContent(
                         title = displayTitle,
                         artist = displayArtist,
                         track = previewTrack ?: uiState.currentTrack,
+                        titleAlign = titleAlign,
                         uiState = uiState,
                         animateTrackText = isPlayerSheetExpanded && uiState.isPlaybackActive && !showLyricsSheet && !queueCoversArtwork,
                         controlScheme = controlScheme,
@@ -356,38 +361,50 @@ internal fun FullMusicPlayerContent(
             }
         val pullUpQueue = Modifier.musicSideSwipes(sideSwipes).queuePullUpGesture(queueState, enabled = isPlayerSheetExpanded && !isWide)
         val paneLyricsBackdrop = remember(palette.base) { lyricsBackdrop(palette.base) }
-        when (layout) {
-            MusicPlayerLayout.COMPACT -> {
-                val inPlaceLyrics: @Composable (Modifier) -> Unit = { modifier ->
-                    NowPlayingLyricsInPlace(
-                        uiState = uiState,
-                        viewModel = viewModel,
-                        accentColor = colorScheme.primary,
-                        backdropColor = paneLyricsBackdrop,
-                        contentColor = colorScheme.onSurface,
-                        positionState = positionState,
-                        active = inPlaceLyricsActive(isPlayerSheetExpanded, lyricsInPlaceShown, showLyricsSheet, queueCoversArtwork),
-                        onOpenFullScreen = openLyricsSheet,
-                        modifier = modifier,
+        val inPlaceLyrics: @Composable (Modifier) -> Unit = { modifier ->
+            NowPlayingLyricsInPlace(
+                uiState = uiState,
+                viewModel = viewModel,
+                accentColor = colorScheme.primary,
+                backdropColor = paneLyricsBackdrop,
+                contentColor = colorScheme.onSurface,
+                positionState = positionState,
+                active = inPlaceLyricsActive(isPlayerSheetExpanded, lyricsInPlaceShown, showLyricsSheet, queueCoversArtwork),
+                onOpenFullScreen = openLyricsSheet,
+                modifier = modifier,
+            )
+        }
+        val phonePlayer: @Composable (Modifier, (@Composable (Modifier) -> Unit)?) -> Unit =
+            { layoutModifier, lyricsSlot ->
+                if (layoutStyle == MusicPlayerLayoutStyle.ALTERNATIVE) {
+                    AlternativePlayerLayout(
+                        slots = slots,
+                        artworkSize = artworkSize,
+                        queueFraction = queueState::fraction,
+                        bottomInset = navBarPadding,
+                        modifier = layoutModifier,
+                        lyrics = lyricsSlot,
+                    )
+                } else {
+                    CompactPlayerLayout(
+                        slots = slots,
+                        artworkSize = artworkSize,
+                        queueFraction = queueState::fraction,
+                        bottomInset = navBarPadding,
+                        modifier = layoutModifier,
+                        lyrics = lyricsSlot,
                     )
                 }
-                CompactPlayerLayout(
-                    slots = slots,
-                    artworkSize = artworkSize,
-                    queueFraction = queueState::fraction,
-                    bottomInset = navBarPadding,
-                    modifier = pullUpQueue,
-                    lyrics = inPlaceLyrics.takeIf { lyricsInPlaceShown },
-                )
+            }
+        when (layout) {
+            MusicPlayerLayout.COMPACT -> {
+                phonePlayer(pullUpQueue, inPlaceLyrics.takeIf { lyricsInPlaceShown })
             }
 
             MusicPlayerLayout.PORTRAIT_LARGE -> {
-                CompactPlayerLayout(
-                    slots = slots,
-                    artworkSize = artworkSize,
-                    queueFraction = queueState::fraction,
-                    bottomInset = navBarPadding,
-                    modifier = Modifier.align(Alignment.TopCenter).widthIn(max = PortraitLargeMaxWidth).then(pullUpQueue),
+                phonePlayer(
+                    Modifier.align(Alignment.TopCenter).widthIn(max = PortraitLargeMaxWidth).then(pullUpQueue),
+                    null,
                 )
             }
 

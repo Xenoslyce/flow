@@ -8,6 +8,7 @@ import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.media3.common.Player
+import io.github.aedev.flow.data.local.MusicPlayerTitleAlign
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.ui.components.layout.navigation.LocalMediaNavigator
@@ -89,6 +90,7 @@ internal fun NowPlayingHeader(
     sheets: FullPlayerSheetState,
     artistScope: CoroutineScope,
     modifier: Modifier = Modifier,
+    titleAlign: MusicPlayerTitleAlign = MusicPlayerTitleAlign.START,
 ) {
     val navigator = LocalMediaNavigator.current
     MaterialTheme(colorScheme = controlScheme) {
@@ -114,6 +116,7 @@ internal fun NowPlayingHeader(
             onDownloadClick = { viewModel.downloadTrack() },
             onAddToPlaylist = { sheets.save = true },
             modifier = modifier,
+            titleAlign = titleAlign,
         )
     }
 }

@@ -72,3 +72,56 @@ internal fun CompactPlayerLayout(
         Spacer(modifier = Modifier.height(bottomInset + 16.dp))
     }
 }
+
+/**
+ * The Aurora-style phone layout: the title sits above the cover and the transport is grouped at the
+ * bottom. It draws the same slots as [CompactPlayerLayout], in a different order.
+ */
+@Composable
+internal fun AlternativePlayerLayout(
+    slots: NowPlayingSlots,
+    artworkSize: Dp,
+    queueFraction: () -> Float,
+    bottomInset: Dp,
+    modifier: Modifier = Modifier,
+    lyrics: (@Composable (Modifier) -> Unit)? = null,
+) {
+    val sidePadding = Modifier.padding(horizontal = PlayerHorizontalPadding)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier =
+            modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = (1f - queueFraction() / 0.4f).coerceIn(0f, 1f) },
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+        ) {
+            slots.topBar(Modifier.statusBarsPadding())
+            slots.header(sidePadding.padding(top = 12.dp))
+            Spacer(modifier = Modifier.weight(1f))
+            if (lyrics != null) {
+                lyrics(Modifier.fillMaxWidth().weight(1f))
+            } else {
+                slots.artwork(
+                    sidePadding
+                        .size(artworkSize)
+                        .graphicsLayer {
+                            val scale = 1f - queueFraction() * 0.10f
+                            scaleX = scale
+                            scaleY = scale
+                        },
+                )
+            }
+            Spacer(modifier = Modifier.weight(1f))
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        slots.progress(sidePadding)
+        Spacer(modifier = Modifier.height(12.dp))
+        slots.controls(sidePadding)
+        Spacer(modifier = Modifier.height(12.dp))
+        slots.actions(sidePadding)
+        Spacer(modifier = Modifier.height(bottomInset + 16.dp))
+    }
+}
