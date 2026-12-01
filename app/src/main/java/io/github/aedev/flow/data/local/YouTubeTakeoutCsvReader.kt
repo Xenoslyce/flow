@@ -54,6 +54,8 @@ internal class YouTubeTakeoutCsvBudget {
 internal class TakeoutCsvReader(
     private val reader: BufferedReader,
     private val budget: YouTubeTakeoutCsvBudget,
+    private val maxRecords: Int = MAX_CSV_RECORDS,
+    private val maxCharacters: Int = MAX_CSV_CHARACTERS,
 ) {
     private var charactersRead = 0
     private var recordsRead = 0
@@ -70,7 +72,7 @@ internal class TakeoutCsvReader(
         }
     }
 
-    fun rejectTargetAsUnsupported(): YouTubeTakeoutCsvContent.Unsupported = rejectAsUnsupported(MAX_CSV_CHARACTERS)
+    fun rejectTargetAsUnsupported(): YouTubeTakeoutCsvContent.Unsupported = rejectAsUnsupported(maxCharacters)
 
     fun rejectIgnoredAsUnsupported(): YouTubeTakeoutCsvContent.Unsupported = rejectAsUnsupported(MAX_IGNORED_CSV_CHARACTERS)
 
@@ -87,7 +89,7 @@ internal class TakeoutCsvReader(
     }
 
     private fun readRecord(): CsvRecordResult {
-        if (recordsRead >= MAX_CSV_RECORDS) {
+        if (recordsRead >= maxRecords) {
             if (readCharacter() == -1) return CsvRecordResult.End
             throw TakeoutCsvLimitExceededException()
         }
@@ -182,7 +184,7 @@ internal class TakeoutCsvReader(
         }
     }
 
-    private fun readCharacter(characterLimit: Int = MAX_CSV_CHARACTERS): Int {
+    private fun readCharacter(characterLimit: Int = maxCharacters): Int {
         if (pendingCharacter != NO_PENDING_CHARACTER) {
             return pendingCharacter.also { pendingCharacter = NO_PENDING_CHARACTER }
         }

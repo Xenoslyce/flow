@@ -137,6 +137,7 @@ profile_file	flow_neuro_cowatch_v1.json	main:data/recommendation/NeuroCoWatchSto
 profile_file	flow_neuro_neighbours_v1.json	main:data/recommendation/NeuroNeighbourStore.kt	PROFILE	private	Engine state.
 profile_file	flow_blocked_channel_names_v1.json	main:data/recommendation/BlockedChannelNameStore.kt	PROFILE	private	Names for the profile's blocked channels.
 profile_file	flow_music_brain_v1.json	main:data/recommendation/music/MusicBrainStorage.kt	PROFILE	private	The music brain.
+profile_file	flow_listen_imports_v1.bin	main:data/scrobble/history/ListenFingerprintStore.kt	PROFILE	private	Fork only: which imported plays the music brain already learned, so an export picked twice teaches nothing twice.
 profile_file	neuro_brain_before_v<N>.json	main:data/recommendation/NeuroStorage.kt	PROFILE	private	Brain copy before a migration; the delete is prefix-wide, so it needs the profile's own folder.
 profile_file	neuro/home_snapshots/	main:data/recommendation/snapshot/HomeSnapshotStore.kt	PROFILE	private	Records that profile's Home.
 profile_file	discord_tokens.enc	github:discord/DiscordTokenStore.kt	PROFILE	private	Personal OAuth tokens; the Keystore alias stays shared.

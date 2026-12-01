@@ -1,0 +1,228 @@
+package io.github.aedev.flow.data.scrobble.history
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import io.github.aedev.flow.data.local.TakeoutLike
+import io.github.aedev.flow.data.local.TakeoutWatch
+import io.github.aedev.flow.data.recommendation.music.FavouriteArtistCatalog
+import io.github.aedev.flow.data.recommendation.music.MusicBrain
+import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
+import io.github.aedev.flow.data.recommendation.music.MusicBrainImport
+import io.github.aedev.flow.data.scrobble.exactArtist
+import io.github.aedev.flow.data.scrobble.findScrobbledSong
+import io.github.aedev.flow.data.scrobble.matchKey
+import io.github.aedev.flow.data.scrobble.searchInRounds
+import io.github.aedev.flow.utils.PerformanceDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicInteger
+import javax.inject.Inject
+import javax.inject.Singleton
+
+sealed interface HistoryImportState {
+    data object Idle : HistoryImportState
+
+    data object Reading : HistoryImportState
+
+    data class Matching(
+        val done: Int,
+        val total: Int,
+    ) : HistoryImportState
+}
+
+/** What one import taught the music engine. */
+data class HistoryImportResult(
+    val plays: Int,
+    val known: Int,
+    val songs: Int,
+    val artists: Int,
+    val loved: Int,
+    val unreadable: Int,
+)
+
+/**
+ * Fork: teaches the music engine listening history from Last.fm exports and from a Google Takeout's
+ * YouTube Music plays and likes, through [MusicBrainImport].
+ */
+@Singleton
+class ListeningHistoryImport
+    @Inject
+    constructor(
+        @ApplicationContext private val context: Context,
+        private val engine: MusicBrainEngine,
+        private val catalog: FavouriteArtistCatalog,
+    ) {
+        private val prints = ListenFingerprintStore(context)
+        private val lock = Mutex()
+        private val _state = MutableStateFlow<HistoryImportState>(HistoryImportState.Idle)
+        val state: StateFlow<HistoryImportState> = _state.asStateFlow()
+
+        suspend fun importLastFm(uris: List<Uri>): Result<HistoryImportResult> =
+            lock.withLock {
+                try {
+                    _state.value = HistoryImportState.Reading
+                    runCatching {
+                        val batch = withContext(Dispatchers.IO) { readLastFm(uris) }
+                        learn(batch, searchSongs = true)
+                    }
+                } finally {
+                    _state.value = HistoryImportState.Idle
+                }
+            }
+
+        /** YouTube Music plays and likes from a Takeout; returns how many plays the engine learned. */
+        internal suspend fun learnTakeout(
+            watches: List<TakeoutWatch>,
+            likes: List<TakeoutLike>,
+        ): Int =
+            lock.withLock {
+                val batch = HistoryBatch()
+                watches.mapTo(batch.listens) {
+                    ImportedListen(
+                        it.channelName,
+                        it.title,
+                        it.watchedAt,
+                        HistorySource.YOUTUBE_MUSIC,
+                        it.videoId,
+                        it.channelId.ifBlank { null },
+                    )
+                }
+                likes.mapTo(batch.likes) {
+                    ImportedLike(
+                        it.channelName,
+                        it.title,
+                        it.likedAt,
+                        HistorySource.YOUTUBE_MUSIC,
+                        it.videoId,
+                        it.channelId.ifBlank { null },
+                    )
+                }
+                learn(batch, searchSongs = false).plays
+            }
+
+        private fun readLastFm(uris: List<Uri>): HistoryBatch {
+            val batch = HistoryBatch()
+            val reader = LastFmHistoryReader(batch)
+            for (uri in uris) {
+                val opened = context.contentResolver.openInputStream(uri)
+                if (opened == null) {
+                    batch.unreadable++
+                    continue
+                }
+                opened.use { reader.read(displayName(uri), it) }
+            }
+            reader.finish()
+            return batch
+        }
+
+        private suspend fun learn(
+            batch: HistoryBatch,
+            searchSongs: Boolean,
+        ): HistoryImportResult {
+            val now = System.currentTimeMillis()
+            val cache = HistoryKeyCache()
+            val earlier = prints.current().takeIf { it.importedPlays <= engine.totalPlays() } ?: ListenFingerprints()
+            val own = HistoryLearning.ownPlays(engine.ownTrackPlays(), cache)
+            val history = withContext(Dispatchers.Default) { HistoryDedupe.dedupe(batch.listens, earlier, own, now, cache) }
+            if (history.listens.isEmpty() && batch.likes.isEmpty()) {
+                return HistoryImportResult(0, history.known, 0, 0, 0, batch.unreadable)
+            }
+            val brain = withContext(Dispatchers.Default) { MusicBrainImport.replay(HistoryLearning.plays(history), now) }
+            for (like in batch.likes) {
+                MusicBrainImport.markLiked(
+                    brain,
+                    HistoryLearning.engineArtistKey(like.artist, like.artistId),
+                    HistoryKeys.displayArtist(like.artist),
+                )
+            }
+            var songs = 0
+            var artists = 0
+            if (searchSongs) {
+                val candidates = HistoryLearning.songCandidates(history, batch.likes, cache)
+                val artistNames = HistoryLearning.artistCandidates(brain).size
+                val total = candidates.size + artistNames
+                songs = findSongs(brain, candidates, total)
+                artists = findArtists(brain, done = candidates.size, total = total)
+            }
+            engine.mergeImportedHistory(brain)
+            prints.save(earlier.plus(history.keys, history.listens))
+            return HistoryImportResult(history.listens.size, history.known, songs, artists, batch.likes.size, batch.unreadable)
+        }
+
+        private suspend fun findSongs(
+            brain: MusicBrain,
+            candidates: List<SongCandidate>,
+            total: Int,
+        ): Int {
+            val done = AtomicInteger()
+            val found =
+                withContext(PerformanceDispatcher.networkIO) {
+                    searchInRounds(candidates) { candidate ->
+                        val artist = HistoryKeys.displayArtist(candidate.artist)
+                        val track = findScrobbledSong(artist, candidate.title)
+                        _state.value = HistoryImportState.Matching(done.incrementAndGet(), total)
+                        val credit = track?.artists?.firstOrNull { it.name.matchKey() == artist.matchKey() }
+                        track?.let { FoundSong(it.videoId, it.title, credit?.id, credit?.name ?: artist, it.thumbnailUrl) }
+                    }
+                }
+            val tracks = HistoryLearning.tracks(candidates, found)
+            candidates.zip(found).forEach { (candidate, song) ->
+                if (song?.artistId != null && HistoryLearning.sameSong(candidate, song)) {
+                    MusicBrainImport.rekeyArtist(
+                        brain,
+                        HistoryLearning.engineArtistKey(candidate.artist, null),
+                        song.artistId,
+                        song.artistName,
+                    )
+                }
+            }
+            MusicBrainImport.addTracks(brain, tracks)
+            return tracks.size
+        }
+
+        private suspend fun findArtists(
+            brain: MusicBrain,
+            done: Int,
+            total: Int,
+        ): Int {
+            val names = HistoryLearning.artistCandidates(brain)
+            val searched = AtomicInteger(done)
+            val found =
+                withContext(PerformanceDispatcher.networkIO) {
+                    searchInRounds(names) { name ->
+                        catalog.exactArtist(name).also { _state.value = HistoryImportState.Matching(searched.incrementAndGet(), total) }
+                    }
+                }
+            var rekeyed = 0
+            names.zip(found).forEach { (name, artist) ->
+                if (artist == null) return@forEach
+                MusicBrainImport.rekeyArtist(brain, HistoryLearning.engineArtistKey(name, null), artist.id, artist.name)
+                rekeyed++
+            }
+            return rekeyed
+        }
+
+        private fun displayName(uri: Uri): String =
+            runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+            }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+    }
+
+/** For BackupRepository, which Hilt does not build. */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface ListeningHistoryEntryPoint {
+    fun listeningHistoryImport(): ListeningHistoryImport
+}

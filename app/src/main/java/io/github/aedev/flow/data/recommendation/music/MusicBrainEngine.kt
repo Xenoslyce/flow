@@ -487,6 +487,38 @@ class MusicBrainEngine
             }
         }
 
+        /** Fork: counted plays in total, so a history import can tell whether its earlier plays are still here. */
+        internal suspend fun totalPlays(): Int {
+            ensureInitialized()
+            return mutex.withLock { brain.totalPlays }
+        }
+
+        /**
+         * Fork: folds listening history from other apps, replayed by [MusicBrainImport.replay], into the
+         * brain and saves at once. An import is the user's own request, so Deep Flow doesn't hold it back.
+         */
+        internal suspend fun mergeImportedHistory(imported: MusicBrain): MusicImportMerge {
+            ensureInitialized()
+            val merge =
+                mutex.withLock {
+                    MusicBrainImport.mergeInto(brain, imported, System.currentTimeMillis()).also { refreshHiddenArtistsLocked() }
+                }
+            pendingSaveJob?.cancel()
+            saveNow()
+            return merge
+        }
+
+        /** Fork: each song's latest counted plays, so a history import can leave out the plays Flow counted itself. */
+        internal suspend fun ownTrackPlays(): List<OwnTrackPlays> {
+            ensureInitialized()
+            return mutex.withLock {
+                brain.trackPlays.map { (trackId, stamps) ->
+                    val meta = brain.trackMeta[trackId]
+                    OwnTrackPlays(trackId, meta?.title.orEmpty(), meta?.artist.orEmpty(), stamps.toLongArray())
+                }
+            }
+        }
+
         suspend fun exportBrainToStream(out: OutputStream) {
             ensureInitialized()
             mutex.withLock { storage.save(brain) }
