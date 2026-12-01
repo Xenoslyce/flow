@@ -23,8 +23,13 @@ On top of upstream Flow, this fork adds:
 - **Track order in folders:** music folders play in disc and track order; the sort menu has Track number.
 - **Cover art for local songs:** a local song's menu > Find cover art. Covers come from MusicBrainz and the Cover Art Archive; your files aren't changed.
 - **Updates from this repository:** Settings > Check for Updates. The GitHub token row under it is only needed if this repository goes private.
+- **Better song recognition:** Music tab > Recognize music, or the Recognize song quick settings tile. Flow sends short growing samples and stops at the first match, retries on bad connections and server errors, and shows Open in links from song.link.
 
 Each build merges the newest upstream code first. Flow's own README is [here](../README.md).
+
+## Credits
+
+Song recognition improvements take ideas from [Audile](https://github.com/AudileTeam/Audile), Copyright (C) 2023-2026 Aleksey Saenko, GPL-3.0-or-later.
 
 ## License
 
