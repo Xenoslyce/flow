@@ -61,6 +61,9 @@ class BackupRulesTest {
             "flow_neuro_neighbours_v1.json",
             "flow_blocked_channel_names_v1.json",
             "flow_music_brain_v1.json",
+            "flow_podcasts_v1.json",
+            "flow_replay_state_v1.json",
+            "flow_music_title_topics_v1.json",
             "sync_identity",
             "linked_device",
             "linked_lan_met",
@@ -83,6 +86,9 @@ class BackupRulesTest {
             "music_home_cache_prefs",
             "fork_updates",
             "fork_recognition",
+            "fork_recognition_queue",
+            "fork_music_queues",
+            "fork_music_titles",
         )
 
     private fun includes(

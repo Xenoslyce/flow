@@ -20,6 +20,8 @@ internal object RestoredDataCleanup {
             "flow_neuro_cowatch_v1.json",
             "flow_neuro_neighbours_v1.json",
             "flow_music_brain_v1.json",
+            "flow_replay_state_v1.json",
+            "flow_music_title_topics_v1.json",
             "sync_identity.preferences_pb",
             "sync_brain_crdt.preferences_pb",
             "sync_music_brain_crdt.preferences_pb",
