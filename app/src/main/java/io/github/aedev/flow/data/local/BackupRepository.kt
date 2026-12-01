@@ -26,6 +26,7 @@ import io.github.aedev.flow.data.profile.RollbackPart
 import io.github.aedev.flow.data.profile.SlicePart
 import io.github.aedev.flow.data.profile.seedFor
 import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
+import io.github.aedev.flow.data.scrobble.history.ListeningHistoryEntryPoint
 import io.github.aedev.flow.innertube.YouTube
 import io.github.aedev.flow.notification.AutoBackupWorker
 import io.github.aedev.flow.platform.AppIconEntryPoint
@@ -147,6 +148,10 @@ class BackupRepository(
             saveLikes = ::saveImportedLikes,
             channelAvatar = ::fetchChannelAvatar,
             learnFromHistory = ::bootstrapNeuroFromImportedHistory,
+            learnMusic =
+                EntryPointAccessors
+                    .fromApplication(context.applicationContext, ListeningHistoryEntryPoint::class.java)
+                    .listeningHistoryImport()::learnTakeout,
         )
     }
 

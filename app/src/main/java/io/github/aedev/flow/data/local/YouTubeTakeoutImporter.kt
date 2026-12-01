@@ -46,6 +46,8 @@ internal class YouTubeTakeoutImporter(
     private val saveLikes: suspend (List<TakeoutLike>) -> Int,
     private val channelAvatar: suspend (String) -> String,
     private val learnFromHistory: suspend (Collection<VideoHistoryEntry>) -> Unit,
+    // Fork: YouTube Music plays and likes for the music engine; returns how many plays it learned.
+    private val learnMusic: suspend (List<TakeoutWatch>, List<TakeoutLike>) -> Int = { _, _ -> 0 },
 ) {
     private class Found {
         val subscriptions = mutableListOf<YouTubeTakeoutSubscription>()
@@ -59,6 +61,7 @@ internal class YouTubeTakeoutImporter(
         val musicVideoIds = HashSet<String>()
         val watchedVideoIds = HashSet<String>()
         val adVideoIds = HashSet<String>()
+        val musicWatches = mutableListOf<TakeoutWatch>()
     }
 
     suspend fun import(
@@ -99,6 +102,7 @@ internal class YouTubeTakeoutImporter(
                     )
                 if (counts.all { it == 0 }) return@withContext Result.failure(Exception("no_content"))
                 if (found.watches > 0) runCatching { learnFromHistory(found.learnable.values) }
+                val musicPlays = runCatching { learnMusic(found.musicWatches, found.likes.orEmpty().filter { it.isMusic }) }.getOrDefault(0)
 
                 Result.success(
                     buildList {
@@ -119,6 +123,7 @@ internal class YouTubeTakeoutImporter(
                         if (likesImported > 0) add(context.getString(R.string.import_takeout_part_likes, likesImported))
                         if (searchesImported > 0) add(plural(R.plurals.import_takeout_part_searches, searchesImported))
                         if (adsRemoved > 0) add(plural(R.plurals.import_takeout_part_ads_removed, adsRemoved))
+                        if (musicPlays > 0) add(plural(R.plurals.import_takeout_part_music_engine, musicPlays))
                     }.joinToString(", "),
                 )
             } catch (e: Exception) {
@@ -167,6 +172,7 @@ internal class YouTubeTakeoutImporter(
                         onProgress?.invoke(context.getString(R.string.import_takeout_step_history), 0, 0)
                         readActivity(zip, keepWatches = true)?.let { activity ->
                             activity.watches.chunked(WATCH_BATCH).forEach { saveWatches(it, found) }
+                            activity.watches.filterTo(found.musicWatches) { it.isMusic }
                             found.searches += activity.searches
                         }
                     }

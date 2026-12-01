@@ -2248,6 +2248,10 @@
         <item quantity="one">%d ad removed from history</item>
         <item quantity="other">%d ads removed from history</item>
     </plurals>
+    <plurals name="import_takeout_part_music_engine">
+        <item quantity="one">%d YouTube Music play learned for recommendations</item>
+        <item quantity="other">%d YouTube Music plays learned for recommendations</item>
+    </plurals>
     <string name="import_yt_playlist">Import YouTube Playlist</string>
     <string name="import_yt_playlist_desc">Import a playlist from YouTube Takeout CSV (Playlist-&lt;name&gt;.csv).</string>
     <string name="import_yt_watch_later">Import Watch Later</string>

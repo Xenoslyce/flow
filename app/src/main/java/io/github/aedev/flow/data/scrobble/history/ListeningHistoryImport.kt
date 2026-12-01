@@ -105,8 +105,9 @@ class ListeningHistoryImport
         internal suspend fun learnTakeout(
             watches: List<TakeoutWatch>,
             likes: List<TakeoutLike>,
-        ): Int =
-            lock.withLock {
+        ): Int {
+            if (watches.isEmpty() && likes.isEmpty()) return 0
+            return lock.withLock {
                 val batch = HistoryBatch()
                 watches.mapTo(batch.listens) {
                     ImportedListen(
@@ -130,6 +131,7 @@ class ListeningHistoryImport
                 }
                 learn(batch, searchSongs = false).plays
             }
+        }
 
         private fun readLastFm(uris: List<Uri>): HistoryBatch {
             val batch = HistoryBatch()
