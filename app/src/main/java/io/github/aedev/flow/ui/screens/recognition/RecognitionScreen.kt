@@ -1,6 +1,10 @@
 package io.github.aedev.flow.ui.screens.recognition
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.media.projection.MediaProjectionManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -50,6 +54,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -74,6 +80,7 @@ import coil3.compose.AsyncImage
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.recognition.RecognitionResult
 import io.github.aedev.flow.data.recognition.RecognitionStatus
+import io.github.aedev.flow.data.recognition.audio.RecognitionAudioSource
 import io.github.aedev.flow.data.recognition.odesli.LinkPlatform
 import io.github.aedev.flow.data.recognition.odesli.ServiceLink
 import io.github.aedev.flow.ui.components.layout.LocalFlowBottomInsets
@@ -101,7 +108,11 @@ fun RecognitionScreen(
     val status by viewModel.status.collectAsStateWithLifecycle()
     val links by viewModel.links.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
+    val projectionManager =
+        remember { context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager }
     var hasPermission by remember { mutableStateOf(viewModel.hasRecordPermission()) }
+    var useDeviceAudio by remember { mutableStateOf(false) }
     val permissionLauncher =
         rememberLauncherForActivityResult(
             ActivityResultContracts.RequestPermission(),
@@ -109,8 +120,27 @@ fun RecognitionScreen(
             hasPermission = granted
             if (granted) viewModel.startRecognition()
         }
+    val projectionLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (
+                result.resultCode == Activity.RESULT_OK &&
+                result.data != null &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+            ) {
+                projectionManager
+                    ?.getMediaProjection(result.resultCode, result.data!!)
+                    ?.let { viewModel.startRecognition(RecognitionAudioSource.DeviceAudio(it)) }
+            }
+        }
 
     fun start() {
+        if (useDeviceAudio && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            projectionManager
+                ?.createScreenCaptureIntent()
+                ?.let(projectionLauncher::launch)
+                ?: viewModel.startRecognition()
+            return
+        }
         if (hasPermission) {
             viewModel.startRecognition()
         } else {
@@ -163,7 +193,11 @@ fun RecognitionScreen(
             ) {
                 when (state) {
                     is RecognitionStatus.Ready -> {
-                        RecognitionIdle(onStart = ::start)
+                        RecognitionIdle(
+                            onStart = ::start,
+                            useDeviceAudio = useDeviceAudio,
+                            onDeviceAudioChange = { useDeviceAudio = it },
+                        )
                     }
 
                     is RecognitionStatus.Listening -> {
@@ -259,7 +293,11 @@ private fun RecognitionMicButton(
 }
 
 @Composable
-private fun RecognitionIdle(onStart: () -> Unit) {
+private fun RecognitionIdle(
+    onStart: () -> Unit,
+    useDeviceAudio: Boolean,
+    onDeviceAudioChange: (Boolean) -> Unit,
+) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(28.dp),
@@ -271,6 +309,19 @@ private fun RecognitionIdle(onStart: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
         )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.recognition_phone_audio),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Switch(checked = useDeviceAudio, onCheckedChange = onDeviceAudioChange)
+            }
+        }
     }
 }
 

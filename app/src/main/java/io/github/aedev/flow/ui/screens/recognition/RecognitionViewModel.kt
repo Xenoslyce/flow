@@ -10,6 +10,7 @@ import io.github.aedev.flow.data.recognition.RecognitionHistoryRepository
 import io.github.aedev.flow.data.recognition.RecognitionResult
 import io.github.aedev.flow.data.recognition.RecognitionSettings
 import io.github.aedev.flow.data.recognition.RecognitionStatus
+import io.github.aedev.flow.data.recognition.audio.RecognitionAudioSource
 import io.github.aedev.flow.data.recognition.odesli.OdesliClient
 import io.github.aedev.flow.data.recognition.odesli.ServiceLink
 import kotlinx.coroutines.Dispatchers
@@ -50,9 +51,9 @@ class RecognitionViewModel
 
         fun hasRecordPermission(): Boolean = recognitionRepository.hasRecordPermission()
 
-        fun startRecognition() {
+        fun startRecognition(source: RecognitionAudioSource = RecognitionAudioSource.Microphone) {
             if (recognitionJob?.isActive == true) return
-            recognitionJob = viewModelScope.launch { recognitionRepository.recognize() }
+            recognitionJob = viewModelScope.launch { recognitionRepository.recognize(source) }
         }
 
         fun cancel() {

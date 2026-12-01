@@ -7,6 +7,7 @@ import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.recognition.audio.PcmCapture
+import io.github.aedev.flow.data.recognition.audio.RecognitionAudioSource
 import io.github.aedev.flow.data.recognition.provider.RemoteResult
 import io.github.aedev.flow.data.recognition.provider.ShazamProvider
 import io.github.aedev.flow.data.recognition.provider.recognizeUntilFirstMatch
@@ -49,9 +50,9 @@ class MusicRecognitionRepository
             if (_status.value is RecognitionStatus.Success) _status.value = RecognitionStatus.Success(result)
         }
 
-        suspend fun recognize(): RecognitionStatus =
+        suspend fun recognize(source: RecognitionAudioSource = RecognitionAudioSource.Microphone): RecognitionStatus =
             withContext(Dispatchers.IO) {
-                if (!hasRecordPermission()) {
+                if (source is RecognitionAudioSource.Microphone && !hasRecordPermission()) {
                     return@withContext RecognitionStatus
                         .Error(context.getString(R.string.recognition_mic_required))
                         .also { _status.value = it }
@@ -61,7 +62,7 @@ class MusicRecognitionRepository
                 try {
                     val remote =
                         recognizeUntilFirstMatch(
-                            samples = pcmCapture.capture(shazamProvider.scheme),
+                            samples = pcmCapture.capture(shazamProvider.scheme, source),
                             provider = shazamProvider,
                             onFirstSample = { _status.value = RecognitionStatus.Processing },
                         )
