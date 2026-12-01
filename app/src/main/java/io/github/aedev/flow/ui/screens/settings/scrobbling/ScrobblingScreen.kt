@@ -89,6 +89,7 @@ internal fun ScrobblingScreen(
                     )
                 }
                 if (service == ScrobbleService.LASTFM) {
+                    historyImport()
                     switch(ScrobblingIndex.ownKey, settings.ownKeyEnabled, { viewModel.setOwnKeys(it, settings.ownKeys) })
                     if (settings.ownKeyEnabled) {
                         nav(

@@ -45,6 +45,8 @@ internal object ScrobblingIndex {
 
     val ownKey = entry("own_key", R.string.scrobbling_own_key, R.string.scrobbling_lastfm, R.string.scrobbling_own_key_summary)
     val ownKeyValues = entry("own_key_values", R.string.scrobbling_own_key_values, R.string.scrobbling_lastfm)
+    val historyImport =
+        entry("history_import", R.string.scrobbling_history_import, R.string.scrobbling_lastfm, R.string.scrobbling_history_import_summary)
     val nowPlaying =
         entry("now_playing", R.string.scrobbling_now_playing, R.string.scrobbling_options, R.string.scrobbling_now_playing_summary)
     val sendLikes = entry("send_likes", R.string.scrobbling_send_likes, R.string.scrobbling_options, R.string.scrobbling_send_likes_summary)
@@ -55,5 +57,5 @@ internal object ScrobblingIndex {
 
     val all =
         ScrobbleService.entries.map(::account) + ScrobbleService.entries.map(::import) +
-            listOf(ownKey, ownKeyValues, addWebhook, nowPlaying, sendLikes, local, sendNow)
+            listOf(ownKey, ownKeyValues, historyImport, addWebhook, nowPlaying, sendLikes, local, sendNow)
 }

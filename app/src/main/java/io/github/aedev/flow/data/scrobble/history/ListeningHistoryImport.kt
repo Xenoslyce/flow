@@ -3,6 +3,7 @@ package io.github.aedev.flow.data.scrobble.history
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -17,11 +18,15 @@ import io.github.aedev.flow.data.scrobble.exactArtist
 import io.github.aedev.flow.data.scrobble.findScrobbledSong
 import io.github.aedev.flow.data.scrobble.matchKey
 import io.github.aedev.flow.data.scrobble.searchInRounds
+import io.github.aedev.flow.di.ApplicationScope
 import io.github.aedev.flow.utils.PerformanceDispatcher
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -38,6 +43,12 @@ sealed interface HistoryImportState {
         val done: Int,
         val total: Int,
     ) : HistoryImportState
+
+    data class Done(
+        val result: HistoryImportResult,
+    ) : HistoryImportState
+
+    data object Failed : HistoryImportState
 }
 
 /** What one import taught the music engine. */
@@ -59,6 +70,7 @@ class ListeningHistoryImport
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
+        @ApplicationScope private val scope: CoroutineScope,
         private val engine: MusicBrainEngine,
         private val catalog: FavouriteArtistCatalog,
     ) {
@@ -67,17 +79,26 @@ class ListeningHistoryImport
         private val _state = MutableStateFlow<HistoryImportState>(HistoryImportState.Idle)
         val state: StateFlow<HistoryImportState> = _state.asStateFlow()
 
-        suspend fun importLastFm(uris: List<Uri>): Result<HistoryImportResult> =
+        /** Runs on past the screen that started it, since matching songs can take minutes. */
+        fun startLastFm(uris: List<Uri>) {
+            if (uris.isEmpty() || lock.isLocked) return
+            scope.launch { importLastFm(uris) }
+        }
+
+        private suspend fun importLastFm(uris: List<Uri>) =
             lock.withLock {
-                try {
-                    _state.value = HistoryImportState.Reading
-                    runCatching {
+                _state.value = HistoryImportState.Reading
+                _state.value =
+                    try {
                         val batch = withContext(Dispatchers.IO) { readLastFm(uris) }
-                        learn(batch, searchSongs = true)
+                        HistoryImportState.Done(learn(batch, searchSongs = true))
+                    } catch (e: CancellationException) {
+                        _state.value = HistoryImportState.Idle
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Last.fm history import failed", e)
+                        HistoryImportState.Failed
                     }
-                } finally {
-                    _state.value = HistoryImportState.Idle
-                }
             }
 
         /** YouTube Music plays and likes from a Takeout; returns how many plays the engine learned. */
@@ -218,6 +239,10 @@ class ListeningHistoryImport
                     if (cursor.moveToFirst()) cursor.getString(0) else null
                 }
             }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+
+        private companion object {
+            const val TAG = "ListeningHistoryImport"
+        }
     }
 
 /** For BackupRepository, which Hilt does not build. */

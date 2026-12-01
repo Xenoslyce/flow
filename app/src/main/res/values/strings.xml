@@ -5502,6 +5502,39 @@
     </plurals>
     <string name="scrobbling_import_none">No new artists to add</string>
     <string name="scrobbling_import_failed">Could not read your top artists</string>
+    <string name="scrobbling_history_import">Import Last.fm history</string>
+    <string name="scrobbling_history_import_summary">Teaches your music recommendations from a Last.fm export. Pick the scrobbles file and the loved tracks file, CSV or JSON</string>
+    <string name="scrobbling_history_import_reading">Reading your files…</string>
+    <string name="scrobbling_history_import_failed">Could not import those files</string>
+    <string name="scrobbling_history_import_nothing">Nothing new in those files</string>
+    <plurals name="scrobbling_history_import_matching">
+        <item quantity="one">Matching %1$d of %2$d song and artist</item>
+        <item quantity="other">Matching %1$d of %2$d songs and artists</item>
+    </plurals>
+    <plurals name="scrobbling_history_import_plays">
+        <item quantity="one">%d new play learned</item>
+        <item quantity="other">%d new plays learned</item>
+    </plurals>
+    <plurals name="scrobbling_history_import_songs">
+        <item quantity="one">%d song found</item>
+        <item quantity="other">%d songs found</item>
+    </plurals>
+    <plurals name="scrobbling_history_import_artists">
+        <item quantity="one">%d artist matched</item>
+        <item quantity="other">%d artists matched</item>
+    </plurals>
+    <plurals name="scrobbling_history_import_loved">
+        <item quantity="one">%d loved track</item>
+        <item quantity="other">%d loved tracks</item>
+    </plurals>
+    <plurals name="scrobbling_history_import_known">
+        <item quantity="one">%d play already imported</item>
+        <item quantity="other">%d plays already imported</item>
+    </plurals>
+    <plurals name="scrobbling_history_import_unreadable">
+        <item quantity="one">%d file could not be opened</item>
+        <item quantity="other">%d files could not be opened</item>
+    </plurals>
     <string name="scrobbling_webhooks">Webhooks</string>
     <string name="scrobbling_webhooks_footer">Each listen is posted as JSON in Web Scrobbler\'s webhook format. Addresses stay on this device.</string>
     <string name="scrobbling_webhook_add">Add webhook</string>
