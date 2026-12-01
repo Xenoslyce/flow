@@ -1,4 +1,3 @@
-// Adapted from Audile (https://github.com/AudileTeam/Audile), Copyright (C) 2023-2026 Aleksey Saenko, GPL-3.0-or-later.
 package io.github.aedev.flow.data.recognition.provider
 
 import io.github.aedev.flow.data.recognition.audio.PcmSlice
