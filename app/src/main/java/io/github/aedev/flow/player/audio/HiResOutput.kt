@@ -10,6 +10,8 @@ import androidx.core.content.edit
 import androidx.media3.common.Format
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
@@ -82,5 +84,47 @@ internal class HiResAudioRenderer(
             mediaFormat.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
         }
         return mediaFormat
+    }
+}
+
+/** Puts [HiResAudioRenderer] in the platform decoder's place when [floatOutput] is on. */
+@OptIn(UnstableApi::class)
+internal open class HiResRenderersFactory(
+    context: Context,
+    private val floatOutput: Boolean,
+) : DefaultRenderersFactory(context) {
+    override fun buildAudioRenderers(
+        context: Context,
+        extensionRendererMode: Int,
+        mediaCodecSelector: MediaCodecSelector,
+        enableDecoderFallback: Boolean,
+        audioSink: AudioSink,
+        eventHandler: Handler,
+        eventListener: AudioRendererEventListener,
+        out: ArrayList<Renderer>,
+    ) {
+        super.buildAudioRenderers(
+            context,
+            extensionRendererMode,
+            mediaCodecSelector,
+            enableDecoderFallback,
+            audioSink,
+            eventHandler,
+            eventListener,
+            out,
+        )
+        if (!floatOutput) return
+        val index = out.indexOfFirst { it.javaClass == MediaCodecAudioRenderer::class.java }
+        if (index < 0) return
+        out[index] =
+            HiResAudioRenderer(
+                context,
+                codecAdapterFactory,
+                mediaCodecSelector,
+                enableDecoderFallback,
+                eventHandler,
+                eventListener,
+                audioSink,
+            )
     }
 }

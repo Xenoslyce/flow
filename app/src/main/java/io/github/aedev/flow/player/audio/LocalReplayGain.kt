@@ -10,6 +10,7 @@ import androidx.media3.container.MdtaMetadataEntry
 import androidx.media3.extractor.metadata.id3.InternalFrame
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import androidx.media3.extractor.metadata.vorbis.VorbisComment
+import io.github.aedev.flow.data.localmedia.LocalMediaIds
 
 /**
  * [ReplayGain] for the file a player is playing, from the tags its extractor read: Vorbis comments
@@ -32,6 +33,16 @@ class LocalReplayGain {
         }
         return ReplayGain.gainDb(tags, settings, shuffled = player.shuffleModeEnabled)
     }
+
+    /** Only files on this device: they have no YouTube level, so their own tags stand in for it. */
+    fun localFileGainDb(
+        player: Player,
+        settings: ReplayGainSettings,
+    ): Float? =
+        player.currentMediaItem
+            ?.mediaId
+            ?.takeIf(LocalMediaIds::isLocal)
+            ?.let { gainDb(player, settings) }
 
     companion object {
         private const val ID3_USER_TEXT = "TXXX"

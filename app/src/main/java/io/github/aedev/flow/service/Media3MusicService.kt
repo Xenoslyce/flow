@@ -79,8 +79,8 @@ import io.github.aedev.flow.player.PlaybackPriority
 import io.github.aedev.flow.player.PlaylistQueueOrder
 import io.github.aedev.flow.player.audio.AudioSessionAnnouncer
 import io.github.aedev.flow.player.audio.AudioSessionRegistry
-import io.github.aedev.flow.player.audio.HiResAudioRenderer
 import io.github.aedev.flow.player.audio.HiResOutputSetting
+import io.github.aedev.flow.player.audio.HiResRenderersFactory
 import io.github.aedev.flow.player.audio.LocalReplayGain
 import io.github.aedev.flow.player.audio.LoudnessGain
 import io.github.aedev.flow.player.audio.eq.EqualizerAudioProcessor
@@ -415,12 +415,7 @@ class Media3MusicService : MediaLibraryService() {
             player.currentMediaItem
                 ?.mediaId
                 ?.takeIf { loudnessNormalizationEnabled && !LocalMediaIds.isLocal(it) }
-        // Files on this device have no YouTube level; their own ReplayGain tags stand in for it.
-        val localGainDb =
-            player.currentMediaItem
-                ?.mediaId
-                ?.takeIf { loudnessNormalizationEnabled && LocalMediaIds.isLocal(it) }
-                ?.let { localReplayGain.gainDb(player, replayGain.settings.value) }
+        val localGainDb = if (loudnessNormalizationEnabled) localReplayGain.localFileGainDb(player, replayGain.settings.value) else null
         val gainDb =
             localGainDb
                 ?: mediaId?.let { MusicPlayerUtils.cachedLoudnessGainDb(it) ?: downloadUtil.knownDownloadedLoudnessGainDb(it) }
@@ -560,7 +555,7 @@ class Media3MusicService : MediaLibraryService() {
     }
 
     private fun musicRenderers(processor: EqualizerAudioProcessor) =
-        object : androidx.media3.exoplayer.DefaultRenderersFactory(this) {
+        object : HiResRenderersFactory(this, floatOutput) {
             override fun buildAudioSink(
                 context: android.content.Context,
                 enableFloatOutput: Boolean,
@@ -572,41 +567,6 @@ class Media3MusicService : MediaLibraryService() {
                     // Fork: hi-res output, off unless switched on in the audio settings.
                     .setEnableFloatOutput(floatOutput)
                     .build()
-
-            override fun buildAudioRenderers(
-                context: android.content.Context,
-                extensionRendererMode: Int,
-                mediaCodecSelector: androidx.media3.exoplayer.mediacodec.MediaCodecSelector,
-                enableDecoderFallback: Boolean,
-                audioSink: androidx.media3.exoplayer.audio.AudioSink,
-                eventHandler: android.os.Handler,
-                eventListener: androidx.media3.exoplayer.audio.AudioRendererEventListener,
-                out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>,
-            ) {
-                super.buildAudioRenderers(
-                    context,
-                    extensionRendererMode,
-                    mediaCodecSelector,
-                    enableDecoderFallback,
-                    audioSink,
-                    eventHandler,
-                    eventListener,
-                    out,
-                )
-                if (!floatOutput) return
-                val index = out.indexOfFirst { it.javaClass == androidx.media3.exoplayer.audio.MediaCodecAudioRenderer::class.java }
-                if (index < 0) return
-                out[index] =
-                    HiResAudioRenderer(
-                        context,
-                        codecAdapterFactory,
-                        mediaCodecSelector,
-                        enableDecoderFallback,
-                        eventHandler,
-                        eventListener,
-                        audioSink,
-                    )
-            }
         }.setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
 
     private fun initializePlayer() {
@@ -909,20 +869,11 @@ class Media3MusicService : MediaLibraryService() {
     private var learnScrobbled = false
     private var scrobbleCheck: Job? = null
 
-    /**
-     * What a listen scrobbles as: the song itself, or for a video from a video list, which never
-     * scrobbles (#1657), the video read as a song when the viewer marked it or its channel as music.
-     */
-    private fun scrobbleTrack(
-        track: MusicTrack?,
-        fromVideoList: Boolean,
-    ): MusicTrack? = if (fromVideoList) track?.let(musicOverrides::songIfMarked) else track
-
     /** Queues the scrobble the moment the listen counts, so a process killed later in the song cannot lose it. */
     private fun scheduleScrobbleCheck() {
         scrobbleCheck?.cancel()
         if (learnScrobbled || learnPlayingSinceMs < 0) return
-        val track = scrobbleTrack(learnTrack, learnFromVideoList)?.takeIf { it.videoId == learnMediaId } ?: return
+        val track = musicOverrides.scrobbleTrack(learnTrack, learnFromVideoList)?.takeIf { it.videoId == learnMediaId } ?: return
         val durationMs = if (track.duration > 0) track.duration.toLong() * 1000 else learnDurationMs
         val thresholdMs = ScrobbleRules.thresholdMs(durationMs) ?: return
         val playedMs = learnPlayedMs + (android.os.SystemClock.elapsedRealtime() - learnPlayingSinceMs)
@@ -937,7 +888,7 @@ class Media3MusicService : MediaLibraryService() {
 
     /** Once per listen, when it really starts playing rather than when the item merely loads. */
     private fun announceNowPlaying() {
-        val track = scrobbleTrack(learnTrack, learnFromVideoList)?.takeIf { it.videoId == learnMediaId } ?: return
+        val track = musicOverrides.scrobbleTrack(learnTrack, learnFromVideoList)?.takeIf { it.videoId == learnMediaId } ?: return
         if (learnAnnounced) return
         learnAnnounced = true
         val durationMs = if (track.duration > 0) track.duration.toLong() * 1000 else learnDurationMs
@@ -1027,7 +978,7 @@ class Media3MusicService : MediaLibraryService() {
         learnPlayedMs = 0L
         if (fromVideoList) {
             Log.d(TAG, "listen finalize skipped: $mediaId is a video from a video list (#1657)")
-            val marked = scrobbleTrack(pinnedTrack?.takeIf { it.videoId == mediaId }, fromVideoList = true)
+            val marked = musicOverrides.scrobbleTrack(pinnedTrack?.takeIf { it.videoId == mediaId }, fromVideoList = true)
             val markedDurationMs = marked?.let { if (it.duration > 0) it.duration.toLong() * 1000 else pinnedDurationMs } ?: 0L
             if (marked != null && !alreadyScrobbled && markedDurationMs > 0) {
                 scrobbler.onListened(marked, markedDurationMs, playedMs, startedAtMs)

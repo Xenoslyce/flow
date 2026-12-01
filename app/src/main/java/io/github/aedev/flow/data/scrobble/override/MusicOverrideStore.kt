@@ -46,6 +46,15 @@ class MusicOverrideStore internal constructor(
     fun songIfMarked(track: MusicTrack): MusicTrack? =
         if (overrides.value.marks(track.videoId, track.channelId)) VideoAsSong.song(track) else null
 
+    /**
+     * What a listen scrobbles as: the song itself, or for a video from a video list, which never
+     * scrobbles (#1657), the video read as a song when it or its channel is marked.
+     */
+    fun scrobbleTrack(
+        track: MusicTrack?,
+        fromVideoList: Boolean,
+    ): MusicTrack? = if (fromVideoList) track?.let(::songIfMarked) else track
+
     suspend fun setVideo(
         video: MarkedVideo,
         marked: Boolean,
