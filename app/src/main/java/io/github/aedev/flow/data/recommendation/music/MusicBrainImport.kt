@@ -13,7 +13,6 @@ internal class ImportedPlay(
     val thumbnail: String = "",
 )
 
-/** A song's latest counted plays as the engine keeps them. */
 internal class OwnTrackPlays(
     val trackId: String,
     val title: String,
@@ -31,7 +30,6 @@ internal class ImportedTrack(
     val stamps: List<Long>,
 )
 
-/** What one import changed in the engine. */
 internal data class MusicImportMerge(
     val newArtists: Int,
     val plays: Int,
@@ -160,7 +158,6 @@ internal object MusicBrainImport {
         }
     }
 
-    /** The other artist of a co-listening edge that has [artist] on one side; null when it doesn't. */
     private fun otherSide(
         pairKey: String,
         artist: String,
@@ -176,7 +173,6 @@ internal object MusicBrainImport {
         return null
     }
 
-    /** How much an imported score counts after [ageMs] without a play. */
     fun ageWeight(ageMs: Long): Double {
         val days = ageMs.coerceAtLeast(0L).toDouble() / DAY_MS
         if (days <= FULL_WEIGHT_DAYS) return 1.0

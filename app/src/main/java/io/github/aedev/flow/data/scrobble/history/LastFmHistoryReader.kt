@@ -170,7 +170,6 @@ internal class LastFmHistoryReader(
                 add(row.getOrNull(artistColumn).orEmpty(), row.getOrNull(titleColumn).orEmpty(), at, loved)
             }
         } catch (_: IllegalArgumentException) {
-            // Past the size limits: what was read before stays.
         }
     }
 
