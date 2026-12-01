@@ -1,13 +1,14 @@
 package io.github.aedev.flow.data.recognition.audio
 
-import android.annotation.RequiresApi
 import android.annotation.SuppressLint
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.os.Build
+import androidx.annotation.RequiresApi
 import io.github.aedev.flow.data.recognition.provider.RecordingScheme
 import io.github.aedev.flow.data.recognition.provider.SliceSpec
 import kotlinx.coroutines.Dispatchers
@@ -142,9 +143,10 @@ class PcmCapture
             AudioRecord
                 .Builder()
                 .setAudioPlaybackCaptureConfiguration(
-                    projection
-                        .createAudioPlaybackCaptureConfiguration()
-                        .addMatchingUsage(AudioAttributes.USAGE_MEDIA),
+                    AudioPlaybackCaptureConfiguration
+                        .Builder(projection)
+                        .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+                        .build(),
                 ).setAudioFormat(
                     AudioFormat
                         .Builder()

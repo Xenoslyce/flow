@@ -7,7 +7,6 @@
 package io.github.aedev.flow.data.recommendation.musictitles
 
 import io.github.aedev.flow.data.recommendation.NeuroTokenizer
-import io.github.aedev.flow.data.recommendation.NeuroTokenizer.WHITESPACE_REGEX
 
 /**
  * Pure, Android-free view of song titles as topic keys. The keys come from the app's [NeuroTokenizer], so a
@@ -28,6 +27,7 @@ internal class MusicTitleTopicOverlay(
         const val REPEAT_MIN_TITLES = 3
         const val MAX_TITLES = 24
         const val MAX_TITLE_CHARS = 200
+        private val WHITESPACE_REGEX = Regex("\\s+")
     }
 
     /** Stable, case-folded store key for a title; null when it has no usable text. */
