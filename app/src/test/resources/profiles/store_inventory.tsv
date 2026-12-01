@@ -5,6 +5,7 @@ prefs_datastore	app_font	main:data/local/AppFontPreferences.kt	PROFILE	settings	
 prefs_datastore	audio_settings	main:data/local/AudioSettingsPersistence.kt	PROFILE	settings	Equalizer, music pitch and speed; backed up and synced as a setting.
 prefs_datastore	app_ui_mode	main:data/local/AppUiModePreferences.kt	DEVICE	-	TV or phone is a property of the hardware.
 prefs_datastore	local_media	main:data/localmedia/LocalMediaPreferences.kt	DEVICE	-	Describes the device's media folders.
+prefs_datastore	fork_updates	main:data/update/fork/ForkUpdates.kt	DEVICE	-	Fork only: the optional GitHub token for updates from the fork; never backed up or synced. Migrated from the SharedPreferences file of the same name.
 prefs_datastore	subscriptions	main:data/local/SubscriptionRepository.kt	PROFILE	library	Followed channels.
 prefs_datastore	liked_videos	main:data/local/LikedVideosRepository.kt	PROFILE	library	Likes.
 prefs_datastore	playlists	main:data/music/PlaylistRepository.kt	PROFILE	library	Music playlists.
@@ -38,7 +39,6 @@ shared_prefs	flow_language_prefs	main:utils/AppLanguageManager.kt	DEVICE	-	App l
 shared_prefs	flow_crash_prefs	main:utils/FlowCrashHandler.kt	DEVICE	-	Crash reports.
 shared_prefs	music_home_cache_prefs	main:data/recommendation/MusicRecommendationAlgorithm.kt	CACHE	-	Freshness of the music home rows, which sit in each profile's database; suffixed per profile.
 shared_prefs	flow_file_tombstones	main:data/video/VideoDownloadManager.kt	DEVICE	-	Deleted download paths.
-shared_prefs	fork_updates	main:data/update/fork/ForkUpdates.kt	DEVICE	-	Fork only: the GitHub token for updates from the private build; never backed up or synced.
 shared_prefs	fork_audio	main:player/audio/HiResOutput.kt	DEVICE	-	Fork only: the hi-res float output switch, read when the music player starts; never backed up or synced.
 room_database	flow_database	main:data/local/AppDatabase.kt	PROFILE	library	Default's database; also the device database for the download tables. Other profiles open their own file of the same class.
 room_database	linked_devices	main:sync2/data/LinkedDatabaseModule.kt	DEVICE	-	Linked-devices group, roster and read positions; the group belongs to the device. Never backed up.

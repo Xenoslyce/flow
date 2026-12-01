@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.update.fork.ForkUpdateAuth
@@ -33,9 +34,10 @@ import io.github.aedev.flow.ui.components.settings.SettingsGroupScope
 import io.github.aedev.flow.ui.components.shared.FlowAlertDialog
 import io.github.aedev.flow.ui.components.shared.FlowNavRow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** Fork: the row under Check for updates that holds the GitHub token the private fork's releases need. */
+/** Fork: the row under Check for updates that holds an optional GitHub token, needed only if the fork goes private. */
 internal fun SettingsGroupScope.forkUpdateTokenRow() {
     row("home.fork_update_token") { shape -> ForkUpdateTokenRow(shape) }
 }
@@ -48,7 +50,9 @@ class ForkUpdateTokenViewModel
     ) : ViewModel() {
         val hasToken: StateFlow<Boolean> = auth.hasToken
 
-        fun save(token: String?) = auth.setToken(token)
+        fun save(token: String?) {
+            viewModelScope.launch { auth.setToken(token) }
+        }
     }
 
 @Composable

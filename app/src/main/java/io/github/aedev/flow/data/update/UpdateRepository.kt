@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-// Fork: releases come from the private fork, signed in with the token from ForkUpdateAuth.
+// Fork: releases come from the fork, through ForkUpdateAuth in case it holds a token.
 private const val STABLE_RELEASE_API = "${ForkUpdates.API}/releases/latest"
 private const val NIGHTLY_RELEASE_API = "${ForkUpdates.API}/releases/tags/nightly"
 private const val NIGHTLY_CHANNEL = "nightly"
@@ -120,9 +120,7 @@ class UpdateRepository
                             .url(if (isNightly) NIGHTLY_RELEASE_API else STABLE_RELEASE_API)
                             .header("Accept", GITHUB_JSON)
                             .cacheControl(CacheControl.FORCE_NETWORK)
-                            .apply { forkAuth.authorize(this) }
-                            .build()
-                    client.newCall(request).execute().use { response ->
+                    forkAuth.execute(client, request).use { response ->
                         if (!response.isSuccessful) throw IOException("Update check failed: HTTP ${response.code}")
                         response.body.string()
                     }

@@ -18,12 +18,12 @@ import io.github.aedev.flow.R
 import io.github.aedev.flow.data.update.UpdateEntryPoint
 import io.github.aedev.flow.data.update.UpdateFailure
 import io.github.aedev.flow.data.update.fork.ForkUpdateAuth
+import io.github.aedev.flow.data.update.fork.ForkUpdates
 import io.github.aedev.flow.notification.NotificationHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import okhttp3.Request
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -83,13 +83,7 @@ class UpdateDownloadWorker(
                 .cache(null)
                 .build()
         val digest = MessageDigest.getInstance("SHA-256")
-        val request =
-            Request
-                .Builder()
-                .url(url)
-                .apply { ForkUpdateAuth.from(applicationContext).authorizeDownload(this, url) }
-                .build()
-        client.newCall(request).execute().use { response ->
+        ForkUpdateAuth.from(applicationContext).execute(client, ForkUpdates.downloadRequest(url)).use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             val total = response.body.contentLength().takeIf { it > 0 }
             var read = 0L

@@ -4318,9 +4318,9 @@
     <string name="update_failed_package">The file was not a Flow update, so it was deleted.</string>
     <string name="update_failed_install">Android could not install the update. Try again.</string>
     <string name="fork_update_token">GitHub token for updates</string>
-    <string name="fork_update_token_set">Saved on this device. Updates come from your private build.</string>
-    <string name="fork_update_token_missing">Needed to check your private build for updates</string>
-    <string name="fork_update_token_note">Paste a fine-grained token with read-only Contents access to %1$s. It stays on this device and is never backed up or synced.</string>
+    <string name="fork_update_token_set">Saved on this device. Updates also work without it while the fork is public.</string>
+    <string name="fork_update_token_missing">Not needed while the fork is public</string>
+    <string name="fork_update_token_note">Only needed if %1$s goes private: paste a fine-grained token with read-only Contents access to it. It stays on this device and is never backed up or synced.</string>
     <string name="fork_update_token_field">Token</string>
     <string name="notification_watch_later_reminder">Watch Later Reminder</string>
     <string name="notification_video_live">Video is live</string>
