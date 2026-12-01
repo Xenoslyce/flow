@@ -74,4 +74,4 @@ fun youtubeVideoId(url: String): String? =
         else -> {
             null
         }
-    }.takeIf { it.length == 11 }
+    }.takeIf { it?.length == 11 }
