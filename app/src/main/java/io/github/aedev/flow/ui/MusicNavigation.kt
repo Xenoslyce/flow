@@ -49,6 +49,9 @@ internal fun NavGraphBuilder.musicRoutes(
             onRecognizeClick = {
                 navController.navigate("musicRecognize")
             },
+            onReplayClick = {
+                navController.navigate("musicReplay")
+            },
             onAlbumClick = { albumId ->
                 mediaNavigator.openAlbum(albumId)
             },
@@ -70,6 +73,12 @@ internal fun NavGraphBuilder.musicRoutes(
                     navController.navigate("moodsAndGenres")
                 }
             },
+        )
+    }
+
+    page("musicReplay") {
+        io.github.aedev.flow.ui.screens.replay.ReplayScreen(
+            onBack = { navController.popBackStack() },
         )
     }
 

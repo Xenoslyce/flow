@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,6 +73,7 @@ fun EnhancedMusicScreen(
     onArtistClick: (String) -> Unit = {},
     onSearchClick: () -> Unit = {},
     onRecognizeClick: () -> Unit = {},
+    onReplayClick: () -> Unit = {},
     onAlbumClick: (String) -> Unit = {},
     onMoodsClick: (MoodAndGenres.Item?) -> Unit = {},
     onPlaylistClick: (String) -> Unit = {},
@@ -206,7 +208,11 @@ fun EnhancedMusicScreen(
             header = {
                 FlowTopBar(
                     title = stringResource(R.string.screen_title_music),
+                    crowded = true,
                     actions = {
+                        IconButton(onClick = onReplayClick) {
+                            Icon(Icons.Outlined.Insights, stringResource(R.string.replay_title))
+                        }
                         IconButton(onClick = onSearchClick) {
                             Icon(Icons.Outlined.Search, stringResource(R.string.search))
                         }
