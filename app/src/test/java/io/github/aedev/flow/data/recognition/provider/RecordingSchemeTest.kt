@@ -1,7 +1,7 @@
 package io.github.aedev.flow.data.recognition.provider
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFailsWith
+import org.junit.Assert.fail
 import org.junit.Test
 
 class RecordingSchemeTest {
@@ -22,10 +22,19 @@ class RecordingSchemeTest {
 
     @Test
     fun validationRejectsBadSchemes() {
-        assertFailsWith<IllegalArgumentException> { RecordingScheme(emptyList(), 10, false) }
-        assertFailsWith<IllegalArgumentException> { RecordingScheme(listOf(emptyList()), 10, false) }
-        assertFailsWith<IllegalArgumentException> { RecordingScheme(listOf(listOf(6, 3)), 10, false) }
-        assertFailsWith<IllegalArgumentException> { RecordingScheme(listOf(listOf(13)), 10, false) }
-        assertFailsWith<IllegalArgumentException> { RecordingScheme(listOf(listOf(3)), 11, false) }
+        expectIllegalArgument { RecordingScheme(emptyList(), 10, false) }
+        expectIllegalArgument { RecordingScheme(listOf(emptyList()), 10, false) }
+        expectIllegalArgument { RecordingScheme(listOf(listOf(6, 3)), 10, false) }
+        expectIllegalArgument { RecordingScheme(listOf(listOf(13)), 10, false) }
+        expectIllegalArgument { RecordingScheme(listOf(listOf(3)), 11, false) }
+    }
+
+    private fun expectIllegalArgument(block: () -> Unit) {
+        try {
+            block()
+            fail("Expected IllegalArgumentException")
+        } catch (e: IllegalArgumentException) {
+            // Expected.
+        }
     }
 }
