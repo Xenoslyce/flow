@@ -12,16 +12,23 @@ name: Fork sync and build
 #   git fetch upstream && git checkout bandit && .github/fork/merge-upstream.sh
 #   # resolve, then: git commit && git push origin bandit
 # A run with nothing new on either side skips the build unless forced.
+#
+# The unit tests and the APK build run side by side on two runners, and the
+# release is only updated once both pass.
 
 on:
-  # Started by hand only (the Actions tab, or `gh workflow run fork-sync.yml`), so
-  # the private repository's free Actions minutes last the month.
+  # Started by hand only: the Actions tab, or
+  #   gh workflow run fork-sync.yml -R Xenoslyce/flow
   workflow_dispatch:
     inputs:
       force:
         description: Build even when nothing changed
         type: boolean
         default: false
+      branch:
+        description: Branch to build. Only bandit is published; any other branch is a test build.
+        type: string
+        default: bandit
 
 concurrency:
   group: fork-sync
@@ -36,31 +43,34 @@ env:
   RELEASE_TAG: nightly
 
 jobs:
-  build:
-    name: Merge upstream, test and build
+  prepare:
+    name: Merge upstream
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
-    permissions:
-      contents: write
-
+    timeout-minutes: 10
+    outputs:
+      build: ${{ steps.state.outputs.build }}
+      branch: ${{ steps.merge.outputs.branch }}
+      upstream: ${{ steps.merge.outputs.upstream }}
+      line: ${{ steps.state.outputs.line }}
     steps:
-      - name: Check out bandit
+      - name: Check out the branch
         uses: actions/checkout@v7
         with:
-          ref: bandit
-          # The merge and Spotless's ratchetFrom both need the full history.
+          ref: ${{ inputs.branch }}
           fetch-depth: 0
 
       - name: Merge upstream (runner only)
         id: merge
+        env:
+          BRANCH: ${{ inputs.branch }}
         run: |
           set -euo pipefail
           git config user.name "fork-sync"
           git config user.email "fork-sync@users.noreply.github.com"
           git fetch --no-tags "$UPSTREAM_URL" "+refs/heads/$UPSTREAM_BRANCH:refs/remotes/upstream/$UPSTREAM_BRANCH"
-          bandit_sha=$(git rev-parse HEAD)
+          branch_sha=$(git rev-parse HEAD)
           upstream_sha=$(git rev-parse "upstream/$UPSTREAM_BRANCH")
-          echo "bandit=$bandit_sha" >> "$GITHUB_OUTPUT"
+          echo "branch=$branch_sha" >> "$GITHUB_OUTPUT"
           echo "upstream=$upstream_sha" >> "$GITHUB_OUTPUT"
           if ! bash .github/fork/merge-upstream.sh "upstream/$UPSTREAM_BRANCH"; then
             conflicts=$(git diff --name-only --diff-filter=U)
@@ -68,104 +78,109 @@ jobs:
             {
               echo "## Upstream no longer merges cleanly"
               echo
-              echo "Upstream ${upstream_sha::7} conflicts with bandit ${bandit_sha::7} in:"
+              echo "Upstream ${upstream_sha::7} conflicts with $BRANCH ${branch_sha::7} in:"
               echo
               printf -- '- `%s`\n' $conflicts
               echo
               echo "Nothing was built or published. Fix it locally:"
               echo
               echo '```'
-              echo 'git fetch upstream && git checkout bandit && .github/fork/merge-upstream.sh'
-              echo '# resolve, then: git commit && git push origin bandit'
+              echo "git fetch upstream && git checkout $BRANCH && .github/fork/merge-upstream.sh"
+              echo "# resolve, then: git commit && git push origin $BRANCH"
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
             for file in $conflicts; do echo "::error file=$file::Conflicts with upstream ${upstream_sha::7}"; done
             exit 1
           fi
-          echo "merged=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Skip when nothing changed
         id: state
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          STATE: bandit=${{ steps.merge.outputs.bandit }} upstream=${{ steps.merge.outputs.upstream }}
+          STATE: bandit=${{ steps.merge.outputs.branch }} upstream=${{ steps.merge.outputs.upstream }}
           FORCE: ${{ inputs.force }}
+          BRANCH: ${{ inputs.branch }}
         run: |
           set -euo pipefail
           echo "line=<!-- fork-state $STATE -->" >> "$GITHUB_OUTPUT"
           previous=$(gh release view "$RELEASE_TAG" --json body --jq .body 2>/dev/null \
             | sed -n 's/.*fork-state \(bandit=[0-9a-f]* upstream=[0-9a-f]*\).*/\1/p' | head -n 1 || true)
-          if [ "$FORCE" != "true" ] && [ "$previous" = "$STATE" ]; then
+          if [ "$BRANCH" = "bandit" ] && [ "$FORCE" != "true" ] && [ "$previous" = "$STATE" ]; then
             echo "build=false" >> "$GITHUB_OUTPUT"
             echo "Nothing new since the last published build ($STATE)." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "build=true" >> "$GITHUB_OUTPUT"
           fi
 
+  build:
+    name: ${{ matrix.part == 'test' && 'Check formatting and run unit tests' || 'Build the APK' }}
+    needs: prepare
+    if: needs.prepare.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      # A failing test stops the APK build too, and nothing is published.
+      fail-fast: true
+      matrix:
+        part: [test, apk]
+
+    steps:
+      # Both parts merge the upstream commit the prepare job saw, so they build the same tree.
+      - name: Check out the branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.branch }}
+          # The merge and Spotless's ratchetFrom both need the full history.
+          fetch-depth: 0
+
+      - name: Merge upstream (runner only)
+        env:
+          UPSTREAM_SHA: ${{ needs.prepare.outputs.upstream }}
+        run: |
+          set -euo pipefail
+          git config user.name "fork-sync"
+          git config user.email "fork-sync@users.noreply.github.com"
+          git fetch --no-tags "$UPSTREAM_URL" "+refs/heads/$UPSTREAM_BRANCH:refs/remotes/upstream/$UPSTREAM_BRANCH"
+          bash .github/fork/merge-upstream.sh "$UPSTREAM_SHA"
+
       - name: Set up JDK 21
-        if: steps.state.outputs.build == 'true'
         uses: actions/setup-java@v6
         with:
           java-version: '21'
           distribution: 'temurin'
 
-      # Private repositories get 2-core, 8 GB runners, half the memory upstream's
-      # ci-gradle.properties (4 GB Gradle plus a 6 GB Kotlin daemon) assumes; with
-      # it the runner shut down mid-build. Here one JVM compiles and shrinks.
+      # Public repositories get 4-core, 16 GB runners, which upstream's
+      # ci-gradle.properties is written for. Private ones get 2 cores and 8 GB,
+      # where those settings shut the runner down mid-build, so there one JVM
+      # compiles and shrinks.
       - name: Use Gradle properties sized for this runner
-        if: steps.state.outputs.build == 'true'
         run: |
           mkdir -p ~/.gradle
-          cat > ~/.gradle/gradle.properties <<'EOF'
-          org.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8
-          kotlin.compiler.execution.strategy=in-process
-          org.gradle.workers.max=2
-          org.gradle.parallel=true
-          org.gradle.caching=true
-          org.gradle.configuration-cache=true
-          kotlin.incremental=false
-          EOF
-
-      - name: Set up Gradle
-        if: steps.state.outputs.build == 'true'
-        uses: gradle/actions/setup-gradle@v6
-
-      - name: Decode nightly keystore
-        id: keystore
-        if: steps.state.outputs.build == 'true'
-        env:
-          NIGHTLY_KEYSTORE_BASE64: ${{ secrets.NIGHTLY_KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$NIGHTLY_KEYSTORE_BASE64" ]; then
-            echo "$NIGHTLY_KEYSTORE_BASE64" | base64 --decode > nightly.keystore
-            echo "signed=true" >> "$GITHUB_OUTPUT"
+          memory_gb=$(awk '/MemTotal/ { print int($2 / 1048576) }' /proc/meminfo)
+          echo "Runner: $(nproc) cores, ${memory_gb} GB"
+          if [ "$memory_gb" -ge 14 ]; then
+            cp .github/ci-gradle.properties ~/.gradle/gradle.properties
           else
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::NIGHTLY_KEYSTORE_BASE64 is not set, so this build is debug-signed and is not published."
+            printf '%s\n' \
+              'org.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8' \
+              'kotlin.compiler.execution.strategy=in-process' \
+              'org.gradle.workers.max=2' \
+              'org.gradle.parallel=true' \
+              'org.gradle.caching=true' \
+              'org.gradle.configuration-cache=true' \
+              'kotlin.incremental=false' > ~/.gradle/gradle.properties
           fi
 
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
       - name: Check formatting and run unit tests
-        if: steps.state.outputs.build == 'true'
+        if: matrix.part == 'test'
         run: ./gradlew spotlessCheck :app:testGithubDebugUnitTest -Pflow.prBuild=true --build-cache --stacktrace
 
-      # -Pflow.prBuild gives the app id io.github.aedev.flow.nightly.pr, so this
-      # build installs beside the official app and the official nightly. Stopping
-      # the daemon first hands the release build the whole heap.
-      - name: Build the APK
-        if: steps.state.outputs.build == 'true'
-        run: |
-          ./gradlew --stop
-          ./gradlew :app:assembleGithubNightly -Pflow.prBuild=true --build-cache --stacktrace
-        env:
-          NIGHTLY_STORE_PASSWORD: ${{ secrets.NIGHTLY_STORE_PASSWORD }}
-          NIGHTLY_KEY_ALIAS: ${{ secrets.NIGHTLY_KEY_ALIAS }}
-          NIGHTLY_KEY_PASSWORD: ${{ secrets.NIGHTLY_KEY_PASSWORD }}
-          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
-          LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
-
       - name: Upload unit test reports
-        if: failure()
+        if: failure() && matrix.part == 'test'
         uses: actions/upload-artifact@v7
         with:
           name: unit-test-reports
@@ -173,11 +188,35 @@ jobs:
           if-no-files-found: ignore
           retention-days: 5
 
+      - name: Decode nightly keystore
+        if: matrix.part == 'apk'
+        env:
+          NIGHTLY_KEYSTORE_BASE64: ${{ secrets.NIGHTLY_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$NIGHTLY_KEYSTORE_BASE64" ]; then
+            echo "$NIGHTLY_KEYSTORE_BASE64" | base64 --decode > nightly.keystore
+          else
+            echo "::warning::NIGHTLY_KEYSTORE_BASE64 is not set, so this build is debug-signed and is not published."
+          fi
+
+      # -Pflow.prBuild gives the app id io.github.aedev.flow.nightly.pr, so this
+      # build installs beside the official app and the official nightly.
+      - name: Build the APK
+        if: matrix.part == 'apk'
+        run: ./gradlew :app:assembleGithubNightly -Pflow.prBuild=true --build-cache --stacktrace
+        env:
+          NIGHTLY_STORE_PASSWORD: ${{ secrets.NIGHTLY_STORE_PASSWORD }}
+          NIGHTLY_KEY_ALIAS: ${{ secrets.NIGHTLY_KEY_ALIAS }}
+          NIGHTLY_KEY_PASSWORD: ${{ secrets.NIGHTLY_KEY_PASSWORD }}
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
+
       # The run number in the file name is how the updater tells builds apart.
       - name: Name the APK
-        if: steps.state.outputs.build == 'true'
+        if: matrix.part == 'apk'
         run: |
           set -euo pipefail
+          rm -f nightly.keystore
           src=app/build/outputs/apk/github/nightly/app-github-universal-nightly.apk
           test -f "$src"
           mkdir -p dist
@@ -185,7 +224,7 @@ jobs:
           (cd dist && sha256sum flow-nightly-*.apk | tee checksums.txt)
 
       - name: Upload APK artifact
-        if: steps.state.outputs.build == 'true'
+        if: matrix.part == 'apk'
         uses: actions/upload-artifact@v7
         with:
           name: flow-fork-apk
@@ -193,22 +232,42 @@ jobs:
           if-no-files-found: error
           retention-days: 5
 
-      # Replaces the assets of one release. The tag is created once and never
-      # moved, so no ref is ever rewritten.
-      - name: Publish to the nightly release
-        if: steps.state.outputs.build == 'true' && steps.keystore.outputs.signed == 'true'
+  # Replaces the assets of one release. The tag is created once and never
+  # moved, so no ref is ever rewritten.
+  publish:
+    name: Publish to the nightly release
+    needs: [prepare, build]
+    if: needs.prepare.outputs.build == 'true' && inputs.branch == 'bandit'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download the APK
+        uses: actions/download-artifact@v8
+        with:
+          name: flow-fork-apk
+          path: dist
+
+      - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          STATE_LINE: ${{ steps.state.outputs.line }}
-          MERGED: ${{ steps.merge.outputs.merged }}
-          UPSTREAM: ${{ steps.merge.outputs.upstream }}
+          SIGNED: ${{ secrets.NIGHTLY_KEYSTORE_BASE64 != '' }}
+          STATE_LINE: ${{ needs.prepare.outputs.line }}
+          UPSTREAM: ${{ needs.prepare.outputs.upstream }}
+          BRANCH_SHA: ${{ needs.prepare.outputs.branch }}
         run: |
           set -euo pipefail
+          if [ "$SIGNED" != "true" ]; then
+            echo "This build is debug-signed, so it was not published." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          disclaimer="Unofficial build from a personal fork of Flow. It is not made, endorsed or supported by the Flow team. Get Flow from https://github.com/Flow-Tube/Flow."
           apk="flow-nightly-${GITHUB_RUN_NUMBER}.apk"
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release create "$RELEASE_TAG" --target bandit --prerelease --latest=false \
-              --title "Flow fork" --notes "Private build."
+              --title "Flow fork" --notes "$disclaimer"
           fi
           gh release upload "$RELEASE_TAG" "dist/$apk" dist/checksums.txt --clobber
           for old in $(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name'); do
@@ -217,7 +276,9 @@ jobs:
             fi
           done
           {
-            echo "Run ${GITHUB_RUN_NUMBER}: bandit merged with upstream ${UPSTREAM::7} (build ${MERGED::7})."
+            echo "$disclaimer"
+            echo
+            echo "Run ${GITHUB_RUN_NUMBER}: bandit ${BRANCH_SHA::7} merged with upstream ${UPSTREAM::7}."
             echo
             echo "$STATE_LINE"
           } > notes.md

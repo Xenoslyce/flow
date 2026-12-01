@@ -10,9 +10,9 @@ name: Fork guard
 # Upstream merges go through .github/fork/merge-upstream.sh, which already
 # leaves upstream's workflows out. This is the backstop.
 
+# No pull_request trigger: nobody else's pull request should start anything here.
 on:
   push:
-  pull_request:
   schedule:
     - cron: "7 9 * * *"
   workflow_dispatch:
