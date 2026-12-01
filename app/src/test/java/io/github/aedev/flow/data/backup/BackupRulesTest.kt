@@ -81,6 +81,7 @@ class BackupRulesTest {
             "widget_theme",
             "downloads",
             "animated_artwork",
+            "moved_songs",
             "playback_errors",
             "flow_file_tombstones",
             "music_home_cache_prefs",

@@ -113,8 +113,14 @@ class PlaybackSettingsViewModel
         val relatedCardStyle = preferences.playerRelatedCardStyle.asState(PlayerRelatedCardStyle.FULL_WIDTH)
         val titleLines = preferences.videoTitleMaxLines.asState(1)
         internal val watchActions =
-            combine(preferences.watchActionOrder, preferences.hiddenWatchActions) { order, hidden ->
-                WatchActionOrder.ordered(order).map { WatchActionState(it, it.name !in hidden) }
+            combine(
+                preferences.watchActionOrder,
+                preferences.hiddenWatchActions,
+                preferences.aiListReportEnabled,
+            ) { order, hidden, aiReport ->
+                WatchActionOrder
+                    .available(WatchActionOrder.ordered(order), aiReportEnabled = aiReport)
+                    .map { WatchActionState(it, it.name !in hidden) }
             }.asState(WatchActionOrder.DEFAULT.map { WatchActionState(it, true) })
         val comments = preferences.commentsEnabled.asState(true)
         val liveChat = preferences.liveChatEnabled.asState(true)
@@ -158,7 +164,8 @@ class PlaybackSettingsViewModel
         fun setCrossfadeKeepAlbums(enabled: Boolean) = write { preferences.setMusicCrossfadeKeepAlbums(enabled) }
 
         val resumeFromHeadphones = preferences.resumeFromHeadphones.asState(true)
-        val musicSideSwipes = preferences.musicSideSwipes.asState(false)
+        val musicSpeedSwipe = preferences.musicSpeedSwipe.asState(false)
+        val musicVolumeSwipe = preferences.musicVolumeSwipe.asState(false)
         val lockScreenPlayer = preferences.lockScreenPlayer.asState(false)
         val lyricsOnLockScreen = preferences.lyricsOnLockScreen.asState(false)
         val lyricsInMiniPlayer = preferences.lyricsInMiniPlayer.asState(false)
@@ -333,7 +340,9 @@ class PlaybackSettingsViewModel
 
         fun setMusicResume(value: Boolean) = write { preferences.setMusicResumeLongTracks(value) }
 
-        fun setMusicSideSwipes(value: Boolean) = write { preferences.setMusicSideSwipes(value) }
+        fun setMusicSpeedSwipe(value: Boolean) = write { preferences.setMusicSpeedSwipe(value) }
+
+        fun setMusicVolumeSwipe(value: Boolean) = write { preferences.setMusicVolumeSwipe(value) }
 
         fun setLockScreenPlayer(value: Boolean) = write { preferences.setLockScreenPlayer(value) }
 

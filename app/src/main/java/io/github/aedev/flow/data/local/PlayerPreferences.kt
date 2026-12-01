@@ -342,6 +342,7 @@ class PlayerPreferences(
         val SUBS_REFRESH_ON_STARTUP = booleanPreferencesKey("subs_refresh_on_startup")
         val SUBS_LAST_REFRESH_TIME = longPreferencesKey("subs_last_refresh_time")
         val INBOX_FEED_SINCE = longPreferencesKey("inbox_feed_since")
+        val INBOX_SOURCE = stringPreferencesKey("inbox_source")
         val SUBS_LAST_REFRESHED_COUNT = intPreferencesKey("subs_last_refreshed_count")
         val SUBS_SHOW_CHECKED_VIDEO_COUNT = booleanPreferencesKey("subs_show_checked_video_count")
         val SHOW_CHANNEL_GROUP_BADGES = booleanPreferencesKey("show_channel_group_badges")
@@ -618,6 +619,8 @@ class PlayerPreferences(
         val PAUSE_MUSIC_WHEN_MUTED = device(booleanPreferencesKey("pause_music_when_muted"))
         val PAUSE_VIDEO_WHEN_MUTED = device(booleanPreferencesKey("pause_video_when_muted"))
         val MUSIC_SIDE_SWIPES = device(booleanPreferencesKey("music_side_swipes"))
+        val MUSIC_SPEED_SWIPE = device(booleanPreferencesKey("music_speed_swipe"))
+        val MUSIC_VOLUME_SWIPE = device(booleanPreferencesKey("music_volume_swipe"))
         val LOCK_SCREEN_PLAYER = device(booleanPreferencesKey("lock_screen_player"))
         val APP_LOCK_ENABLED = device(booleanPreferencesKey("app_lock_enabled"))
         val APP_LOCK_DELAY_MINUTES = device(intPreferencesKey("app_lock_delay_minutes"))
@@ -3571,15 +3574,29 @@ class PlayerPreferences(
         }
     }
 
-    /** Vertical swipes on the music player's left and right thirds change speed and volume. */
-    val musicSideSwipes: Flow<Boolean> =
+    // Both switches replace the one music_side_swipes switch (#2517), so each starts from its value.
+
+    /** Vertical swipes on the music player's left third change the speed. */
+    val musicSpeedSwipe: Flow<Boolean> =
         context.devicePreferencesDataStore.data
-            .map { preferences -> preferences[DeviceKeys.MUSIC_SIDE_SWIPES] ?: false }
+            .map { preferences -> preferences[DeviceKeys.MUSIC_SPEED_SWIPE] ?: preferences[DeviceKeys.MUSIC_SIDE_SWIPES] ?: false }
             .distinctUntilChanged()
 
-    suspend fun setMusicSideSwipes(enabled: Boolean) {
+    suspend fun setMusicSpeedSwipe(enabled: Boolean) {
         context.devicePreferencesDataStore.edit { preferences ->
-            preferences[DeviceKeys.MUSIC_SIDE_SWIPES] = enabled
+            preferences[DeviceKeys.MUSIC_SPEED_SWIPE] = enabled
+        }
+    }
+
+    /** Vertical swipes on the music player's right third change the volume. */
+    val musicVolumeSwipe: Flow<Boolean> =
+        context.devicePreferencesDataStore.data
+            .map { preferences -> preferences[DeviceKeys.MUSIC_VOLUME_SWIPE] ?: preferences[DeviceKeys.MUSIC_SIDE_SWIPES] ?: false }
+            .distinctUntilChanged()
+
+    suspend fun setMusicVolumeSwipe(enabled: Boolean) {
+        context.devicePreferencesDataStore.edit { preferences ->
+            preferences[DeviceKeys.MUSIC_VOLUME_SWIPE] = enabled
         }
     }
 
@@ -4017,6 +4034,21 @@ class PlayerPreferences(
             since = preferences[Keys.INBOX_FEED_SINCE] ?: initial.also { preferences[Keys.INBOX_FEED_SINCE] = it }
         }
         return since
+    }
+
+    /** Which followed channels the inbox lists new uploads from; the phone notifications always follow the bell. */
+    val inboxSource: Flow<InboxSource> =
+        context.playerPreferencesDataStore.data
+            .map { preferences ->
+                preferences[Keys.INBOX_SOURCE]
+                    ?.let { stored -> InboxSource.entries.firstOrNull { it.name == stored } }
+                    ?: InboxSource.ALL
+            }.distinctUntilChanged()
+
+    suspend fun setInboxSource(source: InboxSource) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.INBOX_SOURCE] = source.name
+        }
     }
 
     suspend fun setSubscriptionLastRefresh(
@@ -6459,3 +6491,9 @@ enum class SharedLinkAction {
 const val LYRICS_ALIGN_LEFT = "left"
 const val LYRICS_ALIGN_CENTER = "center"
 const val LYRICS_ALIGN_RIGHT = "right"
+
+/** Which followed channels fill the notification inbox. */
+enum class InboxSource {
+    ALL,
+    BELLED,
+}
