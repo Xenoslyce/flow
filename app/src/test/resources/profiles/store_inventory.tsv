@@ -8,6 +8,7 @@ prefs_datastore	local_media	main:data/localmedia/LocalMediaPreferences.kt	DEVICE
 prefs_datastore	fork_updates	main:data/update/fork/ForkUpdates.kt	DEVICE	-	Fork only: the optional GitHub token for updates from the fork; never backed up or synced. Migrated from the SharedPreferences file of the same name.
 prefs_datastore	fork_recognition	main:data/recognition/RecognitionSettings.kt	DEVICE	-	Fork only: song recognition choices; never backed up or synced.
 prefs_datastore	fork_recognition_queue	main:data/recognition/offline/OfflineRecognitionQueueStore.kt	DEVICE	-	Fork only: offline recognition retries; never backed up or synced.
+files_dir	recognition_queue	main:data/recognition/MusicRecognitionRepository.kt	DEVICE	-	Fork only: queued recognition samples waiting for retry; never backed up or synced.
 prefs_datastore	fork_music_queues	main:data/local/NamedMusicQueueStore.kt	PROFILE	private	Fork only: named music queues and their order; never backed up or synced.
 prefs_datastore	fork_music_titles	main:data/recommendation/musictitles/ForkMusicTitleSeeding.kt	DEVICE	-	Fork only: music-title topic overlay switch; never backed up or synced.
 profile_file	flow_music_title_topics_v1.json	main:data/recommendation/musictitles/MusicTitleOverlayStore.kt	PROFILE	private	Optional title topics learned in this profile; never backed up or synced.
