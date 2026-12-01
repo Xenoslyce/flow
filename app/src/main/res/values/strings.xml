@@ -3973,6 +3973,12 @@
     <string name="listening">Listening…</string>
     <string name="processing">Processing…</string>
     <string name="no_match_found">No match found</string>
+    <string name="recognition_no_match_hint">No match found. Try again closer to the speaker.</string>
+    <string name="recognition_mic_required">Microphone access is needed to recognize music.</string>
+    <string name="recognition_busy">Recognition is busy. Try again in a moment.</string>
+    <string name="recognition_offline">Recognition needs an internet connection.</string>
+    <string name="recognition_service_unavailable">The recognition service is unavailable. Try again.</string>
+    <string name="recognition_error_code">Recognition failed (error %1$d).</string>
     <string name="recognition_error">Recognition failed</string>
     <string name="try_again">Try again</string>
     <string name="search_in_flow">Search in Flow</string>
