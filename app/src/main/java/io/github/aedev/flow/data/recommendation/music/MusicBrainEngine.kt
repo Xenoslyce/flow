@@ -16,6 +16,10 @@ import io.github.aedev.flow.data.music.model.ArtistDetails
 import io.github.aedev.flow.data.music.model.MusicArtist
 import io.github.aedev.flow.data.music.model.MusicPlaylist
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.recommendation.musictitles.ForkMusicTitleSeeding
+import io.github.aedev.flow.data.recommendation.musictitles.MusicTitleRankingBridge
+import io.github.aedev.flow.data.recommendation.musictitles.MusicTitleTopicOverlay
+import io.github.aedev.flow.player.MusicBlendSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -47,6 +51,7 @@ class MusicBrainEngine
         @ApplicationContext private val appContext: Context,
         private val backfill: MusicBrainBackfill,
         private val aiList: AiListRepository,
+        private val titleSeeding: ForkMusicTitleSeeding,
     ) {
         companion object {
             private const val TAG = "MusicBrainEngine"
@@ -55,6 +60,7 @@ class MusicBrainEngine
 
         private val storage = MusicBrainStorage(appContext)
         private val statsStorage = MusicStatsStorage(appContext)
+        private val titleOverlay by lazy { MusicTitleTopicOverlay() }
         private val playerPreferences by lazy { PlayerPreferences(appContext) }
 
         private val mutex = Mutex()
@@ -229,6 +235,7 @@ class MusicBrainEngine
             val tracks = if (ai.isMusicActive) candidates.filterNot(ai::hides) else candidates
             if (tracks.isEmpty()) return tracks
             ensureInitialized()
+            val titleBoost = titleSeeding.isEnabled()
             return withContext(Dispatchers.Default) {
                 mutex.withLock {
                     if (tracks.size == 1) {
@@ -236,7 +243,19 @@ class MusicBrainEngine
                         if (brain.isArtistBlocked(key)) emptyList() else tracks
                     } else {
                         val inputs = tracks.map { MusicRankInput(trackId = it.videoId, artistKey = it.primaryArtistKey()) }
-                        MusicBrainRanker.rank(brain, inputs, surface, System.currentTimeMillis()).map { tracks[it] }
+                        val ranked = MusicBrainRanker.rank(brain, inputs, surface, System.currentTimeMillis())
+                        val ordered =
+                            if (titleBoost) {
+                                ranked
+                                    .withIndex()
+                                    .sortedByDescending { (position, index) ->
+                                        val topics = titleOverlay.topicsForTitle(tracks[index].title)
+                                        MusicTitleRankingBridge.merge(emptyMap(), topics, true).values.sum() * 0.05 - position * 0.01
+                                    }.map { it.value }
+                            } else {
+                                ranked
+                            }
+                        ordered.map { tracks[it] }
                     }
                 }
             }
@@ -353,6 +372,12 @@ class MusicBrainEngine
         suspend fun genreAffinitySnapshot(): Map<String, Double> {
             ensureInitialized()
             return mutex.withLock { HashMap(brain.genreAffinity) }
+        }
+
+        /** Copies the taste data for DJ-ordering under the lock so ordering never reads live brain state. */
+        suspend fun blendSnapshot(): MusicBlendSnapshot {
+            ensureInitialized()
+            return mutex.withLock { MusicBlendSnapshot.of(brain) }
         }
 
         /** Every key form of every artist with counted plays — badge lookups on artist pages. */

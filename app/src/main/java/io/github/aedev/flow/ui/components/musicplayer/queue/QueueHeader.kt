@@ -1,6 +1,7 @@
 package io.github.aedev.flow.ui.components.musicplayer.queue
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,17 +9,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -37,12 +46,17 @@ internal fun QueueHeader(
     trackCount: Int,
     shuffleEnabled: Boolean,
     repeatMode: RepeatMode,
+    namedQueues: List<Pair<String, String>>,
+    onSaveQueue: () -> Unit,
+    onLoadQueue: (String) -> Unit,
+    onDjOrder: () -> Unit,
     onShuffleQueue: () -> Unit,
     onCycleRepeat: () -> Unit,
     onSelect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
+    var queueMenuOpen by remember { mutableStateOf(false) }
     Row(
         modifier =
             modifier
@@ -63,6 +77,44 @@ internal fun QueueHeader(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        Box {
+            IconButton(onClick = { queueMenuOpen = true }) {
+                Icon(Icons.Rounded.Bookmark, contentDescription = stringResource(R.string.queue_save))
+            }
+            DropdownMenu(expanded = queueMenuOpen, onDismissRequest = { queueMenuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.queue_save)) },
+                    onClick = {
+                        queueMenuOpen = false
+                        onSaveQueue()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.queue_dj_order)) },
+                    onClick = {
+                        queueMenuOpen = false
+                        onDjOrder()
+                    },
+                )
+                HorizontalDivider()
+                namedQueues.forEach { (id, name) ->
+                    DropdownMenuItem(
+                        text = { Text(name) },
+                        onClick = {
+                            queueMenuOpen = false
+                            onLoadQueue(id)
+                        },
+                    )
+                }
+                if (namedQueues.isEmpty()) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.queue_no_saved)) },
+                        onClick = { queueMenuOpen = false },
+                        enabled = false,
+                    )
+                }
+            }
         }
         IconButton(onClick = onSelect) {
             Icon(Icons.Rounded.Checklist, contentDescription = stringResource(R.string.select_songs))

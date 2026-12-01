@@ -4,6 +4,7 @@ import io.github.aedev.flow.data.local.LYRICS_ALIGN_CENTER
 import io.github.aedev.flow.data.local.LyricsAnimationStyle
 import io.github.aedev.flow.data.local.LyricsBackgroundStyle
 import io.github.aedev.flow.data.local.LyricsGlow
+import io.github.aedev.flow.data.local.NamedMusicQueues
 import io.github.aedev.flow.data.lyrics.LyricsCandidate
 import io.github.aedev.flow.data.lyrics.LyricsEntry
 import io.github.aedev.flow.data.music.model.MusicTrack
@@ -16,6 +17,7 @@ data class MusicPlayerUiState(
     val playWhenReady: Boolean = false,
     val duration: Long = 0,
     val queue: List<MusicTrack> = emptyList(),
+    val namedQueues: NamedMusicQueues = NamedMusicQueues(),
     val autoplaySuggestions: List<MusicTrack> = emptyList(),
     val currentQueueIndex: Int = 0,
     val shuffleEnabled: Boolean = false,

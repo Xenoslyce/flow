@@ -1,6 +1,8 @@
 package io.github.aedev.flow.ui.components.musicplayer.full
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -19,7 +21,8 @@ internal fun rememberPlayerQueueActions(
     val quickActions = sharedQuickActionsViewModel()
     val removedFromQueue = stringResource(R.string.removed_from_queue)
     val resources = LocalResources.current
-    return remember(viewModel, quickActions, removedFromQueue, resources, sheets) {
+    val namedQueues by viewModel.namedQueueOptions.collectAsState()
+    return remember(viewModel, quickActions, removedFromQueue, resources, sheets, namedQueues) {
         QueueActions(
             onTrackClick = { viewModel.playFromQueue(it) },
             onMoveTrack = { from, to -> viewModel.moveTrack(from, to) },
@@ -42,6 +45,13 @@ internal fun rememberPlayerQueueActions(
             },
             onDownloadTracks = { viewModel.downloadTracks(it) },
             onSaveTracks = { sheets.saveTracks = it },
+            namedQueues = namedQueues,
+            onSaveQueue = {
+                val name = resources.getString(R.string.queue_default_name, viewModel.uiState.value.namedQueues.queues.size + 1)
+                viewModel.saveQueueAs(name)
+            },
+            onLoadQueue = { viewModel.loadNamedQueue(it) },
+            onDjOrder = { viewModel.applyDjOrder() },
         )
     }
 }

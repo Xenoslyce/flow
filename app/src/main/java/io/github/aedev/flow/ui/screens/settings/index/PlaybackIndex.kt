@@ -453,6 +453,14 @@ internal object PlaybackIndex {
             section = R.string.settings_section_music,
             destination = page,
         )
+    val musicTitleSeeding =
+        SettingEntry(
+            key = "playback.music_title_seeding",
+            title = R.string.music_title_seeding,
+            summary = R.string.music_title_seeding_summary,
+            section = R.string.settings_section_music,
+            destination = page,
+        )
     val musicResume =
         SettingEntry(
             key = "playback.music_resume",
@@ -559,6 +567,7 @@ internal object PlaybackIndex {
                 musicNormalizeVolume,
                 musicHiResOutput,
                 musicReplayGain,
+                musicTitleSeeding,
             ) +
             PlaybackCrossfadeIndex.all +
             listOf(

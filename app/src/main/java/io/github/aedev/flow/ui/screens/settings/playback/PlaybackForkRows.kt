@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.StateFlow
 internal fun SettingsGroupScope.forkMusicRows(normalizeVolume: StateFlow<Boolean>) {
     entryRow(PlaybackIndex.musicHiResOutput) { shape -> HiResOutputRow(shape) }
     entryRow(PlaybackIndex.musicReplayGain) { shape -> ReplayGainRow(normalizeVolume, shape) }
+    entryRow(PlaybackIndex.musicTitleSeeding) { shape -> MusicTitleSeedingSwitch(PlaybackIndex.musicTitleSeeding, shape) }
 }
 
 @Composable

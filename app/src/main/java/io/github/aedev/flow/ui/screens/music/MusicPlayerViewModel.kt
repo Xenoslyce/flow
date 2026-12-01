@@ -12,6 +12,7 @@ import io.github.aedev.flow.data.local.LikedVideosRepository
 import io.github.aedev.flow.data.local.LyricsAnimationStyle
 import io.github.aedev.flow.data.local.LyricsBackgroundStyle
 import io.github.aedev.flow.data.local.LyricsGlow
+import io.github.aedev.flow.data.local.NamedMusicQueueStore
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.ViewHistory
 import io.github.aedev.flow.data.localmedia.LocalLyricsReader
@@ -32,15 +33,19 @@ import io.github.aedev.flow.data.recommendation.music.onRepeatShelf
 import io.github.aedev.flow.data.scrobble.Scrobbler
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.player.PlaybackTarget
+import io.github.aedev.flow.player.orderForBlend
 import io.github.aedev.flow.ui.components.music.sheet.resolveTrackArtists
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueueSwipes
 import io.github.aedev.flow.utils.PerformanceDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -59,6 +64,7 @@ class MusicPlayerViewModel
         private val likedVideosRepository: LikedVideosRepository,
         private val viewHistory: ViewHistory,
         private val musicBrain: MusicBrainEngine,
+        private val namedQueueStore: NamedMusicQueueStore,
         private val scrobbler: Scrobbler,
         private val lyricsHelper: LyricsHelper,
         private val artistLookup: MusicArtistLookup,
@@ -67,6 +73,13 @@ class MusicPlayerViewModel
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(MusicPlayerUiState())
         val uiState: StateFlow<MusicPlayerUiState> = _uiState.asStateFlow()
+
+        /** Queue names for the header menu; stable across playback changes so the actions object stays put. */
+        val namedQueueOptions: StateFlow<List<Pair<String, String>>> =
+            _uiState
+                .map { state -> state.namedQueues.queues.map { it.id to it.name } }
+                .distinctUntilChanged()
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         /**
          * Playback position is kept out of [MusicPlayerUiState] on purpose. It changes several times a
@@ -216,6 +229,12 @@ class MusicPlayerViewModel
             viewModelScope.launch {
                 EnhancedMusicPlayerManager.queue.collect { queue ->
                     _uiState.update { it.copy(queue = queue) }
+                }
+            }
+
+            viewModelScope.launch {
+                namedQueueStore.queues.collect { queues ->
+                    _uiState.update { it.copy(namedQueues = queues) }
                 }
             }
 
@@ -457,6 +476,21 @@ class MusicPlayerViewModel
             EnhancedMusicPlayerManager.moveMediaItem(fromIndex, toIndex)
         }
 
+        fun saveQueueAs(name: String) {
+            val trimmed = name.trim().takeIf { it.isNotBlank() } ?: return
+            viewModelScope.launch(Dispatchers.IO) {
+                namedQueueStore.create(name = trimmed, tracks = _uiState.value.queue, activate = true)
+            }
+        }
+
+        fun loadNamedQueue(id: String) {
+            viewModelScope.launch(Dispatchers.IO) {
+                val queue = namedQueueStore.load().queue(id) ?: return@launch
+                withContext(Dispatchers.Main.immediate) { EnhancedMusicPlayerManager.replaceQueue(queue.tracks) }
+                namedQueueStore.setActive(id)
+            }
+        }
+
         fun playNextFromQueuePosition(index: Int) {
             val current = _uiState.value.currentQueueIndex
             if (index == current) return
@@ -543,6 +577,21 @@ class MusicPlayerViewModel
                 } catch (e: Exception) {
                     relatedFetchedForId = null
                     _uiState.update { it.copy(isRelatedLoading = false) }
+                }
+            }
+        }
+
+        fun applyDjOrder() {
+            viewModelScope.launch {
+                val state = _uiState.value
+                if (state.queue.size <= 1) return@launch
+                val snapshot = musicBrain.blendSnapshot()
+                val ordered =
+                    withContext(Dispatchers.Default) {
+                        orderForBlend(state.queue, state.currentTrack, snapshot)
+                    }
+                withContext(Dispatchers.Main.immediate) {
+                    EnhancedMusicPlayerManager.replaceQueue(ordered)
                 }
             }
         }
