@@ -136,7 +136,7 @@ internal fun PodcastEpisodeRow(
         supporting = when {
             isPlaying -> stringResource(R.string.podcast_now_playing)
             startPositionMs > 0L -> stringResource(R.string.podcast_resume)
-            else -> null,
+            else -> null
         },
         onClick = onPlay,
         thumbnail = {
