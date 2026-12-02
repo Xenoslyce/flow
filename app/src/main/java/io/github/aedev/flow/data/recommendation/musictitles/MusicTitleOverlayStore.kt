@@ -30,7 +30,7 @@ import javax.inject.Singleton
  * Per-profile persistence for the fork's title→topic overlay. This is separate from the music brain JSON on
  * purpose: the overlay is optional, can be cleared without touching taste, and is never exported or synced.
  */
-internal class MusicTitleOverlayStore
+class MusicTitleOverlayStore
     @Inject
     constructor(
         @ApplicationContext private val appContext: Context,

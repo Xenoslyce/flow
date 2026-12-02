@@ -15,8 +15,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.serialization.Kind
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.Annotation
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
@@ -45,7 +47,16 @@ enum class FeatCreditThreshold(
 
 /** Stores an unknown threshold as the default instead of discarding the whole record. */
 internal object FeatCreditThresholdSerializer : KSerializer<FeatCreditThreshold> {
-    override val descriptor: SerialDescriptor = SerialDescriptor("FeatCreditThreshold", PrimitiveKind.STRING)
+    override val descriptor: SerialDescriptor = object : SerialDescriptor {
+        override val name: String = "FeatCreditThreshold"
+        override val kind: Kind = PrimitiveKind.STRING
+        override val elementsCount: Int = 0
+        override fun getElementDescriptor(index: Int): SerialDescriptor =
+            throw UnsupportedOperationException()
+        override fun getElementIndex(name: String): Int = throw UnsupportedOperationException()
+        override fun getElementNames(): List<String> = emptyList()
+        override fun annotations(index: Int): List<Annotation> = emptyList()
+    }
 
     override fun serialize(
         encoder: Encoder,
@@ -81,6 +92,8 @@ data class ScrobbleLists(
         const val MAX_LINES = 300
         const val MAX_LINE_LENGTH = 200
         const val MAX_TEXT_LENGTH = 40_000
+
+        val EMPTY = ScrobbleLists()
 
         const val DEFAULT_CANON = "Ye => Kanye West"
 

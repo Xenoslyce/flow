@@ -63,7 +63,6 @@ class MusicBrainEngine
         private val storage = MusicBrainStorage(appContext)
         private val statsStorage = MusicStatsStorage(appContext)
         private val titleOverlay by lazy { MusicTitleTopicOverlay() }
-        private val titleOverlayStore = MusicTitleOverlayStore(appContext)
         private val playerPreferences by lazy { PlayerPreferences(appContext) }
 
         private val mutex = Mutex()
@@ -649,7 +648,7 @@ class MusicBrainEngine
             mutex.withLock {
                 storage.save(brain)
                 statsStorage.save(ledger)
-                scope.launch { titleOverlayStore.persistIfDirty() }
+                saveScope.launch { titleOverlayStore.persistIfDirty() }
             }
     }
 

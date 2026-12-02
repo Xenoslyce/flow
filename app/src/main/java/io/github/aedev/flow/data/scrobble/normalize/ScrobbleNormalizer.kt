@@ -53,10 +53,10 @@ object ScrobbleNormalizer {
         var cleanedTitle = plainText(raw.title, NormalizedField.TITLE, reasons)
         var cleanedAlbum = plainText(raw.album, NormalizedField.ALBUM, reasons)
 
-        val protected = has(lists.protect, cleanedArtist)
+        val protected = has(lists.protectLines, cleanedArtist)
         val missingArtist = cleanedArtist.isEmpty()
         val missingTitle = cleanedTitle.isEmpty()
-        val notArtist = !protected && has(lists.notArtists, cleanedArtist)
+        val notArtist = !protected && has(lists.notArtistLines, cleanedArtist)
         val viewCountJunk = !protected && VIEW_COUNT.containsMatchIn(cleanedArtist)
         when {
             missingArtist -> return blocked(NormalizationRule.MISSING_ARTIST, NormalizedField.ARTIST, raw, reasons)
@@ -191,7 +191,10 @@ object ScrobbleNormalizer {
         lists: ScrobbleLists,
         reasons: MutableList<NormalizationReason>,
     ) {
-        if (lists.canon.any { (from, to) -> from.equals(artist, ignoreCase = true) && !from.equals(to, ignoreCase = true) }) {
+        if (lists.canonLines.any { line ->
+            val parts = line.split(" => ", limit = 2)
+            parts.size == 2 && parts[0].equals(artist, ignoreCase = true) && !parts[1].equals(artist, ignoreCase = true)
+        }) {
             reasons += NormalizationReason(NormalizationRule.MEDIUM_RULE_SKIPPED, NormalizedField.ARTIST, "canon: $artist")
         }
         if (FEAT_CREDIT.containsMatchIn(title)) {
@@ -225,10 +228,12 @@ object ScrobbleNormalizer {
         value: String,
         lists: ScrobbleLists,
     ): Boolean =
-        has(lists.jointActs, value) ||
-            has(lists.protect, value) ||
-            lists.canon.keys.any { it.equals(value, ignoreCase = true) } ||
-            lists.canon.values.any { it.equals(value, ignoreCase = true) }
+        has(lists.jointLines, value) ||
+            has(lists.protectLines, value) ||
+            lists.canonLines.any { line ->
+                val parts = line.split(" => ", limit = 2)
+                parts.size == 2 && (parts[0].equals(value, ignoreCase = true) || parts[1].equals(value, ignoreCase = true))
+            }
 
     private fun has(
         names: Collection<String>,
