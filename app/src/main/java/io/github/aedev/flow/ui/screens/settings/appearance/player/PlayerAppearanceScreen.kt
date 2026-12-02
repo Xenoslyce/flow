@@ -20,8 +20,6 @@ import io.github.aedev.flow.data.local.MAX_PORTRAIT_SEEKBAR_PADDING_DP
 import io.github.aedev.flow.data.local.MiniBarSwipeAction
 import io.github.aedev.flow.data.local.MusicPlainControlColors
 import io.github.aedev.flow.data.local.MusicPlayerBackgroundStyle
-import io.github.aedev.flow.data.local.MusicPlayerLayoutStyle
-import io.github.aedev.flow.data.local.MusicPlayerTitleAlign
 import io.github.aedev.flow.data.local.QueueSwipeAction
 import io.github.aedev.flow.data.local.ScrubPreviewStyle
 import io.github.aedev.flow.data.local.SeekbarPaddingMode
@@ -77,8 +75,6 @@ internal fun PlayerAppearanceScreen(
     val scrubPreview by viewModel.scrubPreview.collectAsStateWithLifecycle()
     val frameStep by viewModel.frameStepButtons.collectAsStateWithLifecycle()
     val musicBackground by viewModel.musicBackground.collectAsStateWithLifecycle()
-    val musicTitleAlign by viewModel.musicTitleAlign.collectAsStateWithLifecycle()
-    val musicLayoutStyle by viewModel.musicLayoutStyle.collectAsStateWithLifecycle()
     val hideMusicArtwork by viewModel.hideMusicArtwork.collectAsStateWithLifecycle()
     val followLightTheme by viewModel.followLightTheme.collectAsStateWithLifecycle()
     val artworkControlColors by viewModel.artworkControlColors.collectAsStateWithLifecycle()
@@ -134,8 +130,6 @@ internal fun PlayerAppearanceScreen(
             FlowToggleOption(ScrubPreviewStyle.FRAME, stringResource(R.string.player_appearance_scrub_preview_frame)),
         )
     val shortsOptions = ShortsPlayerUiMode.entries.map { FlowToggleOption(it, stringResource(shortsUiModeLabel(it))) }
-    val titleAlignOptions = MusicPlayerTitleAlign.entries.map { FlowToggleOption(it, stringResource(musicTitleAlignLabel(it))) }
-    val layoutStyleOptions = MusicPlayerLayoutStyle.entries.map { FlowToggleOption(it, stringResource(musicLayoutStyleLabel(it))) }
     val plainControlOptions =
         listOf(
             FlowToggleOption(
@@ -208,8 +202,6 @@ internal fun PlayerAppearanceScreen(
         }
         group(key = "player_appearance.music", header = R.string.settings_section_music_player) {
             nav(PlayerAppearanceIndex.musicBackground, value = backgroundLabel, onClick = { sheet = PreviewSheet.BACKGROUND })
-            toggleGroup(PlayerAppearanceIndex.musicTitleAlign, titleAlignOptions, musicTitleAlign, viewModel::setMusicTitleAlign)
-            toggleGroup(PlayerAppearanceIndex.musicLayoutStyle, layoutStyleOptions, musicLayoutStyle, viewModel::setMusicLayoutStyle)
             if (musicBackground.canTurnLight) {
                 switch(PlayerAppearanceIndex.followLightTheme, followLightTheme, viewModel::setFollowLightTheme)
             }

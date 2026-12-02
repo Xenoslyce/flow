@@ -6,8 +6,6 @@ import io.github.aedev.flow.data.local.FullscreenSidePanelWidth
 import io.github.aedev.flow.data.local.GestureOverlayStyle
 import io.github.aedev.flow.data.local.MiniBarBackground
 import io.github.aedev.flow.data.local.MusicPlayerBackgroundStyle
-import io.github.aedev.flow.data.local.MusicPlayerLayoutStyle
-import io.github.aedev.flow.data.local.MusicPlayerTitleAlign
 import io.github.aedev.flow.data.local.SeekbarPaddingMode
 import io.github.aedev.flow.data.local.ShortsPlayerUiMode
 import io.github.aedev.flow.data.local.SliderStyle
@@ -40,20 +38,6 @@ internal fun musicBackgroundLabel(style: MusicPlayerBackgroundStyle): Int =
         MusicPlayerBackgroundStyle.MOVING_COLOURS -> R.string.player_background_style_moving_colours
         MusicPlayerBackgroundStyle.SHAPES -> R.string.player_background_style_shapes
         MusicPlayerBackgroundStyle.BLACK -> R.string.player_background_style_black
-    }
-
-@StringRes
-internal fun musicTitleAlignLabel(align: MusicPlayerTitleAlign): Int =
-    when (align) {
-        MusicPlayerTitleAlign.START -> R.string.music_player_title_align_start
-        MusicPlayerTitleAlign.CENTER -> R.string.music_player_title_align_center
-    }
-
-@StringRes
-internal fun musicLayoutStyleLabel(style: MusicPlayerLayoutStyle): Int =
-    when (style) {
-        MusicPlayerLayoutStyle.DEFAULT -> R.string.music_player_layout_default
-        MusicPlayerLayoutStyle.ALTERNATIVE -> R.string.music_player_layout_alternative
     }
 
 @StringRes

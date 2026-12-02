@@ -10,8 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import io.github.aedev.flow.data.local.MusicPlainControlColors
 import io.github.aedev.flow.data.local.MusicPlayerBackgroundStyle
-import io.github.aedev.flow.data.local.MusicPlayerLayoutStyle
-import io.github.aedev.flow.data.local.MusicPlayerTitleAlign
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.ui.components.shared.MediaPalette
 import io.github.aedev.flow.ui.components.shared.rememberMediaPalette
@@ -25,8 +23,6 @@ internal class MusicPlayerAppearance(
     val palette: MediaPalette,
     val backdrop: PlayerBackdropColors,
     val backgroundStyle: MusicPlayerBackgroundStyle,
-    val titleAlign: MusicPlayerTitleAlign,
-    val layoutStyle: MusicPlayerLayoutStyle,
     val hideArtwork: Boolean,
     val sleepTimerButton: Boolean,
     val splitTransport: Boolean,
@@ -50,8 +46,6 @@ internal fun rememberMusicPlayerAppearance(
         initial = MusicPlayerBackgroundStyle.BLUR_GRADIENT,
     )
     val backgroundStyle = style ?: chosenStyle
-    val titleAlign by playerPreferences.musicPlayerTitleAlign.collectAsState(initial = MusicPlayerTitleAlign.START)
-    val layoutStyle by playerPreferences.musicPlayerLayoutStyle.collectAsState(initial = MusicPlayerLayoutStyle.DEFAULT)
     val hideArtwork by playerPreferences.hideMusicPlayerArtwork.collectAsState(initial = false)
     val sleepTimerButton by playerPreferences.musicSleepTimerButton.collectAsState(initial = false)
     val splitTransport by playerPreferences.musicSplitTransport.collectAsState(initial = true)
@@ -69,8 +63,6 @@ internal fun rememberMusicPlayerAppearance(
         palette = palette,
         backdrop = backdrop,
         backgroundStyle = backgroundStyle,
-        titleAlign = titleAlign,
-        layoutStyle = layoutStyle,
         hideArtwork = hideArtwork,
         sleepTimerButton = sleepTimerButton,
         splitTransport = splitTransport,

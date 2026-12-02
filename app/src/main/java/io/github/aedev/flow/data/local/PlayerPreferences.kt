@@ -152,8 +152,6 @@ class PlayerPreferences(
         val GRID_ITEM_SIZE = stringPreferencesKey("grid_item_size")
         val SLIDER_STYLE = stringPreferencesKey("slider_style")
         val MUSIC_PLAYER_BACKGROUND_STYLE = stringPreferencesKey("music_player_background_style")
-        val MUSIC_PLAYER_TITLE_ALIGN = stringPreferencesKey("music_player_title_align")
-        val MUSIC_PLAYER_LAYOUT_STYLE = stringPreferencesKey("music_player_layout_style")
         val HIDE_MUSIC_PLAYER_ARTWORK = booleanPreferencesKey("hide_music_player_artwork")
         val MUSIC_ARTWORK_CONTROL_COLORS = booleanPreferencesKey("music_artwork_control_colors")
         val VIDEO_ARTWORK_COLORS = booleanPreferencesKey("video_artwork_colors")
@@ -1143,28 +1141,6 @@ class PlayerPreferences(
     suspend fun setMusicPlayerBackgroundStyle(style: MusicPlayerBackgroundStyle) {
         context.playerPreferencesDataStore.edit { preferences ->
             preferences[Keys.MUSIC_PLAYER_BACKGROUND_STYLE] = style.name
-        }
-    }
-
-    /** Where the full music player draws its title and artist. */
-    val musicPlayerTitleAlign: Flow<MusicPlayerTitleAlign> =
-        context.playerPreferencesDataStore.data
-            .map { preferences -> MusicPlayerTitleAlign.fromStored(preferences[Keys.MUSIC_PLAYER_TITLE_ALIGN]) }
-
-    suspend fun setMusicPlayerTitleAlign(align: MusicPlayerTitleAlign) {
-        context.playerPreferencesDataStore.edit { preferences ->
-            preferences[Keys.MUSIC_PLAYER_TITLE_ALIGN] = align.name
-        }
-    }
-
-    /** Which renderer the phone-sized full music player uses. */
-    val musicPlayerLayoutStyle: Flow<MusicPlayerLayoutStyle> =
-        context.playerPreferencesDataStore.data
-            .map { preferences -> MusicPlayerLayoutStyle.fromStored(preferences[Keys.MUSIC_PLAYER_LAYOUT_STYLE]) }
-
-    suspend fun setMusicPlayerLayoutStyle(style: MusicPlayerLayoutStyle) {
-        context.playerPreferencesDataStore.edit { preferences ->
-            preferences[Keys.MUSIC_PLAYER_LAYOUT_STYLE] = style.name
         }
     }
 
@@ -6268,28 +6244,6 @@ enum class MusicPlayerBackgroundStyle {
     MOVING_COLOURS,
     SHAPES,
     BLACK,
-}
-
-/** Where the full music player draws its title and artist. Stored by name. */
-enum class MusicPlayerTitleAlign {
-    START,
-    CENTER,
-    ;
-
-    companion object {
-        fun fromStored(value: String?): MusicPlayerTitleAlign = entries.firstOrNull { it.name == value } ?: START
-    }
-}
-
-/** Which renderer the phone-sized full music player uses. Stored by name. */
-enum class MusicPlayerLayoutStyle {
-    DEFAULT,
-    ALTERNATIVE,
-    ;
-
-    companion object {
-        fun fromStored(value: String?): MusicPlayerLayoutStyle = entries.firstOrNull { it.name == value } ?: DEFAULT
-    }
 }
 
 /** Which side of the fullscreen player a vertical swipe changes the playback speed on, in place of brightness or volume. */
