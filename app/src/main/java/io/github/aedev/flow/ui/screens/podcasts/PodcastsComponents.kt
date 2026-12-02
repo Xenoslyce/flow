@@ -133,11 +133,12 @@ internal fun PodcastEpisodeRow(
     MediaRow(
         title = episode.title,
         subtitle = episode.durationLabel(),
-        supporting = when {
-            isPlaying -> stringResource(R.string.podcast_now_playing)
-            startPositionMs > 0L -> stringResource(R.string.podcast_resume)
-            else -> null
-        },
+        supporting =
+            when {
+                isPlaying -> stringResource(R.string.podcast_now_playing)
+                startPositionMs > 0L -> stringResource(R.string.podcast_resume)
+                else -> null
+            },
         onClick = onPlay,
         thumbnail = {
             ArtworkThumbnail(
