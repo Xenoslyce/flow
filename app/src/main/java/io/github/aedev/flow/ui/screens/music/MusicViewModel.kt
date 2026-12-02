@@ -477,6 +477,7 @@ class MusicViewModel
         private suspend fun buildDailyMixSections(): List<MusicSection> {
             val mixes = musicBrain.dailyMixes(3)
             if (mixes.isEmpty()) return emptyList()
+            val hidden = musicBrain.hiddenArtists.value
             // One parallel round for every mix's lanes — sequential rounds tripled
             // the wall-clock cost on a cold related-lane cache.
             val lanesByMix =
@@ -494,7 +495,12 @@ class MusicViewModel
             val sections = ArrayList<MusicSection>()
             for ((index, mix) in mixes.withIndex()) {
                 val related = lanesByMix[index]
-                val pool = musicBrain.rankTracks(related.distinctBy { it.videoId }, "discover")
+                // Hidden/disliked/cooling-down artists never appear in mixes.
+                val filtered =
+                    related.filterNot { track ->
+                        track.isHiddenArtist(hidden)
+                    }
+                val pool = musicBrain.rankTracks(filtered.distinctBy { it.videoId }, "discover")
                 val items = pool.filterNot { it.videoId in used }.take(14)
                 if (items.size < 4) continue
                 used.addAll(items.map { it.videoId })

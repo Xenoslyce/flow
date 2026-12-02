@@ -57,6 +57,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +79,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.recognition.RecognitionProjectionService
 import io.github.aedev.flow.data.recognition.RecognitionResult
 import io.github.aedev.flow.data.recognition.RecognitionStatus
 import io.github.aedev.flow.data.recognition.audio.RecognitionAudioSource
@@ -116,6 +118,7 @@ fun RecognitionScreen(
         remember { context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager }
     var hasPermission by remember { mutableStateOf(viewModel.hasRecordPermission()) }
     var useDeviceAudio by remember { mutableStateOf(false) }
+    var projectionServiceStarted by remember { mutableStateOf(false) }
     val permissionLauncher =
         rememberLauncherForActivityResult(
             ActivityResultContracts.RequestPermission(),
@@ -138,10 +141,13 @@ fun RecognitionScreen(
 
     fun start() {
         if (useDeviceAudio && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            projectionManager
-                ?.createScreenCaptureIntent()
-                ?.let(projectionLauncher::launch)
-                ?: viewModel.startRecognition()
+            if (projectionManager == null) {
+                viewModel.startRecognition()
+                return
+            }
+            RecognitionProjectionService.start(context)
+            projectionServiceStarted = true
+            projectionLauncher.launch(projectionManager.createScreenCaptureIntent())
             return
         }
         if (hasPermission) {
@@ -160,6 +166,19 @@ fun RecognitionScreen(
         if (continuous && status is RecognitionStatus.NoMatch) {
             delay(CONTINUOUS_COOLDOWN_MS)
             start()
+        }
+    }
+
+    LaunchedEffect(status) {
+        if (projectionServiceStarted && status !is RecognitionStatus.Listening && status !is RecognitionStatus.Processing) {
+            RecognitionProjectionService.stop(context)
+            projectionServiceStarted = false
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            if (projectionServiceStarted) RecognitionProjectionService.stop(context)
         }
     }
 
