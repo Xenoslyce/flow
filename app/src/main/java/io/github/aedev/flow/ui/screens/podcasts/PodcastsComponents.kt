@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Button
@@ -126,12 +127,17 @@ internal fun PodcastSubscriptionRow(
 internal fun PodcastEpisodeRow(
     episode: PodcastEpisode,
     startPositionMs: Long,
+    isPlaying: Boolean = false,
     onPlay: () -> Unit,
 ) {
     MediaRow(
         title = episode.title,
         subtitle = episode.durationLabel(),
-        supporting = stringResource(R.string.podcast_resume).takeIf { startPositionMs > 0L },
+        supporting = when {
+            isPlaying -> stringResource(R.string.podcast_now_playing)
+            startPositionMs > 0L -> stringResource(R.string.podcast_resume)
+            else -> null,
+        },
         onClick = onPlay,
         thumbnail = {
             ArtworkThumbnail(
@@ -141,8 +147,8 @@ internal fun PodcastEpisodeRow(
         },
         trailing = {
             MediaRowAction(
-                icon = Icons.Filled.PlayArrow,
-                contentDescription = stringResource(R.string.cd_play),
+                icon = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                contentDescription = stringResource(if (isPlaying) R.string.cd_pause else R.string.cd_play),
                 onClick = onPlay,
             )
         },

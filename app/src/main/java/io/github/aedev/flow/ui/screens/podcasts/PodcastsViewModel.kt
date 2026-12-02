@@ -36,9 +36,11 @@ class PodcastsViewModel
         private val view = MutableStateFlow(PodcastViewState())
         private val feedCache = mutableMapOf<String, PodcastFeed>()
         private val inFlight = mutableSetOf<String>()
+        private val playingEpisodeId = MutableStateFlow<String?>(null)
 
         val uiState: StateFlow<PodcastsUiState> =
-            combine(store.subscriptions(), store.positions(), view) { subscriptions, positions, state ->
+            combine(store.subscriptions(), store.positions(), view, playingEpisodeId) {
+                subscriptions, positions, state, playing ->
                 PodcastsUiState(
                     source = state.source,
                     subscriptions = subscriptions,
@@ -49,8 +51,13 @@ class PodcastsViewModel
                     feedFailed = state.feedFailed,
                     subscribing = state.subscribing,
                     subscribeFailed = state.subscribeFailed,
+                    playingEpisodeId = playing,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PodcastsUiState())
+
+        fun setPlayingEpisode(episodeId: String?) {
+            playingEpisodeId.value = episodeId
+        }
 
         fun subscribe(rawInput: String) {
             val input = rawInput.trim()

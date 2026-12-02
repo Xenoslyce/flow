@@ -159,9 +159,13 @@ internal class MusicPlayerLyrics(
                     // A downloaded song carries the lyrics it was saved with; offline they come first.
                     val result =
                         if (NetworkState.isOnline(context)) {
-                            providerLyrics(videoId, cleanTitle, cleanArtist, targetDuration, album) ?: downloadedLyrics(videoId)
+                            providerLyrics(videoId, cleanTitle, cleanArtist, targetDuration, album)
+                                ?: providerLyrics(videoId, cleanTitle, "", targetDuration, album)
+                                ?: downloadedLyrics(videoId)
                         } else {
-                            downloadedLyrics(videoId) ?: providerLyrics(videoId, cleanTitle, cleanArtist, targetDuration, album)
+                            downloadedLyrics(videoId)
+                                ?: providerLyrics(videoId, cleanTitle, cleanArtist, targetDuration, album)
+                                ?: providerLyrics(videoId, cleanTitle, "", targetDuration, album)
                         }
 
                     if (result != null) {

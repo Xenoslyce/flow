@@ -4000,6 +4000,7 @@
     <string name="podcast_unsubscribe">Unsubscribe</string>
     <string name="podcast_no_subscriptions">No podcasts yet</string>
     <string name="podcast_resume">Resume</string>
+    <string name="podcast_now_playing">Now playing</string>
     <string name="podcast_episodes">Episodes</string>
     <string name="lyrics_karaoke_enable">Word-by-word lyrics</string>
     <string name="import_playlist_csv">Import playlist from CSV</string>

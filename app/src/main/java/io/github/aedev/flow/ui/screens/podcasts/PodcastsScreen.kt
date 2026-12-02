@@ -140,7 +140,11 @@ fun PodcastsScreen(
                                 PodcastEpisodeRow(
                                     episode = episode,
                                     startPositionMs = startPositionMs,
-                                    onPlay = { onPlayEpisode(episode, startPositionMs) },
+                                    isPlaying = state.playingEpisodeId == episode.id,
+                                    onPlay = {
+                                        viewModel.setPlayingEpisode(episode.id)
+                                        onPlayEpisode(episode, startPositionMs)
+                                    },
                                 )
                             }
                         }

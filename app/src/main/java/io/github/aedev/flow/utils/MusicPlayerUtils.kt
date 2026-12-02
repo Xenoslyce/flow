@@ -181,7 +181,18 @@ object MusicPlayerUtils {
             withTimeoutOrNull(RESOLVE_TIMEOUT_MS) {
                 Attempt(InnerTubeVideoStreamExtractor.extract(videoId, audioOnly = true))
             } ?: throw MusicResolveTimeoutException(videoId, RESOLVE_TIMEOUT_MS)
-        return attempt.result
+        val result = attempt.result
+        if (result != null && result.audioFormats.isNotEmpty()) return result
+        // Some videos (notably podcast uploads and music videos) carry no separate audio-only
+        // stream; fall back to the video ladder so the audio track inside a video format plays.
+        if (result == null || result.audioFormats.isEmpty()) {
+            val videoAttempt =
+                withTimeoutOrNull(RESOLVE_TIMEOUT_MS) {
+                    Attempt(InnerTubeVideoStreamExtractor.extract(videoId, audioOnly = false))
+                } ?: throw MusicResolveTimeoutException(videoId, RESOLVE_TIMEOUT_MS)
+            return videoAttempt.result
+        }
+        return result
     }
 
     private suspend fun fetchPlaybackData(videoId: String): Result<PlaybackData> {
