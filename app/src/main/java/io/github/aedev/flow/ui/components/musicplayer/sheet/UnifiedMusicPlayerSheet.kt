@@ -473,8 +473,6 @@ internal fun UnifiedMusicPlayerSheet(
                             palette = appearance.palette,
                             backdrop = appearance.backdrop,
                             backgroundStyle = appearance.backgroundStyle,
-                            titleAlign = appearance.titleAlign,
-                            layoutStyle = appearance.layoutStyle,
                             hideArtwork = appearance.hideArtwork,
                             sleepTimerButton = appearance.sleepTimerButton,
                             splitTransport = appearance.splitTransport,
