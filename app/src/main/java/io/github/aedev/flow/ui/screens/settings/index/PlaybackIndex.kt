@@ -461,6 +461,14 @@ internal object PlaybackIndex {
             section = R.string.settings_section_music,
             destination = page,
         )
+    val odesliLinks =
+        SettingEntry(
+            key = "playback.odesli_links",
+            title = R.string.recognition_odesli_links,
+            summary = R.string.recognition_odesli_summary,
+            section = R.string.settings_section_music,
+            destination = page,
+        )
     val musicResume =
         SettingEntry(
             key = "playback.music_resume",
@@ -577,6 +585,7 @@ internal object PlaybackIndex {
                 musicHiResOutput,
                 musicReplayGain,
                 musicTitleSeeding,
+                odesliLinks,
             ) +
             PlaybackCrossfadeIndex.all +
             listOf(

@@ -17,6 +17,7 @@ import io.github.aedev.flow.data.music.model.MusicArtist
 import io.github.aedev.flow.data.music.model.MusicPlaylist
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.recommendation.musictitles.ForkMusicTitleSeeding
+import io.github.aedev.flow.data.recommendation.musictitles.MusicTitleOverlayStore
 import io.github.aedev.flow.data.recommendation.musictitles.MusicTitleRankingBridge
 import io.github.aedev.flow.data.recommendation.musictitles.MusicTitleTopicOverlay
 import io.github.aedev.flow.player.MusicBlendSnapshot
@@ -52,6 +53,7 @@ class MusicBrainEngine
         private val backfill: MusicBrainBackfill,
         private val aiList: AiListRepository,
         private val titleSeeding: ForkMusicTitleSeeding,
+        private val titleOverlayStore: MusicTitleOverlayStore,
     ) {
         companion object {
             private const val TAG = "MusicBrainEngine"
@@ -61,6 +63,7 @@ class MusicBrainEngine
         private val storage = MusicBrainStorage(appContext)
         private val statsStorage = MusicStatsStorage(appContext)
         private val titleOverlay by lazy { MusicTitleTopicOverlay() }
+        private val titleOverlayStore = MusicTitleOverlayStore(appContext)
         private val playerPreferences by lazy { PlayerPreferences(appContext) }
 
         private val mutex = Mutex()
@@ -104,9 +107,13 @@ class MusicBrainEngine
                         brain.backfilled = true
                         storage.save(brain)
                     }
+                    titleOverlayStore.load()
                     isInitialized = true
                     refreshHiddenArtistsLocked()
-                    Log.i(TAG, "Initialized: plays=${brain.totalPlays} artists=${brain.artistAffinity.size}")
+                    Log.i(
+                        TAG,
+                        "Initialized: plays=${brain.totalPlays} artists=${brain.artistAffinity.size} titleTopics=${titleOverlayStore.size()}",
+                    )
                 }
             }
         }
@@ -167,6 +174,16 @@ class MusicBrainEngine
                     skipped = crossed.isEmpty(),
                     artworkUrl = track.thumbnailUrl,
                 )
+            }
+            // Seed title-topic overlay: when title seeding is enabled, store topics from played titles.
+            if (titleSeeding.isEnabled()) {
+                val titleKey = titleOverlay.titleKey(track.title)
+                if (titleKey != null) {
+                    val topics = titleOverlay.topicsForTitle(track.title)
+                    if (topics.isNotEmpty()) {
+                        titleOverlayStore.put(titleKey, topics, now)
+                    }
+                }
             }
             scheduleDebouncedSave()
         }
@@ -249,7 +266,10 @@ class MusicBrainEngine
                                 ranked
                                     .withIndex()
                                     .sortedByDescending { (position, index) ->
-                                        val topics = titleOverlay.topicsForTitle(tracks[index].title)
+                                        val track = tracks[index]
+                                        val titleKey = titleOverlay.titleKey(track.title)
+                                        val storedTopics = titleOverlayStore.topicsFor(titleKey)
+                                        val topics = if (storedTopics != null) storedTopics else titleOverlay.topicsForTitle(track.title)
                                         MusicTitleRankingBridge.merge(emptyMap(), topics, true).values.sum() * 0.05 - position * 0.01
                                     }.map { it.value }
                             } else {
@@ -629,6 +649,7 @@ class MusicBrainEngine
             mutex.withLock {
                 storage.save(brain)
                 statsStorage.save(ledger)
+                scope.launch { titleOverlayStore.persistIfDirty() }
             }
     }
 

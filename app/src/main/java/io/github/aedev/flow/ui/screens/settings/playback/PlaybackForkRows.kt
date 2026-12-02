@@ -40,6 +40,7 @@ internal fun SettingsGroupScope.forkMusicRows(normalizeVolume: StateFlow<Boolean
     entryRow(PlaybackIndex.musicHiResOutput) { shape -> HiResOutputRow(shape) }
     entryRow(PlaybackIndex.musicReplayGain) { shape -> ReplayGainRow(normalizeVolume, shape) }
     entryRow(PlaybackIndex.musicTitleSeeding) { shape -> MusicTitleSeedingSwitch(PlaybackIndex.musicTitleSeeding, shape) }
+    entryRow(PlaybackIndex.odesliLinks) { shape -> OdesliLinksSwitch(PlaybackIndex.odesliLinks, shape) }
 }
 
 @Composable

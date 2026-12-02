@@ -30,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.player.RepeatMode
+import io.github.aedev.flow.player.state.SubtitleOption
 import io.github.aedev.flow.ui.components.musicplayer.common.readableAccentOn
 
 private val SegmentFullRadius = 21.dp
@@ -62,6 +63,9 @@ fun PlayerSecondaryActions(
     onShuffleClick: () -> Unit,
     onRepeatClick: () -> Unit,
     onQueueClick: () -> Unit,
+    subtitleOptions: List<SubtitleOption> = emptyList(),
+    selectedCaptionUrl: String? = null,
+    onSubtitleClick: (String?) -> Unit = { },
     modifier: Modifier = Modifier,
     queueActive: Boolean = false,
     sleepTimerActive: Boolean = false,
@@ -84,6 +88,21 @@ fun PlayerSecondaryActions(
             uncheckedShape = PlayerSegmentLeadingShape,
             onClick = onLyricsClick,
         )
+        if (subtitleOptions.isNotEmpty()) {
+            val selected = selectedCaptionUrl != null
+            PlayerToggleButton(
+                checked = selected,
+                checkedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                checkedContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                icon = if (selected) Icons.Outlined.ClosedCaption else Icons.Outlined.ClosedCaptionOff,
+                contentDescription = stringResource(R.string.captions),
+                uncheckedShape = PlayerSegmentInnerShape,
+                onClick = {
+                    val next = if (selected) null else subtitleOptions.firstOrNull()?.url
+                    onSubtitleClick(next)
+                },
+            )
+        }
         PlayerToggleButton(
             checked = shuffleEnabled,
             checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,

@@ -2,9 +2,18 @@ package io.github.aedev.flow.utils
 
 import android.icu.text.CompactDecimalFormat
 import android.icu.text.RelativeDateTimeFormatter
+import java.text.ParsePosition
+import java.time.DateTimeException
 import java.time.Instant
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
+import java.time.format.ResolverStyle
+import java.time.temporal.TemporalAccessor
+import java.time.temporal.TemporalQueries
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -138,6 +147,52 @@ private fun formatRelativeSpan(
     }
 }
 
+private fun strictNumericForm(pattern: String): DateTimeFormatter =
+    DateTimeFormatterBuilder()
+        .parseCaseInsensitive()
+        .appendPattern(pattern)
+        .toFormatter(Locale.US)
+        .withResolverStyle(ResolverStyle.STRICT)
+
+private val NumericDateForms =
+    listOf(
+        "uuuu-M-d'T'H:m:sXXX",
+        "uuuu-M-d'T'H:m:sX",
+        "uuuu-M-d'T'H:m:s.SSSXXX",
+        "uuuu-M-d'T'H:m:s.SSSX",
+        "uuuu-M-d'T'H:m:s.SSS'Z'",
+        "uuuu-M-d'T'H:m:s",
+        "uuuu-M-d",
+    ).map(::strictNumericForm)
+
+private val PremiereDateForms = listOf(strictNumericForm("uuuu-M-d H:m")) + NumericDateForms
+
+private fun parseDateAtZone(
+    text: String,
+    forms: List<DateTimeFormatter>,
+    zone: ZoneId,
+): Long? =
+    forms.firstNotNullOfOrNull { form ->
+        try {
+            form.parse(text, ParsePosition(0))?.toEpochMillis(zone)
+        } catch (_: DateTimeException) {
+            null
+        }
+    }
+
+private fun TemporalAccessor.toEpochMillis(zone: ZoneId): Long? {
+    val date = query(TemporalQueries.localDate()) ?: return null
+    val time = query(TemporalQueries.localTime()) ?: LocalTime.MIDNIGHT
+    val offset = query(TemporalQueries.offset())
+    val instant =
+        if (offset != null) {
+            LocalDateTime.of(date, time).toInstant(offset)
+        } else {
+            LocalDateTime.of(date, time).atZone(zone).toInstant()
+        }
+    return instant.toEpochMilli()
+}
+
 fun formatTimeAgo(
     dateString: String?,
     locale: Locale = Locale.getDefault(),
@@ -147,32 +202,10 @@ fun formatTimeAgo(
     normalizeRelativeTimeText(dateString, locale)?.let { return it }
     if (dateString.contains("前")) return dateString
 
-    val formats =
-        listOf(
-            "yyyy-MM-dd'T'HH:mm:ssXXX",
-            "yyyy-MM-dd'T'HH:mm:ssX",
-            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
-            "yyyy-MM-dd'T'HH:mm:ss.SSSX",
-            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
-            "yyyy-MM-dd'T'HH:mm:ss",
-            "yyyy-MM-dd",
-        )
-
-    var date: java.util.Date? = null
-    for (format in formats) {
-        try {
-            val sdf = java.text.SimpleDateFormat(format, java.util.Locale.US)
-            sdf.timeZone = java.util.TimeZone.getTimeZone("UTC")
-            date = sdf.parse(dateString)
-            if (date != null) break
-        } catch (e: Exception) {
-        }
-    }
-
-    if (date == null) return dateString
+    val timestamp = parseDateAtZone(dateString, NumericDateForms, ZoneOffset.UTC) ?: return dateString
 
     return try {
-        formatYouTubeRelativeTime(date.time, locale = locale)
+        formatYouTubeRelativeTime(timestamp, locale = locale)
     } catch (e: Exception) {
         dateString
     }

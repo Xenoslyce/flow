@@ -42,7 +42,6 @@ import io.github.aedev.flow.innertube.pages.MoodAndGenres
 import io.github.aedev.flow.ui.components.currentGridThumbnailHeight
 import io.github.aedev.flow.ui.components.music.card.MusicHeroCard
 import io.github.aedev.flow.ui.components.music.common.MusicMoodButton
-import io.github.aedev.flow.ui.components.music.common.MusicMoodTone
 import io.github.aedev.flow.ui.components.music.common.MusicThumbnail
 import io.github.aedev.flow.ui.components.music.header.MusicSectionAction
 import io.github.aedev.flow.ui.components.music.header.MusicSectionHeader
@@ -389,7 +388,6 @@ fun MusicMoodsShelf(
                 MusicMoodButton(
                     title = item.title,
                     onClick = { onMoodClick(item) },
-                    tone = MusicMoodTone.forIndex(index),
                     modifier = Modifier.width(buttonWidth),
                 )
             }
@@ -489,7 +487,6 @@ fun MoodCategorySection(
                     MusicMoodButton(
                         title = item.title,
                         onClick = { onMoodClick(item) },
-                        tone = MusicMoodTone.forIndex(rowIndex * itemsPerRow + columnIndex),
                         modifier = Modifier.weight(1f),
                     )
                 }

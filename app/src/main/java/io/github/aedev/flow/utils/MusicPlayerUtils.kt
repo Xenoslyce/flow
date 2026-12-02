@@ -11,11 +11,13 @@ import io.github.aedev.flow.player.audio.LoudnessGain
 import io.github.aedev.flow.player.error.PlayerDiagnostics
 import io.github.aedev.flow.player.error.StreamDenialClassifier
 import io.github.aedev.flow.player.stream.AudioStreamSelector
+import io.github.aedev.flow.player.stream.CaptionTrackResolver
 import io.github.aedev.flow.player.stream.ClientGateTracker
 import io.github.aedev.flow.player.stream.InnerTubeVideoStreamExtractor
 import io.github.aedev.flow.player.stream.InnerTubeVideoStreamExtractor.VideoExtractionResult
 import io.github.aedev.flow.player.stream.MovedCandidates
 import io.github.aedev.flow.player.stream.PlaybackBlockedException
+import io.github.aedev.flow.player.stream.ResolvedCaption
 import io.github.aedev.flow.player.stream.VideoUnavailableException
 import io.github.aedev.flow.player.stream.selectAudioVariants
 import kotlinx.coroutines.CompletableDeferred
@@ -57,6 +59,7 @@ object MusicPlayerUtils {
         val usedClient: YouTubeClient,
         val videoFormats: List<PlayerResponse.StreamingData.Format> = emptyList(),
         val audioFormats: List<PlayerResponse.StreamingData.Format> = emptyList(),
+        val captionTracks: List<ResolvedCaption> = emptyList(),
     )
 
     private data class AudioSelectionPreferences(
@@ -194,9 +197,14 @@ object MusicPlayerUtils {
             val streamUrl = format.url ?: throw IOException("Audio format ${format.itag} of $videoId has no url")
             val response = extraction.playerResponse
 
+            val preferredLanguage =
+                PlayerPreferences(FlowApplication.appContext).preferredSubtitleLanguage.first()
+            val captionTracks =
+                CaptionTrackResolver.resolve(response.playerResponse, translateTo = preferredLanguage)
+
             val message =
                 "music resolve OK $videoId in ${System.currentTimeMillis() - startTime}ms " +
-                    "via ${extraction.usedClient.clientName} itag=${format.itag}"
+                    "via ${extraction.usedClient.clientName} itag=${format.itag} captions=${captionTracks.size}"
             Log.i(TAG, message)
             PlayerDiagnostics.logInfo(TAG, message)
             PlaybackData(
@@ -209,6 +217,7 @@ object MusicPlayerUtils {
                 usedClient = extraction.usedClient,
                 videoFormats = extraction.videoFormats,
                 audioFormats = extraction.audioFormats,
+                captionTracks = captionTracks,
             )
         }.onFailure { e ->
             val message =

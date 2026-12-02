@@ -5,7 +5,7 @@ import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.utils.ThumbnailUrlResolver
 import kotlinx.serialization.Serializable
 
-enum class MusicItemType { SONG, ALBUM, PLAYLIST, ARTIST }
+enum class MusicItemType { SONG, ALBUM, PLAYLIST, ARTIST, PODCAST }
 
 /**
  * Play-source prefix marking a genre/mood-scoped surface (genre rows, mood

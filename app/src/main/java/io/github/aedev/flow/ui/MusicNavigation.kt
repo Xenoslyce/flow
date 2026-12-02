@@ -98,6 +98,8 @@ internal fun NavGraphBuilder.musicRoutes(
                         thumbnailUrl = episode.artworkUrl.orEmpty(),
                         duration = (episode.durationMs / 1000).toInt(),
                         sourceUrl = episode.audioUrl,
+                        itemType = io.github.aedev.flow.data.music.model.MusicItemType.PODCAST,
+                        isVideoSong = true,
                     )
                 musicPlayerViewModel.loadAndPlayTrack(track, listOf(track), "podcasts")
                 onMusicStarted()

@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.local.MusicPlayerTitleAlign
 import io.github.aedev.flow.player.RepeatMode
+import io.github.aedev.flow.player.state.SubtitleOption
 import io.github.aedev.flow.ui.components.musicplayer.controls.PlayerMainActionButtons
 import io.github.aedev.flow.ui.components.musicplayer.controls.PlayerSecondaryActions
 import io.github.aedev.flow.ui.components.shared.LocalMarqueeEnabled
@@ -221,6 +222,9 @@ internal fun PlayerActionRow(
     onRepeatClick: () -> Unit,
     onQueueClick: () -> Unit,
     onMoreClick: () -> Unit,
+    subtitleOptions: List<SubtitleOption> = emptyList(),
+    selectedCaptionUrl: String? = null,
+    onSubtitleClick: (String?) -> Unit = { },
     modifier: Modifier = Modifier,
     queueActive: Boolean = false,
     sleepTimerActive: Boolean = false,
@@ -240,6 +244,9 @@ internal fun PlayerActionRow(
             onShuffleClick = onShuffleClick,
             onRepeatClick = onRepeatClick,
             onQueueClick = onQueueClick,
+            subtitleOptions = subtitleOptions,
+            selectedCaptionUrl = selectedCaptionUrl,
+            onSubtitleClick = onSubtitleClick,
             modifier = Modifier.weight(1f),
             queueActive = queueActive,
             sleepTimerActive = sleepTimerActive,

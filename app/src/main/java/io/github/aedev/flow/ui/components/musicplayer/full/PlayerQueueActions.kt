@@ -51,6 +51,8 @@ internal fun rememberPlayerQueueActions(
                 viewModel.saveQueueAs(name)
             },
             onLoadQueue = { viewModel.loadNamedQueue(it) },
+            onRenameQueue = { id, name -> viewModel.renameQueue(id, name) },
+            onDeleteQueue = { viewModel.deleteQueue(id) },
             onDjOrder = { viewModel.applyDjOrder() },
         )
     }

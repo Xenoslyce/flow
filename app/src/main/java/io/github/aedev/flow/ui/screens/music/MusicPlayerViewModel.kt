@@ -34,6 +34,7 @@ import io.github.aedev.flow.data.scrobble.Scrobbler
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.player.PlaybackTarget
 import io.github.aedev.flow.player.orderForBlend
+import io.github.aedev.flow.player.state.SubtitleOption
 import io.github.aedev.flow.ui.components.music.sheet.resolveTrackArtists
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueueSwipes
 import io.github.aedev.flow.utils.PerformanceDispatcher
@@ -491,6 +492,18 @@ class MusicPlayerViewModel
             }
         }
 
+        fun renameQueue(
+            id: String,
+            newName: String,
+        ) {
+            val trimmed = newName.trim().takeIf { it.isNotBlank() } ?: return
+            viewModelScope.launch(Dispatchers.IO) { namedQueueStore.rename(id, trimmed) }
+        }
+
+        fun deleteQueue(id: String) {
+            viewModelScope.launch(Dispatchers.IO) { namedQueueStore.remove(id) }
+        }
+
         fun playNextFromQueuePosition(index: Int) {
             val current = _uiState.value.currentQueueIndex
             if (index == current) return
@@ -602,6 +615,13 @@ class MusicPlayerViewModel
 
         fun toggleRepeat() {
             EnhancedMusicPlayerManager.toggleRepeat()
+        }
+
+        val subtitleOptions: StateFlow<List<SubtitleOption>> = EnhancedMusicPlayerManager.subtitleOptions
+        val selectedCaptionUrl: StateFlow<String?> = EnhancedMusicPlayerManager.selectedCaptionUrl.asStateFlow()
+
+        fun selectSubtitle(url: String?) {
+            EnhancedMusicPlayerManager.selectSubtitle(url)
         }
 
         fun toggleLike() = trackActions.toggleLike()

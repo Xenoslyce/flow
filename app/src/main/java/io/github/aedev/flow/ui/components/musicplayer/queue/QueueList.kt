@@ -86,6 +86,8 @@ internal class QueueActions(
     val namedQueues: List<Pair<String, String>>,
     val onSaveQueue: () -> Unit,
     val onLoadQueue: (String) -> Unit,
+    val onRenameQueue: (String, String) -> Unit,
+    val onDeleteQueue: (String) -> Unit,
     val onDjOrder: () -> Unit,
 )
 

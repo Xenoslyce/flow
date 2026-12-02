@@ -11,6 +11,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
@@ -22,7 +24,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.player.RepeatMode
+import io.github.aedev.flow.ui.components.shared.FlowAlertDialog
+import io.github.aedev.flow.ui.components.shared.FlowConfirmDialog
 
 /** Title, track count, Select, and the shuffle and repeat pair shared by the sheet and the side pane. */
 @Composable
@@ -49,6 +55,8 @@ internal fun QueueHeader(
     namedQueues: List<Pair<String, String>>,
     onSaveQueue: () -> Unit,
     onLoadQueue: (String) -> Unit,
+    onRenameQueue: (String, String) -> Unit,
+    onDeleteQueue: (String) -> Unit,
     onDjOrder: () -> Unit,
     onShuffleQueue: () -> Unit,
     onCycleRepeat: () -> Unit,
@@ -57,6 +65,8 @@ internal fun QueueHeader(
 ) {
     val haptics = LocalHapticFeedback.current
     var queueMenuOpen by remember { mutableStateOf(false) }
+    var queueToRename by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var queueToDelete by remember { mutableStateOf<Pair<String, String>?>(null) }
     Row(
         modifier =
             modifier
@@ -105,6 +115,38 @@ internal fun QueueHeader(
                             queueMenuOpen = false
                             onLoadQueue(id)
                         },
+                        trailingIcon = {
+                            Row {
+                                IconButton(
+                                    onClick = {
+                                        queueMenuOpen = false
+                                        queueToRename = id to name
+                                    },
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Edit,
+                                        contentDescription = stringResource(R.string.queue_rename),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        queueMenuOpen = false
+                                        queueToDelete = id to name
+                                    },
+                                    colors =
+                                        IconButtonDefaults.iconButtonColors(
+                                            contentColor = MaterialTheme.colorScheme.error,
+                                        ),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Delete,
+                                        contentDescription = stringResource(R.string.queue_delete),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        },
                     )
                 }
                 if (namedQueues.isEmpty()) {
@@ -118,6 +160,62 @@ internal fun QueueHeader(
         }
         IconButton(onClick = onSelect) {
             Icon(Icons.Rounded.Checklist, contentDescription = stringResource(R.string.select_songs))
+        }
+        queueToRename?.let { (id, currentName) ->
+            FlowAlertDialog(
+                title = { Text(stringResource(R.string.queue_rename)) },
+                text = {
+                    OutlinedTextField(
+                        value = currentName,
+                        onValueChange = { queueToRename = id to it },
+                        modifier = Modifier.fillMaxWidth(),
+                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                        placeholder = { Text(stringResource(R.string.queue_rename_hint)) },
+                        singleLine = true,
+                        maxLines = 1,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        queueMenuOpen = false
+                        queueToRename = null
+                        onRenameQueue(id, currentName)
+                    }) {
+                        Text(stringResource(R.string.queue_rename))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        queueMenuOpen = false
+                        queueToRename = null
+                    }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
+            )
+        }
+        queueToDelete?.let { (id, name) ->
+            FlowAlertDialog(
+                title = { Text(stringResource(R.string.queue_delete)) },
+                text = { Text(stringResource(R.string.queue_delete_confirm, name)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        queueMenuOpen = false
+                        queueToDelete = null
+                        onDeleteQueue(id)
+                    }) {
+                        Text(stringResource(R.string.queue_delete))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        queueMenuOpen = false
+                        queueToDelete = null
+                    }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
+            )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             FilledTonalIconButton(
@@ -193,6 +291,49 @@ internal fun QueueHeader(
                     modifier = Modifier.size(20.dp),
                 )
             }
+        }
+
+        queueToRename?.let { (id, currentName) ->
+            FlowAlertDialog(
+                onDismissRequest = { queueToRename = null },
+                title = stringResource(R.string.queue_rename),
+                text = {
+                    OutlinedTextField(
+                        value = currentName,
+                        onValueChange = { queueToRename = id to it },
+                        modifier = Modifier.fillMaxWidth(),
+                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                        placeholder = { Text(stringResource(R.string.queue_rename_hint)) },
+                        singleLine = true,
+                        maxLines = 1,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        queueToRename = null
+                        onRenameQueue(id, currentName)
+                    }) {
+                        Text(stringResource(R.string.queue_rename))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { queueToRename = null }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
+            )
+        }
+        queueToDelete?.let { (id, name) ->
+            FlowConfirmDialog(
+                title = stringResource(R.string.queue_delete),
+                text = stringResource(R.string.queue_delete_confirm, name),
+                confirmLabel = stringResource(R.string.queue_delete),
+                onConfirm = {
+                    queueToDelete = null
+                    onDeleteQueue(id)
+                },
+                onDismiss = { queueToDelete = null },
+            )
         }
     }
 }

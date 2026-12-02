@@ -11,6 +11,7 @@ import androidx.media3.common.Player
 import io.github.aedev.flow.data.local.MusicPlayerTitleAlign
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.ui.components.layout.navigation.LocalMediaNavigator
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueueActions
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueueList
@@ -68,6 +69,8 @@ internal fun NowPlayingArtwork(
                             player = player,
                             cornerRadius = PlayerArtworkCornerRadius,
                             onShowingChange = onVideoShowingChange,
+                            captionTracks = EnhancedMusicPlayerManager.subtitleTracks,
+                            selectedCaptionUrl = EnhancedMusicPlayerManager.selectedCaptionUrl,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
