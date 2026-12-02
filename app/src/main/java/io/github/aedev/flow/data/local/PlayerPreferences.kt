@@ -366,6 +366,8 @@ class PlayerPreferences(
         val MUSIC_CROSSFADE_CURVE = stringPreferencesKey("music_crossfade_curve")
         val MUSIC_CROSSFADE_AUTO_ADVANCE = booleanPreferencesKey("music_crossfade_auto_advance")
         val MUSIC_CROSSFADE_MANUAL_SKIP = booleanPreferencesKey("music_crossfade_manual_skip")
+        val FADE_PAUSE_RESUME = booleanPreferencesKey("fade_pause_resume")
+        val FADE_PAUSE_RESUME_MS = intPreferencesKey("fade_pause_resume_ms")
         val RECAP_SOURCE = stringPreferencesKey("recap_source")
         val HIDDEN_MUSIC_HOME_SHELVES = stringSetPreferencesKey("hidden_music_home_shelves")
         val HIDDEN_LIBRARY_SECTIONS = stringSetPreferencesKey("hidden_library_sections")
@@ -3550,6 +3552,29 @@ class PlayerPreferences(
         }
     }
 
+    /** Whether music fades out when paused and back in when played (#2552). */
+    val musicPauseFadeEnabled: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.FADE_PAUSE_RESUME] ?: false }
+            .distinctUntilChanged()
+
+    suspend fun setMusicPauseFadeEnabled(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.FADE_PAUSE_RESUME] = enabled
+        }
+    }
+
+    val musicPauseFadeMs: Flow<Int> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.FADE_PAUSE_RESUME_MS] ?: DEFAULT_PAUSE_FADE_MS }
+            .distinctUntilChanged()
+
+    suspend fun setMusicPauseFadeMs(ms: Int) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.FADE_PAUSE_RESUME_MS] = ms
+        }
+    }
+
     /** How the two songs' volumes move during a crossfade. */
     val musicCrossfadeCurve: Flow<CrossfadeCurve> =
         context.playerPreferencesDataStore.data
@@ -5912,6 +5937,7 @@ enum class SponsorBlockAction {
 }
 
 const val DEFAULT_CROSSFADE_MS = 3_000
+const val DEFAULT_PAUSE_FADE_MS = 400
 private const val MS_PER_CROSSFADE_SECOND = 1_000
 
 /** How the two songs' volumes move during a crossfade, in the order settings list them. */
