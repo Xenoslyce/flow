@@ -39,8 +39,7 @@ class PodcastsViewModel
         private val playingEpisodeId = MutableStateFlow<String?>(null)
 
         val uiState: StateFlow<PodcastsUiState> =
-            combine(store.subscriptions(), store.positions(), view, playingEpisodeId) {
-                subscriptions, positions, state, playing ->
+            combine(store.subscriptions(), store.positions(), view, playingEpisodeId) { subscriptions, positions, state, playing ->
                 PodcastsUiState(
                     source = state.source,
                     subscriptions = subscriptions,
