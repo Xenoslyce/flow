@@ -45,7 +45,6 @@ import com.google.common.util.concurrent.SettableFuture
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.aedev.flow.MainActivity
 import io.github.aedev.flow.R
-import io.github.aedev.flow.data.audio.ReplayGainStore
 import io.github.aedev.flow.data.audio.eq.EqualizerRepository
 import io.github.aedev.flow.data.download.DownloadUtil
 import io.github.aedev.flow.data.download.LegacySongDownloads
@@ -79,9 +78,6 @@ import io.github.aedev.flow.player.PlaybackPriority
 import io.github.aedev.flow.player.PlaylistQueueOrder
 import io.github.aedev.flow.player.audio.AudioSessionAnnouncer
 import io.github.aedev.flow.player.audio.AudioSessionRegistry
-import io.github.aedev.flow.player.audio.HiResOutputSetting
-import io.github.aedev.flow.player.audio.HiResRenderersFactory
-import io.github.aedev.flow.player.audio.LocalReplayGain
 import io.github.aedev.flow.player.audio.LoudnessGain
 import io.github.aedev.flow.player.audio.eq.EqualizerAudioProcessor
 import io.github.aedev.flow.player.audio.shouldHandleAudioFocus
@@ -215,9 +211,6 @@ class Media3MusicService : MediaLibraryService() {
             .setUsage(C.USAGE_MEDIA)
             .build()
     private var handlesAudioFocus = true
-
-    /** Fork: whether this player writes hi-res files as float, read once when it is built. */
-    private var floatOutput = false
     private var applyingSavedShuffle = false
     private lateinit var connectivityObserver: NetworkConnectivityObserver
 
@@ -288,13 +281,6 @@ class Media3MusicService : MediaLibraryService() {
 
     @Inject
     lateinit var scrobbler: io.github.aedev.flow.data.scrobble.Scrobbler
-
-    @Inject
-    lateinit var musicOverrides: io.github.aedev.flow.data.scrobble.override.MusicOverrideStore
-
-    @Inject
-    lateinit var replayGain: ReplayGainStore
-    private val localReplayGain = LocalReplayGain()
 
     @Inject
     lateinit var videoSwitch: MusicVideoSwitch
@@ -382,7 +368,6 @@ class Media3MusicService : MediaLibraryService() {
                 applyLoudnessGain()
             }
         }
-        lifecycleScope.launch { replayGain.settings.collect { applyLoudnessGain() } }
         lifecycleScope.launch {
             var lastQuality: io.github.aedev.flow.data.local.MusicAudioQuality? = null
             prefs.musicAudioQuality.collect { quality ->
@@ -418,10 +403,7 @@ class Media3MusicService : MediaLibraryService() {
             player.currentMediaItem
                 ?.mediaId
                 ?.takeIf { loudnessNormalizationEnabled && !LocalMediaIds.isLocal(it) }
-        val localGainDb = if (loudnessNormalizationEnabled) localReplayGain.localFileGainDb(player, replayGain.settings.value) else null
-        val gainDb =
-            localGainDb
-                ?: mediaId?.let { MusicPlayerUtils.cachedLoudnessGainDb(it) ?: downloadUtil.knownDownloadedLoudnessGainDb(it) }
+        val gainDb = mediaId?.let { MusicPlayerUtils.cachedLoudnessGainDb(it) ?: downloadUtil.knownDownloadedLoudnessGainDb(it) }
         player.volume = LoudnessGain.volume(gainDb) * (crossfader?.sessionScale ?: 1f) * (pauseFade?.scale ?: 1f)
         // The crossfade calls this on every volume step, so each song is looked up once.
         if (mediaId != null && gainDb == null && mediaId != downloadGainLookupFor) {
@@ -558,7 +540,7 @@ class Media3MusicService : MediaLibraryService() {
     }
 
     private fun musicRenderers(processor: EqualizerAudioProcessor) =
-        object : HiResRenderersFactory(this, floatOutput) {
+        object : androidx.media3.exoplayer.DefaultRenderersFactory(this) {
             override fun buildAudioSink(
                 context: android.content.Context,
                 enableFloatOutput: Boolean,
@@ -567,8 +549,6 @@ class Media3MusicService : MediaLibraryService() {
                 androidx.media3.exoplayer.audio.DefaultAudioSink
                     .Builder(context)
                     .setAudioProcessors(arrayOf(processor))
-                    // Fork: hi-res output, off unless switched on in the audio settings.
-                    .setEnableFloatOutput(floatOutput)
                     .build()
         }.setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
 
@@ -582,7 +562,6 @@ class Media3MusicService : MediaLibraryService() {
                 maxVideoHeight = { MusicVideoFormats.maxHeight(NetworkState.isOnWifi(this)) },
             )
 
-        floatOutput = HiResOutputSetting(this).isEnabled()
         val renderersFactory = musicRenderers(equalizer)
 
         // A whole song plus ten minutes already played is up to 24 MB, too much of a small heap (#2204).
@@ -650,15 +629,10 @@ class Media3MusicService : MediaLibraryService() {
             object : Player.Listener {
                 override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
                     updateNotification()
-                    applyLoudnessGain()
                     // A connected app rearranges the queue it shows; without one (a media button
                     // started the service), this order is the only one, so rearrange it here.
                     val appConnected = io.github.aedev.flow.player.EnhancedMusicPlayerManager.playerInstance.value != null
                     if (shuffleModeEnabled && !applyingSavedShuffle && !appConnected) shuffleFromCurrentItem()
-                }
-
-                override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
-                    applyLoudnessGain()
                 }
 
                 override fun onRepeatModeChanged(repeatMode: Int) {
@@ -881,8 +855,8 @@ class Media3MusicService : MediaLibraryService() {
     /** Queues the scrobble the moment the listen counts, so a process killed later in the song cannot lose it. */
     private fun scheduleScrobbleCheck() {
         scrobbleCheck?.cancel()
-        if (learnScrobbled || learnPlayingSinceMs < 0) return
-        val track = musicOverrides.scrobbleTrack(learnTrack, learnFromVideoList)?.takeIf { it.videoId == learnMediaId } ?: return
+        if (learnScrobbled || learnPlayingSinceMs < 0 || learnFromVideoList) return
+        val track = learnTrack?.takeIf { it.videoId == learnMediaId } ?: return
         val durationMs = if (track.duration > 0) track.duration.toLong() * 1000 else learnDurationMs
         val thresholdMs = ScrobbleRules.thresholdMs(durationMs) ?: return
         val playedMs = learnPlayedMs + (android.os.SystemClock.elapsedRealtime() - learnPlayingSinceMs)
@@ -897,8 +871,8 @@ class Media3MusicService : MediaLibraryService() {
 
     /** Once per listen, when it really starts playing rather than when the item merely loads. */
     private fun announceNowPlaying() {
-        val track = musicOverrides.scrobbleTrack(learnTrack, learnFromVideoList)?.takeIf { it.videoId == learnMediaId } ?: return
-        if (learnAnnounced) return
+        val track = learnTrack?.takeIf { it.videoId == learnMediaId } ?: return
+        if (learnAnnounced || learnFromVideoList) return
         learnAnnounced = true
         val durationMs = if (track.duration > 0) track.duration.toLong() * 1000 else learnDurationMs
         scrobbler.onNowPlaying(track, durationMs)
@@ -987,11 +961,6 @@ class Media3MusicService : MediaLibraryService() {
         learnPlayedMs = 0L
         if (fromVideoList) {
             Log.d(TAG, "listen finalize skipped: $mediaId is a video from a video list (#1657)")
-            val marked = musicOverrides.scrobbleTrack(pinnedTrack?.takeIf { it.videoId == mediaId }, fromVideoList = true)
-            val markedDurationMs = marked?.let { if (it.duration > 0) it.duration.toLong() * 1000 else pinnedDurationMs } ?: 0L
-            if (marked != null && !alreadyScrobbled && markedDurationMs > 0) {
-                scrobbler.onListened(marked, markedDurationMs, playedMs, startedAtMs)
-            }
             return
         }
         if (mediaId.isNullOrBlank() || playedMs <= 0) {
