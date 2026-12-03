@@ -5305,5 +5305,4 @@
     <string name="content_settings_hide_watched_suggestions_title">Masquer les vidéos déjà visionnées dans les suggestions</string>
     <string name="content_settings_hide_watched_suggestions_subtitle">Ne les affichez pas dans « À suivre » ni en lecture automatique</string>
     <string name="content_settings_count_imported_watched_title">Considérer l\'historique importé comme « suivi »</string>
-
 </resources>
