@@ -82,8 +82,6 @@ data class ScrobbleLists(
         const val MAX_LINE_LENGTH = 200
         const val MAX_TEXT_LENGTH = 40_000
 
-        val EMPTY = ScrobbleLists()
-
         const val DEFAULT_CANON = "Ye => Kanye West"
 
         val DEFAULT_JOINT =
@@ -119,6 +117,9 @@ data class ScrobbleLists(
             Yedits
             Chuck Person
             """.trimIndent()
+
+        // Built after the default seeds above, or the constructor sees them still null.
+        val EMPTY = ScrobbleLists()
 
         private val json =
             Json {
