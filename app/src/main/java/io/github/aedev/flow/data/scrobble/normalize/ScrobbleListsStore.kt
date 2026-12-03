@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
@@ -45,7 +45,7 @@ enum class FeatCreditThreshold(
 
 /** Stores an unknown threshold as the default instead of discarding the whole record. */
 internal object FeatCreditThresholdSerializer : KSerializer<FeatCreditThreshold> {
-    override val descriptor: SerialDescriptor = SerialDescriptor("FeatCreditThreshold", PrimitiveKind.STRING)
+    override val descriptor: SerialDescriptor = SerialDescriptor("FeatCreditThreshold", String.serializer().descriptor)
 
     override fun serialize(
         encoder: Encoder,
