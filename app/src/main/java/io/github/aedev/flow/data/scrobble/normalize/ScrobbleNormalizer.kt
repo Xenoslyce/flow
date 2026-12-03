@@ -24,7 +24,15 @@ object ScrobbleNormalizer {
     private val UPLOADER_SUFFIX = Regex("""(?i)(?:^|\s)(?:vevo|official|music|tv|records|channel|archive|leaks|lyrics)\s*$""")
     private val VERSION_SUFFIX =
         Regex("""(?i)^(?:intro|outro|live|acoustic|instrumental|remix|radio\s+edit|extended|twin\s+ver\.?|version|demo|cover|edit)$""")
+    private val VERSION_DASH_SUFFIX =
+        Regex(
+            """(?i)\s+[-–—]\s+(?<v>intro|outro|live|acoustic|instrumental|remix|radio\s+edit|""" +
+                """extended|twin\s+ver\.?|version|demo|cover|edit)\s*$""",
+        )
     private val VIEW_COUNT = Regex("""(?i)\b\d+(?:[.,]\d+)?\s*[kmb]?\s+views?\b""")
+
+    /** "Episode 12" is not a song; the bare word "episode" is not enough (Last.fm cleanup, §4). */
+    private val NUMBERED_EPISODE = Regex("""(?i)\bepisodes?\s*#?\s*\d+""")
     private val FEAT_CREDIT = Regex("""(?i)(?:^|[\s(\[])(?:feat\.?|ft\.?|featuring)\s""")
     private val YOUTUBE_TAG =
         Regex(
@@ -59,10 +67,29 @@ object ScrobbleNormalizer {
         val notArtist = !protected && has(lists.notArtistLines, cleanedArtist)
         val viewCountJunk = !protected && VIEW_COUNT.containsMatchIn(cleanedArtist)
         when {
-            missingArtist -> return blocked(NormalizationRule.MISSING_ARTIST, NormalizedField.ARTIST, raw, reasons)
-            missingTitle -> return blocked(NormalizationRule.MISSING_TITLE, NormalizedField.TITLE, raw, reasons)
-            notArtist -> return blocked(NormalizationRule.NOT_ARTIST, NormalizedField.ARTIST, raw, reasons, cleanedArtist)
-            viewCountJunk -> return blocked(NormalizationRule.NON_SONG_VIEW_COUNT, NormalizedField.ARTIST, raw, reasons, cleanedArtist)
+            missingArtist -> {
+                return blocked(NormalizationRule.MISSING_ARTIST, NormalizedField.ARTIST, raw, reasons)
+            }
+
+            missingTitle -> {
+                return blocked(NormalizationRule.MISSING_TITLE, NormalizedField.TITLE, raw, reasons)
+            }
+
+            notArtist -> {
+                return blocked(NormalizationRule.NOT_ARTIST, NormalizedField.ARTIST, raw, reasons, cleanedArtist)
+            }
+
+            viewCountJunk -> {
+                return blocked(NormalizationRule.NON_SONG_VIEW_COUNT, NormalizedField.ARTIST, raw, reasons, cleanedArtist)
+            }
+
+            !protected && NUMBERED_EPISODE.containsMatchIn(cleanedTitle) -> {
+                return blocked(NormalizationRule.NON_SONG_EPISODE, NormalizedField.TITLE, raw, reasons, cleanedTitle)
+            }
+
+            !protected && VIEW_COUNT.containsMatchIn(cleanedTitle) -> {
+                return blocked(NormalizationRule.NON_SONG_VIEW_COUNT, NormalizedField.TITLE, raw, reasons, cleanedTitle)
+            }
         }
 
         val noTopic = cleanedArtist.replace(TOPIC_SUFFIX, "").trim()
@@ -73,6 +100,7 @@ object ScrobbleNormalizer {
 
         cleanedTitle = stripTags(cleanedTitle, reasons)
         stripLeadingDash(cleanedTitle, reasons)?.let { cleanedTitle = it }
+        bracketVersionSuffix(cleanedTitle, reasons)?.let { cleanedTitle = it }
         splitArtistFromTitle(cleanedArtist, cleanedTitle, cleanedAlbum, lists, reasons)?.let { (artist, title) ->
             cleanedArtist = artist
             cleanedTitle = title
@@ -153,6 +181,18 @@ object ScrobbleNormalizer {
         }
     }
 
+    /** "Song - Live" is one song with a version, not an artist split (Last.fm cleanup, §2). */
+    private fun bracketVersionSuffix(
+        title: String,
+        reasons: MutableList<NormalizationReason>,
+    ): String? {
+        val match = VERSION_DASH_SUFFIX.find(title) ?: return null
+        val version = match.groups["v"]?.value ?: return null
+        val result = title.substring(0, match.range.first).trimEnd() + " ($version)"
+        reasons += NormalizationReason(NormalizationRule.VERSION_BRACKET, NormalizedField.TITLE, version)
+        return result
+    }
+
     private fun splitArtistFromTitle(
         artist: String,
         title: String,
@@ -192,9 +232,10 @@ object ScrobbleNormalizer {
         reasons: MutableList<NormalizationReason>,
     ) {
         if (lists.canonLines.any { line ->
-            val parts = line.split(" => ", limit = 2)
-            parts.size == 2 && parts[0].equals(artist, ignoreCase = true) && !parts[1].equals(artist, ignoreCase = true)
-        }) {
+                val parts = line.split(" => ", limit = 2)
+                parts.size == 2 && parts[0].equals(artist, ignoreCase = true) && !parts[1].equals(artist, ignoreCase = true)
+            }
+        ) {
             reasons += NormalizationReason(NormalizationRule.MEDIUM_RULE_SKIPPED, NormalizedField.ARTIST, "canon: $artist")
         }
         if (FEAT_CREDIT.containsMatchIn(title)) {
