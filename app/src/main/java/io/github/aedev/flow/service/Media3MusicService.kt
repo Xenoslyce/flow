@@ -88,6 +88,8 @@ import io.github.aedev.flow.player.audio.shouldHandleAudioFocus
 import io.github.aedev.flow.player.crossfade.CrossfadePolicy
 import io.github.aedev.flow.player.crossfade.MusicCrossfader
 import io.github.aedev.flow.player.crossfade.PauseFade
+import io.github.aedev.flow.player.crossfade.TrackGap
+import io.github.aedev.flow.player.crossfade.TrackGapPolicy
 import io.github.aedev.flow.player.datasource.YouTubeHttpDataSource
 import io.github.aedev.flow.player.error.PlaybackErrorLog
 import io.github.aedev.flow.player.error.PlayerDiagnostics
@@ -206,6 +208,7 @@ class Media3MusicService : MediaLibraryService() {
     private lateinit var musicSourceFactory: MusicMediaSourceFactory
     private var crossfader: MusicCrossfader? = null
     private var pauseFade: PauseFade? = null
+    private var trackGap: TrackGap? = null
     private val equalizer = EqualizerAudioProcessor()
     private val carTreeRefreshed = AtomicBoolean(false)
     private val musicAudioAttributes =
@@ -418,10 +421,7 @@ class Media3MusicService : MediaLibraryService() {
             player.currentMediaItem
                 ?.mediaId
                 ?.takeIf { loudnessNormalizationEnabled && !LocalMediaIds.isLocal(it) }
-        val localGainDb = if (loudnessNormalizationEnabled) localReplayGain.localFileGainDb(player, replayGain.settings.value) else null
-        val gainDb =
-            localGainDb
-                ?: mediaId?.let { MusicPlayerUtils.cachedLoudnessGainDb(it) ?: downloadUtil.knownDownloadedLoudnessGainDb(it) }
+        val gainDb = mediaId?.let { MusicPlayerUtils.cachedLoudnessGainDb(it) ?: downloadUtil.knownDownloadedLoudnessGainDb(it) }
         player.volume = LoudnessGain.volume(gainDb) * (crossfader?.sessionScale ?: 1f) * (pauseFade?.scale ?: 1f)
         // The crossfade calls this on every volume step, so each song is looked up once.
         if (mediaId != null && gainDb == null && mediaId != downloadGainLookupFor) {
@@ -430,6 +430,12 @@ class Media3MusicService : MediaLibraryService() {
                 downloadUtil.downloadedLoudnessGainDb(mediaId) ?: return@launch
                 if (player.currentMediaItem?.mediaId == mediaId) applyLoudnessGain()
             }
+        }
+        // A local tagged file's ReplayGain takes precedence over the cached loudness of a stream.
+        val localGainDb =
+            if (loudnessNormalizationEnabled) localReplayGain.localFileGainDb(player, replayGain.settings.value) else null
+        if (localGainDb != null) {
+            player.volume = LoudnessGain.volume(localGainDb) * (crossfader?.sessionScale ?: 1f) * (pauseFade?.scale ?: 1f)
         }
     }
 
@@ -467,6 +473,16 @@ class Media3MusicService : MediaLibraryService() {
             pausesAtEndOfSong = io.github.aedev.flow.player.SleepTimerManager.pauseAtEndOfMedia,
             nextIsSameAlbum = next != null && sameAlbum(player.currentMediaItem?.mediaId, next.mediaId),
             keepAlbumsGapless = settings.keepAlbumsGapless,
+        )
+    }
+
+    private fun trackGapMoment(): TrackGapPolicy.Moment {
+        val next = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let(player::getMediaItemAt)
+        return TrackGapPolicy.Moment(
+            hasNext = next != null,
+            repeatsOne = player.repeatMode == Player.REPEAT_MODE_ONE,
+            pausesAtEndOfSong = io.github.aedev.flow.player.SleepTimerManager.pauseAtEndOfMedia,
+            nextIsSameAlbum = next != null && sameAlbum(player.currentMediaItem?.mediaId, next.mediaId),
         )
     }
 
@@ -625,6 +641,13 @@ class Media3MusicService : MediaLibraryService() {
         NextSongWarmup(downloadUtil.getPlayerDataSourceFactory(), lifecycleScope, savesData = { loadControl.savesData }).attach(player)
         crossfader = MusicCrossfader(player, ::buildCrossfadeTail, ::crossfadeMoment, ::applyLoudnessGain).also { it.attach() }
         pauseFade = PauseFade(player, { hold -> crossfader?.holdForPause(hold) ?: true }, ::applyLoudnessGain).also { it.attach() }
+        trackGap = TrackGap(player, ::trackGapMoment) { onPlaybackActivityChanged(isPlaybackActive()) }.also { it.attach() }
+        lifecycleScope.launch {
+            combine(prefs.musicTrackGapMs, prefs.musicTrackGapKeepAlbums) { ms, keepAlbums -> ms.toLong() to keepAlbums }
+                .collect { (ms, keepAlbums) ->
+                    trackGap?.let { it.settings = it.settings.copy(gapMs = ms, keepAlbumsGapless = keepAlbums) }
+                }
+        }
         lifecycleScope.launch {
             combine(prefs.musicPauseFadeEnabled, prefs.musicPauseFadeMs) { enabled, ms -> enabled to ms.toLong() }
                 .collect { (enabled, ms) -> pauseFade?.let { it.settings = it.settings.copy(enabled = enabled, fadeMs = ms) } }
@@ -642,6 +665,7 @@ class Media3MusicService : MediaLibraryService() {
             ).collect { settings ->
                 crossfader?.setSettings(settings)
                 pauseFade?.let { it.settings = it.settings.copy(crossfadeMs = settings.fadeMs) }
+                trackGap?.let { it.settings = it.settings.copy(crossfading = settings.fadeMs > 0) }
                 updateOffload { it.copy(crossfade = settings.fadeMs > 0) }
             }
         }
@@ -1617,6 +1641,7 @@ class Media3MusicService : MediaLibraryService() {
             mediaLibrarySession.release()
         }
         pauseFade?.release()
+        trackGap?.release()
         pauseFade = null
         crossfader?.release()
         crossfader = null
@@ -1630,6 +1655,7 @@ class Media3MusicService : MediaLibraryService() {
     private fun isPlaybackActive(): Boolean {
         if (!::player.isInitialized) return false
         return player.isPlaying ||
+            trackGap?.waiting == true ||
             player.playbackState == Player.STATE_BUFFERING ||
             (
                 player.playWhenReady &&
