@@ -4005,7 +4005,7 @@
     <string name="podcast_no_video_available">No video available</string>
     <string name="action_send">Send</string>
     <string name="scrobble_music_prompt_title">Scrobble as music?</string>
-    <string name="scrobble_music_prompt_body">This video looks like a music track. Scrobble it to Last.fm? Only marked videos are scrobbled, and you can undo this in the video's quick actions.</string>
+    <string name="scrobble_music_prompt_body">This video looks like a music track. Scrobble it to Last.fm? Only marked videos are scrobbled, and you can undo this in the quick actions menu.</string>
     <string name="scrobble_music_prompt_confirm">Scrobble</string>
     <string name="scrobble_music_prompt_dismiss">Not now</string>
     <string name="lyrics_karaoke_enable">Word-by-word lyrics</string>
