@@ -200,7 +200,6 @@ internal fun SettingsListScope.playbackSections(
         switch(PlaybackIndex.endlessRadio, viewModel.endlessRadio, viewModel::setEndlessRadio)
         switch(PlaybackIndex.pauseMusicWhenMuted, viewModel.pauseMusicWhenMuted, viewModel::setPauseMusicWhenMuted)
         switch(PlaybackIndex.musicNormalizeVolume, viewModel.musicNormalizeVolume, viewModel::setMusicNormalizeVolume)
-        forkMusicRows(viewModel.musicNormalizeVolume)
         switch(PlaybackCrossfadeIndex.crossfade, viewModel.crossfadeEnabled, viewModel::setCrossfadeEnabled)
         if (state.crossfadeEnabled) {
             choice(PlaybackCrossfadeIndex.crossfadeDuration, onClick = { openDialog(PlaybackDialog.CROSSFADE_DURATION) }) {
