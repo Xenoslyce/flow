@@ -16,6 +16,7 @@ import io.github.aedev.flow.data.profile.BeforeProfileSwitch
 import io.github.aedev.flow.data.repository.PlaylistQueueSources
 import io.github.aedev.flow.data.repository.SponsorBlockRepository
 import io.github.aedev.flow.data.repository.YouTubeRepository
+import io.github.aedev.flow.data.scrobble.override.MusicDetectionPrompter
 import io.github.aedev.flow.data.transcript.TranscriptRepository
 import io.github.aedev.flow.data.video.AutoDownloadTrigger
 import io.github.aedev.flow.data.video.VideoDownloadManager
@@ -82,12 +83,20 @@ class VideoPlayerViewModel
         private val localMediaDetails: LocalMediaDetails,
         private val lifecyclePlayback: LifecyclePlaybackPreferences,
         private val autoDownload: AutoDownloadTrigger,
+        private val musicDetectionPrompter: MusicDetectionPrompter,
         private val resetYouTubeSession: ResetYouTubeSession,
         @NetworkIoDispatcher private val networkDispatcher: CoroutineDispatcher,
         @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(VideoPlayerUiState())
         val uiState: StateFlow<VideoPlayerUiState> = _uiState.asStateFlow()
+
+        /** The video we are asking to scrobble as music, or null when no prompt is due. */
+        val musicPrompt: StateFlow<Video?> = musicDetectionPrompter.pending
+
+        fun confirmMusicPrompt() = viewModelScope.launch { musicDetectionPrompter.accept() }
+
+        fun dismissMusicPrompt() = musicDetectionPrompter.dismiss()
 
         private val notes = PlayerNotes(notesRepository, playerPreferences, viewModelScope)
 
@@ -280,7 +289,10 @@ class VideoPlayerViewModel
             video: Video,
             userOpened: Boolean = true,
             startPositionMs: Long? = null,
-        ) = requests.playVideo(video, userOpened, startPositionMs)
+        ) {
+            musicDetectionPrompter.consider(video)
+            requests.playVideo(video, userOpened, startPositionMs)
+        }
 
         fun playLocalVideo(
             video: Video,

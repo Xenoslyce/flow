@@ -7,6 +7,10 @@ import io.github.aedev.flow.BuildConfig
 import io.github.aedev.flow.data.local.PrivacyGate
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.scrobble.normalize.NormalizationConfidence
+import io.github.aedev.flow.data.scrobble.normalize.NormalizedTrack
+import io.github.aedev.flow.data.scrobble.normalize.ScrobbleListsStore
+import io.github.aedev.flow.data.scrobble.normalize.ScrobbleNormalizer
 import io.github.aedev.flow.network.ProxyAwareClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +32,7 @@ class Scrobbler
         @ApplicationContext private val context: Context,
         private val store: ScrobbleStore,
         private val privacyGate: PrivacyGate,
+        private val listsStore: ScrobbleListsStore,
     ) {
         private val work = SupervisorJob()
         private val scope = CoroutineScope(work + Dispatchers.IO)
@@ -49,6 +54,23 @@ class Scrobbler
                 BundledLastFmKeys.takeIf { it.isUsable }
             }
 
+        /**
+         * Clean artist/title/album before any service sees them. Only high-confidence formatting is
+         * applied; null means the normaliser judged the metadata not scrobbleable (e.g. a view-count
+         * "artist" or an item on the user's not-artists list).
+         */
+        private fun normalized(track: MusicTrack): NormalizedTrack? {
+            val (artist, title) = ScrobbleRules.artistAndTitle(track) ?: return null
+            val result =
+                ScrobbleNormalizer.normalize(
+                    artist = artist,
+                    title = title,
+                    album = track.album,
+                    lists = listsStore.lists.value,
+                )
+            return result.takeIf { it.confidence != NormalizationConfidence.NONE }
+        }
+
         fun onNowPlaying(
             track: MusicTrack,
             durationMs: Long,
@@ -56,7 +78,8 @@ class Scrobbler
             scope.launch {
                 val settings = store.current()
                 if (!settings.nowPlaying || !settings.accepts(track) || !privacyGate.allowsScrobbling()) return@launch
-                val entry = ScrobbleRules.entryFor(track, durationMs, System.currentTimeMillis()) ?: return@launch
+                val entry =
+                    ScrobbleRules.entryFor(track, durationMs, System.currentTimeMillis(), normalized(track)) ?: return@launch
                 settings.accounts.forEach { (service, account) ->
                     val outcome =
                         when (service) {
@@ -81,7 +104,7 @@ class Scrobbler
                 val settings = store.current()
                 val targets = settings.targets
                 if (targets.isEmpty() || !settings.accepts(track) || !privacyGate.allowsScrobbling()) return@launch
-                val entry = ScrobbleRules.entryFor(track, durationMs, startedAtMs) ?: return@launch
+                val entry = ScrobbleRules.entryFor(track, durationMs, startedAtMs, normalized(track)) ?: return@launch
                 targets.forEach { store.enqueue(it, entry) }
                 ScrobbleWorker.enqueue(context)
             }
@@ -95,7 +118,7 @@ class Scrobbler
             scope.launch {
                 val settings = store.current()
                 if (!settings.sendLikes || !settings.accepts(track)) return@launch
-                val love = ScrobbleRules.loveFor(track, liked) ?: return@launch
+                val love = ScrobbleRules.loveFor(track, liked, normalized(track)) ?: return@launch
                 val targets = settings.targets.filter { it != ScrobbleTarget.Service(ScrobbleService.LISTENBRAINZ) }
                 if (targets.isEmpty()) return@launch
                 targets.forEach { store.enqueueLove(it, love) }

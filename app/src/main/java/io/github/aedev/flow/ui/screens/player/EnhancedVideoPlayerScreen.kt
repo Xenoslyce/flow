@@ -19,10 +19,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
+import io.github.aedev.flow.R
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.player.EnhancedPlayerManager
@@ -98,6 +100,25 @@ internal fun EnhancedVideoPlayerScreen(
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val commentsUiState = rememberPlayerCommentsUiState(viewModel)
+
+    val musicPromptVideo by viewModel.musicPrompt.collectAsStateWithLifecycle()
+    if (musicPromptVideo != null) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissMusicPrompt() },
+            title = { Text(stringResource(R.string.scrobble_music_prompt_title)) },
+            text = { Text(stringResource(R.string.scrobble_music_prompt_body)) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmMusicPrompt() }) {
+                    Text(stringResource(R.string.scrobble_music_prompt_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissMusicPrompt() }) {
+                    Text(stringResource(R.string.scrobble_music_prompt_dismiss))
+                }
+            },
+        )
+    }
 
     val isLocalMedia = LocalMediaIds.isLocal(video.id)
     val showRelatedVideos = prefs.showRelatedVideos && !isLocalMedia

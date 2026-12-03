@@ -11,6 +11,7 @@ prefs_datastore	fork_recognition_queue	main:data/recognition/offline/OfflineReco
 files_dir	recognition_queue	main:data/recognition/MusicRecognitionRepository.kt	DEVICE	-	Fork only: queued recognition samples waiting for retry; never backed up or synced.
 prefs_datastore	fork_music_queues	main:data/local/NamedMusicQueueStore.kt	PROFILE	private	Fork only: named music queues and their order; never backed up or synced.
 prefs_datastore	fork_music_titles	main:data/recommendation/musictitles/ForkMusicTitleSeeding.kt	DEVICE	-	Fork only: music-title topic overlay switch; never backed up or synced.
+prefs_datastore	scrobble_lists	main:data/scrobble/normalize/ScrobbleListsStore.kt	DEVICE	-	Fork only: editable Last.fm naming lists (canon, joint acts, protect, not-artists) and feat-credit threshold; never backed up or synced.
 profile_file	flow_music_title_topics_v1.json	main:data/recommendation/musictitles/MusicTitleOverlayStore.kt	PROFILE	private	Optional title topics learned in this profile; never backed up or synced.
 prefs_datastore	subscriptions	main:data/local/SubscriptionRepository.kt	PROFILE	library	Followed channels.
 prefs_datastore	liked_videos	main:data/local/LikedVideosRepository.kt	PROFILE	library	Likes.

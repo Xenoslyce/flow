@@ -383,14 +383,21 @@ class MusicPlayerViewModel
                     EnhancedMusicPlayerManager.pendingRadioSeedId = track.videoId.takeIf { asRadio }
 
                     withContext(kotlinx.coroutines.Dispatchers.Main) {
-                        EnhancedMusicPlayerManager.playTrack(
-                            track = track,
-                            audioUrl = "music://${track.videoId}",
-                            queue = activeQueue,
-                            startPositionMs = startPositionMs,
-                            sourceName = finalSourceName,
-                            localUriOverrides = localUriOverrides,
-                        )
+                        try {
+                            EnhancedMusicPlayerManager.playTrack(
+                                track = track,
+                                audioUrl = "music://${track.videoId}",
+                                queue = activeQueue,
+                                startPositionMs = startPositionMs,
+                                sourceName = finalSourceName,
+                                localUriOverrides = localUriOverrides,
+                            )
+                        } catch (e: Exception) {
+                            if (sourceName == "podcasts") {
+                                _uiState.update { it.copy(error = context.getString(R.string.podcast_no_video_available)) }
+                            }
+                            throw e
+                        }
                     }
 
                     // Player is now buffering — clear loading indicator so artwork etc. show

@@ -366,6 +366,8 @@ class PlayerPreferences(
         val MUSIC_CROSSFADE_CURVE = stringPreferencesKey("music_crossfade_curve")
         val MUSIC_CROSSFADE_AUTO_ADVANCE = booleanPreferencesKey("music_crossfade_auto_advance")
         val MUSIC_CROSSFADE_MANUAL_SKIP = booleanPreferencesKey("music_crossfade_manual_skip")
+        val FADE_PAUSE_RESUME = booleanPreferencesKey("fade_pause_resume")
+        val FADE_PAUSE_RESUME_MS = intPreferencesKey("fade_pause_resume_ms")
         val RECAP_SOURCE = stringPreferencesKey("recap_source")
         val HIDDEN_MUSIC_HOME_SHELVES = stringSetPreferencesKey("hidden_music_home_shelves")
         val HIDDEN_LIBRARY_SECTIONS = stringSetPreferencesKey("hidden_library_sections")
@@ -575,6 +577,7 @@ class PlayerPreferences(
         // Notification preferences
         val NOTIF_DOWNLOADS_ENABLED = device(booleanPreferencesKey("notif_downloads_enabled"))
         val NOTIF_UPDATES_ENABLED = device(booleanPreferencesKey("notif_updates_enabled"))
+        val UPDATE_PAGE_ON_LAUNCH = device(booleanPreferencesKey("update_page_on_launch"))
 
         // Overlay Controls preferences
         val OVERLAY_CAST_ENABLED = device(booleanPreferencesKey("overlay_cast_enabled"))
@@ -2983,6 +2986,16 @@ class PlayerPreferences(
         }
     }
 
+    val updatePageOnLaunch: Flow<Boolean> =
+        context.devicePreferencesDataStore.data
+            .map { preferences -> preferences[DeviceKeys.UPDATE_PAGE_ON_LAUNCH] ?: true }
+
+    suspend fun setUpdatePageOnLaunch(enabled: Boolean) {
+        context.devicePreferencesDataStore.edit { preferences ->
+            preferences[DeviceKeys.UPDATE_PAGE_ON_LAUNCH] = enabled
+        }
+    }
+
     val notifGeneralEnabled: Flow<Boolean> =
         context.playerPreferencesDataStore.data
             .map { preferences -> preferences[Keys.NOTIF_GENERAL_ENABLED] ?: true }
@@ -3325,7 +3338,7 @@ class PlayerPreferences(
     val autoEnableSubtitles: Flow<Boolean> =
         context.playerPreferencesDataStore.data
             .map { preferences ->
-                preferences[Keys.AUTO_ENABLE_SUBTITLES] ?: false
+                preferences[Keys.AUTO_ENABLE_SUBTITLES] ?: true
             }.distinctUntilChanged()
 
     /** True only once the viewer switched automatic captions off; unset is not a choice. */
@@ -3547,6 +3560,29 @@ class PlayerPreferences(
     suspend fun setMusicCrossfadeOnManualSkip(enabled: Boolean) {
         context.playerPreferencesDataStore.edit { preferences ->
             preferences[Keys.MUSIC_CROSSFADE_MANUAL_SKIP] = enabled
+        }
+    }
+
+    /** Whether music fades out when paused and back in when played (#2552). */
+    val musicPauseFadeEnabled: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.FADE_PAUSE_RESUME] ?: false }
+            .distinctUntilChanged()
+
+    suspend fun setMusicPauseFadeEnabled(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.FADE_PAUSE_RESUME] = enabled
+        }
+    }
+
+    val musicPauseFadeMs: Flow<Int> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.FADE_PAUSE_RESUME_MS] ?: DEFAULT_PAUSE_FADE_MS }
+            .distinctUntilChanged()
+
+    suspend fun setMusicPauseFadeMs(ms: Int) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.FADE_PAUSE_RESUME_MS] = ms
         }
     }
 
@@ -5912,6 +5948,7 @@ enum class SponsorBlockAction {
 }
 
 const val DEFAULT_CROSSFADE_MS = 3_000
+const val DEFAULT_PAUSE_FADE_MS = 400
 private const val MS_PER_CROSSFADE_SECOND = 1_000
 
 /** How the two songs' volumes move during a crossfade, in the order settings list them. */

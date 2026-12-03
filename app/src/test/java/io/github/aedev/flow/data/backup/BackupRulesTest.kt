@@ -90,6 +90,7 @@ class BackupRulesTest {
             "fork_recognition_queue",
             "fork_music_queues",
             "fork_music_titles",
+            "scrobble_lists",
         )
 
     private fun includes(

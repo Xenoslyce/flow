@@ -3624,8 +3624,8 @@
     <string name="error_captcha_hint">YouTube is asking for bot verification. Please open YouTube in a browser and solve the CAPTCHA, then try again.</string>
     <string name="error_bot_wall">YouTube is blocking this network</string>
     <string name="error_bot_wall_hint">Try another network or turn off your VPN.</string>
-    <string name="error_bot_wall_network_hint">Try mobile data, or wait a while. This usually clears on its own.</string>
-    <string name="error_bot_wall_mobile_data_hint">Try Wi-Fi, or wait a while. This usually clears on its own.</string>
+    <string name="error_bot_wall_network_hint">Try mobile data or a VPN, or wait a while. This usually clears on its own.</string>
+    <string name="error_bot_wall_mobile_data_hint">Try Wi-Fi or a VPN, or wait a while. This usually clears on its own.</string>
     <string name="error_bot_wall_session">YouTube wants to confirm you\'re not a bot</string>
     <string name="error_bot_wall_session_hint">Reset the YouTube session, then try again.</string>
     <string name="error_login_required">Sign-in required</string>
@@ -4002,6 +4002,12 @@
     <string name="podcast_resume">Resume</string>
     <string name="podcast_now_playing">Now playing</string>
     <string name="podcast_episodes">Episodes</string>
+    <string name="podcast_no_video_available">No video available</string>
+    <string name="action_send">Send</string>
+    <string name="scrobble_music_prompt_title">Scrobble as music?</string>
+    <string name="scrobble_music_prompt_body">This video looks like a music track. Scrobble it to Last.fm? Only marked videos are scrobbled, and you can undo this in the video's quick actions.</string>
+    <string name="scrobble_music_prompt_confirm">Scrobble</string>
+    <string name="scrobble_music_prompt_dismiss">Not now</string>
     <string name="lyrics_karaoke_enable">Word-by-word lyrics</string>
     <string name="import_playlist_csv">Import playlist from CSV</string>
     <string name="playlist_csv_imported">Playlist imported</string>
@@ -4857,6 +4863,10 @@
     <string name="settings_crossfade_duration_title">Fade length</string>
     <string name="settings_keywords_crossfade_duration">duration, seconds, milliseconds, crossfade</string>
     <string name="settings_milliseconds_value">%1$s ms</string>
+    <string name="settings_pause_fade_title">Fade on pause and play</string>
+    <string name="settings_pause_fade_summary">Fade out when you pause, fade in when you play</string>
+    <string name="settings_pause_fade_duration_title">Pause fade length</string>
+    <string name="settings_keywords_pause_fade">fade, pause, resume, play, smooth, volume</string>
     <string name="crossfade_chart_outgoing">Current song</string>
     <string name="crossfade_chart_incoming">Next song</string>
     <string name="crossfade_pause">Pause crossfade</string>

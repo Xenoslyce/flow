@@ -198,7 +198,7 @@ fun MusicTrackItem(
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
-                text = track.title,
+                text = track.title.ifBlank { stringResource(R.string.fallback_unknown_title) },
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (isPlaying) FontWeight.Bold else FontWeight.Medium,
                 color = titleColor,

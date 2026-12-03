@@ -33,7 +33,7 @@ fun VideoHistoryEntry.toVideo(): Video =
 fun LikedVideoInfo.toMusicTrack(): MusicTrack =
     MusicTrack(
         videoId = videoId,
-        title = title,
+        title = title.ifBlank { videoId },
         artist = channelName,
         thumbnailUrl = thumbnail,
         duration = durationSeconds,

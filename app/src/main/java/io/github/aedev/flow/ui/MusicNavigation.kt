@@ -100,8 +100,14 @@ internal fun NavGraphBuilder.musicRoutes(
                         sourceUrl = episode.audioUrl,
                     )
                 musicPlayerViewModel.loadAndPlayTrack(track, listOf(track), "podcasts")
-                onMusicStarted()
+                navController.navigate("podcastPlayer")
             },
+        )
+    }
+
+    page("podcastPlayer") {
+        io.github.aedev.flow.ui.screens.podcasts.PodcastPlayerScreen(
+            onBackClick = { navController.popBackStack() },
         )
     }
 

@@ -2,6 +2,7 @@ package io.github.aedev.flow.data.scrobble
 
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.scrobble.normalize.NormalizedTrack
 
 /**
  * The listen rules every scrobbling service shares: a track longer than 30 seconds counts once
@@ -25,13 +26,14 @@ object ScrobbleRules {
         track: MusicTrack,
         durationMs: Long,
         startedAtMs: Long,
+        normalized: NormalizedTrack? = null,
     ): ScrobbleEntry? {
-        val (artist, title) = artistAndTitle(track) ?: return null
+        val (artist, title) = normalized?.let { it.artist to it.title } ?: artistAndTitle(track) ?: return null
         return ScrobbleEntry(
             artist = artist,
             title = title,
             album =
-                track.album
+                (normalized?.album ?: track.album)
                     .trim()
                     .takeUnless { it.equals(UNKNOWN_ALBUM, ignoreCase = true) }
                     .orEmpty(),
@@ -46,10 +48,14 @@ object ScrobbleRules {
     fun loveFor(
         track: MusicTrack,
         loved: Boolean,
-    ): LoveEntry? = artistAndTitle(track)?.let { (artist, title) -> LoveEntry(artist, title, loved, track.videoId) }
+        normalized: NormalizedTrack? = null,
+    ): LoveEntry? =
+        (normalized?.let { it.artist to it.title } ?: artistAndTitle(track))?.let { (artist, title) ->
+            LoveEntry(artist, title, loved, track.videoId)
+        }
 
     /** The first credited artist: joining every name makes Last.fm invent a new artist. */
-    private fun artistAndTitle(track: MusicTrack): Pair<String, String>? {
+    fun artistAndTitle(track: MusicTrack): Pair<String, String>? {
         val artist =
             (track.artists.firstOrNull()?.name ?: track.artist)
                 .removeSuffix(TOPIC_SUFFIX)
