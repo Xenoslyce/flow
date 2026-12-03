@@ -114,7 +114,7 @@ fun PodcastPlayerScreen(
                 text = track?.title ?: "",
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(top = 24.dp, horizontal = 32.dp),
+                modifier = Modifier.padding(horizontal = 32.dp).padding(top = 24.dp),
             )
 
             // Artist / "Podcast"
@@ -128,9 +128,8 @@ fun PodcastPlayerScreen(
 
             // Progress
             if (track != null && track.duration > 0) {
-                val progress = if (track.duration > 0) positionMs / (track.duration.toLong() * 1000) else 0f
                 LinearProgressIndicator(
-                    progress = progress.coerceIn(0f, 1f),
+                    progress = { (positionMs.toFloat() / (track.duration * 1000f)).coerceIn(0f, 1f) },
                     modifier =
                         Modifier
                             .fillMaxWidth(0.7f)
