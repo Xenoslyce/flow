@@ -152,6 +152,8 @@ class PlayerPreferences(
         val GRID_ITEM_SIZE = stringPreferencesKey("grid_item_size")
         val SLIDER_STYLE = stringPreferencesKey("slider_style")
         val MUSIC_PLAYER_BACKGROUND_STYLE = stringPreferencesKey("music_player_background_style")
+        val MUSIC_PLAYER_TITLE_ALIGN = stringPreferencesKey("music_player_title_align")
+        val MUSIC_PLAYER_LAYOUT_STYLE = stringPreferencesKey("music_player_layout_style")
         val HIDE_MUSIC_PLAYER_ARTWORK = booleanPreferencesKey("hide_music_player_artwork")
         val MUSIC_ARTWORK_CONTROL_COLORS = booleanPreferencesKey("music_artwork_control_colors")
         val VIDEO_ARTWORK_COLORS = booleanPreferencesKey("video_artwork_colors")
@@ -366,8 +368,6 @@ class PlayerPreferences(
         val MUSIC_CROSSFADE_MANUAL_SKIP = booleanPreferencesKey("music_crossfade_manual_skip")
         val FADE_PAUSE_RESUME = booleanPreferencesKey("fade_pause_resume")
         val FADE_PAUSE_RESUME_MS = intPreferencesKey("fade_pause_resume_ms")
-        val MUSIC_TRACK_GAP_MS = intPreferencesKey("music_track_gap_ms")
-        val MUSIC_TRACK_GAP_KEEP_ALBUMS = booleanPreferencesKey("music_track_gap_keep_albums")
         val RECAP_SOURCE = stringPreferencesKey("recap_source")
         val HIDDEN_MUSIC_HOME_SHELVES = stringSetPreferencesKey("hidden_music_home_shelves")
         val HIDDEN_LIBRARY_SECTIONS = stringSetPreferencesKey("hidden_library_sections")
@@ -490,11 +490,9 @@ class PlayerPreferences(
         val LINKED_TAKEN_BACK = device(stringSetPreferencesKey("linked_taken_back"))
         val DEFAULT_QUALITY_CELLULAR = device(stringPreferencesKey("default_quality_cellular"))
         val LIMIT_FRAME_RATE_30 = device(booleanPreferencesKey("limit_frame_rate_30"))
-        val METERED_WIFI_AS_MOBILE = device(booleanPreferencesKey("metered_wifi_as_mobile"))
         val REMEMBER_VIDEO_QUALITY = device(booleanPreferencesKey("remember_video_quality"))
         val LOWER_QUALITY_WHEN_SMALL = device(booleanPreferencesKey("lower_quality_when_small"))
         val DEFAULT_VIDEO_CODEC = device(stringPreferencesKey("default_video_codec"))
-        val STREAM_CLIENT = device(stringPreferencesKey("stream_client"))
         val FALLBACK_VIDEO_CODEC = device(stringPreferencesKey("fallback_video_codec"))
         val TILT_FULLSCREEN_ROTATION_LOCKED = device(booleanPreferencesKey("tilt_fullscreen_rotation_locked"))
         val SPHERICAL_MOTION_ENABLED = device(booleanPreferencesKey("spherical_motion_enabled"))
@@ -1145,6 +1143,28 @@ class PlayerPreferences(
     suspend fun setMusicPlayerBackgroundStyle(style: MusicPlayerBackgroundStyle) {
         context.playerPreferencesDataStore.edit { preferences ->
             preferences[Keys.MUSIC_PLAYER_BACKGROUND_STYLE] = style.name
+        }
+    }
+
+    /** Where the full music player draws its title and artist. */
+    val musicPlayerTitleAlign: Flow<MusicPlayerTitleAlign> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> MusicPlayerTitleAlign.fromStored(preferences[Keys.MUSIC_PLAYER_TITLE_ALIGN]) }
+
+    suspend fun setMusicPlayerTitleAlign(align: MusicPlayerTitleAlign) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.MUSIC_PLAYER_TITLE_ALIGN] = align.name
+        }
+    }
+
+    /** Which renderer the phone-sized full music player uses. */
+    val musicPlayerLayoutStyle: Flow<MusicPlayerLayoutStyle> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> MusicPlayerLayoutStyle.fromStored(preferences[Keys.MUSIC_PLAYER_LAYOUT_STYLE]) }
+
+    suspend fun setMusicPlayerLayoutStyle(style: MusicPlayerLayoutStyle) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.MUSIC_PLAYER_LAYOUT_STYLE] = style.name
         }
     }
 
@@ -2304,17 +2324,6 @@ class PlayerPreferences(
         }
     }
 
-    /** Metered Wi-Fi (a hotspot, or a network marked metered) gets the mobile data quality settings (#2152). */
-    val meteredWifiAsMobile: Flow<Boolean> =
-        context.devicePreferencesDataStore.data
-            .map { preferences -> preferences[DeviceKeys.METERED_WIFI_AS_MOBILE] ?: DEFAULT_METERED_WIFI_AS_MOBILE }
-
-    suspend fun setMeteredWifiAsMobile(enabled: Boolean) {
-        context.devicePreferencesDataStore.edit { preferences ->
-            preferences[DeviceKeys.METERED_WIFI_AS_MOBILE] = enabled
-        }
-    }
-
     suspend fun setDefaultQualityWifi(quality: VideoQuality) {
         context.devicePreferencesDataStore.edit { preferences ->
             preferences[DeviceKeys.DEFAULT_QUALITY_WIFI] = quality.label
@@ -2351,17 +2360,6 @@ class PlayerPreferences(
         if (!rememberVideoQuality.first()) return
         val quality = if (height <= 0) VideoQuality.AUTO else VideoQuality.fromHeight(height)
         if (onWifi) setDefaultQualityWifi(quality) else setDefaultQualityCellular(quality)
-    }
-
-    /** The client the video ladder asks first; Automatic keeps the built-in order (#2235). */
-    val streamClient: Flow<StreamClient> =
-        context.devicePreferencesDataStore.data
-            .map { preferences -> StreamClient.fromKey(preferences[DeviceKeys.STREAM_CLIENT]) }
-
-    suspend fun setStreamClient(client: StreamClient) {
-        context.devicePreferencesDataStore.edit { preferences ->
-            preferences[DeviceKeys.STREAM_CLIENT] = client.key
-        }
     }
 
     val defaultVideoCodec: Flow<VideoCodec> =
@@ -3340,7 +3338,7 @@ class PlayerPreferences(
     val autoEnableSubtitles: Flow<Boolean> =
         context.playerPreferencesDataStore.data
             .map { preferences ->
-                preferences[Keys.AUTO_ENABLE_SUBTITLES] ?: false
+                preferences[Keys.AUTO_ENABLE_SUBTITLES] ?: true
             }.distinctUntilChanged()
 
     /** True only once the viewer switched automatic captions off; unset is not a choice. */
@@ -3585,30 +3583,6 @@ class PlayerPreferences(
     suspend fun setMusicPauseFadeMs(ms: Int) {
         context.playerPreferencesDataStore.edit { preferences ->
             preferences[Keys.FADE_PAUSE_RESUME_MS] = ms
-        }
-    }
-
-    /** A pause between songs, 0 for none (#2291). */
-    val musicTrackGapMs: Flow<Int> =
-        context.playerPreferencesDataStore.data
-            .map { preferences -> preferences[Keys.MUSIC_TRACK_GAP_MS] ?: 0 }
-            .distinctUntilChanged()
-
-    suspend fun setMusicTrackGapMs(ms: Int) {
-        context.playerPreferencesDataStore.edit { preferences ->
-            preferences[Keys.MUSIC_TRACK_GAP_MS] = ms
-        }
-    }
-
-    /** Songs of one album played in order skip the pause between songs. */
-    val musicTrackGapKeepAlbums: Flow<Boolean> =
-        context.playerPreferencesDataStore.data
-            .map { preferences -> preferences[Keys.MUSIC_TRACK_GAP_KEEP_ALBUMS] ?: true }
-            .distinctUntilChanged()
-
-    suspend fun setMusicTrackGapKeepAlbums(enabled: Boolean) {
-        context.playerPreferencesDataStore.edit { preferences ->
-            preferences[Keys.MUSIC_TRACK_GAP_KEEP_ALBUMS] = enabled
         }
     }
 
@@ -5942,8 +5916,6 @@ const val DEFAULT_VIDEO_VOLUME_NORMALIZATION = true
 
 const val DEFAULT_VIDEO_STABLE_VOLUME = false
 
-const val DEFAULT_METERED_WIFI_AS_MOBILE = true
-
 /** How the skip button looks over the video. Stored and synced by name. */
 enum class SponsorBlockSkipButtonStyle {
     FULL,
@@ -6296,6 +6268,28 @@ enum class MusicPlayerBackgroundStyle {
     MOVING_COLOURS,
     SHAPES,
     BLACK,
+}
+
+/** Where the full music player draws its title and artist. Stored by name. */
+enum class MusicPlayerTitleAlign {
+    START,
+    CENTER,
+    ;
+
+    companion object {
+        fun fromStored(value: String?): MusicPlayerTitleAlign = entries.firstOrNull { it.name == value } ?: START
+    }
+}
+
+/** Which renderer the phone-sized full music player uses. Stored by name. */
+enum class MusicPlayerLayoutStyle {
+    DEFAULT,
+    ALTERNATIVE,
+    ;
+
+    companion object {
+        fun fromStored(value: String?): MusicPlayerLayoutStyle = entries.firstOrNull { it.name == value } ?: DEFAULT
+    }
 }
 
 /** Which side of the fullscreen player a vertical swipe changes the playback speed on, in place of brightness or volume. */

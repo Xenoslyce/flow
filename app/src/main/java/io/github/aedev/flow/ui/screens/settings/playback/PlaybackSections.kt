@@ -200,6 +200,7 @@ internal fun SettingsListScope.playbackSections(
         switch(PlaybackIndex.endlessRadio, viewModel.endlessRadio, viewModel::setEndlessRadio)
         switch(PlaybackIndex.pauseMusicWhenMuted, viewModel.pauseMusicWhenMuted, viewModel::setPauseMusicWhenMuted)
         switch(PlaybackIndex.musicNormalizeVolume, viewModel.musicNormalizeVolume, viewModel::setMusicNormalizeVolume)
+        forkMusicRows(viewModel.musicNormalizeVolume)
         switch(PlaybackCrossfadeIndex.crossfade, viewModel.crossfadeEnabled, viewModel::setCrossfadeEnabled)
         if (state.crossfadeEnabled) {
             choice(PlaybackCrossfadeIndex.crossfadeDuration, onClick = { openDialog(PlaybackDialog.CROSSFADE_DURATION) }) {
@@ -213,21 +214,6 @@ internal fun SettingsListScope.playbackSections(
                 val curve by viewModel.crossfadeCurve.collectAsStateWithLifecycle()
                 crossfadeCurveLabel(curve)
             }
-        }
-        choice(
-            PlaybackCrossfadeIndex.trackGap,
-            enabled = !state.crossfadeEnabled,
-            onClick = { openDialog(PlaybackDialog.TRACK_GAP) },
-        ) {
-            if (state.crossfadeEnabled) {
-                stringResource(R.string.settings_track_gap_crossfade_on)
-            } else {
-                val ms by viewModel.trackGapMs.collectAsStateWithLifecycle()
-                trackGapLabel(ms.toLong())
-            }
-        }
-        if (state.trackGapOn && !state.crossfadeEnabled) {
-            switch(PlaybackCrossfadeIndex.trackGapKeepAlbums, viewModel.trackGapKeepAlbums, viewModel::setTrackGapKeepAlbums)
         }
         switch(PlaybackCrossfadeIndex.pauseFade, viewModel.pauseFadeEnabled, viewModel::setPauseFadeEnabled)
         if (state.pauseFadeEnabled) {
