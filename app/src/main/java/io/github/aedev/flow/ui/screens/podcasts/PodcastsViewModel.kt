@@ -18,7 +18,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
@@ -40,10 +42,16 @@ class PodcastsViewModel
         private val view = MutableStateFlow(PodcastViewState())
         private val feedCache = mutableMapOf<String, PodcastFeed>()
         private val inFlight = mutableSetOf<String>()
-        private val playingEpisodeId = MutableStateFlow<String?>(null)
+        private val isPlaying = EnhancedMusicPlayerManager.playerState.map { it.isPlaying }.distinctUntilChanged()
 
         val uiState: StateFlow<PodcastsUiState> =
-            combine(store.subscriptions(), store.positions(), view, playingEpisodeId) { subscriptions, positions, state, playing ->
+            combine(
+                store.subscriptions(),
+                store.positions(),
+                view,
+                EnhancedMusicPlayerManager.currentTrack.map { it?.videoId }.distinctUntilChanged(),
+                isPlaying,
+            ) { subscriptions, positions, state, currentId, playing ->
                 PodcastsUiState(
                     source = state.source,
                     subscriptions = subscriptions,
@@ -54,7 +62,8 @@ class PodcastsViewModel
                     feedFailed = state.feedFailed,
                     subscribing = state.subscribing,
                     subscribeFailed = state.subscribeFailed,
-                    playingEpisodeId = playing,
+                    currentEpisodeId = currentId,
+                    isPlaying = playing,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PodcastsUiState())
 
@@ -70,16 +79,15 @@ class PodcastsViewModel
                 }.launchIn(viewModelScope)
         }
 
-        fun setPlayingEpisode(episodeId: String?) {
-            playingEpisodeId.value = episodeId
-        }
+        fun togglePlayPause() = EnhancedMusicPlayerManager.togglePlayPause()
 
         fun subscribe(rawInput: String) {
             val input = rawInput.trim()
             val resolved =
                 when (view.value.source) {
                     PodcastSource.RSS -> {
-                        input.toHttpUrlOrNull()?.let { ResolvedFeed(key = it.toString(), titleFallback = it.host) }
+                        val withScheme = if (input.contains("://")) input else "https://$input"
+                        withScheme.toHttpUrlOrNull()?.let { ResolvedFeed(key = it.toString(), titleFallback = it.host) }
                     }
 
                     PodcastSource.YOUTUBE -> {
@@ -173,8 +181,15 @@ class PodcastsViewModel
             episode: PodcastEpisode,
             positionMs: Long,
         ) {
-            val position = PodcastResumePolicy.capture(episode, positionMs, System.currentTimeMillis()) ?: return
-            viewModelScope.launch { store.savePosition(position) }
+            val position = PodcastResumePolicy.capture(episode, positionMs, System.currentTimeMillis())
+            viewModelScope.launch {
+                when {
+                    position != null -> store.savePosition(position)
+
+                    // Played to the end: drop the old place so it starts from the top next time.
+                    positionMs > 0L && episode.durationMs > 0L -> store.clearPosition(episode.id)
+                }
+            }
         }
 
         fun clearProgress(episodeId: String) {

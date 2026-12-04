@@ -90,8 +90,9 @@ object PodcastFeedParser {
                                         showDescription = parser.nextText()
                                     }
 
-                                    tag.equals("link", ignoreCase = true) && showWebsite == null -> {
-                                        showWebsite = parser.nextText()
+                                    // atom:link shares the local name; only the plain RSS link holds the website.
+                                    tag.equals("link", ignoreCase = true) && parser.namespace.isNullOrEmpty() && showWebsite == null -> {
+                                        showWebsite = parser.nextText().trim().takeIf { it.isNotEmpty() }
                                     }
                                 }
                             }
@@ -178,15 +179,15 @@ object PodcastFeedParser {
             ?: 0L
     }
 
-    /** Accepts RSS seconds as well as the `HH:MM:SS` and `MM:SS` forms used by iTunes. */
-    private fun parseDurationMs(value: String?): Long {
-        var seconds = 0L
+    /** Accepts RSS seconds, fractional ones included, and the `HH:MM:SS` and `MM:SS` forms used by iTunes. */
+    internal fun parseDurationMs(value: String?): Long {
+        var seconds = 0.0
         for (part in value?.trim().orEmpty().split(':')) {
-            val segment = part.toLongOrNull() ?: return 0L
-            if (segment < 0L) return 0L
+            val segment = part.trim().toDoubleOrNull() ?: return 0L
+            if (segment < 0.0 || segment.isNaN() || segment.isInfinite()) return 0L
             seconds = seconds * 60 + segment
         }
-        return seconds * 1000L
+        return (seconds * 1000).toLong()
     }
 
     private class MutableEpisode {

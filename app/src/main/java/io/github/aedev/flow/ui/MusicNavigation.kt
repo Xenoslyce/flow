@@ -99,9 +99,10 @@ internal fun NavGraphBuilder.musicRoutes(
                         duration = (episode.durationMs / 1000).toInt(),
                         sourceUrl = episode.audioUrl,
                     )
-                musicPlayerViewModel.loadAndPlayTrack(track, listOf(track), "podcasts", startPositionMs = startPositionMs)
+                musicPlayerViewModel.loadAndPlayTrack(track, listOf(track), showTitle, startPositionMs = startPositionMs)
                 navController.navigate("podcastPlayer")
             },
+            onOpenPlayer = { navController.navigate("podcastPlayer") },
         )
     }
 

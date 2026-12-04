@@ -10,7 +10,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Insights
-import androidx.compose.material.icons.outlined.List
+import androidx.compose.material.icons.outlined.Podcasts
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -213,7 +213,7 @@ fun EnhancedMusicScreen(
                     crowded = true,
                     actions = {
                         IconButton(onClick = onPodcastsClick) {
-                            Icon(Icons.Outlined.List, stringResource(R.string.podcasts_title))
+                            Icon(Icons.Outlined.Podcasts, stringResource(R.string.podcasts_title))
                         }
                         IconButton(onClick = onReplayClick) {
                             Icon(Icons.Outlined.Insights, stringResource(R.string.replay_title))

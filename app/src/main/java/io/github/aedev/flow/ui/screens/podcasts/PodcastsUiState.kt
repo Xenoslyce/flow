@@ -32,7 +32,8 @@ data class PodcastsUiState(
     val feedFailed: Boolean = false,
     val subscribing: Boolean = false,
     val subscribeFailed: Boolean = false,
-    val playingEpisodeId: String? = null,
+    val currentEpisodeId: String? = null,
+    val isPlaying: Boolean = false,
 )
 
 internal fun PodcastsUiState.startPosition(episode: PodcastEpisode): Long =

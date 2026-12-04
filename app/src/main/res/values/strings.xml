@@ -4016,7 +4016,6 @@
     <string name="podcast_resume">Resume</string>
     <string name="podcast_now_playing">Now playing</string>
     <string name="podcast_episodes">Episodes</string>
-    <string name="podcast_no_video_available">No video available</string>
     <string name="scrobble_music_prompt_title">Scrobble as music?</string>
     <string name="scrobble_music_prompt_body">This video looks like a music track. Scrobble it to Last.fm? Only marked videos are scrobbled, and you can undo this in the quick actions menu.</string>
     <string name="scrobble_music_prompt_confirm">Scrobble</string>

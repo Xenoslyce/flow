@@ -44,6 +44,7 @@ fun PodcastsScreen(
         startPositionMs: Long,
         showTitle: String,
     ) -> Unit,
+    onOpenPlayer: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: PodcastsViewModel = hiltViewModel(),
 ) {
@@ -141,9 +142,11 @@ fun PodcastsScreen(
                                 PodcastEpisodeRow(
                                     episode = episode,
                                     startPositionMs = startPositionMs,
-                                    isPlaying = state.playingEpisodeId == episode.id,
+                                    isCurrent = state.currentEpisodeId == episode.id,
+                                    isPlaying = state.isPlaying,
+                                    onTogglePlayback = viewModel::togglePlayPause,
+                                    onOpenPlayer = onOpenPlayer,
                                     onPlay = {
-                                        viewModel.setPlayingEpisode(episode.id)
                                         val showTitle =
                                             state.subscriptions
                                                 .firstOrNull { it.feedUrl == state.selectedFeedUrl }
