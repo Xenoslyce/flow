@@ -4,29 +4,36 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.annotation.StringRes
-import dagger.hilt.EntryPoint
-import dagger.hilt.InstallIn
-import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dagger.hilt.components.SingletonComponent
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.local.LikedVideoInfo
 import io.github.aedev.flow.data.local.LikedVideosRepository
 import io.github.aedev.flow.data.local.PlaylistRepository
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.model.toVideo
+import io.github.aedev.flow.data.music.YouTubeMusicService
+import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.playlist.importcsv.CsvTrackMatcher
+import io.github.aedev.flow.data.playlist.importcsv.ImportedPlaylistTrack
 import io.github.aedev.flow.data.playlist.importcsv.PlaylistCsvParser
 import io.github.aedev.flow.data.playlist.importcsv.PlaylistCsvRead
-import io.github.aedev.flow.data.playlist.importcsv.toVideos
+import io.github.aedev.flow.data.playlist.importcsv.toImportedVideo
 import io.github.aedev.flow.utils.sharedFileUri
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val SHARE_DIR = "playlists"
+private const val CSV_SEARCH_PARALLELISM = 4
+private const val CSV_SEARCH_LIMIT = 10
 
 /** What an import did. */
 sealed interface PlaylistImport {
@@ -35,7 +42,12 @@ sealed interface PlaylistImport {
         val name: String,
         val videoCount: Int,
         val isMusic: Boolean = false,
+        /** Rows of a service export that matched no song. */
+        val missing: Int = 0,
     ) : PlaylistImport
+
+    /** A service export whose songs could not be found, most often because the search was offline. */
+    data object NoneFound : PlaylistImport
 
     /** Several playlists from a zip or several files; [playlistCount] of them went in. */
     data class ImportedSeveral(
@@ -171,8 +183,10 @@ class PlaylistTransfer
                                 .removeSuffix(".csv")
                                 .trim()
                                 .ifEmpty { fallbackName }
-                        val id = playlists.importPlaylist(name, "", read.tracks.toVideos(), isMusic = true)
-                        PlaylistImport.Imported(id, name, read.tracks.size, isMusic = true)
+                        val videos = match(read.tracks).map { it.toImportedVideo() }.distinctBy { it.id }
+                        if (videos.isEmpty()) return@withContext PlaylistImport.NoneFound
+                        val id = playlists.importPlaylist(name, "", videos, isMusic = true)
+                        PlaylistImport.Imported(id, name, videos.size, isMusic = true, missing = read.tracks.size - videos.size)
                     }
 
                     PlaylistCsvRead.NotAPlaylist -> {
@@ -192,6 +206,25 @@ class PlaylistTransfer
                     }
                 }
             }
+
+        /** Looks every row up on YouTube Music a few at a time, keeping the export's order and dropping misses. */
+        private suspend fun match(tracks: List<ImportedPlaylistTrack>): List<MusicTrack> {
+            val permits = Semaphore(CSV_SEARCH_PARALLELISM)
+            return coroutineScope {
+                tracks
+                    .map { track ->
+                        async {
+                            permits.withPermit {
+                                CsvTrackMatcher.bestMatch(
+                                    track,
+                                    YouTubeMusicService.searchMusic(CsvTrackMatcher.query(track), CSV_SEARCH_LIMIT),
+                                )
+                            }
+                        }
+                    }.awaitAll()
+                    .filterNotNull()
+            }
+        }
 
         private fun Uri.displayName(): String =
             runCatching {
@@ -328,15 +361,3 @@ private val PlaylistFileKind.titleRes: Int
             PlaylistFileKind.LIKED_MUSIC -> R.string.liked_music_playlist
             PlaylistFileKind.SAVED_SHORTS -> R.string.library_saved_shorts_label
         }
-
-@EntryPoint
-@InstallIn(SingletonComponent::class)
-interface PlaylistTransferEntryPoint {
-    fun playlistTransfer(): PlaylistTransfer
-}
-
-/** Reaches [PlaylistTransfer] from the settings screen, which Hilt cannot construct directly. */
-fun playlistTransfer(context: Context): PlaylistTransfer =
-    EntryPointAccessors
-        .fromApplication(context.applicationContext, PlaylistTransferEntryPoint::class.java)
-        .playlistTransfer()

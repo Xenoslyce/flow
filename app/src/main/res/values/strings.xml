@@ -4021,7 +4021,11 @@
     <string name="scrobble_music_prompt_confirm">Scrobble</string>
     <string name="scrobble_music_prompt_dismiss">Not now</string>
     <string name="import_playlist_csv">Import playlist from CSV</string>
-    <string name="playlist_csv_imported">Playlist imported</string>
+    <string name="playlist_csv_none_found">None of the songs could be found. Check your connection and try again.</string>
+    <plurals name="playlist_csv_imported_missing">
+        <item quantity="one">Imported %1$s, %2$d song found and %3$d not found</item>
+        <item quantity="other">Imported %1$s, %2$d songs found and %3$d not found</item>
+    </plurals>
     <string name="music_title_seeding">Learn from song titles</string>
     <string name="music_title_seeding_summary">Use song titles to improve music recommendations</string>
     <string name="music_player_title_align">Player title alignment</string>

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.backup.BackupCoordinator
@@ -11,11 +12,20 @@ import io.github.aedev.flow.data.local.LocalDataManager
 import io.github.aedev.flow.data.local.LocalDataManager.AutoBackupFrequency
 import io.github.aedev.flow.data.local.LocalDataManager.AutoBackupType
 import io.github.aedev.flow.data.local.PlayerPreferences
+import io.github.aedev.flow.data.playlist.PlaylistTransfer
 import io.github.aedev.flow.data.profile.ProfileRepository
 import io.github.aedev.flow.notification.AutoBackupWorker
 import io.github.aedev.flow.notification.periodDays
+import io.github.aedev.flow.ui.components.library.message
 import io.github.aedev.flow.ui.screens.settings.SettingsViewModel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** Backup & restore: manual exports and imports through the coordinator, and the automatic schedule. */
@@ -26,6 +36,7 @@ class BackupViewModel
         @ApplicationContext private val context: Context,
         val coordinator: BackupCoordinator,
         private val preferences: PlayerPreferences,
+        private val playlistTransfer: PlaylistTransfer,
         localDataManager: LocalDataManager,
         profiles: ProfileRepository,
     ) : SettingsViewModel() {
@@ -39,6 +50,29 @@ class BackupViewModel
         val severalProfiles = profiles.state.map { it.profiles.size >= 2 }.asState(false)
 
         fun dismiss() = coordinator.dismiss()
+
+        private val _csvImporting = MutableStateFlow(false)
+
+        /** True while a CSV export's songs are being looked up, which can take a while for a long playlist. */
+        val csvImporting: StateFlow<Boolean> = _csvImporting.asStateFlow()
+
+        private val _csvMessages = Channel<String>(Channel.BUFFERED)
+        val csvMessages: Flow<String> = _csvMessages.receiveAsFlow()
+
+        fun importCsv(
+            source: Uri,
+            fallbackName: String,
+        ) {
+            if (_csvImporting.value) return
+            _csvImporting.value = true
+            viewModelScope.launch {
+                try {
+                    _csvMessages.send(playlistTransfer.importCsv(source, fallbackName).message(context))
+                } finally {
+                    _csvImporting.value = false
+                }
+            }
+        }
 
         /** Re-picking the current schedule would restart its period, so it is a no-op. */
         fun setFrequency(value: AutoBackupFrequency) {
