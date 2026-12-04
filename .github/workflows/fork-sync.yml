@@ -120,8 +120,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
-      # A failing test stops the APK build too, and nothing is published.
-      fail-fast: true
+      # Both parts run to the end, so one run shows every error. A failure in either still publishes nothing.
+      fail-fast: false
       matrix:
         part: [test, apk]
 

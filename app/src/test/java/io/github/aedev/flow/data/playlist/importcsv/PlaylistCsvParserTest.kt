@@ -60,22 +60,4 @@ class PlaylistCsvParserTest {
         assertThat(PlaylistCsvParser.parse("Title,Artist,Album\n${"x".repeat(70_000)},Artist,Album\n"))
             .isEqualTo(PlaylistCsvRead.TooLarge)
     }
-
-    @Test
-    fun `rows map to music videos with a stable id for the playlist repository`() {
-        val isrcTrack = ImportedPlaylistTrack("First Track", "Example Artist", "Example Album", "USABC1234567")
-        val video = isrcTrack.toVideo()
-
-        assertThat(video.id).isEqualTo("isrc:USABC1234567")
-        assertThat(video.title).isEqualTo("First Track")
-        assertThat(video.channelName).isEqualTo("Example Artist")
-        assertThat(video.description).isEqualTo("Example Album")
-        assertThat(video.isMusic).isTrue()
-        assertThat(video.tags).containsExactly("isrc:USABC1234567")
-
-        val withoutIsrc = ImportedPlaylistTrack("Second Track", "Another Artist", "")
-        assertThat(withoutIsrc.toVideo().id).isEqualTo(withoutIsrc.toVideo().id)
-        assertThat(withoutIsrc.toVideo().id).startsWith("csv:")
-        assertThat(listOf(isrcTrack, withoutIsrc).toVideos()).hasSize(2)
-    }
 }

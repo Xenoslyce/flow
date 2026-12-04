@@ -28,16 +28,20 @@ class MusicDetectionPrompter
         private val asked = HashSet<String>()
 
         /**
-         * Called when a video starts in video mode. Shows a prompt when the video looks like a
+         * Called when a video starts in video mode, and again as the watch page fills in its
+         * category, description and channel badge. Shows a prompt when the video looks like a
          * song, is neither marked nor already asked, and is not a Short or live stream.
          */
-        fun consider(video: Video) {
+        fun consider(
+            video: Video,
+            artistChannel: Boolean = false,
+        ) {
             // A different video starting replaces any prompt still open for the previous one.
             if (_pending.value?.id != video.id) _pending.value = null
             if (video.isShort || video.isLive || video.id.isBlank()) return
             if (video.id in asked) return
             if (overrides.overrides.value.marks(video.id, video.channelId)) return
-            if (!MusicHeuristics.looksLikeMusicVideo(video)) return
+            if (!MusicHeuristics.looksLikeMusicVideo(video, artistChannel)) return
             asked += video.id
             _pending.value = video
         }

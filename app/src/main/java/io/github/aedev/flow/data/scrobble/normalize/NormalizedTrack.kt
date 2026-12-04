@@ -34,6 +34,9 @@ enum class NormalizationRule {
     MISSING_ARTIST,
     MISSING_TITLE,
 
+    /** The artist matched the left side of one of Bandit's canon lines. */
+    CANON_ARTIST,
+
     /** A medium-confidence edit was noticed but deliberately left for a later pass. */
     MEDIUM_RULE_SKIPPED,
 }

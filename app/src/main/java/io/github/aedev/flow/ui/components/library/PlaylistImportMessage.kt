@@ -8,8 +8,12 @@ import io.github.aedev.flow.data.playlist.PlaylistImport
 internal fun PlaylistImport.message(context: Context): String =
     when (this) {
         is PlaylistImport.Imported -> {
-            val plural = if (isMusic) R.plurals.music_playlist_imported else R.plurals.playlist_imported
-            context.resources.getQuantityString(plural, videoCount, name, videoCount)
+            if (missing > 0) {
+                context.resources.getQuantityString(R.plurals.playlist_csv_imported_missing, videoCount, name, videoCount, missing)
+            } else {
+                val plural = if (isMusic) R.plurals.music_playlist_imported else R.plurals.playlist_imported
+                context.resources.getQuantityString(plural, videoCount, name, videoCount)
+            }
         }
 
         is PlaylistImport.ImportedSeveral -> {
@@ -30,5 +34,9 @@ internal fun PlaylistImport.message(context: Context): String =
 
         PlaylistImport.Unreadable -> {
             context.getString(R.string.playlist_import_unreadable)
+        }
+
+        PlaylistImport.NoneFound -> {
+            context.getString(R.string.playlist_csv_none_found)
         }
     }

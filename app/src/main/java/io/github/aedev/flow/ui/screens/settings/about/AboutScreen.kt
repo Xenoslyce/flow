@@ -144,13 +144,18 @@ private fun AboutHeader() {
             tint = MaterialTheme.colorScheme.onSurface,
         )
         Text(
-            text = stringResource(R.string.app_name),
+            text = stringResource(R.string.app_launcher_name),
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
             text = stringResource(R.string.v_version_template, version?.first ?: unknown, version?.second ?: "0"),
             style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = stringResource(R.string.about_fork_note),
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

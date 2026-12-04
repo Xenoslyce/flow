@@ -16,8 +16,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -55,7 +55,7 @@ data class PcmSlice(
 
 /**
  * Records one audio source and emits slices as soon as the buffer reaches each
- * slice's end. Cancelling the collector stops and releases the recorder and the
+ * slice's end. Recording runs on the IO dispatcher whatever the collector's context. Cancelling the collector stops and releases the recorder and the
  * projection when device audio was requested.
  */
 @Singleton
@@ -72,68 +72,66 @@ class PcmCapture
                 val bytesPerSecond = SAMPLE_RATE * BYTES_PER_SAMPLE
                 val endBytes = specs.map { it.endSec * bytesPerSecond }
 
-                withContext(Dispatchers.IO) {
-                    val projection = (source as? RecognitionAudioSource.DeviceAudio)?.projection
-                    try {
-                        val bufferSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
-                        require(bufferSize > 0) { "Microphone is unavailable on this device" }
-                        val recorder =
-                            when (source) {
-                                RecognitionAudioSource.Microphone -> {
-                                    AudioRecord(
-                                        MediaRecorder.AudioSource.MIC,
-                                        SAMPLE_RATE,
-                                        CHANNEL_CONFIG,
-                                        AUDIO_FORMAT,
-                                        bufferSize,
+                val projection = (source as? RecognitionAudioSource.DeviceAudio)?.projection
+                try {
+                    val bufferSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
+                    require(bufferSize > 0) { "Microphone is unavailable on this device" }
+                    val recorder =
+                        when (source) {
+                            RecognitionAudioSource.Microphone -> {
+                                AudioRecord(
+                                    MediaRecorder.AudioSource.MIC,
+                                    SAMPLE_RATE,
+                                    CHANNEL_CONFIG,
+                                    AUDIO_FORMAT,
+                                    bufferSize,
+                                )
+                            }
+
+                            is RecognitionAudioSource.DeviceAudio -> {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                    deviceAudioRecorder(source.projection, bufferSize)
+                                } else {
+                                    throw IllegalStateException(
+                                        "Device audio capture requires Android 10 (API 29) or newer",
                                     )
                                 }
-
-                                is RecognitionAudioSource.DeviceAudio -> {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                        deviceAudioRecorder(source.projection, bufferSize)
-                                    } else {
-                                        throw IllegalStateException(
-                                            "Device audio capture requires Android 10 (API 29) or newer",
-                                        )
-                                    }
-                                }
                             }
-                        try {
-                            check(recorder.state == AudioRecord.STATE_INITIALIZED) {
-                                "Failed to initialize the microphone"
-                            }
-
-                            val buffer = ByteArray(bufferSize)
-                            val pcm = ByteArrayOutputStream()
-                            var next = 0
-                            recorder.startRecording()
-                            while (next < specs.size && isActive) {
-                                val read = recorder.read(buffer, 0, bufferSize)
-                                if (read > 0) {
-                                    pcm.write(buffer, 0, read)
-                                    while (next < specs.size && pcm.size() >= endBytes[next]) {
-                                        emit(sliceOf(pcm.toByteArray(), specs[next], bytesPerSecond))
-                                        next++
-                                    }
-                                } else if (read < 0) {
-                                    break
-                                }
-                            }
-                        } finally {
-                            try {
-                                recorder.stop()
-                            } catch (_: IllegalStateException) {
-                                // The recorder may never have started when capture was cancelled.
-                            }
-                            recorder.release()
                         }
-                        currentCoroutineContext().ensureActive()
+                    try {
+                        check(recorder.state == AudioRecord.STATE_INITIALIZED) {
+                            "Failed to initialize the microphone"
+                        }
+
+                        val buffer = ByteArray(bufferSize)
+                        val pcm = ByteArrayOutputStream()
+                        var next = 0
+                        recorder.startRecording()
+                        while (next < specs.size && currentCoroutineContext().isActive) {
+                            val read = recorder.read(buffer, 0, bufferSize)
+                            if (read > 0) {
+                                pcm.write(buffer, 0, read)
+                                while (next < specs.size && pcm.size() >= endBytes[next]) {
+                                    emit(sliceOf(pcm.toByteArray(), specs[next], bytesPerSecond))
+                                    next++
+                                }
+                            } else if (read < 0) {
+                                break
+                            }
+                        }
                     } finally {
-                        projection?.stop()
+                        try {
+                            recorder.stop()
+                        } catch (_: IllegalStateException) {
+                            // The recorder may never have started when capture was cancelled.
+                        }
+                        recorder.release()
                     }
+                    currentCoroutineContext().ensureActive()
+                } finally {
+                    projection?.stop()
                 }
-            }
+            }.flowOn(Dispatchers.IO)
 
         @RequiresApi(Build.VERSION_CODES.Q)
         private fun deviceAudioRecorder(

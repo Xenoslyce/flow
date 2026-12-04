@@ -329,6 +329,7 @@ class MusicPlayerViewModel
             queue: List<MusicTrack> = emptyList(),
             sourceName: String? = null,
             asRadio: Boolean = false,
+            startPositionMs: Long? = null,
         ) {
             // Tapping the song that is already loaded, from any list, keeps it going instead of
             // fetching and restarting it; a paused one resumes. The queue is left as it is.
@@ -364,8 +365,9 @@ class MusicPlayerViewModel
                 viewModelScope.launch {
                     val finalSourceName = musicSourceLabel(context, displaySourceName, track)
                     val activeQueue = if (queue.isNotEmpty()) queue else listOf(track)
-                    val localUriOverrides = playStart.downloadedUris(activeQueue)
-                    val startPositionMs = playStart.resumePosition(track)
+                    // A download wins over a feed episode's own address.
+                    val localUriOverrides = MusicPlayStart.directAudioUris(activeQueue) + playStart.downloadedUris(activeQueue)
+                    val startAtMs = startPositionMs?.takeIf { it > 0L } ?: playStart.resumePosition(track)
 
                     // ─── PHASE 1: Instant start ───────────────────────────────────────────
                     _uiState.update {
@@ -383,21 +385,14 @@ class MusicPlayerViewModel
                     EnhancedMusicPlayerManager.pendingRadioSeedId = track.videoId.takeIf { asRadio }
 
                     withContext(kotlinx.coroutines.Dispatchers.Main) {
-                        try {
-                            EnhancedMusicPlayerManager.playTrack(
-                                track = track,
-                                audioUrl = "music://${track.videoId}",
-                                queue = activeQueue,
-                                startPositionMs = startPositionMs,
-                                sourceName = finalSourceName,
-                                localUriOverrides = localUriOverrides,
-                            )
-                        } catch (e: Exception) {
-                            if (sourceName == "podcasts") {
-                                _uiState.update { it.copy(error = context.getString(R.string.podcast_no_video_available)) }
-                            }
-                            throw e
-                        }
+                        EnhancedMusicPlayerManager.playTrack(
+                            track = track,
+                            audioUrl = "music://${track.videoId}",
+                            queue = activeQueue,
+                            startPositionMs = startAtMs,
+                            sourceName = finalSourceName,
+                            localUriOverrides = localUriOverrides,
+                        )
                     }
 
                     // Player is now buffering — clear loading indicator so artwork etc. show
@@ -490,12 +485,26 @@ class MusicPlayerViewModel
             }
         }
 
+        /**
+         * Switches to a saved queue. When the song playing is in it, that song carries on with the saved
+         * queue around it; otherwise the queue plays from its first song, under its own name.
+         */
         fun loadNamedQueue(id: String) {
-            viewModelScope.launch(Dispatchers.IO) {
-                val queue = namedQueueStore.load().queue(id) ?: return@launch
-                withContext(Dispatchers.Main.immediate) { EnhancedMusicPlayerManager.replaceQueue(queue.tracks) }
-                namedQueueStore.setActive(id)
+            viewModelScope.launch {
+                val queue = withContext(Dispatchers.IO) { namedQueueStore.load().queue(id) } ?: return@launch
+                val first = queue.tracks.firstOrNull() ?: return@launch
+                val playing = EnhancedMusicPlayerManager.currentTrack.value?.videoId
+                if (playing == null || queue.tracks.none { it.videoId == playing } ||
+                    !EnhancedMusicPlayerManager.replaceQueue(queue.tracks)
+                ) {
+                    loadAndPlayTrack(first, queue.tracks, sourceName = queue.name)
+                }
+                withContext(Dispatchers.IO) { namedQueueStore.setActive(id) }
             }
+        }
+
+        fun deleteNamedQueue(id: String) {
+            viewModelScope.launch(Dispatchers.IO) { namedQueueStore.remove(id) }
         }
 
         fun playNextFromQueuePosition(index: Int) {
@@ -591,14 +600,17 @@ class MusicPlayerViewModel
         fun applyDjOrder() {
             viewModelScope.launch {
                 val state = _uiState.value
-                if (state.queue.size <= 1) return@launch
+                // Only what is still to come is reordered; the songs already played keep their places.
+                val split = (state.currentQueueIndex + 1).coerceIn(0, state.queue.size)
+                val upcoming = state.queue.drop(split)
+                if (upcoming.size <= 1) return@launch
                 val snapshot = musicBrain.blendSnapshot()
                 val ordered =
                     withContext(Dispatchers.Default) {
-                        orderForBlend(state.queue, state.currentTrack, snapshot)
+                        orderForBlend(upcoming, state.currentTrack, snapshot)
                     }
                 withContext(Dispatchers.Main.immediate) {
-                    EnhancedMusicPlayerManager.replaceQueue(ordered)
+                    EnhancedMusicPlayerManager.replaceQueue(state.queue.take(split) + ordered)
                 }
             }
         }

@@ -30,7 +30,7 @@ import io.github.aedev.flow.ui.components.shared.FlowAlertDialog
 
 private val FieldSpacing = 8.dp
 
-internal enum class ScrobbleDialogKind { SIGN_IN, SIGN_OUT, OWN_KEY, OFFER_IMPORT, WEBHOOK }
+internal enum class ScrobbleDialogKind { SIGN_IN, SIGN_OUT, OWN_KEY, OFFER_IMPORT, WEBHOOK, LIST }
 
 @Composable
 internal fun ScrobbleService.label(): String =

@@ -20,7 +20,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -31,9 +30,6 @@ import io.github.aedev.flow.data.backup.ExportKind
 import io.github.aedev.flow.data.backup.ImportKind
 import io.github.aedev.flow.data.local.LocalDataManager.AutoBackupFrequency
 import io.github.aedev.flow.data.local.LocalDataManager.AutoBackupType
-import io.github.aedev.flow.data.playlist.PlaylistImport
-import io.github.aedev.flow.data.playlist.playlistTransfer
-import io.github.aedev.flow.ui.components.library.message
 import io.github.aedev.flow.ui.components.settings.SettingsPage
 import io.github.aedev.flow.ui.components.settings.SettingsTabs
 import io.github.aedev.flow.ui.components.settings.notice
@@ -76,23 +72,13 @@ internal fun BackupScreen(
     val scope = rememberCoroutineScope()
     val busy = stringResource(R.string.backup_busy)
     val start: (Boolean) -> Unit = { started -> if (!started) scope.launch { snackbarHostState.showSnackbar(busy) } }
-    val context = LocalContext.current
-    val csvTransfer = remember { playlistTransfer(context) }
+    val csvImporting by viewModel.csvImporting.collectAsStateWithLifecycle()
     val csvFallbackName = stringResource(R.string.imported_playlist_default_name)
     val csvPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri == null) return@rememberLauncherForActivityResult
-            scope.launch {
-                val result = csvTransfer.importCsv(uri, csvFallbackName)
-                val message =
-                    if (result is PlaylistImport.Imported) {
-                        context.getString(R.string.playlist_csv_imported)
-                    } else {
-                        result.message(context)
-                    }
-                snackbarHostState.showSnackbar(message)
-            }
+            if (uri != null) viewModel.importCsv(uri, csvFallbackName)
         }
+    LaunchedEffect(viewModel) { viewModel.csvMessages.collect { snackbarHostState.showSnackbar(it) } }
 
     (operation as? BackupOperation.Confirming)?.let { confirming ->
         FlowConfirmDialog(
@@ -221,6 +207,7 @@ internal fun BackupScreen(
                     row(key = "backup.import.playlist_csv") { shape ->
                         FlowNavRow(
                             title = stringResource(R.string.import_playlist_csv),
+                            enabled = !csvImporting,
                             onClick = { csvPicker.launch(CsvMimeTypes) },
                             showChevron = false,
                             shape = shape,

@@ -62,6 +62,7 @@ class BackupRulesTest {
             "flow_blocked_channel_names_v1.json",
             "flow_music_brain_v1.json",
             "flow_podcasts_v1.json",
+            // Stores that no longer exist; restore cleanup still names them so old backups lose them.
             "flow_replay_state_v1.json",
             "flow_music_title_topics_v1.json",
             "sync_identity",

@@ -11,8 +11,7 @@ prefs_datastore	fork_recognition_queue	main:data/recognition/offline/OfflineReco
 files_dir	recognition_queue	main:data/recognition/MusicRecognitionRepository.kt	DEVICE	-	Fork only: queued recognition samples waiting for retry; never backed up or synced.
 prefs_datastore	fork_music_queues	main:data/local/NamedMusicQueueStore.kt	PROFILE	private	Fork only: named music queues and their order; never backed up or synced.
 prefs_datastore	fork_music_titles	main:data/recommendation/musictitles/ForkMusicTitleSeeding.kt	DEVICE	-	Fork only: music-title topic overlay switch; never backed up or synced.
-prefs_datastore	scrobble_lists	main:data/scrobble/normalize/ScrobbleListsStore.kt	DEVICE	-	Fork only: editable Last.fm naming lists (canon, joint acts, protect, not-artists) and feat-credit threshold; never backed up or synced.
-profile_file	flow_music_title_topics_v1.json	main:data/recommendation/musictitles/MusicTitleOverlayStore.kt	PROFILE	private	Optional title topics learned in this profile; never backed up or synced.
+prefs_datastore	scrobble_lists	main:data/scrobble/normalize/ScrobbleListsStore.kt	DEVICE	-	Fork only: editable Last.fm naming lists (canon, joint acts, protect, not-artists); never backed up or synced.
 prefs_datastore	subscriptions	main:data/local/SubscriptionRepository.kt	PROFILE	library	Followed channels.
 prefs_datastore	liked_videos	main:data/local/LikedVideosRepository.kt	PROFILE	library	Likes.
 prefs_datastore	playlists	main:data/music/PlaylistRepository.kt	PROFILE	library	Music playlists.
@@ -146,7 +145,6 @@ profile_file	flow_neuro_neighbours_v1.json	main:data/recommendation/NeuroNeighbo
 profile_file	flow_blocked_channel_names_v1.json	main:data/recommendation/BlockedChannelNameStore.kt	PROFILE	private	Names for the profile's blocked channels.
 profile_file	flow_music_brain_v1.json	main:data/recommendation/music/MusicBrainStorage.kt	PROFILE	private	The music brain.
 profile_file	flow_podcasts_v1.json	main:data/podcasts/PodcastStore.kt	PROFILE	private	Podcast follows and resume positions for this profile; never backed up or synced.
-profile_file	flow_replay_state_v1.json	main:data/stats/replay/ReplayStateStore.kt	PROFILE	private	Replay period and seen/dismissed card state.
 profile_file	flow_listen_imports_v1.bin	main:data/scrobble/history/ListenFingerprintStore.kt	PROFILE	private	Fork only: which imported plays the music brain already learned, so an export picked twice teaches nothing twice.
 profile_file	neuro_brain_before_v<N>.json	main:data/recommendation/NeuroStorage.kt	PROFILE	private	Brain copy before a migration; the delete is prefix-wide, so it needs the profile's own folder.
 profile_file	neuro/home_snapshots/	main:data/recommendation/snapshot/HomeSnapshotStore.kt	PROFILE	private	Records that profile's Home.

@@ -330,6 +330,8 @@
     <string name="queue_save">Save queue</string>
     <string name="queue_no_saved">No saved queues</string>
     <string name="queue_default_name">Queue %1$d</string>
+    <string name="queue_name">Queue name</string>
+    <string name="queue_delete">Delete %1$s</string>
     <string name="lyrics_saved">Lyrics saved</string>
     <string name="lyrics_save_failed">Could not save lyrics</string>
     <string name="lyrics_choose_source">Choose lyrics source</string>
@@ -2352,6 +2354,7 @@
     <string name="donation_prompt_later">Maybe later</string>
     <string name="donation_prompt_never">Don\'t show again</string>
     <!-- About Screen -->
+    <string name="about_fork_note">A personal fork of Flow. Not made or supported by the Flow team.</string>
     <string name="about_creator">Creator</string>
     <string name="about_creator_name">A-EDev</string>
     <string name="about_website">Website</string>
@@ -2992,6 +2995,8 @@
     <string name="resize_fill">Fill</string>
     <string name="resize_zoom">Zoom</string>
     <string name="player_zoomed_to_fill">Zoomed to fill</string>
+    <string name="player_zoom_original">Original</string>
+    <string name="player_settings_zoom_to_fill">Zoom to fill</string>
     <string name="player_seek_release_to_cancel">Release to cancel</string>
     <!-- Shorts Player Features -->
     <string name="shorts_audio_track">Audio Track</string>
@@ -3981,6 +3986,8 @@
     <string name="recognize_music">Recognize music</string>
     <string name="recognition_tile_label">Recognize song</string>
     <string name="recognition_phone_audio">Recognize audio playing on the phone</string>
+    <string name="recognition_notification_channel">Song recognition</string>
+    <string name="recognition_projection_notification">Listening to audio playing on the phone</string>
     <string name="recognition_continuous">Keep trying while this screen is open</string>
     <string name="queue_dj_order">DJ order</string>
     <string name="replay_title">Replay</string>
@@ -3991,6 +3998,15 @@
     <string name="replay_listening_time">Listening time</string>
     <string name="replay_heatmap">Listening activity</string>
     <string name="replay_empty">No listening history yet</string>
+    <string name="replay_plays">Plays</string>
+    <string name="replay_active_days">Days you listened</string>
+    <string name="replay_longest_streak">Longest daily streak</string>
+    <string name="replay_artists_count">Artists</string>
+    <string name="replay_up_on_previous">Up %1$d%% on the period before</string>
+    <string name="replay_down_on_previous">Down %1$d%% on the period before</string>
+    <string name="replay_by_hour">By hour</string>
+    <string name="replay_by_weekday">By day of the week</string>
+    <string name="replay_top_recognitions">Songs you identified</string>
     <string name="podcasts_title">Podcasts</string>
     <string name="podcast_source_youtube">YouTube</string>
     <string name="podcast_source_rss">RSS feed</string>
@@ -4002,15 +4018,16 @@
     <string name="podcast_resume">Resume</string>
     <string name="podcast_now_playing">Now playing</string>
     <string name="podcast_episodes">Episodes</string>
-    <string name="podcast_no_video_available">No video available</string>
-    <string name="action_send">Send</string>
     <string name="scrobble_music_prompt_title">Scrobble as music?</string>
     <string name="scrobble_music_prompt_body">This video looks like a music track. Scrobble it to Last.fm? Only marked videos are scrobbled, and you can undo this in the quick actions menu.</string>
     <string name="scrobble_music_prompt_confirm">Scrobble</string>
     <string name="scrobble_music_prompt_dismiss">Not now</string>
-    <string name="lyrics_karaoke_enable">Word-by-word lyrics</string>
     <string name="import_playlist_csv">Import playlist from CSV</string>
-    <string name="playlist_csv_imported">Playlist imported</string>
+    <string name="playlist_csv_none_found">None of the songs could be found. Check your connection and try again.</string>
+    <plurals name="playlist_csv_imported_missing">
+        <item quantity="one">Imported %1$s, %2$d song found and %3$d not found</item>
+        <item quantity="other">Imported %1$s, %2$d songs found and %3$d not found</item>
+    </plurals>
     <string name="music_title_seeding">Learn from song titles</string>
     <string name="music_title_seeding_summary">Use song titles to improve music recommendations</string>
     <string name="music_player_title_align">Player title alignment</string>
@@ -4028,6 +4045,7 @@
     <string name="recognition_mic_required">Microphone access is needed to recognize music.</string>
     <string name="recognition_busy">Recognition is busy. Try again in a moment.</string>
     <string name="recognition_offline">Recognition needs an internet connection.</string>
+    <string name="recognition_saved_offline">You\'re offline. The clip is saved and will be identified when you\'re back online. Find it in recognition history.</string>
     <string name="recognition_service_unavailable">The recognition service is unavailable. Try again.</string>
     <string name="recognition_error_code">Recognition failed (error %1$d).</string>
     <string name="recognition_error">Recognition failed</string>
@@ -4376,6 +4394,10 @@
     <string name="update_not_now">Not now</string>
     <string name="update_skip_version">Skip this version</string>
     <string name="update_open_github">Open on GitHub</string>
+    <string name="update_dont_open_at_launch">Don\'t open at launch</string>
+    <string name="update_page_launch_off_toast">Turn it back on in Settings › Notifications</string>
+    <string name="update_page_on_launch">Show the update page at launch</string>
+    <string name="update_page_on_launch_summary">When a new version is out</string>
     <string name="update_action_download">Download</string>
     <string name="update_action_downloading">Downloading</string>
     <string name="update_action_downloading_percent">Downloading %1$d%%</string>
@@ -4908,6 +4930,8 @@
     <string name="settings_quality_metered_wifi_summary">Hotspots and networks marked metered in Android</string>
     <string name="settings_quality_limit_frame_rate_summary">Saves data and battery on older phones</string>
     <string name="quality_high_frame_rate_hidden">60 fps qualities are hidden</string>
+    <string name="quality_stream_online">Stream online</string>
+    <string name="quality_stream_online_summary">Plays from YouTube instead of the download, with every quality</string>
     <string name="settings_section_home">Home</string>
     <string name="settings_section_subscriptions">Subscriptions</string>
     <string name="settings_section_watched">Watched videos</string>
@@ -5565,12 +5589,30 @@
     <string name="scrobbling_override_video_by_channel">On for every video from this channel</string>
     <string name="scrobbling_override_channel">Scrobble this channel as music</string>
     <string name="scrobbling_override_channel_summary">Counts every video from %1$s as a song</string>
+    <string name="scrobbling_lists">Naming lists</string>
+    <string name="scrobbling_lists_footer">Used to tidy artist names before a listen is sent.</string>
+    <string name="scrobbling_list_canon">Renamed artists</string>
+    <string name="scrobbling_list_canon_summary">Send one name as another, like Ye =&gt; Kanye West</string>
+    <string name="scrobbling_list_canon_hint">One rename per line, written as Old name =&gt; New name.</string>
+    <string name="scrobbling_list_joint">Joint acts</string>
+    <string name="scrobbling_list_joint_summary">Names with an ampersand or a comma that are one act and never split</string>
+    <string name="scrobbling_list_joint_hint">One act per line, written exactly as it should be sent.</string>
+    <string name="scrobbling_list_protect">Protected names</string>
+    <string name="scrobbling_list_protect_summary">Unusual names that are never split or treated as junk</string>
+    <string name="scrobbling_list_protect_hint">One artist per line.</string>
+    <string name="scrobbling_list_not_artists">Not artists</string>
+    <string name="scrobbling_list_not_artists_summary">Channels and names that never get scrobbled</string>
+    <string name="scrobbling_list_not_artists_hint">One name per line.</string>
     <string name="scrobbling_override_group">Treated as music</string>
     <string name="scrobbling_override_group_footer">Videos and channels here scrobble like songs, read as Artist - Title. Turn one off to stop.</string>
     <string name="scrobbling_override_empty">Nothing yet</string>
     <string name="scrobbling_override_empty_summary">Turn on Scrobble as music in a video\'s menu or the player settings</string>
     <string name="scrobbling_override_channel_entry">Every video from this channel</string>
     <string name="scrobbling_send_now">Send waiting listens</string>
+    <plurals name="scrobbling_list_entries">
+        <item quantity="one">%d entry</item>
+        <item quantity="other">%d entries</item>
+    </plurals>
     <plurals name="scrobbling_waiting">
         <item quantity="one">%d waiting</item>
         <item quantity="other">%d waiting</item>

@@ -80,9 +80,9 @@ import coil3.compose.AsyncImage
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.recognition.RecognitionResult
 import io.github.aedev.flow.data.recognition.RecognitionStatus
-import io.github.aedev.flow.data.recognition.audio.RecognitionAudioSource
 import io.github.aedev.flow.data.recognition.odesli.LinkPlatform
 import io.github.aedev.flow.data.recognition.odesli.ServiceLink
+import io.github.aedev.flow.service.RecognitionProjectionService
 import io.github.aedev.flow.ui.components.layout.LocalFlowBottomInsets
 import io.github.aedev.flow.ui.components.layout.topbar.FlowTopBar
 import io.github.aedev.flow.ui.components.music.common.rememberMusicArtworkColors
@@ -130,9 +130,7 @@ fun RecognitionScreen(
                 result.data != null &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
             ) {
-                projectionManager
-                    ?.getMediaProjection(result.resultCode, result.data!!)
-                    ?.let { viewModel.startRecognition(RecognitionAudioSource.DeviceAudio(it)) }
+                RecognitionProjectionService.start(context, result.resultCode, result.data!!)
             }
         }
 
@@ -157,7 +155,8 @@ fun RecognitionScreen(
     }
 
     LaunchedEffect(status, continuous) {
-        if (continuous && status is RecognitionStatus.NoMatch) {
+        // Each phone-audio run needs a fresh consent prompt, so only the mic retries on its own.
+        if (continuous && !useDeviceAudio && status is RecognitionStatus.NoMatch) {
             delay(CONTINUOUS_COOLDOWN_MS)
             start()
         }

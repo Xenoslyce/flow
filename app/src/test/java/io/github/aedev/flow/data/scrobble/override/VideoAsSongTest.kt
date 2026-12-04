@@ -69,4 +69,11 @@ class VideoAsSongTest {
         assertThat(song.videoId).isEqualTo("v")
         assertThat(song.channelId).isEqualTo("UC1")
     }
+
+    @Test
+    fun `a quoted song after the separator loses its quotes`() {
+        assertThat(read("Freddie Gibbs", "Freddie Gibbs & The Alchemist - \"Ensalada (feat. Anderson .Paak)\""))
+            .isEqualTo("Freddie Gibbs & The Alchemist" to "Ensalada (feat. Anderson .Paak)")
+        assertThat(read("Yeat", "\"Get Busy\" [Official Music Video]")).isEqualTo("Yeat" to "Get Busy")
+    }
 }

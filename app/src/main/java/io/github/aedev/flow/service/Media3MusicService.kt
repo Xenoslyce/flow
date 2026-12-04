@@ -77,12 +77,14 @@ import io.github.aedev.flow.player.MusicResumeTracker
 import io.github.aedev.flow.player.MutePausePolicy
 import io.github.aedev.flow.player.PlaybackPriority
 import io.github.aedev.flow.player.PlaylistQueueOrder
+import io.github.aedev.flow.player.analytics.DedupingAnalyticsCollector
 import io.github.aedev.flow.player.audio.AudioSessionAnnouncer
 import io.github.aedev.flow.player.audio.AudioSessionRegistry
 import io.github.aedev.flow.player.audio.HiResOutputSetting
 import io.github.aedev.flow.player.audio.HiResRenderersFactory
 import io.github.aedev.flow.player.audio.LocalReplayGain
 import io.github.aedev.flow.player.audio.LoudnessGain
+import io.github.aedev.flow.player.audio.MusicAudioProcessorChain
 import io.github.aedev.flow.player.audio.eq.EqualizerAudioProcessor
 import io.github.aedev.flow.player.audio.shouldHandleAudioFocus
 import io.github.aedev.flow.player.crossfade.CrossfadePolicy
@@ -582,7 +584,7 @@ class Media3MusicService : MediaLibraryService() {
             ): androidx.media3.exoplayer.audio.AudioSink? =
                 androidx.media3.exoplayer.audio.DefaultAudioSink
                     .Builder(context)
-                    .setAudioProcessors(arrayOf(processor))
+                    .setAudioProcessorChain(MusicAudioProcessorChain(processor))
                     // Fork: hi-res output, off unless switched on in the audio settings.
                     .setEnableFloatOutput(floatOutput)
                     .build()
@@ -616,6 +618,7 @@ class Media3MusicService : MediaLibraryService() {
                 // CPU sleep, which a service-held lock used to defeat.
                 .setWakeMode(C.WAKE_MODE_NETWORK)
                 .setLoadControl(loadControl)
+                .setAnalyticsCollector(DedupingAnalyticsCollector.create())
                 .setPriorityTaskManager(PlaybackPriority.tasks)
                 .setSeekBackIncrementMs(5000)
                 .setSeekForwardIncrementMs(5000)

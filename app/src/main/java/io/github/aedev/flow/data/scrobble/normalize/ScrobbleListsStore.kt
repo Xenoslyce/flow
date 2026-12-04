@@ -15,12 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.descriptors.SerialDescriptor
-import kotlinx.serialization.encoding.Decoder
-import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -29,34 +24,8 @@ private val Context.scrobbleListsDataStore by safePreferencesDataStore(name = "s
 
 private val LINES_KEY = stringPreferencesKey(ScrobbleLists.KEY)
 
-/** How often a feat. credit must appear in past plays before it is filled in. */
-enum class FeatCreditThreshold(
-    val key: String,
-) {
-    ONE_THIRD("one_third"),
-    MAJORITY("majority"),
-    ALWAYS("always"),
-    ;
-
-    companion object {
-        fun fromKey(key: String?): FeatCreditThreshold = entries.firstOrNull { it.key == key } ?: ONE_THIRD
-    }
-}
-
-/** Stores an unknown threshold as the default instead of discarding the whole record. */
-internal object FeatCreditThresholdSerializer : KSerializer<FeatCreditThreshold> {
-    override val descriptor: SerialDescriptor = SerialDescriptor("FeatCreditThreshold", String.serializer().descriptor)
-
-    override fun serialize(
-        encoder: Encoder,
-        value: FeatCreditThreshold,
-    ) = encoder.encodeString(value.key)
-
-    override fun deserialize(decoder: Decoder): FeatCreditThreshold = FeatCreditThreshold.fromKey(decoder.decodeString())
-}
-
 /**
- * Bandit's editable naming lists and the feat-credit threshold, as one JSON string in the device store.
+ * Bandit's editable naming lists, as one JSON string in the device store.
  * Lines are capped and de-duplicated on both read and write so a pasted block or a bad sync record
  * cannot grow the value without bound.
  */
@@ -67,13 +36,19 @@ data class ScrobbleLists(
     val joint: String = DEFAULT_JOINT,
     val protect: String = DEFAULT_PROTECT,
     val notArtists: String = "",
-    @Serializable(with = FeatCreditThresholdSerializer::class)
-    val featThreshold: FeatCreditThreshold = FeatCreditThreshold.ONE_THIRD,
 ) {
     val canonLines: List<String> get() = canon.lines()
     val jointLines: List<String> get() = joint.lines()
     val protectLines: List<String> get() = protect.lines()
     val notArtistLines: List<String> get() = notArtists.lines()
+
+    /** "A => B" lines as (from, to) pairs; a line without both sides is ignored. */
+    val canonPairs: List<Pair<String, String>>
+        get() =
+            canonLines.mapNotNull { line ->
+                val parts = line.split("=>", limit = 2).map(String::trim)
+                if (parts.size == 2 && parts[0].isNotEmpty() && parts[1].isNotEmpty()) parts[0] to parts[1] else null
+            }
 
     companion object {
         const val VERSION = 1
@@ -199,8 +174,6 @@ class ScrobbleListsStore internal constructor(
     suspend fun setProtect(text: String) = update { it.copy(protect = text) }
 
     suspend fun setNotArtists(text: String) = update { it.copy(notArtists = text) }
-
-    suspend fun setFeatThreshold(threshold: FeatCreditThreshold) = update { it.copy(featThreshold = threshold) }
 
     private suspend fun update(change: (ScrobbleLists) -> ScrobbleLists) {
         store.edit { prefs -> prefs[LINES_KEY] = ScrobbleLists.encode(change(ScrobbleLists.decode(prefs[LINES_KEY]))) }

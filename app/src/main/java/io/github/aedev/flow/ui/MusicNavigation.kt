@@ -89,19 +89,20 @@ internal fun NavGraphBuilder.musicRoutes(
         val musicPlayerViewModel = sharedMusicPlayerViewModel()
         io.github.aedev.flow.ui.screens.podcasts.PodcastsScreen(
             onBackClick = { navController.popBackStack() },
-            onPlayEpisode = { episode, _ ->
+            onPlayEpisode = { episode, startPositionMs, showTitle ->
                 val track =
                     io.github.aedev.flow.data.music.model.MusicTrack(
                         videoId = episode.id,
                         title = episode.title,
-                        artist = "Podcast",
+                        artist = showTitle,
                         thumbnailUrl = episode.artworkUrl.orEmpty(),
                         duration = (episode.durationMs / 1000).toInt(),
                         sourceUrl = episode.audioUrl,
                     )
-                musicPlayerViewModel.loadAndPlayTrack(track, listOf(track), "podcasts")
+                musicPlayerViewModel.loadAndPlayTrack(track, listOf(track), showTitle, startPositionMs = startPositionMs)
                 navController.navigate("podcastPlayer")
             },
+            onOpenPlayer = { navController.navigate("podcastPlayer") },
         )
     }
 

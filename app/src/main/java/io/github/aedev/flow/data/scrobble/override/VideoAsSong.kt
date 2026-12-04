@@ -33,6 +33,9 @@ object VideoAsSong {
     private val QUOTED_SONG = Regex("""^(?<artist>.+?)\s*[「『“"](?<song>[^」』”"]+)[」』”"]$""")
     private val SPACES = Regex("""\s+""")
 
+    /** A whole song name wrapped in quotes, as in Artist - "Song". */
+    private val WRAPPING_QUOTES = Regex("""^["“「『](?<inner>[^"“”」』]+)["”」』]$""")
+
     fun artistAndTitle(
         channel: String,
         title: String,
@@ -43,7 +46,7 @@ object VideoAsSong {
 
         SEPARATOR.find(cleaned)?.let { match ->
             val artist = cleaned.substring(0, match.range.first).squash()
-            val song = cleaned.substring(match.range.last + 1).squash()
+            val song = cleaned.substring(match.range.last + 1).squash().unquoted()
             if (artist.isNotEmpty() && song.isNotEmpty()) return artist to song
         }
         QUOTED_SONG.matchEntire(cleaned)?.let { match ->
@@ -59,7 +62,7 @@ object VideoAsSong {
                     .orEmpty()
             if (artist.isNotEmpty() && song.isNotEmpty()) return artist to song
         }
-        return channelArtist to cleaned
+        return channelArtist to cleaned.unquoted()
     }
 
     /** [track] as the song to scrobble: one artist, read from the title and channel. */
@@ -79,4 +82,13 @@ object VideoAsSong {
     }
 
     private fun String.squash(): String = SPACES.replace(this, " ").trim()
+
+    private fun String.unquoted(): String =
+        WRAPPING_QUOTES
+            .matchEntire(this)
+            ?.groups
+            ?.get("inner")
+            ?.value
+            ?.squash()
+            ?.takeIf { it.isNotEmpty() } ?: this
 }

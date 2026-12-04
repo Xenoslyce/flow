@@ -127,19 +127,23 @@ internal fun PodcastSubscriptionRow(
 internal fun PodcastEpisodeRow(
     episode: PodcastEpisode,
     startPositionMs: Long,
-    isPlaying: Boolean = false,
     onPlay: () -> Unit,
+    isCurrent: Boolean = false,
+    isPlaying: Boolean = false,
+    onTogglePlayback: () -> Unit = onPlay,
+    onOpenPlayer: () -> Unit = onPlay,
 ) {
+    val playing = isCurrent && isPlaying
     MediaRow(
         title = episode.title,
         subtitle = episode.durationLabel(),
         supporting =
             when {
-                isPlaying -> stringResource(R.string.podcast_now_playing)
+                playing -> stringResource(R.string.podcast_now_playing)
                 startPositionMs > 0L -> stringResource(R.string.podcast_resume)
                 else -> null
             },
-        onClick = onPlay,
+        onClick = if (isCurrent) onOpenPlayer else onPlay,
         thumbnail = {
             ArtworkThumbnail(
                 thumbnailUrl = episode.artworkUrl,
@@ -148,9 +152,9 @@ internal fun PodcastEpisodeRow(
         },
         trailing = {
             MediaRowAction(
-                icon = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                contentDescription = stringResource(if (isPlaying) R.string.cd_pause else R.string.cd_play),
-                onClick = onPlay,
+                icon = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                contentDescription = stringResource(if (playing) R.string.cd_pause else R.string.cd_play),
+                onClick = if (isCurrent) onTogglePlayback else onPlay,
             )
         },
     )

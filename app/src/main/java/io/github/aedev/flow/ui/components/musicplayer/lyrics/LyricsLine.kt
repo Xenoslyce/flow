@@ -55,7 +55,6 @@ import io.github.aedev.flow.R
 import io.github.aedev.flow.data.local.LyricsAnimationStyle
 import io.github.aedev.flow.data.local.LyricsGlow
 import io.github.aedev.flow.data.lyrics.LyricsEntry
-import io.github.aedev.flow.ui.components.lyrics.KaraokeWordProgress
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -404,13 +403,6 @@ private fun LyricBody(
                 text = mainText,
                 style = lyricStyle.copy(color = if (isActiveLine) accent else lineColor),
                 modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        // isActiveLine already folds in the sheet's visibility, so this stops with the hidden panel.
-        if (isSynced && isActiveLine && isPlaying && motionEnabled && !item.isBackground && !item.words.isNullOrEmpty()) {
-            KaraokeWordProgress(
-                entry = item,
-                positionProvider = positionProvider,
             )
         }
         val secondaryColor =

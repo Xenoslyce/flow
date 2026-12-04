@@ -13,19 +13,24 @@ class MusicHeuristicsTest {
         category: String? = null,
         isShort: Boolean = false,
         isLive: Boolean = false,
+        description: String = "",
+        duration: Int = 180,
+        tags: List<String> = emptyList(),
     ) = Video(
         id = id,
         title = title,
         channelName = channel,
         channelId = "c1",
         thumbnailUrl = "",
-        duration = 180,
+        duration = duration,
         viewCount = 100,
         uploadDate = "1 week ago",
         isMusic = isMusic,
         category = category,
         isShort = isShort,
         isLive = isLive,
+        description = description,
+        tags = tags,
     )
 
     @Test
@@ -90,5 +95,41 @@ class MusicHeuristicsTest {
         assertThat(
             MusicHeuristics.looksLikeMusicVideo(video(channel = "Artist VEVO", title = "Song (Official Trailer)")),
         ).isFalse()
+    }
+
+    @Test
+    fun `the artist badge on the channel is enough to ask`() {
+        assertThat(MusicHeuristics.looksLikeMusicVideo(video(title = "E85", channel = "Don Toliver"), artistChannel = true)).isTrue()
+    }
+
+    @Test
+    fun `an official video title is enough to ask`() {
+        assertThat(MusicHeuristics.looksLikeMusicVideo(video(title = "Destroy Lonely - NOSTYLIST (Official Video)"))).isTrue()
+    }
+
+    @Test
+    fun `a distributor line in the description is enough to ask`() {
+        val video = video(title = "E85", channel = "Don Toliver", description = "Provided to YouTube by Atlantic Records\n\nE85")
+        assertThat(MusicHeuristics.looksLikeMusicVideo(video)).isTrue()
+    }
+
+    @Test
+    fun `two weak hints together ask, one alone does not`() {
+        val oneHint = video(title = "Song (feat. Someone)")
+        assertThat(MusicHeuristics.looksLikeMusicVideo(oneHint)).isFalse()
+        val twoHints = video(title = "Song (feat. Someone)", description = "Stream now: https://ffm.to/song")
+        assertThat(MusicHeuristics.looksLikeMusicVideo(twoHints)).isTrue()
+    }
+
+    @Test
+    fun `weak hints never ask for something far longer than a song`() {
+        val long = video(title = "Song (feat. Someone)", description = "Out now on open.spotify.com", duration = 3600)
+        assertThat(MusicHeuristics.looksLikeMusicVideo(long)).isFalse()
+    }
+
+    @Test
+    fun `an interview on an artist channel is not a song`() {
+        val video = video(title = "Don Toliver Interview", channel = "Don Toliver")
+        assertThat(MusicHeuristics.looksLikeMusicVideo(video, artistChannel = true)).isFalse()
     }
 }

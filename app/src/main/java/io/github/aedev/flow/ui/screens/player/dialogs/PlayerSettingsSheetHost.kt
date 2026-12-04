@@ -27,10 +27,12 @@ import io.github.aedev.flow.player.state.EnhancedPlayerState
 import io.github.aedev.flow.ui.components.videoplayer.settings.SettingsMenuDialog
 import io.github.aedev.flow.ui.screens.player.VideoPlayerViewModel
 import io.github.aedev.flow.ui.screens.player.saveChosenPlaybackSpeed
+import io.github.aedev.flow.ui.screens.player.state.PlayerResizeMode
 import io.github.aedev.flow.ui.screens.player.state.PlayerScreenState
 import io.github.aedev.flow.ui.screens.player.state.PlayerSheet
 import io.github.aedev.flow.ui.screens.player.state.SubtitleSelection
 import io.github.aedev.flow.ui.screens.player.state.VideoPlayerUiState
+import io.github.aedev.flow.ui.screens.player.state.canStreamLocalCopyOnline
 import io.github.aedev.flow.utils.NetworkState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -145,6 +147,9 @@ internal fun PlayerSettingsSheetHost(
         onAmbientModeToggle = { scope.launch { playerPreferences.setVideoAmbientModeEnabled(it) } },
         ambientGlowEnabled = ambientGlowEnabled,
         onAmbientGlowToggle = { scope.launch { playerPreferences.setVideoAmbientGlowEnabled(it) } },
+        zoomToFillEnabled =
+            (screenState.resizeModeOnScreen == PlayerResizeMode.ZOOM).takeIf { screenState.isFullscreen && !playerState.showsSpherical },
+        onZoomToFillToggle = { zoom -> screenState.resizeModeOverride = if (zoom) PlayerResizeMode.ZOOM else PlayerResizeMode.FIT },
         sphericalViewEnabled = playerState.showsSpherical,
         onSphericalViewToggle = playerManager::setSphericalView,
         sphericalMotionEnabled = sphericalMotion.takeIf { playerState.showsSpherical },
@@ -178,6 +183,7 @@ internal fun PlayerSettingsSheetHost(
         collapsedHeight = collapsedHeight,
         enableVerticalDismiss = !asSidePanel,
         useGroupedQualitySelector = groupedQualitySelectorEnabled,
+        onStreamOnline = viewModel::streamOnline.takeIf { uiState.canStreamLocalCopyOnline(NetworkState.isOnline(context)) },
         onSheetProgressChange = onSheetProgressChange,
         modifier = if (asSidePanel) Modifier.fillMaxSize() else Modifier,
     )

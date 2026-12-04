@@ -57,6 +57,8 @@ fun SettingsMenuDialog(
     onAmbientModeToggle: (Boolean) -> Unit = {},
     ambientGlowEnabled: Boolean? = null,
     onAmbientGlowToggle: (Boolean) -> Unit = {},
+    zoomToFillEnabled: Boolean? = null,
+    onZoomToFillToggle: (Boolean) -> Unit = {},
     sphericalViewEnabled: Boolean? = null,
     onSphericalViewToggle: (Boolean) -> Unit = {},
     sphericalMotionEnabled: Boolean? = null,
@@ -77,6 +79,7 @@ fun SettingsMenuDialog(
     enableVerticalDismiss: Boolean = true,
     useGroupedQualitySelector: Boolean = false,
     highFrameRateHidden: Boolean = false,
+    onStreamOnline: (() -> Unit)? = null,
     onSheetProgressChange: (Float) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -170,6 +173,8 @@ fun SettingsMenuDialog(
                         onAmbientModeToggle = onAmbientModeToggle,
                         ambientGlowEnabled = ambientGlowEnabled,
                         onAmbientGlowToggle = onAmbientGlowToggle,
+                        zoomToFillEnabled = zoomToFillEnabled,
+                        onZoomToFillToggle = onZoomToFillToggle,
                         sponsorBlockSegmentCount = sponsorBlockSegmentCount,
                         sponsorBlockOffForVideo = sponsorBlockOffForVideo,
                         onSponsorBlockToggle = onSponsorBlockToggle,
@@ -194,6 +199,13 @@ fun SettingsMenuDialog(
                             onQualitySelected(it)
                             sheetState.dismiss()
                         },
+                        onStreamOnline =
+                            onStreamOnline?.let { stream ->
+                                {
+                                    stream()
+                                    sheetState.dismiss()
+                                }
+                            },
                     )
                 }
 

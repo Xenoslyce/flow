@@ -3,9 +3,6 @@ package io.github.aedev.flow.data.stats.replay
 import io.github.aedev.flow.data.local.entity.RecognitionHistoryEntity
 import io.github.aedev.flow.data.recommendation.music.MusicStatsStorage
 import io.github.aedev.flow.data.recommendation.music.MusicTasteProfile
-import io.github.aedev.flow.data.scrobble.ScrobbleEntry
-import io.github.aedev.flow.data.scrobble.history.HistorySource
-import io.github.aedev.flow.data.scrobble.history.ImportedListen
 import io.github.aedev.flow.data.stats.RecapAggregates
 
 /** Copying functions from the app's source types into the Android-free replay models. */
@@ -61,29 +58,5 @@ internal fun RecognitionHistoryEntity.toReplayListen(): ReplayListen =
         artist = artist,
         title = title,
         atMs = recognizedAt,
-        source = ReplayListenSource.RECOGNITION,
         videoId = youtubeVideoId.orEmpty(),
-    )
-
-internal fun ImportedListen.toReplayListen(): ReplayListen =
-    ReplayListen(
-        artist = artist,
-        title = title,
-        atMs = atMs,
-        source =
-            when (source) {
-                HistorySource.LASTFM -> ReplayListenSource.LASTFM
-                HistorySource.YOUTUBE_MUSIC -> ReplayListenSource.YOUTUBE_MUSIC
-            },
-        videoId = videoId.orEmpty(),
-        artistId = artistId.orEmpty(),
-    )
-
-internal fun ScrobbleEntry.toReplayListen(): ReplayListen =
-    ReplayListen(
-        artist = artist,
-        title = title,
-        atMs = timestampSec * 1_000L,
-        source = ReplayListenSource.SCROBBLE,
-        videoId = videoId,
     )

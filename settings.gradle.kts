@@ -20,8 +20,12 @@ dependencyResolutionManagement {
         maven {
             name = "MavenCentralGoogleMirror"
             url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+            content { excludeGroup("com.github.MetrolistGroup.quackjs") }
         }
-        mavenCentral()
+        mavenCentral {
+            // Central answers a miss with 429 under load, which fails the build instead of moving on.
+            content { excludeGroup("com.github.MetrolistGroup.quackjs") }
+        }
         maven { url = uri("https://jitpack.io") }
     }
 }

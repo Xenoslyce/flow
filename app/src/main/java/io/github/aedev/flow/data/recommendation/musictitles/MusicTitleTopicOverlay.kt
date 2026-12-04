@@ -11,7 +11,7 @@ import io.github.aedev.flow.data.recommendation.NeuroTokenizer
 /**
  * Pure, Android-free view of song titles as topic keys. The keys come from the app's [NeuroTokenizer], so a
  * title topic is directly comparable with the keys the rest of the recommendation engine learns and syncs.
- * No state, no I/O: the caller decides whether the fork toggle is on and whether to persist the result.
+ * No state, no I/O: the caller decides whether the fork toggle is on.
  */
 internal class MusicTitleTopicOverlay(
     private val tokenizer: NeuroTokenizer = NeuroTokenizer(),
@@ -51,9 +51,6 @@ internal class MusicTitleTopicOverlay(
             .toSet()
     }
 
-    /** A persisted per-title vector: every key carries the same bounded passive weight. */
-    fun topicsForTitle(title: String): Map<String, Double> = keysForTitle(title).associateWith { PASSIVE_MAX_WEIGHT }
-
     /**
      * Topics a set of listened titles agrees on. Tokens that occur once are dropped once there are enough
      * titles to distinguish a theme from a one-off song, the same gate the channel-title profile uses.
@@ -85,16 +82,31 @@ internal class MusicTitleTopicOverlay(
             .associate { (topic, count) -> topic to PASSIVE_MAX_WEIGHT * count / max }
     }
 
-    /** Max-merge a title overlay into learned taste: existing weights stay authoritative and no key is evicted. */
-    fun maxMerge(
-        base: Map<String, Double>,
-        overlay: Map<String, Double>,
-    ): Map<String, Double> {
-        if (overlay.isEmpty()) return base
-        val merged = base.toMutableMap()
-        overlay.forEach { (topic, weight) ->
-            if (topic.isNotBlank() && weight.isFinite() && weight > 0.0) merged.merge(topic, weight, ::maxOf)
+    /** How much [title] shares the words of [profile], from 0 (nothing) to 1 (a full topic or more). */
+    fun affinity(
+        title: String,
+        profile: Map<String, Double>,
+    ): Double {
+        if (profile.isEmpty()) return 0.0
+        val hit = keysForTitle(title).sumOf { profile[it] ?: 0.0 }
+        return (hit / PASSIVE_MAX_WEIGHT).coerceIn(0.0, 1.0)
+    }
+
+    /**
+     * Positions of [rankedTitles] after a light nudge toward [profile]. The learned rank still leads: a
+     * title can only climb past neighbours within [RANK_NUDGE] of a list's length, and ties keep their order.
+     */
+    fun reorder(
+        rankedTitles: List<String>,
+        profile: Map<String, Double>,
+    ): List<Int> {
+        val n = rankedTitles.size
+        if (n <= 1 || profile.isEmpty()) return rankedTitles.indices.toList()
+        return rankedTitles.indices.sortedByDescending { position ->
+            (1.0 - position.toDouble() / n) + RANK_NUDGE * affinity(rankedTitles[position], profile)
         }
-        return merged.toMap()
     }
 }
+
+/** At most this share of a list's length that a title match can move a song up. */
+internal const val RANK_NUDGE = 0.15
