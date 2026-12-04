@@ -39,7 +39,7 @@ class OfflineRecognitionWorker(
         /** Constructing the repository binds the process-local recognition hook. */
         fun repository(): MusicRecognitionRepository
 
-        fun history(): RecognitionHistoryRepository
+        fun recognitionHistory(): RecognitionHistoryRepository
     }
 
     private val dependencies by lazy {
@@ -55,7 +55,7 @@ class OfflineRecognitionWorker(
             Log.w(TAG, "No offline recognition hook is bound")
             return Result.retry()
         }
-        val history = dependencies.history()
+        val history = dependencies.recognitionHistory()
 
         suspend fun discard(pending: PendingRecognition) {
             queue.remove(pending.id)
