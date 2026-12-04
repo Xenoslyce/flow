@@ -15,6 +15,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import io.github.aedev.flow.data.recognition.MusicRecognitionRepository
+import io.github.aedev.flow.data.recognition.RecognitionHistoryRepository
 import io.github.aedev.flow.utils.NetworkConnectivityObserver
 import io.github.aedev.flow.utils.NetworkState
 import kotlinx.coroutines.CancellationException
@@ -37,6 +38,8 @@ class OfflineRecognitionWorker(
 
         /** Constructing the repository binds the process-local recognition hook. */
         fun repository(): MusicRecognitionRepository
+
+        fun history(): RecognitionHistoryRepository
     }
 
     private val dependencies by lazy {
@@ -52,6 +55,13 @@ class OfflineRecognitionWorker(
             Log.w(TAG, "No offline recognition hook is bound")
             return Result.retry()
         }
+        val history = dependencies.history()
+
+        suspend fun discard(pending: PendingRecognition) {
+            queue.remove(pending.id)
+            File(pending.path).delete()
+        }
+
         var retry = false
         while (!retry) {
             val pending = queue.next() ?: break
@@ -69,20 +79,22 @@ class OfflineRecognitionWorker(
                 }
             when (outcome) {
                 is OfflineRecognitionOutcome.Success -> {
-                    queue.remove(pending.id)
+                    // The match lands in recognition history, where the song can be played or opened.
+                    history.save(outcome.result)
+                    discard(pending)
                 }
 
                 OfflineRecognitionOutcome.NoMatch -> {
-                    queue.remove(pending.id)
+                    discard(pending)
                 }
 
                 is OfflineRecognitionOutcome.Failure -> {
                     if (!outcome.retryable) {
-                        queue.remove(pending.id)
+                        discard(pending)
                         continue
                     }
                     if (queue.recordAttempt(pending.id) >= OfflineRecognitionQueueStore.MAX_ATTEMPTS) {
-                        queue.remove(pending.id)
+                        discard(pending)
                     }
                     retry = true
                 }

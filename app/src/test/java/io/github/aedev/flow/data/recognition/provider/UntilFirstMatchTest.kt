@@ -82,7 +82,6 @@ class UntilFirstMatchTest {
     ) : RecognitionProvider {
         constructor(vararg results: RemoteResult) : this(results.toList())
 
-        override val id: RecognitionProviderId = RecognitionProviderId.SHAZAM
         override val scheme: RecordingScheme = RecordingScheme.shazam()
         var calls = 0
 

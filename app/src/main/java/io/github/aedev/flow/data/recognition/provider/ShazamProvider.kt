@@ -17,7 +17,6 @@ class ShazamProvider
     constructor(
         private val client: ShazamClient,
     ) : RecognitionProvider {
-        override val id: RecognitionProviderId = RecognitionProviderId.SHAZAM
         override val scheme: RecordingScheme = RecordingScheme.shazam()
 
         override suspend fun recognize(sample: PcmSlice): RemoteResult {

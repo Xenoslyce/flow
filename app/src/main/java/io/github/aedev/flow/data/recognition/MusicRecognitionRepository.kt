@@ -19,6 +19,7 @@ import io.github.aedev.flow.data.recognition.provider.RecordingScheme
 import io.github.aedev.flow.data.recognition.provider.RemoteResult
 import io.github.aedev.flow.data.recognition.provider.ShazamProvider
 import io.github.aedev.flow.data.recognition.provider.recognizeUntilFirstMatch
+import io.github.aedev.flow.utils.NetworkState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.ByteBuffer
@@ -61,42 +63,53 @@ class MusicRecognitionRepository
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED
 
-        /** Captures the current 10s fallback slice and queues a WAV reference for the offline worker. */
-        suspend fun enqueueFallbackSlice(source: RecognitionAudioSource = RecognitionAudioSource.Microphone): Boolean =
-            withContext(Dispatchers.IO) {
-                if (source is RecognitionAudioSource.Microphone && !hasRecordPermission()) return@withContext false
-                val slice =
-                    try {
-                        pcmCapture.capture(fallbackScheme, source).first()
-                    } catch (ce: CancellationException) {
-                        throw ce
-                    } catch (_: Exception) {
-                        return@withContext false
-                    }
-                if (slice.data.isEmpty()) return@withContext false
-                val file = File(context.filesDir, "recognition-fallback-${UUID.randomUUID()}.wav")
+        /** Records a 10s clip while offline and queues it, so it is identified once the network is back. */
+        private suspend fun queueOfflineCapture(source: RecognitionAudioSource): Boolean {
+            val slice =
                 try {
-                    file.writeBytes(wavBytes(slice.data, slice.sampleRate))
+                    pcmCapture.capture(fallbackScheme, source).first()
+                } catch (ce: CancellationException) {
+                    throw ce
                 } catch (_: Exception) {
-                    return@withContext false
+                    return false
                 }
-                val added =
-                    try {
-                        queue.enqueue(PendingRecognition.wav(file.absolutePath))
-                    } catch (_: Exception) {
-                        false
-                    }
-                if (!added) {
-                    file.delete()
-                    return@withContext false
-                }
-                try {
-                    OfflineRecognitionWorker.enqueue(context)
-                } catch (_: Exception) {
-                    Unit
-                }
-                true
+            return queueSlice(slice)
+        }
+
+        /** Writes [slice] as a WAV into the recognition queue folder and wakes the offline worker. */
+        private suspend fun queueSlice(slice: PcmSlice): Boolean {
+            if (slice.data.isEmpty()) return false
+            val folder = File(context.filesDir, QUEUE_FOLDER)
+            val file = File(folder, "${UUID.randomUUID()}.wav")
+            try {
+                folder.mkdirs()
+                file.writeBytes(wavBytes(slice.data, slice.sampleRate))
+            } catch (_: Exception) {
+                file.delete()
+                return false
             }
+            val added =
+                try {
+                    queue.enqueue(PendingRecognition.wav(file.absolutePath))
+                } catch (_: Exception) {
+                    false
+                }
+            if (!added) {
+                file.delete()
+                return false
+            }
+            try {
+                OfflineRecognitionWorker.enqueue(context)
+            } catch (_: Exception) {
+                Unit
+            }
+            return true
+        }
+
+        private fun queued(saved: Boolean): RecognitionStatus =
+            RecognitionStatus
+                .Error(context.getString(if (saved) R.string.recognition_saved_offline else R.string.recognition_offline))
+                .also { _status.value = it }
 
         fun reset() {
             _status.value = RecognitionStatus.Ready
@@ -116,13 +129,19 @@ class MusicRecognitionRepository
                 }
 
                 _status.value = RecognitionStatus.Listening
+                if (!NetworkState.isOnline(context)) return@withContext queued(queueOfflineCapture(source))
+                var lastSlice: PcmSlice? = null
                 try {
                     val remote =
                         recognizeUntilFirstMatch(
-                            samples = pcmCapture.capture(shazamProvider.scheme, source),
+                            samples = pcmCapture.capture(shazamProvider.scheme, source).onEach { lastSlice = it },
                             provider = shazamProvider,
                             onFirstSample = { _status.value = RecognitionStatus.Processing },
                         )
+                    if (remote == RemoteResult.Error.BadConnection) {
+                        // The connection dropped mid-way: keep the longest clip heard so far for later.
+                        return@withContext queued(lastSlice?.let { queueSlice(it) } == true)
+                    }
                     when (remote) {
                         is RemoteResult.Success -> {
                             _status.value = RecognitionStatus.Success(remote.result)
@@ -287,6 +306,9 @@ class MusicRecognitionRepository
 
         companion object {
             private const val FALLBACK_SECONDS = 10
+
+            /** Queued clips live here, inside the app's private files; see store_inventory.tsv. */
+            private const val QUEUE_FOLDER = "recognition_queue"
             private const val WAV_HEADER_BYTES = 44
             private const val PCM_CHUNK_BYTES = 16
             private const val PCM_FORMAT = 1

@@ -3984,6 +3984,8 @@
     <string name="recognize_music">Recognize music</string>
     <string name="recognition_tile_label">Recognize song</string>
     <string name="recognition_phone_audio">Recognize audio playing on the phone</string>
+    <string name="recognition_notification_channel">Song recognition</string>
+    <string name="recognition_projection_notification">Listening to audio playing on the phone</string>
     <string name="recognition_continuous">Keep trying while this screen is open</string>
     <string name="queue_dj_order">DJ order</string>
     <string name="replay_title">Replay</string>
@@ -4038,6 +4040,7 @@
     <string name="recognition_mic_required">Microphone access is needed to recognize music.</string>
     <string name="recognition_busy">Recognition is busy. Try again in a moment.</string>
     <string name="recognition_offline">Recognition needs an internet connection.</string>
+    <string name="recognition_saved_offline">You\'re offline. The clip is saved and will be identified when you\'re back online. Find it in recognition history.</string>
     <string name="recognition_service_unavailable">The recognition service is unavailable. Try again.</string>
     <string name="recognition_error_code">Recognition failed (error %1$d).</string>
     <string name="recognition_error">Recognition failed</string>
