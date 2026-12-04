@@ -62,8 +62,6 @@ class BackupRulesTest {
             "flow_blocked_channel_names_v1.json",
             "flow_music_brain_v1.json",
             "flow_podcasts_v1.json",
-            "flow_replay_state_v1.json",
-            "flow_music_title_topics_v1.json",
             "sync_identity",
             "linked_device",
             "linked_lan_met",
