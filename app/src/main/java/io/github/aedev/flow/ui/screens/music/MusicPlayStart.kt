@@ -7,6 +7,7 @@ import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.DownloadManager
 import io.github.aedev.flow.data.music.PlaylistRepository
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.podcasts.PodcastAudio
 import io.github.aedev.flow.player.MusicResumePolicy
 import io.github.aedev.flow.player.MusicSkipPolicy
 import io.github.aedev.flow.utils.PerformanceDispatcher
@@ -21,6 +22,14 @@ internal class MusicPlayStart(
     private val playerPreferences: PlayerPreferences,
     private val playlistRepository: PlaylistRepository,
 ) {
+    companion object {
+        /** Podcast episodes from a feed carry their audio file's own address, which plays as is. */
+        fun directAudioUris(queue: List<MusicTrack>): Map<String, Uri> =
+            queue
+                .filter { PodcastAudio.isFeedAudio(it.sourceUrl) }
+                .associate { it.videoId to Uri.parse(it.sourceUrl.trim()) }
+    }
+
     /** Offline copies of [queue], so they play from the device instead of the network. */
     suspend fun downloadedUris(queue: List<MusicTrack>): Map<String, Uri> =
         withContext(PerformanceDispatcher.diskIO) {

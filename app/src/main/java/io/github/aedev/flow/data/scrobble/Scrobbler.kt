@@ -7,6 +7,7 @@ import io.github.aedev.flow.BuildConfig
 import io.github.aedev.flow.data.local.PrivacyGate
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.podcasts.PodcastAudio
 import io.github.aedev.flow.data.scrobble.normalize.NormalizationConfidence
 import io.github.aedev.flow.data.scrobble.normalize.NormalizedTrack
 import io.github.aedev.flow.data.scrobble.normalize.ScrobbleListsStore
@@ -268,7 +269,9 @@ class Scrobbler
         private fun batchSize(service: ScrobbleService) =
             if (service == ScrobbleService.LISTENBRAINZ) ListenBrainzClient.MAX_BATCH else AudioscrobblerClient.MAX_BATCH
 
-        private fun ScrobbleSettings.accepts(track: MusicTrack) = scrobbleLocal || !LocalMediaIds.isLocal(track.videoId)
+        // A podcast episode from a feed is never a song (Last.fm cleanup rules).
+        private fun ScrobbleSettings.accepts(track: MusicTrack) =
+            !PodcastAudio.isFeedAudio(track.sourceUrl) && (scrobbleLocal || !LocalMediaIds.isLocal(track.videoId))
 
         private companion object {
             const val TAG = "Scrobbler"

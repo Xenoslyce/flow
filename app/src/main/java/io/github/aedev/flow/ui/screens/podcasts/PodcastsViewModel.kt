@@ -11,12 +11,16 @@ import io.github.aedev.flow.data.podcasts.PodcastStore
 import io.github.aedev.flow.data.podcasts.PodcastSubscription
 import io.github.aedev.flow.data.podcasts.youtube.YouTubePodcastRef
 import io.github.aedev.flow.data.podcasts.youtube.YouTubePodcastSource
+import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -53,6 +57,18 @@ class PodcastsViewModel
                     playingEpisodeId = playing,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PodcastsUiState())
+
+        init {
+            // Keeps the place of the episode playing from this list, so it resumes next time.
+            combine(EnhancedMusicPlayerManager.currentTrack, EnhancedMusicPlayerManager.currentPosition, ::Pair)
+                .sample(PROGRESS_SAVE_INTERVAL_MS)
+                .onEach { (track, positionMs) ->
+                    val episode =
+                        view.value.feed.episodes
+                            .firstOrNull { it.id == track?.videoId } ?: return@onEach
+                    saveProgress(episode, positionMs)
+                }.launchIn(viewModelScope)
+        }
 
         fun setPlayingEpisode(episodeId: String?) {
             playingEpisodeId.value = episodeId
@@ -222,3 +238,5 @@ private data class ResolvedFeed(
     val key: String,
     val titleFallback: String = "",
 )
+
+private const val PROGRESS_SAVE_INTERVAL_MS = 15_000L
