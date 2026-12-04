@@ -56,8 +56,8 @@ class Scrobbler
 
         /**
          * Clean artist/title/album before any service sees them. Only high-confidence formatting is
-         * applied; null means the normaliser judged the metadata not scrobbleable (e.g. a view-count
-         * "artist" or an item on the user's not-artists list).
+         * applied; null means nothing is sent: no artist and title, or the normaliser judged it not a
+         * song (a view-count "artist", a numbered episode, a name on the not-artists list).
          */
         private fun normalized(track: MusicTrack): NormalizedTrack? {
             val (artist, title) = ScrobbleRules.artistAndTitle(track) ?: return null
@@ -78,8 +78,8 @@ class Scrobbler
             scope.launch {
                 val settings = store.current()
                 if (!settings.nowPlaying || !settings.accepts(track) || !privacyGate.allowsScrobbling()) return@launch
-                val entry =
-                    ScrobbleRules.entryFor(track, durationMs, System.currentTimeMillis(), normalized(track)) ?: return@launch
+                val normalized = normalized(track) ?: return@launch
+                val entry = ScrobbleRules.entryFor(track, durationMs, System.currentTimeMillis(), normalized) ?: return@launch
                 settings.accounts.forEach { (service, account) ->
                     val outcome =
                         when (service) {
@@ -104,7 +104,8 @@ class Scrobbler
                 val settings = store.current()
                 val targets = settings.targets
                 if (targets.isEmpty() || !settings.accepts(track) || !privacyGate.allowsScrobbling()) return@launch
-                val entry = ScrobbleRules.entryFor(track, durationMs, startedAtMs, normalized(track)) ?: return@launch
+                val normalized = normalized(track) ?: return@launch
+                val entry = ScrobbleRules.entryFor(track, durationMs, startedAtMs, normalized) ?: return@launch
                 targets.forEach { store.enqueue(it, entry) }
                 ScrobbleWorker.enqueue(context)
             }
@@ -118,7 +119,8 @@ class Scrobbler
             scope.launch {
                 val settings = store.current()
                 if (!settings.sendLikes || !settings.accepts(track)) return@launch
-                val love = ScrobbleRules.loveFor(track, liked, normalized(track)) ?: return@launch
+                val normalized = normalized(track) ?: return@launch
+                val love = ScrobbleRules.loveFor(track, liked, normalized) ?: return@launch
                 val targets = settings.targets.filter { it != ScrobbleTarget.Service(ScrobbleService.LISTENBRAINZ) }
                 if (targets.isEmpty()) return@launch
                 targets.forEach { store.enqueueLove(it, love) }
