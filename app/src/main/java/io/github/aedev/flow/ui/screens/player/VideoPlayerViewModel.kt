@@ -23,6 +23,7 @@ import io.github.aedev.flow.data.video.VideoDownloadManager
 import io.github.aedev.flow.data.video.VideoQueueStore
 import io.github.aedev.flow.di.IoDispatcher
 import io.github.aedev.flow.di.NetworkIoDispatcher
+import io.github.aedev.flow.innertube.pages.ChannelBadge
 import io.github.aedev.flow.innertube.pages.VideoCommentSort
 import io.github.aedev.flow.innertube.pages.VideoDescriptionPage
 import io.github.aedev.flow.player.EnhancedPlayerManager
@@ -244,6 +245,14 @@ class VideoPlayerViewModel
                 .onEach { (messages, isLoading, isAvailable) ->
                     _uiState.update { it.applyLiveChat(messages, isLoading, isAvailable) }
                 }.launchIn(viewModelScope)
+
+            // The watch page fills in the category, description and artist badge after the video starts,
+            // so the scrobble prompt looks again each time one of them arrives.
+            _uiState
+                .map { state -> state.cachedVideo to (state.watchHeader?.ownerBadge == ChannelBadge.ARTIST) }
+                .distinctUntilChanged()
+                .onEach { (video, artistChannel) -> video?.let { musicDetectionPrompter.consider(it, artistChannel) } }
+                .launchIn(viewModelScope)
 
             recovery.collectPlayerEvents()
 
