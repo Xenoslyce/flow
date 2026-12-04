@@ -252,9 +252,13 @@ object ScrobbleNormalizer {
         var removed = ""
         while (result.isNotEmpty()) {
             val last = result.last()
+            // An artist can end in a bracket on purpose ("Sunn O)))"), so only titles and albums lose one.
             val unmatchedClose =
-                (last == ')' && result.count { it == ')' } > result.count { it == '(' }) ||
-                    (last == ']' && result.count { it == ']' } > result.count { it == '[' })
+                field != NormalizedField.ARTIST &&
+                    (
+                        (last == ')' && result.count { it == ')' } > result.count { it == '(' }) ||
+                            (last == ']' && result.count { it == ']' } > result.count { it == '[' })
+                    )
             if (last !in ",;:-|" && !unmatchedClose) break
             removed += last
             result = result.dropLast(1).trimEnd()
