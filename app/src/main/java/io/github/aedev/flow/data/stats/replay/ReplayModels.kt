@@ -86,39 +86,29 @@ data class ReplayTaste(
     val discoveryAppetite: Double = 0.0,
 )
 
-enum class ReplayListenSource { RECOGNITION, LASTFM, YOUTUBE_MUSIC, SCROBBLE }
-
-/** A dated listen from a source outside the ledger. Identifications are kept separate from plays. */
+/** A dated song identification. It is not a play, so it never counts toward the play totals. */
 data class ReplayListen(
     val artist: String,
     val title: String,
     val atMs: Long,
-    val source: ReplayListenSource,
     val videoId: String = "",
-    val artistId: String = "",
 )
 
 /** Everything the fold needs, copied once by the caller. No Android, Room or network types. */
 data class ReplayInput(
     val months: Map<String, ReplayMonth> = emptyMap(),
     val taste: ReplayTaste = ReplayTaste(),
-    val listens: List<ReplayListen> = emptyList(),
+    val recognitions: List<ReplayListen> = emptyList(),
 )
 
-/** One weekday × hour cell; [weekday] is Monday-first (0..6). */
-data class ReplayHeatCell(
-    val weekday: Int,
-    val hour: Int,
-    val plays: Int,
-    val listenedMs: Long,
-)
-
-data class ReplayHeatmap(
-    /** 168 cells, weekday-major: index = weekday * 24 + hour. */
-    val cells: List<ReplayHeatCell>,
-    /** Counted plays per hour of day, straight from the ledger. */
+/**
+ * When the period's listening happened. The ledger keeps hour-of-day and weekday counts as separate
+ * totals, never as joint timestamps, so they are shown as two charts rather than a made-up grid.
+ */
+data class ReplayRhythm(
+    /** Counted plays per hour of day, 0..23. */
     val hourPlays: List<Int>,
-    /** Counted plays per weekday, straight from the ledger. */
+    /** Counted plays per weekday, Monday first. */
     val weekdayPlays: List<Int>,
     /** Counted plays per calendar day. */
     val dailyPlays: Map<LocalDate, Int>,
@@ -127,21 +117,12 @@ data class ReplayHeatmap(
     val peakHour: Int?,
     val peakWeekday: Int?,
 ) {
-    fun at(
-        weekday: Int,
-        hour: Int,
-    ): ReplayHeatCell? = cells.getOrNull(weekday * HOURS + hour)?.takeIf { it.weekday == weekday && it.hour == hour }
-
     companion object {
         const val DAYS = 7
         const val HOURS = 24
 
         val Empty =
-            ReplayHeatmap(
-                cells =
-                    (0 until DAYS).flatMap { weekday ->
-                        (0 until HOURS).map { hour -> ReplayHeatCell(weekday, hour, 0, 0L) }
-                    },
+            ReplayRhythm(
                 hourPlays = List(HOURS) { 0 },
                 weekdayPlays = List(DAYS) { 0 },
                 dailyPlays = emptyMap(),
@@ -152,39 +133,6 @@ data class ReplayHeatmap(
     }
 }
 
-/** A card's data only: the UI supplies every label from string resources. */
-enum class ReplayCardKind {
-    TOP_TRACK,
-    TOP_ARTIST,
-    TOP_GENRE,
-    TOTAL_PLAYS,
-    TOTAL_TIME,
-    ACTIVE_DAYS,
-    STREAK,
-    PEAK_HOUR,
-    DISCOVERIES,
-    MATURITY,
-    RECOGNITIONS,
-    IMPORTED_LISTENS,
-    COMPARISON,
-    NIGHT_OWL,
-    WEEKEND_LISTENER,
-    LOYAL,
-}
-
-data class ReplayCard(
-    val kind: ReplayCardKind,
-    /** Stable identity of the entity the card points at, when there is one. */
-    val id: String = "",
-    /** A name that came from the user's data, never a hardcoded label. */
-    val name: String = "",
-    val detail: String = "",
-    val imageUrl: String = "",
-    val count: Int = 0,
-    val valueMs: Long = 0L,
-    val ratio: Double = 0.0,
-)
-
 data class ReplaySummary(
     val plays: Int,
     val sessions: Int,
@@ -194,7 +142,6 @@ data class ReplaySummary(
     val activeDays: Int,
     val longestStreak: Int,
     val recognitions: Int,
-    val importedListens: Int,
     /** The previous period's listening time, or null when there is nothing to compare with. */
     val previousListenedMs: Long?,
 )
@@ -206,15 +153,13 @@ data class ReplayReport(
     val topArtists: List<ReplayItem>,
     val topGenres: List<ReplayItem>,
     val topRecognitions: List<ReplayItem>,
-    val heatmap: ReplayHeatmap,
+    val rhythm: ReplayRhythm,
     val taste: ReplayTaste,
     val summary: ReplaySummary,
-    val cards: List<ReplayCard>,
 ) {
     val isEmpty: Boolean
         get() =
             summary.plays == 0 &&
                 summary.listenedMs == 0L &&
-                summary.recognitions == 0 &&
-                summary.importedListens == 0
+                summary.recognitions == 0
 }

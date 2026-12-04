@@ -77,7 +77,7 @@ internal fun ReplayScreen(
                             locale = locale,
                         )
                     }
-                    item(key = "time") { ReplayListeningTimeCard(report.summary) }
+                    item(key = "time") { ReplayListeningTimeCard(report.summary, locale) }
                     if (report.topTracks.isNotEmpty()) {
                         item(key = "tracks") {
                             ReplayRankCard(stringResource(R.string.replay_top_tracks), report.topTracks)
@@ -93,7 +93,14 @@ internal fun ReplayScreen(
                             ReplayRankCard(stringResource(R.string.replay_top_genres), report.topGenres)
                         }
                     }
-                    item(key = "heatmap") { ReplayHeatmapCard(report.heatmap, locale) }
+                    if (report.summary.plays > 0) {
+                        item(key = "rhythm") { ReplayRhythmCard(report.rhythm, locale) }
+                    }
+                    if (report.topRecognitions.isNotEmpty()) {
+                        item(key = "recognitions") {
+                            ReplayRankCard(stringResource(R.string.replay_top_recognitions), report.topRecognitions)
+                        }
+                    }
                 }
             }
         }

@@ -3994,6 +3994,15 @@
     <string name="replay_listening_time">Listening time</string>
     <string name="replay_heatmap">Listening activity</string>
     <string name="replay_empty">No listening history yet</string>
+    <string name="replay_plays">Plays</string>
+    <string name="replay_active_days">Days you listened</string>
+    <string name="replay_longest_streak">Longest daily streak</string>
+    <string name="replay_artists_count">Artists</string>
+    <string name="replay_up_on_previous">Up %1$d%% on the period before</string>
+    <string name="replay_down_on_previous">Down %1$d%% on the period before</string>
+    <string name="replay_by_hour">By hour</string>
+    <string name="replay_by_weekday">By day of the week</string>
+    <string name="replay_top_recognitions">Songs you identified</string>
     <string name="podcasts_title">Podcasts</string>
     <string name="podcast_source_youtube">YouTube</string>
     <string name="podcast_source_rss">RSS feed</string>

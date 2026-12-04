@@ -20,8 +20,7 @@ class ReplaySourceReader
         private val musicBrain: MusicBrainEngine,
         private val recognitionHistory: RecognitionHistoryRepository,
     ) {
-        /** [additionalListens] carries imported or scrobbled listens the caller already holds. */
-        suspend fun snapshot(additionalListens: List<ReplayListen> = emptyList()): ReplayInput =
+        suspend fun snapshot(): ReplayInput =
             withContext(Dispatchers.Default) {
                 val stats = runCatching { musicBrain.listeningStats() }.getOrDefault(MusicStatsStorage.SerializableStats())
                 val taste = runCatching { musicBrain.tasteProfile().toReplayTaste() }.getOrDefault(ReplayTaste())
@@ -32,7 +31,7 @@ class ReplaySourceReader
                 ReplayInput(
                     months = stats.toReplayMonths(),
                     taste = taste,
-                    listens = recognized + additionalListens,
+                    recognitions = recognized,
                 )
             }
     }
