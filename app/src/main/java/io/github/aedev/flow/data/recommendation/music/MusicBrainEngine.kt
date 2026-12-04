@@ -17,7 +17,6 @@ import io.github.aedev.flow.data.music.model.MusicArtist
 import io.github.aedev.flow.data.music.model.MusicPlaylist
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.recommendation.musictitles.ForkMusicTitleSeeding
-import io.github.aedev.flow.data.recommendation.musictitles.MusicTitleRankingBridge
 import io.github.aedev.flow.data.recommendation.musictitles.MusicTitleTopicOverlay
 import io.github.aedev.flow.player.MusicBlendSnapshot
 import kotlinx.coroutines.CoroutineScope
@@ -246,12 +245,9 @@ class MusicBrainEngine
                         val ranked = MusicBrainRanker.rank(brain, inputs, surface, System.currentTimeMillis())
                         val ordered =
                             if (titleBoost) {
-                                ranked
-                                    .withIndex()
-                                    .sortedByDescending { (position, index) ->
-                                        val topics = titleOverlay.topicsForTitle(tracks[index].title)
-                                        MusicTitleRankingBridge.merge(emptyMap(), topics, true).values.sum() * 0.05 - position * 0.01
-                                    }.map { it.value }
+                                // Words the most played songs share, e.g. a scene or a language, lift matching titles a little.
+                                val profile = titleOverlay.topicsFromTitles(mostPlayedTitles())
+                                titleOverlay.reorder(ranked.map { tracks[it].title }, profile).map { ranked[it] }
                             } else {
                                 ranked
                             }
@@ -373,6 +369,15 @@ class MusicBrainEngine
             ensureInitialized()
             return mutex.withLock { HashMap(brain.genreAffinity) }
         }
+
+        /** Titles of the most played songs, most played first. Call under [mutex]. */
+        private fun mostPlayedTitles(): List<String> =
+            brain.trackPlays.entries
+                .sortedByDescending { it.value.size }
+                .asSequence()
+                .mapNotNull { brain.trackMeta[it.key]?.title }
+                .take(MusicTitleTopicOverlay.MAX_TITLES)
+                .toList()
 
         /** Copies the taste data for DJ-ordering under the lock so ordering never reads live brain state. */
         suspend fun blendSnapshot(): MusicBlendSnapshot {
