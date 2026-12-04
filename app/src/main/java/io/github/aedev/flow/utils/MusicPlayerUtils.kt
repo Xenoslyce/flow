@@ -182,15 +182,19 @@ object MusicPlayerUtils {
                 Attempt(InnerTubeVideoStreamExtractor.extract(videoId, audioOnly = true))
             } ?: throw MusicResolveTimeoutException(videoId, RESOLVE_TIMEOUT_MS)
         val result = attempt.result
-        if (result != null && result.audioFormats.isNotEmpty()) return result
-        // Some uploads (podcasts, some music videos) have no audio-only stream; the audio
-        // track inside a video format still plays.
-        val videoAttempt =
+        // A failed ladder goes on to the moved-song check, and a live stream has no formats to find.
+        if (result == null || result.isLive || result.audioFormats.hasPlayableUrl()) return result
+        // The client that answered listed no audio stream with a URL (some podcasts and uploads).
+        // The video ladder can lead with another client, so try it once and keep the first answer
+        // if it times out or finds nothing either.
+        val second =
             withTimeoutOrNull(RESOLVE_TIMEOUT_MS) {
-                Attempt(InnerTubeVideoStreamExtractor.extract(videoId, audioOnly = false))
-            } ?: throw MusicResolveTimeoutException(videoId, RESOLVE_TIMEOUT_MS)
-        return videoAttempt.result
+                InnerTubeVideoStreamExtractor.extract(videoId, audioOnly = false)
+            }
+        return second?.takeIf { it.audioFormats.hasPlayableUrl() } ?: result
     }
+
+    private fun List<PlayerResponse.StreamingData.Format>.hasPlayableUrl(): Boolean = any { !it.url.isNullOrEmpty() }
 
     private suspend fun fetchPlaybackData(videoId: String): Result<PlaybackData> {
         val startTime = System.currentTimeMillis()

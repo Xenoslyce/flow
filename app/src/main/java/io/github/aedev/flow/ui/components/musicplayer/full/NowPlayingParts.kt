@@ -110,7 +110,10 @@ internal fun PlayerTrackHeader(
         )
     }
     if (titleAlign == MusicPlayerTitleAlign.CENTER) {
-        Box(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             TrackTitleText(
                 title = title,
                 artist = artist,
@@ -120,7 +123,11 @@ internal fun PlayerTrackHeader(
                 modifier = Modifier.fillMaxWidth(),
             )
             if (showLibraryActions) {
-                Row(modifier = Modifier.align(Alignment.CenterEnd)) { actions() }
+                Row(
+                    modifier = Modifier.padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { actions() }
             }
         }
     } else {

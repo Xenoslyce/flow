@@ -74,8 +74,9 @@ internal fun CompactPlayerLayout(
 }
 
 /**
- * The Aurora-style phone layout: the title sits above the cover and the transport is grouped at the
- * bottom. It draws the same slots as [CompactPlayerLayout], in a different order.
+ * The alternative phone layout: the title sits above the cover and the transport is grouped at the
+ * bottom. It draws the same slots as [CompactPlayerLayout], in a different order, and lyrics shown
+ * in place take all the room between the title and the transport.
  */
 @Composable
 internal fun AlternativePlayerLayout(
@@ -100,10 +101,10 @@ internal fun AlternativePlayerLayout(
         ) {
             slots.topBar(Modifier.statusBarsPadding())
             slots.header(sidePadding.padding(top = 12.dp))
-            Spacer(modifier = Modifier.weight(1f))
             if (lyrics != null) {
-                lyrics(Modifier.fillMaxWidth().weight(1f))
+                lyrics(Modifier.fillMaxWidth().padding(top = 12.dp).weight(1f))
             } else {
+                Spacer(modifier = Modifier.weight(1f))
                 slots.artwork(
                     sidePadding
                         .size(artworkSize)
@@ -113,8 +114,8 @@ internal fun AlternativePlayerLayout(
                             scaleY = scale
                         },
                 )
+                Spacer(modifier = Modifier.weight(1f))
             }
-            Spacer(modifier = Modifier.weight(1f))
         }
         Spacer(modifier = Modifier.height(16.dp))
         slots.progress(sidePadding)
