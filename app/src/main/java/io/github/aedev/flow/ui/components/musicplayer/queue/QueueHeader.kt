@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
@@ -22,11 +23,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.player.RepeatMode
+import io.github.aedev.flow.ui.components.shared.FlowAlertDialog
 
 /** Title, track count, Select, and the shuffle and repeat pair shared by the sheet and the side pane. */
 @Composable
@@ -47,8 +52,9 @@ internal fun QueueHeader(
     shuffleEnabled: Boolean,
     repeatMode: RepeatMode,
     namedQueues: List<Pair<String, String>>,
-    onSaveQueue: () -> Unit,
+    onSaveQueue: (name: String) -> Unit,
     onLoadQueue: (String) -> Unit,
+    onDeleteQueue: (String) -> Unit,
     onDjOrder: () -> Unit,
     onShuffleQueue: () -> Unit,
     onCycleRepeat: () -> Unit,
@@ -57,6 +63,14 @@ internal fun QueueHeader(
 ) {
     val haptics = LocalHapticFeedback.current
     var queueMenuOpen by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf(false) }
+    if (naming) {
+        SaveQueueDialog(
+            defaultName = stringResource(R.string.queue_default_name, namedQueues.size + 1),
+            onSave = onSaveQueue,
+            onDismiss = { naming = false },
+        )
+    }
     Row(
         modifier =
             modifier
@@ -87,7 +101,7 @@ internal fun QueueHeader(
                     text = { Text(stringResource(R.string.queue_save)) },
                     onClick = {
                         queueMenuOpen = false
-                        onSaveQueue()
+                        naming = true
                     },
                 )
                 DropdownMenuItem(
@@ -104,6 +118,11 @@ internal fun QueueHeader(
                         onClick = {
                             queueMenuOpen = false
                             onLoadQueue(id)
+                        },
+                        trailingIcon = {
+                            IconButton(onClick = { onDeleteQueue(id) }) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.queue_delete, name))
+                            }
                         },
                     )
                 }
@@ -195,4 +214,37 @@ internal fun QueueHeader(
             }
         }
     }
+}
+
+/** Names a saved queue; the next free default name is filled in so Save works in one tap. */
+@Composable
+private fun SaveQueueDialog(
+    defaultName: String,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf(defaultName) }
+    FlowAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.queue_save)) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(stringResource(R.string.queue_name)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                enabled = name.isNotBlank(),
+                onClick = {
+                    onSave(name.trim())
+                    onDismiss()
+                },
+            ) { Text(stringResource(R.string.btn_save)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_cancel)) } },
+    )
 }

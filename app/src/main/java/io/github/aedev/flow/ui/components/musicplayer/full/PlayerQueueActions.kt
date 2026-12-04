@@ -46,11 +46,9 @@ internal fun rememberPlayerQueueActions(
             onDownloadTracks = { viewModel.downloadTracks(it) },
             onSaveTracks = { sheets.saveTracks = it },
             namedQueues = namedQueues,
-            onSaveQueue = {
-                val name = resources.getString(R.string.queue_default_name, viewModel.uiState.value.namedQueues.queues.size + 1)
-                viewModel.saveQueueAs(name)
-            },
+            onSaveQueue = { viewModel.saveQueueAs(it) },
             onLoadQueue = { viewModel.loadNamedQueue(it) },
+            onDeleteQueue = { viewModel.deleteNamedQueue(it) },
             onDjOrder = { viewModel.applyDjOrder() },
         )
     }

@@ -84,8 +84,9 @@ internal class QueueActions(
     val onDownloadTracks: (List<MusicTrack>) -> Unit,
     val onSaveTracks: (List<MusicTrack>) -> Unit,
     val namedQueues: List<Pair<String, String>>,
-    val onSaveQueue: () -> Unit,
+    val onSaveQueue: (name: String) -> Unit,
     val onLoadQueue: (String) -> Unit,
+    val onDeleteQueue: (String) -> Unit,
     val onDjOrder: () -> Unit,
 )
 

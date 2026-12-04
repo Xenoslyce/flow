@@ -330,6 +330,8 @@
     <string name="queue_save">Save queue</string>
     <string name="queue_no_saved">No saved queues</string>
     <string name="queue_default_name">Queue %1$d</string>
+    <string name="queue_name">Queue name</string>
+    <string name="queue_delete">Delete %1$s</string>
     <string name="lyrics_saved">Lyrics saved</string>
     <string name="lyrics_save_failed">Could not save lyrics</string>
     <string name="lyrics_choose_source">Choose lyrics source</string>

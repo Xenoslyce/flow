@@ -485,12 +485,26 @@ class MusicPlayerViewModel
             }
         }
 
+        /**
+         * Switches to a saved queue. When the song playing is in it, that song carries on with the saved
+         * queue around it; otherwise the queue plays from its first song, under its own name.
+         */
         fun loadNamedQueue(id: String) {
-            viewModelScope.launch(Dispatchers.IO) {
-                val queue = namedQueueStore.load().queue(id) ?: return@launch
-                withContext(Dispatchers.Main.immediate) { EnhancedMusicPlayerManager.replaceQueue(queue.tracks) }
-                namedQueueStore.setActive(id)
+            viewModelScope.launch {
+                val queue = withContext(Dispatchers.IO) { namedQueueStore.load().queue(id) } ?: return@launch
+                val first = queue.tracks.firstOrNull() ?: return@launch
+                val playing = EnhancedMusicPlayerManager.currentTrack.value?.videoId
+                if (playing == null || queue.tracks.none { it.videoId == playing } ||
+                    !EnhancedMusicPlayerManager.replaceQueue(queue.tracks)
+                ) {
+                    loadAndPlayTrack(first, queue.tracks, sourceName = queue.name)
+                }
+                withContext(Dispatchers.IO) { namedQueueStore.setActive(id) }
             }
+        }
+
+        fun deleteNamedQueue(id: String) {
+            viewModelScope.launch(Dispatchers.IO) { namedQueueStore.remove(id) }
         }
 
         fun playNextFromQueuePosition(index: Int) {
@@ -586,14 +600,17 @@ class MusicPlayerViewModel
         fun applyDjOrder() {
             viewModelScope.launch {
                 val state = _uiState.value
-                if (state.queue.size <= 1) return@launch
+                // Only what is still to come is reordered; the songs already played keep their places.
+                val split = (state.currentQueueIndex + 1).coerceIn(0, state.queue.size)
+                val upcoming = state.queue.drop(split)
+                if (upcoming.size <= 1) return@launch
                 val snapshot = musicBrain.blendSnapshot()
                 val ordered =
                     withContext(Dispatchers.Default) {
-                        orderForBlend(state.queue, state.currentTrack, snapshot)
+                        orderForBlend(upcoming, state.currentTrack, snapshot)
                     }
                 withContext(Dispatchers.Main.immediate) {
-                    EnhancedMusicPlayerManager.replaceQueue(ordered)
+                    EnhancedMusicPlayerManager.replaceQueue(state.queue.take(split) + ordered)
                 }
             }
         }

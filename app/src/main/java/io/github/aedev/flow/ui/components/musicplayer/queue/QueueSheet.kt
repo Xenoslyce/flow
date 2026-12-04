@@ -80,6 +80,7 @@ internal fun QueueSheet(
                     namedQueues = actions.namedQueues,
                     onSaveQueue = actions.onSaveQueue,
                     onLoadQueue = actions.onLoadQueue,
+                    onDeleteQueue = actions.onDeleteQueue,
                     onDjOrder = actions.onDjOrder,
                     onShuffleQueue = actions.onShuffleQueue,
                     onCycleRepeat = actions.onCycleRepeat,
