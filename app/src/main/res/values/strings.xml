@@ -5584,12 +5584,30 @@
     <string name="scrobbling_override_video_by_channel">On for every video from this channel</string>
     <string name="scrobbling_override_channel">Scrobble this channel as music</string>
     <string name="scrobbling_override_channel_summary">Counts every video from %1$s as a song</string>
+    <string name="scrobbling_lists">Naming lists</string>
+    <string name="scrobbling_lists_footer">Used to tidy artist names before a listen is sent.</string>
+    <string name="scrobbling_list_canon">Renamed artists</string>
+    <string name="scrobbling_list_canon_summary">Send one name as another, like Ye =&gt; Kanye West</string>
+    <string name="scrobbling_list_canon_hint">One rename per line, written as Old name =&gt; New name.</string>
+    <string name="scrobbling_list_joint">Joint acts</string>
+    <string name="scrobbling_list_joint_summary">Names with an ampersand or a comma that are one act and never split</string>
+    <string name="scrobbling_list_joint_hint">One act per line, written exactly as it should be sent.</string>
+    <string name="scrobbling_list_protect">Protected names</string>
+    <string name="scrobbling_list_protect_summary">Unusual names that are never split or treated as junk</string>
+    <string name="scrobbling_list_protect_hint">One artist per line.</string>
+    <string name="scrobbling_list_not_artists">Not artists</string>
+    <string name="scrobbling_list_not_artists_summary">Channels and names that never get scrobbled</string>
+    <string name="scrobbling_list_not_artists_hint">One name per line.</string>
     <string name="scrobbling_override_group">Treated as music</string>
     <string name="scrobbling_override_group_footer">Videos and channels here scrobble like songs, read as Artist - Title. Turn one off to stop.</string>
     <string name="scrobbling_override_empty">Nothing yet</string>
     <string name="scrobbling_override_empty_summary">Turn on Scrobble as music in a video\'s menu or the player settings</string>
     <string name="scrobbling_override_channel_entry">Every video from this channel</string>
     <string name="scrobbling_send_now">Send waiting listens</string>
+    <plurals name="scrobbling_list_entries">
+        <item quantity="one">%d entry</item>
+        <item quantity="other">%d entries</item>
+    </plurals>
     <plurals name="scrobbling_waiting">
         <item quantity="one">%d waiting</item>
         <item quantity="other">%d waiting</item>

@@ -105,7 +105,8 @@ object ScrobbleNormalizer {
             cleanedArtist = artist
             cleanedTitle = title
         }
-        noteSkippedMediumRules(cleanedArtist, cleanedTitle, lists, reasons)
+        canonArtist(cleanedArtist, lists, reasons)?.let { cleanedArtist = it }
+        noteSkippedMediumRules(cleanedTitle, reasons)
 
         cleanedArtist = stripTrailingPunctuation(cleanedArtist, NormalizedField.ARTIST, reasons)
         cleanedTitle = stripTrailingPunctuation(cleanedTitle, NormalizedField.TITLE, reasons)
@@ -225,19 +226,22 @@ object ScrobbleNormalizer {
         return null
     }
 
-    private fun noteSkippedMediumRules(
+    /** Bandit's own "A => B" lines rename an artist outright: they are an explicit override, not a guess. */
+    private fun canonArtist(
         artist: String,
-        title: String,
         lists: ScrobbleLists,
         reasons: MutableList<NormalizationReason>,
+    ): String? {
+        val target = lists.canonPairs.firstOrNull { (from, _) -> from.equals(artist, ignoreCase = true) }?.second
+        if (target == null || target == artist) return null
+        reasons += NormalizationReason(NormalizationRule.CANON_ARTIST, NormalizedField.ARTIST, "$artist => $target")
+        return target
+    }
+
+    private fun noteSkippedMediumRules(
+        title: String,
+        reasons: MutableList<NormalizationReason>,
     ) {
-        if (lists.canonLines.any { line ->
-                val parts = line.split(" => ", limit = 2)
-                parts.size == 2 && parts[0].equals(artist, ignoreCase = true) && !parts[1].equals(artist, ignoreCase = true)
-            }
-        ) {
-            reasons += NormalizationReason(NormalizationRule.MEDIUM_RULE_SKIPPED, NormalizedField.ARTIST, "canon: $artist")
-        }
         if (FEAT_CREDIT.containsMatchIn(title)) {
             reasons += NormalizationReason(NormalizationRule.MEDIUM_RULE_SKIPPED, NormalizedField.TITLE, "feature credit")
         }
@@ -275,10 +279,7 @@ object ScrobbleNormalizer {
     ): Boolean =
         has(lists.jointLines, value) ||
             has(lists.protectLines, value) ||
-            lists.canonLines.any { line ->
-                val parts = line.split(" => ", limit = 2)
-                parts.size == 2 && (parts[0].equals(value, ignoreCase = true) || parts[1].equals(value, ignoreCase = true))
-            }
+            lists.canonPairs.any { (from, to) -> from.equals(value, ignoreCase = true) || to.equals(value, ignoreCase = true) }
 
     private fun has(
         names: Collection<String>,

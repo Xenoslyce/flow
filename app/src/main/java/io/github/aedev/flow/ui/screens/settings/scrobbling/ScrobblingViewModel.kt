@@ -13,6 +13,8 @@ import io.github.aedev.flow.data.scrobble.ScrobbleWebhook
 import io.github.aedev.flow.data.scrobble.ScrobbleWorker
 import io.github.aedev.flow.data.scrobble.Scrobbler
 import io.github.aedev.flow.data.scrobble.TasteImport
+import io.github.aedev.flow.data.scrobble.normalize.ScrobbleLists
+import io.github.aedev.flow.data.scrobble.normalize.ScrobbleListsStore
 import io.github.aedev.flow.ui.screens.settings.SettingsViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -45,8 +47,25 @@ internal class ScrobblingViewModel
         private val store: ScrobbleStore,
         private val scrobbler: Scrobbler,
         private val tasteImport: TasteImport,
+        private val listsStore: ScrobbleListsStore,
     ) : SettingsViewModel() {
         val settings = store.settings.asState(ScrobbleSettings())
+
+        val lists: StateFlow<ScrobbleLists> = listsStore.lists
+
+        fun setList(
+            kind: ScrobbleListKind,
+            text: String,
+        ) {
+            viewModelScope.launch {
+                when (kind) {
+                    ScrobbleListKind.CANON -> listsStore.setCanon(text)
+                    ScrobbleListKind.JOINT -> listsStore.setJoint(text)
+                    ScrobbleListKind.PROTECT -> listsStore.setProtect(text)
+                    ScrobbleListKind.NOT_ARTISTS -> listsStore.setNotArtists(text)
+                }
+            }
+        }
 
         /** Last.fm sign-in needs a key: the build's, or the viewer's own once they turn it on. */
         val lastFmReady = store.settings.map { scrobbler.lastFmKeys(it) != null }.asState(false)

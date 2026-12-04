@@ -45,11 +45,13 @@ internal fun ScrobblingScreen(
     val lastFmReady by viewModel.lastFmReady.collectAsStateWithLifecycle()
     val signIn by viewModel.signIn.collectAsStateWithLifecycle()
     val importing by viewModel.importing.collectAsStateWithLifecycle()
+    val lists by viewModel.lists.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(viewModel) { viewModel.messages.collect { snackbarHostState.showSnackbar(it) } }
     var dialog by rememberSaveable { mutableStateOf<ScrobbleDialogKind?>(null) }
     var dialogService by rememberSaveable { mutableStateOf(ScrobbleService.LASTFM) }
     var dialogWebhookId by rememberSaveable { mutableStateOf<String?>(null) }
+    var dialogList by rememberSaveable { mutableStateOf(ScrobbleListKind.CANON) }
     val waiting = settings.pending.values.sum()
     val waitingLabel = pluralStringResource(R.plurals.scrobbling_waiting, waiting, waiting)
 
@@ -136,6 +138,10 @@ internal fun ScrobblingScreen(
                 )
             }
         }
+        scrobbleListsGroup(lists) { kind ->
+            dialogList = kind
+            dialog = ScrobbleDialogKind.LIST
+        }
         musicOverrideGroup(overrides, overrideViewModel)
     }
 
@@ -167,6 +173,15 @@ internal fun ScrobblingScreen(
                 current = editing,
                 onSave = { name, url -> viewModel.saveWebhook(dialogWebhookId, name, url) },
                 onDelete = { editing?.let { viewModel.removeWebhook(it.id) } },
+                onDismiss = { dialog = null },
+            )
+        }
+
+        ScrobbleDialogKind.LIST -> {
+            ScrobbleListDialog(
+                kind = dialogList,
+                current = dialogList.text(lists),
+                onSave = { viewModel.setList(dialogList, it) },
                 onDismiss = { dialog = null },
             )
         }

@@ -55,7 +55,22 @@ internal object ScrobblingIndex {
     val addWebhook =
         entry("webhook_add", R.string.scrobbling_webhook_add, R.string.scrobbling_webhooks, R.string.scrobbling_webhook_add_summary)
 
+    val listCanon =
+        entry("list_canon", R.string.scrobbling_list_canon, R.string.scrobbling_lists, R.string.scrobbling_list_canon_summary)
+    val listJoint =
+        entry("list_joint", R.string.scrobbling_list_joint, R.string.scrobbling_lists, R.string.scrobbling_list_joint_summary)
+    val listProtect =
+        entry("list_protect", R.string.scrobbling_list_protect, R.string.scrobbling_lists, R.string.scrobbling_list_protect_summary)
+    val listNotArtists =
+        entry(
+            "list_not_artists",
+            R.string.scrobbling_list_not_artists,
+            R.string.scrobbling_lists,
+            R.string.scrobbling_list_not_artists_summary,
+        )
+
     val all =
         ScrobbleService.entries.map(::account) + ScrobbleService.entries.map(::import) +
-            listOf(ownKey, ownKeyValues, historyImport, addWebhook, nowPlaying, sendLikes, local, sendNow)
+            listOf(ownKey, ownKeyValues, historyImport, addWebhook, nowPlaying, sendLikes, local, sendNow) +
+            listOf(listCanon, listJoint, listProtect, listNotArtists)
 }

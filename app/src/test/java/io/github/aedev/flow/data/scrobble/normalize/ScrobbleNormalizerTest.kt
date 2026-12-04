@@ -89,6 +89,19 @@ class ScrobbleNormalizerTest {
     }
 
     @Test
+    fun `a canon line renames the artist and leaves everyone else alone`() {
+        val lists = ScrobbleLists(canon = "Ye => Kanye West\nbad line\nMF DOOM=>MF DOOM")
+        val renamed = ScrobbleNormalizer.normalize(artist = "ye", title = "Song", lists = lists)
+        assertThat(renamed.artist).isEqualTo("Kanye West")
+        assertThat(renamed.confidence).isEqualTo(NormalizationConfidence.HIGH)
+        assertThat(renamed.reasons.map { it.rule }).contains(NormalizationRule.CANON_ARTIST)
+
+        val untouched = ScrobbleNormalizer.normalize(artist = "Yeat", title = "Song", lists = lists)
+        assertThat(untouched.artist).isEqualTo("Yeat")
+        assertThat(untouched.reasons.map { it.rule }).doesNotContain(NormalizationRule.CANON_ARTIST)
+    }
+
+    @Test
     fun `missing metadata is blocked`() {
         assertThat(ScrobbleNormalizer.normalize(artist = " ", title = "Song").confidence).isEqualTo(
             NormalizationConfidence.NONE,
