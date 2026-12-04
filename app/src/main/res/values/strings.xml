@@ -2352,6 +2352,7 @@
     <string name="donation_prompt_later">Maybe later</string>
     <string name="donation_prompt_never">Don\'t show again</string>
     <!-- About Screen -->
+    <string name="about_fork_note">A personal fork of Flow. Not made or supported by the Flow team.</string>
     <string name="about_creator">Creator</string>
     <string name="about_creator_name">A-EDev</string>
     <string name="about_website">Website</string>

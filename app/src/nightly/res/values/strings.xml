@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_launcher_name" translatable="false">Flow Nightly</string>
+    <!-- Fork: the personal build's own name. -->
+    <string name="app_launcher_name" translatable="false">Flow+</string>
 </resources>
