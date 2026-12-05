@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -26,8 +25,9 @@ import kotlinx.coroutines.delay
 private val RestingBarFractions = listOf(0.35f, 0.9f, 0.55f, 0.75f)
 private val AtRest = AnimationVector1D(0f)
 
-// With the wait for the next vsync after it, this ticks at 24 fps on a 120 Hz screen.
-private const val BAR_TICK_DELAY_MILLIS = 33L
+// Four decorative bars read as moving at 16 Hz, the rate the skeleton clock already runs at; the
+// vsync wait this used to follow only doubled every wake-up without changing what is drawn.
+private const val BAR_TICK_DELAY_MILLIS = 60L
 
 /**
  * The "now playing" equaliser bars.
@@ -65,10 +65,12 @@ fun PlayingWaveform(
         if (animate) {
             val tickNanos = remember { mutableLongStateOf(0L) }
             LaunchedEffect(Unit) {
-                val start = withFrameNanos { it }
+                // One monotonic clock on a timer; the value is read from draw, so a tick never
+                // recomposes the bars.
+                val start = System.nanoTime()
                 while (true) {
-                    withFrameNanos { tickNanos.longValue = it - start }
                     delay(BAR_TICK_DELAY_MILLIS)
+                    tickNanos.longValue = System.nanoTime() - start
                 }
             }
             val shortest = remember(minBarHeight) { AnimationVector1D(minBarHeight.value) }
