@@ -219,7 +219,7 @@ internal fun deserializeVideo(data: String): LikedVideoInfo? {
     val likedAt = parts[likedAtIndex].toLongOrNull() ?: return null
     val middle = parts.subList(1, likedAtIndex)
     val thumbnailIndex = middle.indexOfFirst { it.startsWith("http") }.takeIf { it >= 0 } ?: 1.coerceAtMost(middle.lastIndex)
-    val title = middle.subList(0, thumbnailIndex).joinToString("|").ifBlank { parts[0] }
+    val title = middle.subList(0, thumbnailIndex).joinToString("|")
     return LikedVideoInfo(
         videoId = parts[0],
         title = title,
