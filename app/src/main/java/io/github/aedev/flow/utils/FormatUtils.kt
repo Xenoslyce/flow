@@ -2,9 +2,16 @@ package io.github.aedev.flow.utils
 
 import android.icu.text.CompactDecimalFormat
 import android.icu.text.RelativeDateTimeFormatter
+import java.text.ParsePosition
 import java.time.Instant
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
+import java.time.temporal.TemporalAccessor
+import java.time.temporal.TemporalQueries
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -68,6 +75,68 @@ internal fun formatCompactCount(
     locale: Locale = Locale.getDefault(),
 ): String = CompactCounts.use(locale) { it.format(count) }
 
+/**
+ * The ICU formatter behind every "3 days ago". Building one reads locale data, and the result is not
+ * thread-safe, so each locale's is built once and [LocaleSlot] serialises access to it.
+ */
+private val RelativeTimes = LocaleSlot(RelativeDateTimeFormatter::getInstance)
+
+/**
+ * The forms an absolute date is read in, in UTC: the API's ISO timestamps, then a bare date at its
+ * midnight. `uuuu` rather than `yyyy`, which a strict resolver reads as a year that needs an era.
+ */
+private val UtcDateForms =
+    listOf(
+        "uuuu-M-d'T'H:m:sXXX",
+        "uuuu-M-d'T'H:m:sX",
+        "uuuu-M-d'T'H:m:s.SSSXXX",
+        "uuuu-M-d'T'H:m:s.SSSX",
+        "uuuu-M-d'T'H:m:s.SSS",
+        "uuuu-M-d'T'H:m:s",
+        "uuuu-M-d",
+    ).map(::dateForm)
+
+/**
+ * The forms a scheduled premiere date is written in. One without an offset is read in the device's
+ * zone, which is what the same patterns read through `SimpleDateFormat` did.
+ */
+private val PremiereDateForms =
+    listOf(
+        "uuuu-M-d H:m",
+        "uuuu-M-d'T'H:m:sXXX",
+        "uuuu-M-d'T'H:m:sX",
+        "uuuu-M-d'T'H:m:s.SSSXXX",
+        "uuuu-M-d'T'H:m:s.SSSX",
+        "uuuu-M-d'T'H:m:s.SSS",
+        "uuuu-M-d'T'H:m:s",
+        "uuuu-M-d",
+    ).map(::dateForm)
+
+private fun dateForm(pattern: String): DateTimeFormatter =
+    DateTimeFormatterBuilder()
+        .parseCaseInsensitive()
+        .appendPattern(pattern)
+        .toFormatter(Locale.US)
+
+/**
+ * [text] read whole by [form], or null on any text it does not consume to the end. This is what
+ * `SimpleDateFormat.parse(String)` required, so text only part of a form covers is not a date.
+ */
+private fun DateTimeFormatter.consume(text: String): TemporalAccessor? {
+    val position = ParsePosition(0)
+    val parsed = runCatching { parse(text, position) }.getOrNull() ?: return null
+    return parsed.takeIf { position.index == text.length }
+}
+
+/** The moment a parsed form names, in [zone] when it carries no offset of its own. */
+private fun TemporalAccessor.toInstantIn(zone: ZoneId): Instant? {
+    val date = query(TemporalQueries.localDate()) ?: return null
+    val time = query(TemporalQueries.localTime()) ?: LocalTime.MIDNIGHT
+    val dateTime = LocalDateTime.of(date, time)
+    val offset = query(TemporalQueries.offset())
+    return if (offset != null) dateTime.toInstant(offset) else dateTime.atZone(zone).toInstant()
+}
+
 fun formatYouTubeRelativeTime(
     timestampMillis: Long,
     nowMillis: Long = System.currentTimeMillis(),
@@ -130,10 +199,12 @@ private fun formatRelativeSpan(
         }
 
         else -> {
-            RelativeDateTimeFormatter.getInstance(locale).format(
-                RelativeDateTimeFormatter.Direction.PLAIN,
-                RelativeDateTimeFormatter.AbsoluteUnit.NOW,
-            )
+            RelativeTimes.use(locale) {
+                it.format(
+                    RelativeDateTimeFormatter.Direction.PLAIN,
+                    RelativeDateTimeFormatter.AbsoluteUnit.NOW,
+                )
+            }
         }
     }
 }
@@ -147,36 +218,22 @@ fun formatTimeAgo(
     normalizeRelativeTimeText(dateString, locale)?.let { return it }
     if (dateString.contains("前")) return dateString
 
-    val formats =
-        listOf(
-            "yyyy-MM-dd'T'HH:mm:ssXXX",
-            "yyyy-MM-dd'T'HH:mm:ssX",
-            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
-            "yyyy-MM-dd'T'HH:mm:ss.SSSX",
-            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
-            "yyyy-MM-dd'T'HH:mm:ss",
-            "yyyy-MM-dd",
-        )
-
-    var date: java.util.Date? = null
-    for (format in formats) {
-        try {
-            val sdf = java.text.SimpleDateFormat(format, java.util.Locale.US)
-            sdf.timeZone = java.util.TimeZone.getTimeZone("UTC")
-            date = sdf.parse(dateString)
-            if (date != null) break
-        } catch (e: Exception) {
-        }
-    }
+    val date = UtcDateForms.firstNotNullOfOrNull { form -> form.consume(dateString)?.toInstantIn(ZoneOffset.UTC) }
 
     if (date == null) return dateString
 
     return try {
-        formatYouTubeRelativeTime(date.time, locale = locale)
+        formatYouTubeRelativeTime(date.toEpochMilli(), locale = locale)
     } catch (e: Exception) {
         dateString
     }
 }
+
+/** `5 minutes ago` / `5m ago`, read once the text is known to be an age. */
+private val RelativeAge =
+    Regex(
+        """(\d+)\s*(mo|sec|secs|second|seconds|min|mins|minute|minutes|hr|hrs|hour|hours|day|days|week|weeks|month|months|year|years|[smhdwy])\b""",
+    )
 
 private fun normalizeRelativeTimeText(
     value: String,
@@ -193,17 +250,16 @@ private fun normalizeRelativeTimeText(
         }
     if (lower.contains("just now")) {
         val relative =
-            RelativeDateTimeFormatter.getInstance(locale).format(
-                RelativeDateTimeFormatter.Direction.PLAIN,
-                RelativeDateTimeFormatter.AbsoluteUnit.NOW,
-            )
+            RelativeTimes.use(locale) {
+                it.format(
+                    RelativeDateTimeFormatter.Direction.PLAIN,
+                    RelativeDateTimeFormatter.AbsoluteUnit.NOW,
+                )
+            }
         return if (prefix != null) "$prefix $relative" else relative
     }
 
-    val match =
-        Regex(
-            """(\d+)\s*(mo|sec|secs|second|seconds|min|mins|minute|minutes|hr|hrs|hour|hours|day|days|week|weeks|month|months|year|years|[smhdwy])\b""",
-        ).find(lower) ?: return text
+    val match = RelativeAge.find(lower) ?: return text
     val count = match.groupValues[1].toLongOrNull() ?: return text
     val unit =
         when (match.groupValues[2]) {
@@ -226,11 +282,13 @@ private fun formatRelativeTime(
     direction: RelativeDateTimeFormatter.Direction,
     locale: Locale,
 ): String =
-    RelativeDateTimeFormatter.getInstance(locale).format(
-        value.toDouble(),
-        direction,
-        unit,
-    )
+    RelativeTimes.use(locale) {
+        it.format(
+            value.toDouble(),
+            direction,
+            unit,
+        )
+    }
 
 fun formatLikeCount(count: Int): String =
     when {
@@ -250,10 +308,12 @@ fun formatPremiereDate(dateString: String): String? {
     return parsePremiereDate(dateString)?.time?.let(::formatPremiereDate)
 }
 
+/** `4/1/26, 9:00 AM`, in the device's zone read at call time so a zone change is honoured. */
+private val PremiereOutput = DateTimeFormatter.ofPattern("M/d/yy, h:mm a", Locale.US)
+
 fun formatPremiereDate(timestampMs: Long): String {
-    val out = java.text.SimpleDateFormat("M/d/yy, h:mm a", java.util.Locale.US)
-    out.timeZone = java.util.TimeZone.getDefault()
-    return out.format(java.util.Date(timestampMs))
+    val moment = Instant.ofEpochMilli(timestampMs).atZone(ZoneId.systemDefault())
+    return moment.format(PremiereOutput)
 }
 
 /** The form [formatPremiereDate] reads back, in the device's zone. */
@@ -265,26 +325,7 @@ fun parsePremiereTimestamp(dateString: String): Long? = parsePremiereDate(dateSt
 
 private fun parsePremiereDate(dateString: String): java.util.Date? {
     if (dateString.isBlank()) return null
-    val formats =
-        listOf(
-            "yyyy-MM-dd HH:mm",
-            "yyyy-MM-dd'T'HH:mm:ssXXX",
-            "yyyy-MM-dd'T'HH:mm:ssX",
-            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
-            "yyyy-MM-dd'T'HH:mm:ss.SSSX",
-            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
-            "yyyy-MM-dd'T'HH:mm:ss",
-            "yyyy-MM-dd",
-        )
-    var date: java.util.Date? = null
-    for (fmt in formats) {
-        try {
-            val sdf = java.text.SimpleDateFormat(fmt, java.util.Locale.US)
-            sdf.timeZone = java.util.TimeZone.getDefault()
-            date = sdf.parse(dateString)
-            if (date != null) break
-        } catch (_: Exception) {
-        }
-    }
-    return date
+    return PremiereDateForms
+        .firstNotNullOfOrNull { form -> form.consume(dateString)?.toInstantIn(ZoneId.systemDefault()) }
+        ?.let(java.util.Date::from)
 }

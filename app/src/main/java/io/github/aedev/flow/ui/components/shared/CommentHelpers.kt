@@ -102,20 +102,27 @@ fun formatAuthorName(author: String): String {
  */
 fun commentAuthorChannelRef(comment: Comment): String = comment.authorChannelId.trim().ifBlank { comment.author.trim().removePrefix("@") }
 
+/** The three Google photo size forms an avatar URL carries; compiled once, not per comment. */
+private val AvatarSize = Regex("=s\\d+")
+private val AvatarThumbnailSize = Regex("/s\\d+-")
+private val AvatarBox = Regex("=w\\d+-h\\d+")
+
 internal fun toHighQualityAvatarUrl(url: String): String {
     if (url.isBlank()) return url
 
     return url
-        .replace(Regex("=s\\d+"), "=s1024")
-        .replace(Regex("/s\\d+-"), "/s1024-")
-        .replace(Regex("=w\\d+-h\\d+"), "=w1024-h1024")
+        .replace(AvatarSize, "=s1024")
+        .replace(AvatarThumbnailSize, "/s1024-")
+        .replace(AvatarBox, "=w1024-h1024")
 }
+
+/** `(edited)` as the comment list adds it; compiled once, not per comment. */
+private val EditedSuffix = Regex("\\s*\\(?edited\\)?\\s*$", RegexOption.IGNORE_CASE)
 
 @Composable
 internal fun localizedCommentPublishedTime(publishedTime: String): String {
-    val editedSuffix = Regex("\\s*\\(?edited\\)?\\s*$", RegexOption.IGNORE_CASE)
-    val isEdited = editedSuffix.containsMatchIn(publishedTime)
-    val time = formatTimeAgo(publishedTime.replace(editedSuffix, "").trim())
+    val isEdited = EditedSuffix.containsMatchIn(publishedTime)
+    val time = formatTimeAgo(publishedTime.replace(EditedSuffix, "").trim())
     return if (isEdited) {
         stringResource(R.string.comment_time_edited_template, time, stringResource(R.string.comment_edited))
     } else {

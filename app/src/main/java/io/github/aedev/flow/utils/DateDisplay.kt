@@ -7,6 +7,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import android.text.format.DateFormat as AndroidDateFormat
 
 enum class DateDisplayMode {
     RELATIVE,
@@ -126,6 +127,21 @@ fun formatScheduledStart(
         DateDisplayMode.BOTH -> "${formatTimeUntil(releaseMs, nowMs, locale)} • ${formatPremiereDate(releaseMs)}"
     }
 
+/**
+ * The exact-date formatters, one per style and locale. A `DateTimeFormatter` is immutable, so a
+ * cached one can format on any thread, and it holds no zone: each call takes the device's zone
+ * then, so a zone change is honoured rather than remembered from the first call.
+ */
+private val ExactDateForms =
+    FormatterCache<DateTimeFormatter>(EXACT_DATE_FORM_CACHE) { locale, style ->
+        val pattern =
+            DateFormatStyle.entries[style].pattern
+                ?: AndroidDateFormat.getBestDateTimePattern(locale, "yMMMd")
+        DateTimeFormatter.ofPattern(pattern, locale)
+    }
+
+private const val EXACT_DATE_FORM_CACHE = 16
+
 fun formatExactDate(
     timestampMs: Long,
     style: DateFormatStyle,
@@ -134,11 +150,7 @@ fun formatExactDate(
     if (timestampMs <= 0L) return ""
     val moment = Instant.ofEpochMilli(timestampMs).atZone(ZoneId.systemDefault())
     return try {
-        val pattern =
-            style.pattern
-                ?: android.text.format.DateFormat
-                    .getBestDateTimePattern(locale, "yMMMd")
-        DateTimeFormatter.ofPattern(pattern, locale).format(moment)
+        ExactDateForms.get(locale, style.ordinal).format(moment)
     } catch (e: Exception) {
         DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(moment)
     }
@@ -162,8 +174,14 @@ fun formatUploadDateConfigured(
     val relative by lazy(LazyThreadSafetyMode.NONE) {
         applyPrefix(relativeString(date, timestamp, locale), prefixTemplate)
     }
-    val exactTimestamp = exactUploadTimestamp(date, timestamp, timestampFallbackMs, timestampIsExact, nowMillis, hl)
-    val exact = if (exactTimestamp != null && exactTimestamp > 0L) formatExactDate(exactTimestamp, style, locale) else ""
+    // Relative mode, which lists default to, shows no date: working one out per card and then
+    // discarding it was the work behind the exact formatter, so it waits for a mode that shows it.
+    val exact by lazy(LazyThreadSafetyMode.NONE) {
+        exactUploadTimestamp(date, timestamp, timestampFallbackMs, timestampIsExact, nowMillis, hl)
+            ?.takeIf { it > 0L }
+            ?.let { formatExactDate(it, style, locale) }
+            .orEmpty()
+    }
     val exactWithPrefix = applyPrefix(exact, prefixTemplate)
     return when (mode) {
         DateDisplayMode.RELATIVE -> {

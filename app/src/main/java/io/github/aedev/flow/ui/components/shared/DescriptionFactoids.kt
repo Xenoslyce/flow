@@ -10,6 +10,7 @@ import io.github.aedev.flow.innertube.pages.VideoDescriptionFactoid
 import io.github.aedev.flow.innertube.pages.VideoDescriptionPage
 import io.github.aedev.flow.utils.DateDisplayMode
 import io.github.aedev.flow.utils.DateFormatStyle
+import io.github.aedev.flow.utils.FormatterCache
 import io.github.aedev.flow.utils.exactUploadTimestamp
 import io.github.aedev.flow.utils.formatLikeCount
 import io.github.aedev.flow.utils.formatUploadDateConfigured
@@ -20,6 +21,17 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+/** The day on the card's first line, and the year under it. */
+private const val DAY_MONTH = 0
+private const val YEAR = 1
+
+/** One formatter per locale for each of the card's two lines, not one per description opened. */
+private val FactoidDateForms =
+    FormatterCache<DateTimeFormatter>(8) { locale, style ->
+        val skeleton = if (style == YEAR) "y" else "MMMd"
+        DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
+    }
 
 internal enum class DescriptionDateKind { UPLOADED, PREMIERED, STREAMED }
 
@@ -73,8 +85,8 @@ internal fun fallbackFactoids(
             is DescriptionDate.OnDay -> {
                 val day = Instant.ofEpochMilli(read.timestampMs).atZone(ZoneId.systemDefault())
                 VideoDescriptionFactoid(
-                    value = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "MMMd"), locale).format(day),
-                    label = DateTimeFormatter.ofPattern("y", locale).format(day),
+                    value = FactoidDateForms.get(locale, DAY_MONTH).format(day),
+                    label = FactoidDateForms.get(locale, YEAR).format(day),
                 )
             }
 

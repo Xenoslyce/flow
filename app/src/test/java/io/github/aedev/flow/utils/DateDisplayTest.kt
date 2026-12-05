@@ -1,11 +1,13 @@
 package io.github.aedev.flow.utils
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 class DateDisplayTest {
     /**
@@ -171,5 +173,42 @@ class DateDisplayTest {
 
         assertEquals(stored, exactFor("", stored, exact = true))
         assertNull(exactFor("", stored))
+    }
+
+    /**
+     * The formatter is now cached per style and locale, so alternating calls must not answer in the
+     * locale of the call before.
+     */
+    @Test
+    fun `a cached formatter still follows the locale of each call`() {
+        val timestamp = 1_700_000_000_000L
+
+        repeat(3) {
+            for (locale in listOf(Locale.US, Locale.GERMANY, Locale.UK)) {
+                assertEquals(
+                    SimpleDateFormat("dd/MM/yyyy", locale).format(Date(timestamp)),
+                    formatExactDate(timestamp, DateFormatStyle.DMY_SLASH, locale),
+                )
+            }
+        }
+    }
+
+    /** The cache keeps no zone, so a zone changed after the first call changes the next one. */
+    @Test
+    fun `a changed device zone is read when the date is formatted, not when it was cached`() {
+        val original = TimeZone.getDefault()
+        val timestamp = 1_700_000_000_000L
+
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+            val utc = formatExactDate(timestamp, DateFormatStyle.MDY_SLASH, Locale.US)
+            TimeZone.setDefault(TimeZone.getTimeZone("GMT+05:00"))
+            val shifted = formatExactDate(timestamp, DateFormatStyle.MDY_SLASH, Locale.US)
+
+            assertNotEquals(utc, shifted)
+            assertEquals(SimpleDateFormat("MM/dd/yyyy").format(Date(timestamp)), shifted)
+        } finally {
+            TimeZone.setDefault(original)
+        }
     }
 }
