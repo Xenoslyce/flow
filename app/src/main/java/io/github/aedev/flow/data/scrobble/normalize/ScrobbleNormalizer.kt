@@ -31,6 +31,12 @@ object ScrobbleNormalizer {
         )
     private val VIEW_COUNT = Regex("""(?i)\b\d+(?:[.,]\d+)?\s*[kmb]?\s+views?\b""")
 
+    /** Drop `(Original Mix)`; keep a bare `(Remaster)` on a leak (Last.fm cleanup, §2). */
+    private val ORIGINAL_MIX = Regex("""(?i)^original\s+mix$""")
+    private val REMASTER = Regex("""(?i)^(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?$""")
+    private val DASH_REMASTER = Regex("""(?i)\s+[-–—]\s+(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?\s*$""")
+    private val LEAK_MARKER = Regex("""(?i)\bleak(?:s|ed)?\b""")
+
     /** "Episode 12" is not a song; the bare word "episode" is not enough (Last.fm cleanup, §4). */
     private val NUMBERED_EPISODE = Regex("""(?i)\bepisodes?\s*#?\s*\d+""")
     private val FEAT_CREDIT = Regex("""(?i)(?:^|[\s(\[])(?:feat\.?|ft\.?|featuring)\s""")
@@ -147,6 +153,16 @@ object ScrobbleNormalizer {
                             ""
                         }
 
+                        ORIGINAL_MIX.matchEntire(inner) != null -> {
+                            reasons += NormalizationReason(NormalizationRule.YOUTUBE_TAG, NormalizedField.TITLE, match.value)
+                            ""
+                        }
+
+                        REMASTER.matchEntire(inner) != null && !inner.equals("Remaster", ignoreCase = true) -> {
+                            reasons += NormalizationReason(NormalizationRule.YOUTUBE_TAG, NormalizedField.TITLE, match.value)
+                            ""
+                        }
+
                         YOUTUBE_TAG.matchEntire(inner) != null -> {
                             reasons += NormalizationReason(NormalizationRule.YOUTUBE_TAG, NormalizedField.TITLE, match.value)
                             ""
@@ -164,10 +180,21 @@ object ScrobbleNormalizer {
             val pipe = result.lastIndexOf('|')
             if (pipe < 0) break
             val tail = result.substring(pipe + 1).trim()
+            if (LEAK_MARKER.containsMatchIn(tail)) {
+                reasons += NormalizationReason(NormalizationRule.YOUTUBE_TAG, NormalizedField.TITLE, tail)
+                result = result.substring(0, pipe).trimEnd() + " (Leak)"
+                break
+            }
             if (VIEW_COUNT.matchEntire(tail) == null && YOUTUBE_TAG.matchEntire(tail) == null) break
             val rule = if (VIEW_COUNT.matchEntire(tail) != null) NormalizationRule.VIEW_COUNT_TAG else NormalizationRule.YOUTUBE_TAG
             reasons += NormalizationReason(rule, NormalizedField.TITLE, tail)
             result = result.substring(0, pipe).trim()
+        }
+
+        val dashRemaster = DASH_REMASTER.find(result)
+        if (dashRemaster != null) {
+            reasons += NormalizationReason(NormalizationRule.YOUTUBE_TAG, NormalizedField.TITLE, dashRemaster.value.trim())
+            result = result.substring(0, dashRemaster.range.first).trimEnd()
         }
         return result
     }
@@ -232,6 +259,8 @@ object ScrobbleNormalizer {
         lists: ScrobbleLists,
         reasons: MutableList<NormalizationReason>,
     ): String? {
+        // A protected name is never renamed: the protect list wins over any canon line.
+        if (has(lists.protectLines, artist)) return null
         val target = lists.canonPairs.firstOrNull { (from, _) -> from.equals(artist, ignoreCase = true) }?.second
         if (target == null || target == artist) return null
         reasons += NormalizationReason(NormalizationRule.CANON_ARTIST, NormalizedField.ARTIST, "$artist => $target")

@@ -102,6 +102,33 @@ class ScrobbleNormalizerTest {
     }
 
     @Test
+    fun `a protected artist is never renamed by a canon line`() {
+        val lists = ScrobbleLists(protect = "Ye", canon = "Ye => Kanye West")
+        val result = ScrobbleNormalizer.normalize(artist = "Ye", title = "Song", lists = lists)
+        assertThat(result.artist).isEqualTo("Ye")
+        assertThat(result.reasons.map { it.rule }).doesNotContain(NormalizationRule.CANON_ARTIST)
+    }
+
+    @Test
+    fun `remaster and original mix tags are dropped but a bare remaster stays`() {
+        assertThat(ScrobbleNormalizer.normalize(artist = "Artist", title = "Song (2017 Remaster)").title)
+            .isEqualTo("Song")
+        assertThat(ScrobbleNormalizer.normalize(artist = "Artist", title = "Song - Remastered 2009").title)
+            .isEqualTo("Song")
+        assertThat(ScrobbleNormalizer.normalize(artist = "Artist", title = "Song (Original Mix)").title)
+            .isEqualTo("Song")
+        assertThat(ScrobbleNormalizer.normalize(artist = "Artist", title = "Song (Remaster)").title)
+            .isEqualTo("Song (Remaster)")
+    }
+
+    @Test
+    fun `a pipe leak marker becomes a bracket so the leak stays its own song`() {
+        val result = ScrobbleNormalizer.normalize(artist = "Artist", title = "Song | NEW LEAK")
+        assertThat(result.confidence).isEqualTo(NormalizationConfidence.HIGH)
+        assertThat(result.title).isEqualTo("Song (Leak)")
+    }
+
+    @Test
     fun `missing metadata is blocked`() {
         assertThat(ScrobbleNormalizer.normalize(artist = " ", title = "Song").confidence).isEqualTo(
             NormalizationConfidence.NONE,
