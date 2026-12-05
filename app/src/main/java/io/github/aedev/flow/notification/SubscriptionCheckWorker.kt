@@ -85,6 +85,11 @@ class SubscriptionCheckWorker(
         /** How long one new video's player lookup may take before it is announced as an upload. */
         private const val LOOKUP_TIMEOUT_MS = 5_000L
 
+        /** WorkManager takes a flex window from five minutes up, and it must stay under the interval. */
+        private const val MIN_FLEX_MINUTES = 5L
+        private const val MAX_FLEX_MINUTES = 15L
+        private const val MIN_FLEX_INTERVAL_MINUTES = 5L
+
         /**
          * Schedules the periodic check; [BackgroundCheckScheduler] decides whether it should run at all. A check
          * another profile left behind is replaced, so it runs with this profile's interval.
@@ -107,10 +112,8 @@ class SubscriptionCheckWorker(
                     .build()
 
             val workRequest =
-                PeriodicWorkRequestBuilder<SubscriptionCheckWorker>(
-                    intervalMinutes,
-                    TimeUnit.MINUTES,
-                ).setConstraints(constraints)
+                periodicRequest(intervalMinutes)
+                    .setConstraints(constraints)
                     .setBackoffCriteria(
                         BackoffPolicy.EXPONENTIAL,
                         WorkRequest.MIN_BACKOFF_MILLIS,
@@ -130,6 +133,23 @@ class SubscriptionCheckWorker(
 
             Log.d(TAG, "Scheduled periodic subscription check every $intervalMinutes minutes")
         }
+
+        /**
+         * The check on its interval, with a flex window where WorkManager takes one, so the system
+         * can batch the wake-up with other work instead of firing every run on its own timer.
+         */
+        private fun periodicRequest(intervalMinutes: Long): PeriodicWorkRequestBuilder<SubscriptionCheckWorker> =
+            if (intervalMinutes > MIN_FLEX_INTERVAL_MINUTES) {
+                val flex = (intervalMinutes / 2).coerceIn(MIN_FLEX_MINUTES, MAX_FLEX_MINUTES)
+                PeriodicWorkRequestBuilder<SubscriptionCheckWorker>(
+                    intervalMinutes,
+                    TimeUnit.MINUTES,
+                    flex,
+                    TimeUnit.MINUTES,
+                )
+            } else {
+                PeriodicWorkRequestBuilder<SubscriptionCheckWorker>(intervalMinutes, TimeUnit.MINUTES)
+            }
 
         /**
          * Cancel scheduled subscription checks
