@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.model.ShortVideo
 import io.github.aedev.flow.player.shorts.ShortsPlayerPool
+import io.github.aedev.flow.ui.utils.rememberPowerSaving
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -61,6 +62,8 @@ internal fun ShortsPagerPlaybackEffects(
             (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice ==
                 true
         }
+    // Battery saver or a hot device keeps the reel on screen alone; see the neighbours' effect.
+    val saving = rememberPowerSaving()
     val playShortId = shorts.getOrNull(playPage)?.id
     val preparedShortId = remember { mutableStateOf<String?>(null) }
 
@@ -92,13 +95,19 @@ internal fun ShortsPagerPlaybackEffects(
     val preloadShortId = shorts.getOrNull(playPage + 2)?.id
     // A trim under memory pressure dropped the neighbours; preparing them again needs a fresh run.
     val trimGeneration by playerPool.trimGeneration.collectAsStateWithLifecycle()
-    LaunchedEffect(playPage, playShortId, previousShortId, nextShortId, preloadShortId, targetHeight, trimGeneration) {
+    LaunchedEffect(playPage, playShortId, previousShortId, nextShortId, preloadShortId, targetHeight, trimGeneration, saving) {
         val height = targetHeight ?: return@LaunchedEffect
         val currentId = playShortId ?: return@LaunchedEffect
         val settled = playPage
         // Each resolve mints a BotGuard PoToken, and those serialise on one process-wide WebView, so
         // the neighbours wait for the short the user is looking at rather than queue ahead of it.
         snapshotFlow { preparedShortId.value }.first { it == currentId }
+        if (saving) {
+            // Two decoders and two resolves less while the device asks for it; this effect runs
+            // again when saving ends and prepares the neighbours then.
+            playerPool.releaseUnusedPlayers(settled)
+            return@LaunchedEffect
+        }
         val preferredLang = playerPreferences.preferredAudioLanguage.first()
 
         shorts.getOrNull(settled + 1)?.let { next ->
@@ -114,6 +123,7 @@ internal fun ShortsPagerPlaybackEffects(
         }
     }
 
+    val latestSaving by rememberUpdatedState(saving)
     val previousTargetHeight = remember { mutableStateOf<Int?>(null) }
     val previousWifi = remember { mutableStateOf(isWifi) }
     val latestWifi by rememberUpdatedState(isWifi)
@@ -135,11 +145,15 @@ internal fun ShortsPagerPlaybackEffects(
         if (!networkChanged) {
             shorts.getOrNull(settled)?.let { current -> reloadReel(playerPool, viewModel, settled, current, height, preferredLang) }
         }
-        shorts.getOrNull(settled + 1)?.let { next ->
-            launch { reloadReel(playerPool, viewModel, settled + 1, next, height, preferredLang) }
-        }
-        shorts.getOrNull(settled - 1)?.let { previousShort ->
-            launch { reloadReel(playerPool, viewModel, settled - 1, previousShort, height, preferredLang) }
+        // Under battery saver the neighbours are not prepared at all, so only the reel on screen
+        // has anything to reload here.
+        if (!latestSaving) {
+            shorts.getOrNull(settled + 1)?.let { next ->
+                launch { reloadReel(playerPool, viewModel, settled + 1, next, height, preferredLang) }
+            }
+            shorts.getOrNull(settled - 1)?.let { previousShort ->
+                launch { reloadReel(playerPool, viewModel, settled - 1, previousShort, height, preferredLang) }
+            }
         }
     }
 }
