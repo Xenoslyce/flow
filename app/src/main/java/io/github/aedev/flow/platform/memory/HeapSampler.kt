@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -58,7 +59,9 @@ class HeapSampler
                     var high = false
                     while (true) {
                         delay(HeapPressure.nextSampleDelayMs(high))
-                        high = sample()
+                        // The gauges read the image loader, the caches and the buffer pools; none
+                        // of that has to hold the main thread, which is compositing right now.
+                        high = withContext(Dispatchers.Default) { sample() }
                     }
                 }
             }

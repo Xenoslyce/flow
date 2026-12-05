@@ -2,6 +2,7 @@ package io.github.aedev.flow.player
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.ConnectivityManager
 import android.net.Uri
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
@@ -50,7 +51,9 @@ internal class CoilArtworkBitmapLoader(
         // Session items carry web artwork in the car's content:// form; Coil loads the web address directly.
         val url = AutoArtworkProvider.webUrlOf(uri.toString())
         val web = url.startsWith("http://") || url.startsWith("https://")
-        val delays = if (web) SESSION_ARTWORK_RETRY_DELAYS_MS else emptyList()
+        // Without a connection there is nothing to retry: waiting 42 s for a ladder that cannot
+        // succeed only kept the coroutine and its future alive after the track had changed.
+        val delays = if (web && context.hasNetwork()) SESSION_ARTWORK_RETRY_DELAYS_MS else emptyList()
         val job =
             scope.launch {
                 try {
@@ -83,6 +86,9 @@ internal class CoilArtworkBitmapLoader(
         }
     }
 }
+
+/** Whether the device has any active network; without one a failed fetch cannot be retried. */
+private fun Context.hasNetwork(): Boolean = getSystemService(ConnectivityManager::class.java)?.activeNetwork != null
 
 /** The artwork URL, then the size YouTube serves for every video when the larger one is missing. */
 internal fun sessionArtworkCandidates(url: String): List<String> {

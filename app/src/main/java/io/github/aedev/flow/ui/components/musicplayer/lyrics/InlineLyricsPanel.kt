@@ -171,15 +171,23 @@ internal fun InlineLyricsPanel(
             EnhancedMusicPlayerManager.getCurrentPosition().takeIf { it > 0 }
                 ?: latestPositionProvider()
         var lastUpdateTime = System.currentTimeMillis()
+        var lastManagerRead = lastUpdateTime
         state.startTracking(lastPlayerPos)
 
+        // The highlight moves every tick; the player itself is asked a third as often and the
+        // position runs on elapsed time between reads, so word highlighting stays as accurate.
+        val tickMs = 80L
+        val managerSampleMs = 250L
         while (isActive) {
-            delay(80)
+            delay(tickMs)
             val now = System.currentTimeMillis()
-            val managerPosition = EnhancedMusicPlayerManager.getCurrentPosition()
-            if (managerPosition != lastPlayerPos) {
-                lastPlayerPos = managerPosition
-                lastUpdateTime = now
+            if (now - lastManagerRead >= managerSampleMs) {
+                lastManagerRead = now
+                val managerPosition = EnhancedMusicPlayerManager.getCurrentPosition()
+                if (managerPosition != lastPlayerPos) {
+                    lastPlayerPos = managerPosition
+                    lastUpdateTime = now
+                }
             }
             val elapsed = now - lastUpdateTime
             val position =
