@@ -1,7 +1,10 @@
 package io.github.aedev.flow.player
 
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
+import io.github.aedev.flow.data.music.model.MusicArtist
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.model.musicArtistKey
+import io.github.aedev.flow.data.music.model.musicTitleKey
 import io.github.aedev.flow.data.recommendation.music.primaryArtistKey
 
 /**
@@ -62,18 +65,29 @@ internal object MusicRadioPlanner {
      */
     const val MAX_TRACKS_PER_ARTIST = 2
 
+    /**
+     * The song a track plays rather than the upload it is: a song's official video, its visualizer
+     * and its auto-generated audio upload share one key, so a station never holds two of them.
+     */
+    internal fun MusicTrack.songKey(): String {
+        val names = artists.filterIsInstance<MusicArtist>().map { it.name }.ifEmpty { listOf(artist) }
+        return musicTitleKey(title, names) + "|" + musicArtistKey(names.first())
+    }
+
     /** The pool a fresh station starts with. */
     fun seedPool(
         candidates: List<MusicTrack>,
-        currentId: String?,
-        queueIds: Set<String>,
-    ): List<MusicTrack> =
-        capArtists(
+        current: MusicTrack?,
+        queue: List<MusicTrack>,
+    ): List<MusicTrack> {
+        val held = (queue + listOfNotNull(current)).mapTo(HashSet()) { it.songKey() }
+        return capArtists(
             candidates
-                .distinctBy { it.videoId }
-                .filterNot { it.videoId == currentId || it.videoId in queueIds },
+                .distinctBy { it.songKey() }
+                .filterNot { it.songKey() in held },
             emptyMap(),
         ).take(MAX_POOL_SIZE)
+    }
 
     /**
      * Drops an artist's surplus tracks, keeping the order it was handed. Ranking and artist spread
@@ -103,17 +117,17 @@ internal object MusicRadioPlanner {
     fun growPool(
         existing: List<MusicTrack>,
         incoming: List<MusicTrack>,
-        currentId: String?,
-        queueIds: Set<String>,
+        current: MusicTrack?,
+        queue: List<MusicTrack>,
     ): List<MusicTrack> {
         val room = MAX_POOL_SIZE - existing.size
         if (room <= 0) return existing
-        val existingIds = existing.mapTo(HashSet()) { it.videoId }
+        val held = (existing + queue + listOfNotNull(current)).mapTo(HashSet()) { it.songKey() }
         val fresh =
             capArtists(
                 incoming
-                    .distinctBy { it.videoId }
-                    .filterNot { it.videoId == currentId || it.videoId in queueIds || it.videoId in existingIds },
+                    .distinctBy { it.songKey() }
+                    .filterNot { it.songKey() in held },
                 artistCounts(existing),
             ).take(room)
         return if (fresh.isEmpty()) existing else existing + fresh
@@ -143,7 +157,10 @@ internal object MusicRadioPlanner {
     /** What the queue takes next: the head of the list the user is looking at, in that order. */
     fun nextBatch(
         pool: List<MusicTrack>,
-        queueIds: Set<String>,
+        queue: List<MusicTrack>,
         limit: Int,
-    ): List<MusicTrack> = pool.filterNot { it.videoId in queueIds }.take(limit)
+    ): List<MusicTrack> {
+        val queued = queue.mapTo(HashSet()) { it.songKey() }
+        return pool.filterNot { it.songKey() in queued }.take(limit)
+    }
 }

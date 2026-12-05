@@ -810,8 +810,8 @@ object EnhancedMusicPlayerManager {
         _automixItems.value =
             MusicRadioPlanner.seedPool(
                 candidates = items,
-                currentId = _currentTrack.value?.videoId,
-                queueIds = _queue.value.mapTo(HashSet()) { it.videoId },
+                current = _currentTrack.value,
+                queue = _queue.value,
             )
         triggerQueueSave()
     }
@@ -824,8 +824,8 @@ object EnhancedMusicPlayerManager {
             MusicRadioPlanner.growPool(
                 existing = existing,
                 incoming = items,
-                currentId = _currentTrack.value?.videoId,
-                queueIds = _queue.value.mapTo(HashSet()) { it.videoId },
+                current = _currentTrack.value,
+                queue = _queue.value,
             )
         if (grown === existing) return
         _automixItems.value = grown
