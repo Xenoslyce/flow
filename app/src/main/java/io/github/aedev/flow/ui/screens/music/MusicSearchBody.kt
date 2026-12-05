@@ -8,7 +8,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,8 +64,8 @@ internal fun MusicSearchBody(
     dismissSearchInput: () -> Unit,
     onSuggestionPicked: () -> Unit,
 ) {
-    val query by viewModel.query.collectAsState()
-    val uiState by viewModel.uiState.collectAsState()
+    val query by viewModel.query.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val history by viewModel.matchingHistory.collectAsStateWithLifecycle()
     var showAllHistory by rememberSaveable { mutableStateOf(false) }
     val moods by viewModel.moods.collectAsStateWithLifecycle()

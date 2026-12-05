@@ -8,7 +8,6 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.model.ShortVideo
 import io.github.aedev.flow.player.shorts.ShortsPlayerPool
@@ -91,7 +91,7 @@ internal fun ShortsPagerPlaybackEffects(
     val nextShortId = shorts.getOrNull(playPage + 1)?.id
     val preloadShortId = shorts.getOrNull(playPage + 2)?.id
     // A trim under memory pressure dropped the neighbours; preparing them again needs a fresh run.
-    val trimGeneration by playerPool.trimGeneration.collectAsState()
+    val trimGeneration by playerPool.trimGeneration.collectAsStateWithLifecycle()
     LaunchedEffect(playPage, playShortId, previousShortId, nextShortId, preloadShortId, targetHeight, trimGeneration) {
         val height = targetHeight ?: return@LaunchedEffect
         val currentId = playShortId ?: return@LaunchedEffect

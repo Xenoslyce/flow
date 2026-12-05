@@ -33,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.model.toVideo
@@ -81,14 +82,14 @@ fun ShortsScreen(
     val context = LocalContext.current
     val playerPreferences = remember(context) { PlayerPreferences(context) }
     val reelSettings = rememberShortsReelSettings(playerPreferences)
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val shareVideo = rememberVideoShareAction()
 
-    val isInPip by GlobalPlayerState.isInPipMode.collectAsState()
+    val isInPip by GlobalPlayerState.isInPipMode.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val snackbarMessage by viewModel.snackbarMessage.collectAsState()
+    val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
     LaunchedEffect(snackbarMessage) {
         snackbarMessage?.let { message ->
             snackbarHostState.showSnackbar(message = message, duration = SnackbarDuration.Short)
@@ -112,15 +113,15 @@ fun ShortsScreen(
     var showDescriptionSheet by remember { mutableStateOf(false) }
     val settingsSheet = remember { ShortsSettingsSheetState() }
     var commentSortFilter by remember { mutableStateOf(CommentSortFilter.TOP) }
-    val comments by viewModel.commentsState.collectAsState()
-    val isLoadingComments by viewModel.isLoadingComments.collectAsState()
-    val commentSortOptions by viewModel.commentSortOptions.collectAsState()
-    val isLoadingMoreComments by viewModel.isLoadingMoreComments.collectAsState()
-    val hasMoreComments by viewModel.hasMoreComments.collectAsState()
-    val commentTotalText by viewModel.commentTotalText.collectAsState()
-    val commentsDisabled by viewModel.commentsDisabled.collectAsState()
-    val oldestCommentsCapped by viewModel.oldestCommentsCapped.collectAsState()
-    val descriptionPages by viewModel.shortDescriptionPages.collectAsState()
+    val comments by viewModel.commentsState.collectAsStateWithLifecycle()
+    val isLoadingComments by viewModel.isLoadingComments.collectAsStateWithLifecycle()
+    val commentSortOptions by viewModel.commentSortOptions.collectAsStateWithLifecycle()
+    val isLoadingMoreComments by viewModel.isLoadingMoreComments.collectAsStateWithLifecycle()
+    val hasMoreComments by viewModel.hasMoreComments.collectAsStateWithLifecycle()
+    val commentTotalText by viewModel.commentTotalText.collectAsStateWithLifecycle()
+    val commentsDisabled by viewModel.commentsDisabled.collectAsStateWithLifecycle()
+    val oldestCommentsCapped by viewModel.oldestCommentsCapped.collectAsStateWithLifecycle()
+    val descriptionPages by viewModel.shortDescriptionPages.collectAsStateWithLifecycle()
     val visibleComments =
         remember(comments, commentSortFilter) {
             applyVideoCommentFilters(comments, commentSortFilter)

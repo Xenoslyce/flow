@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.local.DEFAULT_SPHERICAL_DRAG_SPEED
 import io.github.aedev.flow.data.local.PlayerPreferences
@@ -66,12 +67,12 @@ internal fun PlayerSettingsSheetHost(
 ) {
     val context = LocalContext.current
     val playerManager = EnhancedPlayerManager.getInstance()
-    val sponsorSegments by playerManager.sponsorSegments.collectAsState()
-    val sponsorBlockOffForVideo by playerManager.sponsorBlockOffForVideo.collectAsState()
+    val sponsorSegments by playerManager.sponsorSegments.collectAsStateWithLifecycle()
+    val sponsorBlockOffForVideo by playerManager.sponsorBlockOffForVideo.collectAsStateWithLifecycle()
     val sponsorBlockEnabled by playerPreferences.sponsorBlockEnabled.collectAsState(initial = false)
     val sphericalMotion by playerPreferences.sphericalMotionEnabled.collectAsState(initial = true)
     val sphericalDragSpeed by playerPreferences.sphericalDragSpeed.collectAsState(initial = DEFAULT_SPHERICAL_DRAG_SPEED)
-    val videoNotesEnabled by viewModel.videoNotesEnabled.collectAsState()
+    val videoNotesEnabled by viewModel.videoNotesEnabled.collectAsStateWithLifecycle()
     val subtitleFilePicker =
         rememberLauncherForActivityResult(OpenSubtitleFile()) { uri ->
             if (uri == null) return@rememberLauncherForActivityResult

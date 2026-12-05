@@ -3,12 +3,12 @@ package io.github.aedev.flow.ui.screens.player.stage
 import android.widget.Toast
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import io.github.aedev.flow.R
 import io.github.aedev.flow.player.EnhancedPlayerManager
@@ -86,8 +86,8 @@ internal fun VideoStageControls(
         }
     }
     val playerManager = EnhancedPlayerManager.getInstance()
-    val sponsorSegments by playerManager.sponsorSegments.collectAsState()
-    val sponsorBlockOffForVideo by playerManager.sponsorBlockOffForVideo.collectAsState()
+    val sponsorSegments by playerManager.sponsorSegments.collectAsStateWithLifecycle()
+    val sponsorBlockOffForVideo by playerManager.sponsorBlockOffForVideo.collectAsStateWithLifecycle()
     val isLive = playerUiState.isLive
     val controlsState =
         PlayerControlsUiState(

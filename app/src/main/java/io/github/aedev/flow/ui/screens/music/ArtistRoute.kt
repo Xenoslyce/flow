@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -31,8 +30,8 @@ internal fun ArtistRoute(
     musicViewModel: MusicViewModel = sharedMusicViewModel(),
     downloads: ArtistDownloadsViewModel = hiltViewModel(),
 ) {
-    val uiState by musicViewModel.uiState.collectAsState()
-    val aiMatcher by musicViewModel.aiMatcher.collectAsState()
+    val uiState by musicViewModel.uiState.collectAsStateWithLifecycle()
+    val aiMatcher by musicViewModel.aiMatcher.collectAsStateWithLifecycle()
     val downloadProgress by downloads.progress.collectAsStateWithLifecycle()
     val quickActions = sharedQuickActionsViewModel()
     val context = LocalContext.current

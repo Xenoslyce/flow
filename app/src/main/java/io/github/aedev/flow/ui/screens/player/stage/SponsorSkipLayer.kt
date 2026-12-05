@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -20,6 +19,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.data.local.SponsorBlockSkipButtonStyle
 import io.github.aedev.flow.data.model.SponsorBlockSegment
 import io.github.aedev.flow.player.EnhancedPlayerManager
@@ -38,9 +38,9 @@ internal fun BoxScope.SponsorSkipLayer(
     style: SponsorBlockSkipButtonStyle,
     bottomPadding: Dp,
 ) {
-    val offForVideo by EnhancedPlayerManager.getInstance().sponsorBlockOffForVideo.collectAsState()
+    val offForVideo by EnhancedPlayerManager.getInstance().sponsorBlockOffForVideo.collectAsStateWithLifecycle()
     if (offForVideo) return
-    val skippedOnce by EnhancedPlayerManager.getInstance().sbSkippedOnce.collectAsState()
+    val skippedOnce by EnhancedPlayerManager.getInstance().sbSkippedOnce.collectAsStateWithLifecycle()
     val screenState = session.screenState
     val playerState = session.playerState
     val layoutDirection = LocalLayoutDirection.current
