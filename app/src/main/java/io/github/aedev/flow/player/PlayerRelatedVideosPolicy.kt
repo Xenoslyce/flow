@@ -2,6 +2,7 @@ package io.github.aedev.flow.player
 
 import io.github.aedev.flow.data.model.RelatedCollection
 import io.github.aedev.flow.data.model.Video
+import io.github.aedev.flow.data.music.model.videoSongKey
 import io.github.aedev.flow.data.recommendation.FeedExclusions
 
 object PlayerRelatedVideosPolicy {
@@ -28,12 +29,28 @@ object PlayerRelatedVideosPolicy {
         candidates: List<Video>,
         shortsEnabled: Boolean = true,
         exclusions: FeedExclusions = FeedExclusions.NONE,
-    ): List<Video> =
-        candidates
+    ): List<Video> {
+        val songs = HashSet<String>()
+        return candidates
             .filter { it.id.isNotBlank() && it.id != videoId }
             .filter { shortsEnabled || !it.isShort }
             .filterNot { exclusions.hidesFromRecommendations(it) }
             .distinctBy { it.id }
+            .filter { video -> videoSongKey(video)?.let(songs::add) ?: true }
+    }
+
+    /**
+     * Drops the other upload of [current]'s song, the visualizer or the auto-generated upload of
+     * the song playing now: played next, it plays the same song twice and the lane ping-pongs
+     * between the two uploads.
+     */
+    fun withoutSameSong(
+        current: Video?,
+        videos: List<Video>,
+    ): List<Video> {
+        val key = current?.let(::videoSongKey) ?: return videos
+        return videos.filterNot { videoSongKey(it) == key }
+    }
 
     /**
      * YouTube's own next pick ahead of the rest, which keep their order. Runs after every filter, so

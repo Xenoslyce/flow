@@ -2092,7 +2092,13 @@ class EnhancedPlayerManager private constructor() {
                 current = existingRelatedCandidates,
             )
         relatedCandidatesSnapshot = RelatedCandidatesSnapshot(sourceVideoId, relatedCandidates)
-        autoplayCandidates = relatedCandidates.filter { !it.isLive && !it.isUpcoming }
+        // The visualizer and the auto-generated upload of the playing song are one song to play
+        // once; playing the other upload after it repeated the song and ping-ponged the lane.
+        autoplayCandidates =
+            PlayerRelatedVideosPolicy.withoutSameSong(
+                GlobalPlayerState.currentVideo.value?.takeIf { it.id == sourceVideoId },
+                relatedCandidates.filter { !it.isLive && !it.isUpcoming },
+            )
         Log.d(TAG, "Autoplay candidates for $sourceVideoId: ${autoplayCandidates.size}, enabled=$enabled")
         autoNextLog("setAutoplayCandidates source=$sourceVideoId input=${videos.size} filtered=${autoplayCandidates.size} enabled=$enabled")
         if (sourceVideoId == currentVideoId) {
@@ -2131,6 +2137,11 @@ class EnhancedPlayerManager private constructor() {
             return false
         }
 
+        autoplayCandidates =
+            PlayerRelatedVideosPolicy.withoutSameSong(
+                GlobalPlayerState.currentVideo.value?.takeIf { it.id == currentVideoId },
+                autoplayCandidates,
+            )
         val nextVideo =
             autoplayCandidates.firstOrNull() ?: run {
                 autoNextLog("playNextAutoplayCandidate no candidate")
