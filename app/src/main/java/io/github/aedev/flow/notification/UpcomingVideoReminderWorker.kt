@@ -71,7 +71,7 @@ class UpcomingVideoReminderWorker(
             reminder: UpcomingReminder,
             policy: ExistingWorkPolicy,
         ) {
-            val delayMs = (reminder.releaseTimeMs - System.currentTimeMillis()).coerceAtLeast(0L)
+            val delayMs = (reminder.releaseTimeMs - System.currentTimeMillis()).coerceAtLeast(0L) + spreadMs(reminder.videoId)
             val inputData =
                 Data
                     .Builder()
@@ -90,6 +90,15 @@ class UpcomingVideoReminderWorker(
 
             WorkManager.getInstance(context).enqueueUniqueWork(uniqueWorkName(context, reminder.videoId), policy, request)
         }
+
+        /**
+         * Up to [SPREAD_MS] after the premiere. A reminder is a convenience, not a clock: firing a
+         * few minutes late is indistinguishable, while an exact wake for every premiere pulls the
+         * device out of doze each time. Derived from the id so re-queueing keeps the same moment.
+         */
+        private fun spreadMs(videoId: String): Long = (videoId.hashCode().toLong() and Long.MAX_VALUE) % SPREAD_MS
+
+        private const val SPREAD_MS = 10L * 60L * 1_000L
 
         // Default keeps the name reminders had before profiles; two profiles may remind the same premiere.
         private fun uniqueWorkName(
