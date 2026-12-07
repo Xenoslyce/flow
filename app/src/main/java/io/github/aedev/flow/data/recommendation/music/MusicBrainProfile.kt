@@ -40,6 +40,11 @@ data class MusicTasteProfile(
     val onRepeatCount: Int,
     val maturity: String,
     val timeOfDay: List<MusicTimeOfDayBucket>,
+    /** Songs currently sitting out after a skip, never removed from the library. */
+    val restingTracks: Int = 0,
+    /** The listener's blend, or [MusicBrainParams.BLEND_AUTO] when the learned appetite decides. */
+    val blendDiscovery: Double = MusicBrainParams.BLEND_AUTO,
+    val blendWild: Double = MusicBrainParams.BLEND_DEFAULT_WILD,
 )
 
 /**
@@ -132,6 +137,9 @@ internal object MusicBrainProfile {
             onRepeatCount = MusicBrainRanker.heavyRotation(brain, nowMs, ON_REPEAT_PROBE).size,
             maturity = maturityLabel(brain.totalPlays),
             timeOfDay = timeOfDay,
+            restingTracks = brain.restedTracks.count { (_, until) -> until > nowMs },
+            blendDiscovery = brain.blendDiscovery,
+            blendWild = brain.blendWild,
         )
     }
 }

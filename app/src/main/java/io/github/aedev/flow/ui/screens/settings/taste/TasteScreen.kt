@@ -113,6 +113,9 @@ internal fun TasteScreen(
                 onExportMusic = { exportMusic.launch("flow_music_profile_${LocalDate.now()}.json") }.takeIf { canPickFile },
                 onImportMusic = { importMusic.launch(arrayOf(JSON)) }.takeIf { canPickFile },
                 onResetMusic = { confirmReset = ResetKind.MUSIC },
+                onBlendPreview = viewModel::previewBlend,
+                onBlendCommit = viewModel::commitBlend,
+                onBlendPreset = viewModel::setBlendPreset,
             )
         }
 

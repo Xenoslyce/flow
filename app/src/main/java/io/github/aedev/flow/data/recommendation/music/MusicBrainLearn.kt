@@ -42,6 +42,7 @@ internal object MusicBrainLearn {
         crossed: List<Double>,
         nowMs: Long,
         coArtist: String?,
+        coTrack: String? = null,
     ): Boolean {
         decayRotationIfDue(brain, nowMs)
 
@@ -96,6 +97,20 @@ internal object MusicBrainLearn {
                 brain.artistCooc[key] = (brain.artistCooc[key] ?: 0.0) + 1.0
             }
 
+            if (coTrack != null && coTrack != sig.trackId && sig.trackId.isNotEmpty()) {
+                val key = musicPairKey(sig.trackId, coTrack)
+                brain.trackCooc[key] = (brain.trackCooc[key] ?: 0.0) + 1.0
+                // Direction matters for sequencing: "what followed" is not "played together".
+                val transition = musicTransitionKey(coTrack, sig.trackId)
+                brain.trackTransitions[transition] = (brain.trackTransitions[transition] ?: 0.0) + 1.0
+            }
+
+            val albumKey = musicAlbumKey(sig.albumId, sig.album)
+            if (albumKey.isNotEmpty()) {
+                brain.albumAffinity[albumKey] =
+                    ema(brain.albumAffinity[albumKey] ?: 0.0, 1.0, MusicBrainParams.ALPHA_LONG)
+            }
+
             // A real listen forgives a dislike; a block does not forgive.
             brain.dislikedArtists.remove(artist)
         }
@@ -122,6 +137,15 @@ internal object MusicBrainLearn {
             val decayed = entry.value * factor
             if (decayed < MusicBrainParams.ROTATION_PRUNE_FLOOR) iterator.remove() else entry.setValue(decayed)
         }
+        // A lane miss fades on the same clock, and a rest expires on it, so neither
+        // needs a background job of its own.
+        val laneIterator = brain.laneMiss.entries.iterator()
+        while (laneIterator.hasNext()) {
+            val entry = laneIterator.next()
+            val decayed = entry.value * factor
+            if (decayed < MusicBrainParams.ROTATION_PRUNE_FLOOR) laneIterator.remove() else entry.setValue(decayed)
+        }
+        brain.restedTracks.entries.removeAll { (_, until) -> until <= nowMs }
         brain.lastRotationDecay = nowMs
     }
 
@@ -272,12 +296,21 @@ internal object MusicBrainLearn {
     ) {
         if (sig.title.isBlank() || sig.trackId.isEmpty()) return
         val display = sig.artistDisplay.ifBlank { sig.artistKey }
+        // A later listen from a surface that does not know the album or year must not erase them.
+        val previous = brain.trackMeta[sig.trackId]
+        val year =
+            sig.year.takeIf { it in MusicBrainParams.YEAR_MIN..MusicBrainParams.YEAR_MAX }
+                ?: previous?.year
+                ?: 0
         brain.trackMeta[sig.trackId] =
             MusicTrackMeta(
                 title = sig.title,
                 artist = display,
                 artistKey = sig.artistKey,
                 thumbnail = sig.thumbnail,
+                album = sig.album.ifBlank { previous?.album.orEmpty() },
+                albumId = sig.albumId.ifBlank { previous?.albumId.orEmpty() },
+                year = year,
             )
     }
 
@@ -351,6 +384,28 @@ internal object MusicBrainLearn {
         }
         keepTopBy(brain.artistRelated, MusicBrainParams.ARTIST_RELATED_MAX, MusicBrainParams.ARTIST_RELATED_KEEP) {
             brain.artistAffinity[it]?.score ?: 0.0
+        }
+        keepTopBy(brain.trackCooc, MusicBrainParams.TRACK_COOC_MAX, MusicBrainParams.TRACK_COOC_KEEP) {
+            brain.trackCooc[it] ?: 0.0
+        }
+        keepTopBy(
+            brain.trackTransitions,
+            MusicBrainParams.TRACK_TRANSITIONS_MAX,
+            MusicBrainParams.TRACK_TRANSITIONS_KEEP,
+        ) { brain.trackTransitions[it] ?: 0.0 }
+        keepTopBy(brain.albumAffinity, MusicBrainParams.ALBUM_AFFINITY_MAX, MusicBrainParams.ALBUM_AFFINITY_KEEP) {
+            brain.albumAffinity[it] ?: 0.0
+        }
+        keepTopBy(brain.restedTracks, MusicBrainParams.RESTED_TRACKS_MAX, MusicBrainParams.RESTED_TRACKS_KEEP) {
+            brain.restedTracks[it]?.toDouble() ?: 0.0
+        }
+        keepTopBy(
+            brain.artistSkipEvents,
+            MusicBrainParams.ARTIST_SKIP_EVENTS_MAX,
+            MusicBrainParams.ARTIST_SKIP_EVENTS_KEEP,
+        ) { brain.artistSkipEvents[it]?.lastOrNull()?.toDouble() ?: 0.0 }
+        keepTopBy(brain.laneMiss, MusicBrainParams.LANE_MISS_MAX, MusicBrainParams.LANE_MISS_KEEP) {
+            brain.laneMiss[it] ?: 0.0
         }
         keepTopBy(brain.genreAffinity, MusicBrainParams.GENRE_AFFINITY_MAX, MusicBrainParams.GENRE_AFFINITY_MAX) {
             brain.genreAffinity[it] ?: 0.0

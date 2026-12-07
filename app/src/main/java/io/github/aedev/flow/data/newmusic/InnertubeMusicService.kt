@@ -495,6 +495,7 @@ object InnertubeMusicService {
                     isVideoSong = item.isVideoTrack,
                     views = parseCount(item.viewCountText),
                     likes = parseCount(item.likeCountText),
+                    year = item.year,
                 )
             }
 

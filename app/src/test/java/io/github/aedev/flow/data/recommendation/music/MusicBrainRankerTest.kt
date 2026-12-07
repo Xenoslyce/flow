@@ -15,7 +15,8 @@ class MusicBrainRankerTest {
     private fun input(
         trackId: String,
         artistKey: String,
-    ) = MusicRankInput(trackId = trackId, artistKey = artistKey)
+        views: Long = 0,
+    ) = MusicRankInput(trackId = trackId, artistKey = artistKey, views = views)
 
     private fun brainWithFavorite(
         artistKey: String = "UCfav",
@@ -149,6 +150,116 @@ class MusicBrainRankerTest {
                 maxRun = MusicBrainParams.RADIO_MAX_CONSECUTIVE_ARTIST,
             )
         assertThat(order).isEqualTo(listOf(0, 1, 2))
+    }
+
+    @Test
+    fun `discovery sinks a song played twice in twelve days`() {
+        val brain = brainWithFavorite("UCclock", plays = 12)
+        brain.trackPlays["repeat"] = mutableListOf(now - 86_400_000L, now - 2 * 86_400_000L)
+        val inputs = (0 until 6).map { input("fresh$it", "UCfresh$it") } + input("repeat", "UCclock")
+
+        val order = MusicBrainRanker.rank(brain, inputs, MusicBrainRanker.SURFACE_DISCOVER, now)
+
+        assertThat(order).hasSize(inputs.size)
+        assertThat(order.last()).isEqualTo(inputs.lastIndex)
+    }
+
+    @Test
+    fun `discovery caps familiar artists at a fifth of the shelf`() {
+        val brain = MusicBrain()
+        (0 until 5).forEach { i ->
+            brain.artistAffinity["UCknown$i"] = MusicAffinity(plays = 10, score = 0.9, lastPlayed = now)
+            brain.seenArtists.add("UCknown$i")
+        }
+        val inputs =
+            (0 until 5).map { input("k$it", "UCknown$it") } +
+                (0 until 15).map { input("u$it", "UCunknown$it") }
+
+        val order = MusicBrainRanker.rank(brain, inputs, MusicBrainRanker.SURFACE_DISCOVER, now)
+
+        val knownInShelf = order.take(16).count { inputs[it].artistKey in brain.seenArtists }
+        assertThat(knownInShelf).isAtMost(4)
+    }
+
+    @Test
+    fun `discovery seats one song per artist before repeating an artist`() {
+        val brain = brainWithFavorite("UCone", plays = 10)
+        val inputs = (0 until 4).map { input("a$it", "UCone") } + input("b", "UCother")
+
+        val order = MusicBrainRanker.rank(brain, inputs, MusicBrainRanker.SURFACE_DISCOVER, now)
+
+        assertThat(order).hasSize(inputs.size)
+        assertThat(order.take(2).map { inputs[it].artistKey })
+            .containsExactly("UCother", "UCone")
+    }
+
+    @Test
+    fun `a song that usually follows the last play outranks an equally familiar stranger`() {
+        val brain = MusicBrain()
+        listOf("UCx", "UCy").forEach {
+            brain.artistAffinity[it] = MusicAffinity(plays = 10, score = 0.8, lastPlayed = now)
+            brain.seenArtists.add(it)
+        }
+        brain.trackTransitions[musicTransitionKey("anchor", "successor")] = 5.0
+        val inputs = listOf(input("stranger", "UCy"), input("successor", "UCx"))
+
+        val order =
+            MusicBrainRanker.rank(
+                brain,
+                inputs,
+                MusicBrainRanker.SURFACE_QUICK_PICKS,
+                now,
+                trackAnchors = listOf("anchor"),
+            )
+
+        assertThat(order.first()).isEqualTo(1)
+    }
+
+    @Test
+    fun `a song played in the last ninety minutes sinks on a generated shelf`() {
+        val brain = brainWithFavorite("UCa", plays = 10)
+        brain.trackPlays["recent"] = mutableListOf(now - 10 * 60 * 1000L)
+        val inputs = listOf(input("recent", "UCa"), input("b", "UCb"), input("c", "UCc"))
+
+        val order = MusicBrainRanker.rank(brain, inputs, MusicBrainRanker.SURFACE_QUICK_PICKS, now)
+
+        assertThat(order.last()).isEqualTo(0)
+    }
+
+    @Test
+    fun `a cooldown artist is never pulled forward to break a run`() {
+        val brain = brainWithFavorite("UCa", plays = 10)
+        brain.dislikedArtists["UCb"] = now
+        val inputs = (0 until 3).map { input("a$it", "UCa") } + input("b", "UCb")
+
+        val order = MusicBrainRanker.rank(brain, inputs, MusicBrainRanker.SURFACE_QUICK_PICKS, now)
+
+        assertThat(order.last()).isEqualTo(3)
+    }
+
+    @Test
+    fun `on repeat is allowed to lead with a recent song`() {
+        val brain = brainWithFavorite("UCa", plays = 10)
+        brain.trackPlays["recent"] = mutableListOf(now - 10 * 60 * 1000L)
+        val inputs = listOf(input("recent", "UCa"), input("b", "UCb"))
+
+        val order = MusicBrainRanker.rank(brain, inputs, MusicBrainRanker.SURFACE_HEAVY_ROTATION, now)
+
+        assertThat(order.first()).isEqualTo(0)
+    }
+
+    @Test
+    fun `wild picks prefer reach so curveballs are not noise`() {
+        val brain = brainWithFavorite("UCanchor", plays = 10)
+        val inputs =
+            listOf(
+                input("quiet", "UCquiet", views = 100),
+                input("loud", "UCloud", views = 5_000_000),
+            )
+
+        val order = MusicBrainRanker.rank(brain, inputs, MusicBrainRanker.SURFACE_QUICK_PICKS, now)
+
+        assertThat(order.first()).isEqualTo(1)
     }
 
     @Test

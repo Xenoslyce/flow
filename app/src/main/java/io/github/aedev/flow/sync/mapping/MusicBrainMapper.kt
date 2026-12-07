@@ -11,8 +11,9 @@ import kotlinx.serialization.json.Json
 
 /**
  * Maps the music brain's persisted document to/from the `music_brain` wire model.
- * Device-local fields (`backfilled`, `lastRotationDecay`, `artistRelated`, per-artist
- * `display`) never go on the wire and are preserved from the local brain on write-back.
+ * Device-local fields (`backfilled`, `lastRotationDecay`, `artistRelated`, the blend
+ * controls, per-artist `display`, the skip/rest/lane, transition and album maps, and
+ * track album/year) never go on the wire and are preserved from the local brain on write-back.
  */
 internal object MusicBrainMapper {
     private val json =
@@ -95,17 +96,35 @@ internal object MusicBrainMapper {
             genreAffinity = merged.genreAffinity,
             trackPlays = merged.trackPlays,
             trackMeta =
-                merged.trackMeta.mapValues { (_, m) ->
-                    MusicBrainStorage.SerializableTrackMeta(m.title, m.artist, m.artistKey, m.thumbnail)
+                merged.trackMeta.mapValues { (id, m) ->
+                    // Album and year never go on the wire, so they stay whatever this device knew.
+                    val previous = local.trackMeta[id]
+                    MusicBrainStorage.SerializableTrackMeta(
+                        title = m.title,
+                        artist = m.artist,
+                        artistKey = m.artistKey,
+                        thumbnail = m.thumbnail,
+                        album = previous?.album.orEmpty(),
+                        albumId = previous?.albumId.orEmpty(),
+                        year = previous?.year ?: 0,
+                    )
                 },
             recentRotation = merged.recentRotation,
             artistCooc = merged.artistCooc,
             artistRelated = local.artistRelated,
+            trackCooc = local.trackCooc,
+            trackTransitions = local.trackTransitions,
+            albumAffinity = local.albumAffinity,
+            restedTracks = local.restedTracks,
+            artistSkipEvents = local.artistSkipEvents,
+            laneMiss = local.laneMiss,
             timeBuckets = merged.timeBuckets,
             seenArtists = merged.seenArtists.members().toList(),
             dislikedArtists = merged.dislikedArtists.mapValues { it.value.value },
             blockedArtists = merged.blockedArtists.members().toList(),
             discoveryAppetite = merged.discoveryAppetite?.value ?: local.discoveryAppetite,
+            blendDiscovery = local.blendDiscovery,
+            blendWild = local.blendWild,
             totalPlays = merged.totalPlays.sum().toInt(),
             lastRotationDecay = local.lastRotationDecay,
             backfilled = local.backfilled,

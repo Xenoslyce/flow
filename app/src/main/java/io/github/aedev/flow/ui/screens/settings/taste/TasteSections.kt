@@ -56,6 +56,9 @@ internal class TasteActions(
     val onExportMusic: (() -> Unit)?,
     val onImportMusic: (() -> Unit)?,
     val onResetMusic: () -> Unit,
+    val onBlendPreview: (Float, Float) -> Unit,
+    val onBlendCommit: () -> Unit,
+    val onBlendPreset: (Float, Float) -> Unit,
 )
 
 internal fun SettingsListScope.tasteContent(
@@ -71,7 +74,7 @@ internal fun SettingsListScope.tasteContent(
     interests(state.groups, actions)
     channels(state.channels, actions)
     remembered(state.remembered, actions)
-    state.music?.let(::music)
+    state.music?.let { music(it, actions) }
     group(key = "taste.more") {
         nav(TasteIndex.recap, onClick = actions.onOpenRecap, icon = Icons.Outlined.Insights)
         nav(TasteIndex.hidden, onClick = actions.onOpenHidden, value = hiddenLabel, icon = Icons.Outlined.VisibilityOff)
@@ -261,7 +264,12 @@ private fun channelStrength(score: Float): Int =
         else -> R.string.channel_affinity_cooling
     }
 
-private fun SettingsListScope.music(music: MusicTaste) {
+private fun SettingsListScope.music(
+    music: MusicTaste,
+    actions: TasteActions,
+) {
+    header("taste.music.blend", R.string.taste_music_blend_header)
+    item("taste.music.blend.card") { MusicBlendCard(music, actions) }
     group(key = TasteIndex.music.key, header = R.string.taste_music_header) {
         row("taste.music.stage") { shape ->
             TasteMeterRow(
@@ -284,6 +292,30 @@ private fun SettingsListScope.music(music: MusicTaste) {
     group(key = "taste.genres", header = R.string.music_genre_affinity_title) {
         music.genres.forEach { (genre, share) ->
             row("taste.genre.$genre") { shape -> TasteMeterRow(title = genre.readableTopic(), value = share, shape = shape) }
+        }
+    }
+    if (music.artists.isNotEmpty()) {
+        group(key = "taste.music.artists", header = R.string.music_top_artists_title) {
+            music.artists.forEachIndexed { index, (name, share) ->
+                row("taste.music.artist.$index.$name") { shape -> TasteMeterRow(title = name, value = share, shape = shape) }
+            }
+        }
+    }
+    if (music.restingTracks > 0) {
+        group(key = "taste.music.resting") {
+            row("taste.music.resting.row") { shape ->
+                TasteMeterRow(
+                    title = stringResource(R.string.music_resting_title),
+                    value = null,
+                    shape = shape,
+                    detail =
+                        pluralStringResource(
+                            R.plurals.music_resting_detail,
+                            music.restingTracks,
+                            music.restingTracks,
+                        ),
+                )
+            }
         }
     }
 }

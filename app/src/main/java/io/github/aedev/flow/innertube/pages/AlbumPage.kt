@@ -199,6 +199,7 @@ data class AlbumPage(
                         ?.text
                         ?.parseTime() ?: return null,
                 musicVideoType = renderer.musicVideoType,
+                year = album?.year,
                 thumbnail = renderer.thumbnail?.musicThumbnailRenderer?.getThumbnailUrl() ?: album?.thumbnail!!,
                 explicit =
                     renderer.badges?.find {

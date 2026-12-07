@@ -30,12 +30,29 @@ class MusicBrainMapperTest {
                         ),
                 ),
             trackPlays = mapOf("t1" to listOf(1L, 2L)),
-            trackMeta = mapOf("t1" to MusicBrainStorage.SerializableTrackMeta("Song", "NF", "UCnf", "thumb")),
+            trackMeta =
+                mapOf(
+                    "t1" to
+                        MusicBrainStorage.SerializableTrackMeta(
+                            title = "Song",
+                            artist = "NF",
+                            artistKey = "UCnf",
+                            thumbnail = "thumb",
+                            album = "Record",
+                            albumId = "MPRE1",
+                            year = 2019,
+                        ),
+                ),
+            restedTracks = mapOf("t1" to 5_000L),
+            laneMiss = mapOf("radio" to 0.3),
+            trackTransitions = mapOf("a|b" to 3.0),
             seenArtists = listOf("UCnf"),
             blockedArtists = listOf("UCbad"),
             dislikedArtists = mapOf("UCmeh" to 500L),
             artistRelated = mapOf("UCnf" to listOf("UCother")),
             discoveryAppetite = 0.4,
+            blendDiscovery = 0.6,
+            blendWild = 0.5,
             totalPlays = 5,
             lastRotationDecay = 999L,
             backfilled = true,
@@ -75,8 +92,15 @@ class MusicBrainMapperTest {
         assertThat(back.artistAffinity.getValue("UCnf").plays).isEqualTo(5)
         assertThat(back.artistAffinity.getValue("UCnf").display).isEqualTo("NF")
         assertThat(back.artistRelated).isEqualTo(local.artistRelated)
+        assertThat(back.restedTracks).isEqualTo(local.restedTracks)
+        assertThat(back.laneMiss).isEqualTo(local.laneMiss)
+        assertThat(back.trackTransitions).isEqualTo(local.trackTransitions)
+        assertThat(back.trackMeta.getValue("t1").album).isEqualTo("Record")
+        assertThat(back.trackMeta.getValue("t1").year).isEqualTo(2019)
         assertThat(back.backfilled).isTrue()
         assertThat(back.lastRotationDecay).isEqualTo(999L)
+        assertThat(back.blendDiscovery).isEqualTo(0.6)
+        assertThat(back.blendWild).isEqualTo(0.5)
         assertThat(back.blockedArtists).containsExactly("UCbad")
         assertThat(back.totalPlays).isEqualTo(5)
     }

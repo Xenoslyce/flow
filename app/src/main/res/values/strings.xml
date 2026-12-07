@@ -2753,6 +2753,15 @@
     <string name="music_metric_on_repeat_detail">hot right now</string>
     <string name="music_discovery_appetite">Discovery appetite</string>
     <string name="music_discovery_appetite_detail">How much new music the engine mixes in</string>
+    <string name="taste_music_blend_header">Blend</string>
+    <string name="taste_music_blend_detail">Tune the next hour. Discovery sets how much is new, curveballs set how far the new part wanders.</string>
+    <string name="taste_music_discovery">Discovery</string>
+    <string name="taste_music_curveballs">Curveballs</string>
+    <string name="taste_music_blend_preview">About %1$d known, %2$d new and %3$d wild in every %4$d songs</string>
+    <string name="taste_music_blend_auto">Auto</string>
+    <string name="taste_music_blend_comfort">Comfort</string>
+    <string name="taste_music_blend_balanced">Blend</string>
+    <string name="taste_music_blend_wild">Wild</string>
     <string name="music_top_artists_title">Top Artists</string>
     <string name="music_top_artists_subtitle">Your strongest affinities right now</string>
     <string name="music_top_artist_plays">%1$d plays</string>
@@ -5185,6 +5194,11 @@
     <string name="taste_item_actions">More options for %1$s</string>
     <string name="taste_music_header">Music taste</string>
     <string name="taste_music_stage">Learning stage</string>
+    <string name="music_resting_title">Songs taking a break</string>
+    <plurals name="music_resting_detail">
+        <item quantity="one">%1$d skipped song sits out for a while instead of being removed</item>
+        <item quantity="other">%1$d skipped songs sit out for a while instead of being removed</item>
+    </plurals>
     <string name="taste_hidden_title">Hidden from you</string>
     <string name="taste_hidden_summary">Blocked topics, channels and artists</string>
     <plurals name="taste_hidden_count">

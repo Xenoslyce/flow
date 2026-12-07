@@ -37,6 +37,7 @@ data class SongItem(
     val setVideoId: String? = null,
     val viewCountText: String? = null,
     val likeCountText: String? = null,
+    val year: Int? = null,
 ) : YTItem() {
     /** An official or user-made music video; a song, an official audio upload and a podcast episode are not. */
     val isVideoSong: Boolean

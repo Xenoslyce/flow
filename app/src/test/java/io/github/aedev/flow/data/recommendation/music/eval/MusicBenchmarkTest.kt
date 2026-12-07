@@ -37,6 +37,35 @@ class MusicBenchmarkTest {
         assertThat(result.coldPassthroughHolds).isTrue()
         // A block is a removal, never a demotion.
         assertThat(result.blockedLeaks).isEqualTo(0)
+
+        // Skip verdicts: the lane can be blamed, the artist only for repeated skips.
+        val checks = result.skipChecks
+        assertThat(checks.coldSkipLeavesArtistCold).isTrue()
+        assertThat(checks.warmSkipRestsOnlyTheSong).isTrue()
+        assertThat(checks.fatigueRestsWithoutPenalty).isTrue()
+        assertThat(checks.thirdSkipStartsCooldown).isTrue()
+        assertThat(checks.laneMissAccumulates).isTrue()
+        assertThat(checks.coldStartMixAppears).isTrue()
+
+        // Discovery guardrails: repeat windows, familiarity budget, one song per artist.
+        val discovery = result.discoveryChecks
+        assertThat(discovery.repeatedSongSinks).isTrue()
+        assertThat(discovery.familiarShareCapped).isTrue()
+        assertThat(discovery.oneSongPerArtistUpFront).isTrue()
+        assertThat(discovery.successorBeatsStranger).isTrue()
+
+        // Blend: exact shares, curveballs only when asked, and never losing a pick.
+        val blend = result.blendChecks
+        assertThat(blend.ratiosHold).isTrue()
+        assertThat(blend.wildOnlyWhenAsked).isTrue()
+        assertThat(blend.wildSurfacesEarly).isTrue()
+        assertThat(blend.starvationKeepsAll).isTrue()
+
+        // Session freshness: no immediate repeats, On Repeat exempt, wild picks have reach.
+        val session = result.sessionChecks
+        assertThat(session.recentSongSinks).isTrue()
+        assertThat(session.onRepeatKeepsRecent).isTrue()
+        assertThat(session.wildReachBreaksTies).isTrue()
     }
 
     @Test
@@ -46,5 +75,8 @@ class MusicBenchmarkTest {
         val b = MusicBenchmark.run(now)
         assertThat(a.quickPicks).isEqualTo(b.quickPicks)
         assertThat(a.discover).isEqualTo(b.discover)
+        assertThat(a.discoveryChecks).isEqualTo(b.discoveryChecks)
+        assertThat(a.blendChecks).isEqualTo(b.blendChecks)
+        assertThat(a.sessionChecks).isEqualTo(b.sessionChecks)
     }
 }

@@ -14,9 +14,13 @@ data class DailyMixSeed(
 
 /**
  * Daily Mixes — Spotify-style auto-playlists built WITHOUT any genre taxonomy:
- * the structure is the user's own co-listening graph. Ported verbatim from the
- * desktop `music_brain/mixes.rs`. A cold graph yields no mixes at all — the
- * shelf simply doesn't appear until real multi-artist sessions exist.
+ * the structure is the user's own co-listening graph. Ported from the desktop
+ * `music_brain/mixes.rs`.
+ *
+ * A real co-listening graph clusters by session. A brain that has plays but no
+ * graph yet (a new install, or one that always plays single tracks) would get no
+ * mixes at all, so it falls back to one mix per strong artist: the shelf appears
+ * on day one and upgrades itself once sessions start chaining artists.
  */
 internal object MusicBrainMixes {
     const val MAX_CANDIDATE_ARTISTS = 25
@@ -32,7 +36,7 @@ internal object MusicBrainMixes {
         seedsPerMix: Int = SEEDS_PER_MIX,
     ): List<DailyMixSeed> {
         val cap = maxMixes.coerceIn(1, MAX_MIXES_CAP)
-        if (brain.artistCooc.isEmpty() || brain.trackMeta.isEmpty()) return emptyList()
+        if (brain.trackMeta.isEmpty()) return emptyList()
 
         val artistsWithTracks =
             brain.trackMeta.values.mapNotNullTo(HashSet()) { meta ->
@@ -66,28 +70,73 @@ internal object MusicBrainMixes {
             val cluster = listOf(anchor) + neighbors
             if (cluster.size < 2) continue
 
-            val seeds = ArrayList<String>(seedsPerMix)
-            var label = ""
-            for (artist in cluster) {
-                val (trackId, display) = topTrackForArtist(brain, artist, nowMs) ?: continue
-                if (label.isEmpty() && display.isNotEmpty()) label = display
-                seeds.add(trackId)
-                if (seeds.size >= seedsPerMix) break
-            }
+            val pools = cluster.map { artist -> topTracksForArtist(brain, artist, nowMs, seedsPerMix) }
+            val label =
+                pools
+                    .asSequence()
+                    .mapNotNull { it.firstOrNull()?.second }
+                    .firstOrNull()
+                    .orEmpty()
+            val seeds = roundRobinSeeds(pools, seedsPerMix)
             if (seeds.isEmpty()) continue
             mixes.add(DailyMixSeed(label.ifEmpty { "Daily" }, seeds))
+        }
+        if (mixes.isNotEmpty()) return mixes
+
+        // Cold start: no graph yet, so one mix per artist the user actually plays.
+        for (anchor in candidates) {
+            if (mixes.size >= cap) break
+            val top = topTracksForArtist(brain, anchor, nowMs, seedsPerMix)
+            if (top.isEmpty()) continue
+            mixes.add(DailyMixSeed(top.first().second.ifEmpty { "Daily" }, top.map { it.first }))
         }
         return mixes
     }
 
-    /** The artist's track with the highest ACT-R activation, as (trackId, display name). */
-    private fun topTrackForArtist(
+    /**
+     * One seed per artist before any artist gets a second: a mix that opens with
+     * four songs by the anchor is a discography, not a mix.
+     */
+    private fun roundRobinSeeds(
+        pools: List<List<Pair<String, String>>>,
+        limit: Int,
+    ): List<String> {
+        val seeds = ArrayList<String>(limit)
+        var round = 0
+        while (seeds.size < limit) {
+            var added = false
+            for (pool in pools) {
+                if (seeds.size >= limit) break
+                pool.getOrNull(round)?.let {
+                    seeds.add(it.first)
+                    added = true
+                }
+            }
+            if (!added) break
+            round++
+        }
+        return seeds
+    }
+
+    /**
+     * The artist's best-rested tracks, highest ACT-R activation first, as
+     * (trackId, display name). Rested tracks are excluded: a song skipped to rest
+     * must not come straight back inside a mix.
+     */
+    private fun topTracksForArtist(
         brain: MusicBrain,
         artistKey: String,
         nowMs: Long,
-    ): Pair<String, String>? =
-        brain.trackMeta.entries
+        limit: Int,
+    ): List<Pair<String, String>> {
+        if (limit <= 0) return emptyList()
+        return brain.trackMeta.entries
+            .asSequence()
             .filter { it.value.artistKey == artistKey }
-            .maxByOrNull { MusicBrainRanker.baseLevelActivation(brain, it.key, nowMs) }
-            ?.let { it.key to it.value.artist }
+            .filterNot { MusicBrainSkips.isRested(brain, it.key, nowMs) }
+            .map { it.key to it.value.artist }
+            .sortedByDescending { (trackId, _) -> MusicBrainRanker.baseLevelActivation(brain, trackId, nowMs) }
+            .take(limit)
+            .toList()
+    }
 }

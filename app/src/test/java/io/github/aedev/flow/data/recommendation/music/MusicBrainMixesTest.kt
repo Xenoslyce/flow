@@ -46,8 +46,20 @@ class MusicBrainMixesTest {
     }
 
     @Test
-    fun `empty graph yields no mixes`() {
+    fun `a brain with plays but no co-listening gets one mix per artist`() {
         val brain = brainWith("UCa" to 0.9, "UCb" to 0.8)
+
+        val mixes = MusicBrainMixes.dailyMixes(brain, now, maxMixes = 3)
+
+        assertThat(mixes).hasSize(2)
+        assertThat(mixes.map { it.seedTrackIds }).containsAtLeast(listOf("t_UCa"), listOf("t_UCb"))
+    }
+
+    @Test
+    fun `a rested song is never used as a mix seed`() {
+        val brain = brainWith("UCa" to 0.9)
+        brain.restedTracks["t_UCa"] = now + 86_400_000L
+
         assertThat(MusicBrainMixes.dailyMixes(brain, now, maxMixes = 3)).isEmpty()
     }
 
@@ -55,7 +67,12 @@ class MusicBrainMixesTest {
     fun `an artist below the cooc weight floor does not join a cluster`() {
         val brain = brainWith("UCa" to 0.9, "UCb" to 0.8)
         cooc(brain, "UCa", "UCb", 0.5)
-        assertThat(MusicBrainMixes.dailyMixes(brain, now, maxMixes = 3)).isEmpty()
+
+        val mixes = MusicBrainMixes.dailyMixes(brain, now, maxMixes = 3)
+
+        // The cold-start fallback still gives each artist their own mix, but the
+        // weak edge never merges them into one cluster.
+        assertThat(mixes.none { it.seedTrackIds.containsAll(listOf("t_UCa", "t_UCb")) }).isTrue()
     }
 
     @Test
@@ -82,5 +99,19 @@ class MusicBrainMixesTest {
         assertThat(mixes).hasSize(2)
         val allSeeds = mixes.flatMap { it.seedTrackIds }
         assertThat(allSeeds).containsNoDuplicates()
+    }
+
+    @Test
+    fun `a mix seeds across its cluster before giving one artist a second song`() {
+        val brain = brainWith("UCa" to 0.9, "UCb" to 0.8)
+        brain.trackMeta["t_UCa_2"] =
+            MusicTrackMeta(title = "Second", artist = "Artist UCa", artistKey = "UCa", thumbnail = "")
+        brain.trackPlays["t_UCa_2"] = mutableListOf(now - 1000L)
+        cooc(brain, "UCa", "UCb", 3.0)
+
+        val mix = MusicBrainMixes.dailyMixes(brain, now, maxMixes = 1).first()
+
+        assertThat(mix.seedTrackIds.take(2).map { if (it == "t_UCb") "UCb" else "UCa" })
+            .containsExactly("UCa", "UCb")
     }
 }

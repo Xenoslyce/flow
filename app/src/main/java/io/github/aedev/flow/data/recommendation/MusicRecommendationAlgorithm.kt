@@ -441,6 +441,7 @@ class MusicRecommendationAlgorithm
                 isVideoSong = song.isVideoTrack,
                 albumId = song.album?.id,
                 artists = song.artists.map { MusicArtist(name = it.name, id = it.id) },
+                year = song.year,
             )
 
         suspend fun getGenreContent(genre: String): List<MusicTrack> =

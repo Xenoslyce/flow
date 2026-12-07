@@ -94,6 +94,7 @@ class MusicCollectionViewModelTest {
         mockk(relaxed = true),
         likes,
         musicLibrary,
+        mockk(relaxed = true),
         likedMedia,
         mockk(relaxed = true),
         mockk(relaxed = true),

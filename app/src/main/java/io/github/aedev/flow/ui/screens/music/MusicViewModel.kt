@@ -495,7 +495,17 @@ class MusicViewModel
             for ((index, mix) in mixes.withIndex()) {
                 val related = lanesByMix[index]
                 val pool = musicBrain.rankTracks(related.distinctBy { it.videoId }, "discover")
-                val items = pool.filterNot { it.videoId in used }.take(14)
+                var items = pool.filterNot { it.videoId in used }
+                if (items.size < 4) {
+                    // A cold or offline brain has no related lane yet. The mix's own
+                    // remembered seeds still make a real, local shelf.
+                    val remembered =
+                        musicBrain
+                            .rememberedTracks(mix.seedTrackIds)
+                            .filterNot { it.videoId in used }
+                    items = (items + remembered).distinctBy { it.videoId }
+                }
+                items = items.take(14)
                 if (items.size < 4) continue
                 used.addAll(items.map { it.videoId })
                 sections.add(

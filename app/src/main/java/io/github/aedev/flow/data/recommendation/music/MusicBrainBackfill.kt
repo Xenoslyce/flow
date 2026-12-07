@@ -139,6 +139,7 @@ class MusicBrainBackfill
                         artist = (primary?.name ?: track.artist).ifBlank { key },
                         artistKey = key,
                         thumbnail = track.thumbnailUrl,
+                        year = track.year ?: 0,
                     )
             }
         }

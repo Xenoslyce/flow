@@ -9,7 +9,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
 import androidx.work.WorkRequest
 import androidx.work.WorkerParameters
@@ -138,17 +138,18 @@ class SubscriptionCheckWorker(
          * The check on its interval, with a flex window where WorkManager takes one, so the system
          * can batch the wake-up with other work instead of firing every run on its own timer.
          */
-        private fun periodicRequest(intervalMinutes: Long): PeriodicWorkRequestBuilder<SubscriptionCheckWorker> =
+        private fun periodicRequest(intervalMinutes: Long): PeriodicWorkRequest.Builder =
             if (intervalMinutes > MIN_FLEX_INTERVAL_MINUTES) {
                 val flex = (intervalMinutes / 2).coerceIn(MIN_FLEX_MINUTES, MAX_FLEX_MINUTES)
-                PeriodicWorkRequestBuilder<SubscriptionCheckWorker>(
+                PeriodicWorkRequest.Builder(
+                    SubscriptionCheckWorker::class.java,
                     intervalMinutes,
                     TimeUnit.MINUTES,
                     flex,
                     TimeUnit.MINUTES,
                 )
             } else {
-                PeriodicWorkRequestBuilder<SubscriptionCheckWorker>(intervalMinutes, TimeUnit.MINUTES)
+                PeriodicWorkRequest.Builder(SubscriptionCheckWorker::class.java, intervalMinutes, TimeUnit.MINUTES)
             }
 
         /**

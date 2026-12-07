@@ -55,6 +55,7 @@ class MusicBrainEngine
         companion object {
             private const val TAG = "MusicBrainEngine"
             private const val SAVE_DEBOUNCE_MS = 5000L
+            private const val SERVED_SURFACES_MAX = 1000
         }
 
         private val storage = MusicBrainStorage(appContext)
@@ -86,8 +87,25 @@ class MusicBrainEngine
             _hiddenArtists.value = MusicBrainLearn.hiddenArtistKeys(brain, System.currentTimeMillis())
         }
 
-        /** Previous counted artist + timestamp, for session co-occurrence. Ephemeral, never persisted. */
-        private var lastCounted: Pair<String, Long>? = null
+        /** Previous counted session, for artist and song co-occurrence. Ephemeral, never persisted. */
+        private var lastCounted: CountedSession? = null
+
+        /**
+         * Which ranking surface last served a track, so a skip can be blamed on the
+         * lane instead of the artist. Device-local and never persisted: a stale lane
+         * attribution is worse than none.
+         */
+        private val servedSurfaces = HashMap<String, String>()
+
+        /** Best-effort lane attribution; on overflow it resets rather than growing a jar. */
+        private fun rememberServed(
+            trackId: String,
+            surface: String,
+        ) {
+            if (trackId.isEmpty()) return
+            if (servedSurfaces.size >= SERVED_SURFACES_MAX && trackId !in servedSurfaces) servedSurfaces.clear()
+            servedSurfaces[trackId] = surface
+        }
 
         suspend fun ensureInitialized() {
             if (isInitialized) return
@@ -142,15 +160,31 @@ class MusicBrainEngine
                 val wasNewArtist = signal.artistKey !in brain.seenArtists
                 var counted = false
                 if (crossed.isNotEmpty()) {
-                    val coArtist =
-                        lastCounted
-                            ?.takeIf { now - it.second < MusicBrainParams.SESSION_GAP_MS && it.first != signal.artistKey }
-                            ?.first
-                    counted = MusicBrainLearn.applyMusicSignal(brain, signal, crossed, now, coArtist)
-                    if (counted) lastCounted = signal.artistKey to now
+                    val previous = lastCounted?.takeIf { now - it.atMs < MusicBrainParams.SESSION_GAP_MS }
+                    val coArtist = previous?.artistKey?.takeIf { it != signal.artistKey }
+                    val coTrack = previous?.trackId?.takeIf { it != signal.trackId }
+                    counted = MusicBrainLearn.applyMusicSignal(brain, signal, crossed, now, coArtist, coTrack)
+                    if (counted) lastCounted = CountedSession(signal.artistKey, signal.trackId, now)
                     Log.i(TAG, "listen ${track.videoId} pct=${"%.2f".format(pct)} counted=$counted artist=${signal.artistKey}")
                 } else {
-                    Log.d(TAG, "listen ${track.videoId} pct=$pct below first milestone")
+                    // A deliberate listen that ended before the first milestone. Under
+                    // five seconds it is a mis-tap and teaches nothing.
+                    if (playedMs >= MusicStatsParams.MIN_SKIP_LISTEN_MS) {
+                        val outcome =
+                            MusicBrainSkips.apply(
+                                brain,
+                                signal.trackId,
+                                signal.artistKey,
+                                pct,
+                                servedSurfaces[track.videoId],
+                                now,
+                            )
+                        Log.i(
+                            TAG,
+                            "skip ${track.videoId} verdict=${outcome.verdict} " +
+                                "confidence=${"%.2f".format(outcome.confidence)} artist=${signal.artistKey}",
+                        )
+                    }
                 }
                 MusicStatsLedgerOps.record(
                     ledger,
@@ -203,7 +237,7 @@ class MusicBrainEngine
                 val wasNewArtist = signal.artistKey !in brain.seenArtists
                 val counted = MusicBrainLearn.applyMusicSignal(brain, signal, emptyList(), now, coArtist = null)
                 if (counted) {
-                    lastCounted = signal.artistKey to now
+                    lastCounted = CountedSession(signal.artistKey, signal.trackId, now)
                     MusicStatsLedgerOps.record(
                         ledger,
                         now,
@@ -239,10 +273,34 @@ class MusicBrainEngine
                 mutex.withLock {
                     if (tracks.size == 1) {
                         val key = tracks[0].primaryArtistKey()
-                        if (brain.isArtistBlocked(key)) emptyList() else tracks
+                        val rested = MusicBrainSkips.isRested(brain, tracks[0].videoId, System.currentTimeMillis())
+                        if (brain.isArtistBlocked(key) || rested) {
+                            emptyList()
+                        } else {
+                            rememberServed(tracks[0].videoId, surface)
+                            tracks
+                        }
                     } else {
-                        val inputs = tracks.map { MusicRankInput(trackId = it.videoId, artistKey = it.primaryArtistKey()) }
-                        val ranked = MusicBrainRanker.rank(brain, inputs, surface, System.currentTimeMillis())
+                        val now = System.currentTimeMillis()
+                        val previous = lastCounted?.takeIf { now - it.atMs < MusicBrainParams.SESSION_GAP_MS }
+                        val inputs =
+                            tracks.map {
+                                MusicRankInput(
+                                    trackId = it.videoId,
+                                    artistKey = it.primaryArtistKey(),
+                                    albumKey = musicAlbumKey(it.albumId, it.album).takeIf { key -> key.isNotEmpty() },
+                                    year = it.year ?: 0,
+                                    views = it.views,
+                                )
+                            }
+                        val ranked =
+                            MusicBrainRanker.rank(
+                                brain,
+                                inputs,
+                                surface,
+                                now,
+                                listOfNotNull(previous?.trackId),
+                            )
                         val ordered =
                             if (titleBoost) {
                                 // Words the most played songs share, e.g. a scene or a language, lift matching titles a little.
@@ -251,7 +309,9 @@ class MusicBrainEngine
                             } else {
                                 ranked
                             }
-                        ordered.map { tracks[it] }
+                        val result = ordered.map { tracks[it] }
+                        result.forEach { rememberServed(it.videoId, surface) }
+                        result
                     }
                 }
             }
@@ -270,7 +330,15 @@ class MusicBrainEngine
             limit: Int,
         ): List<MusicTrack> {
             if (candidates.isEmpty() || limit <= 0) return emptyList()
-            val inputs = candidates.map { MusicRankInput(trackId = it.videoId, artistKey = it.primaryArtistKey()) }
+            val inputs =
+                candidates.map {
+                    MusicRankInput(
+                        trackId = it.videoId,
+                        views = it.views,
+                        artistKey = it.primaryArtistKey(),
+                        albumKey = musicAlbumKey(it.albumId, it.album).takeIf { key -> key.isNotEmpty() },
+                    )
+                }
             val order =
                 MusicBrainRanker.spreadArtists(
                     order = inputs.indices.toList(),
@@ -385,6 +453,23 @@ class MusicBrainEngine
             return mutex.withLock { MusicBlendSnapshot.of(brain) }
         }
 
+        /**
+         * Sets the listening blend. A negative [discovery] means Auto: the learned
+         * appetite takes over again and the ranker behaves exactly as it did before.
+         */
+        suspend fun setBlend(
+            discovery: Double,
+            wild: Double,
+        ) {
+            ensureInitialized()
+            mutex.withLock {
+                brain.blendDiscovery =
+                    if (discovery < 0.0) MusicBrainParams.BLEND_AUTO else discovery.coerceIn(0.0, 1.0)
+                brain.blendWild = wild.coerceIn(0.0, 1.0)
+            }
+            scheduleDebouncedSave()
+        }
+
         /** Every key form of every artist with counted plays — badge lookups on artist pages. */
         suspend fun listenedArtistKeys(): Set<String> {
             ensureInitialized()
@@ -410,6 +495,16 @@ class MusicBrainEngine
             }
         }
 
+        /**
+         * Remembered tracks for the given ids, in order — no network. Used by the home
+         * to fill a Daily Mix from its own seeds when related recall is thin or offline.
+         */
+        suspend fun rememberedTracks(trackIds: List<String>): List<MusicTrack> {
+            if (trackIds.isEmpty()) return emptyList()
+            ensureInitialized()
+            return mutex.withLock { trackIds.mapNotNull { trackFromMeta(it) } }
+        }
+
         /** Must run with the mutex held. */
         private fun trackFromMeta(trackId: String): MusicTrack? {
             val meta = brain.trackMeta[trackId] ?: return null
@@ -419,6 +514,9 @@ class MusicBrainEngine
                 artist = meta.artist,
                 thumbnailUrl = meta.thumbnail,
                 duration = 0,
+                album = meta.album,
+                albumId = meta.albumId.takeIf { it.isNotEmpty() },
+                year = meta.year.takeIf { it > 0 },
                 channelId = if (isIdKeyedArtist(meta.artistKey)) meta.artistKey else "",
                 artists =
                     listOf(
@@ -637,6 +735,13 @@ class MusicBrainEngine
             }
     }
 
+/** The last counted session, as the co-occurrence anchor for the next one. */
+private data class CountedSession(
+    val artistKey: String,
+    val trackId: String,
+    val atMs: Long,
+)
+
 /** Primary-artist key for a UI track: browseId when known, lowercased name otherwise. */
 internal fun MusicTrack.primaryArtistKey(): String {
     val primary = artists.firstOrNull()
@@ -689,5 +794,8 @@ internal fun MusicTrack.toMusicSignal(pct: Double): MusicSignal {
         percentPlayed = pct,
         title = title,
         thumbnail = thumbnailUrl,
+        album = album,
+        albumId = albumId.orEmpty(),
+        year = year ?: 0,
     )
 }

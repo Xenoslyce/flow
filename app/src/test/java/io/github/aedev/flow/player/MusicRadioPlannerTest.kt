@@ -132,8 +132,8 @@ class MusicRadioPlannerTest {
         val pool =
             MusicRadioPlanner.seedPool(
                 candidates = listOf(track("a"), track("b"), track("c")),
-                currentId = "a",
-                queueIds = setOf("b"),
+                current = track("a"),
+                queue = listOf(track("b")),
             )
 
         assertThat(pool.map { it.videoId }).containsExactly("c")
@@ -144,8 +144,8 @@ class MusicRadioPlannerTest {
         val pool =
             MusicRadioPlanner.seedPool(
                 candidates = listOf(track("c"), track("a"), track("b")),
-                currentId = null,
-                queueIds = emptySet(),
+                current = null,
+                queue = emptyList(),
             )
 
         assertThat(pool.map { it.videoId }).containsExactly("c", "a", "b").inOrder()
@@ -155,7 +155,7 @@ class MusicRadioPlannerTest {
     fun `growing the pool appends and never reorders what is on screen`() {
         val existing = listOf(track("a"), track("b"))
 
-        val grown = MusicRadioPlanner.growPool(existing, listOf(track("c"), track("a")), null, emptySet())
+        val grown = MusicRadioPlanner.growPool(existing, listOf(track("c"), track("a")), null, emptyList())
 
         assertThat(grown.map { it.videoId }).containsExactly("a", "b", "c").inOrder()
     }
@@ -164,14 +164,14 @@ class MusicRadioPlannerTest {
     fun `growing the pool with nothing new returns the same list`() {
         val existing = listOf(track("a"), track("b"))
 
-        assertThat(MusicRadioPlanner.growPool(existing, listOf(track("a")), null, emptySet())).isSameInstanceAs(existing)
+        assertThat(MusicRadioPlanner.growPool(existing, listOf(track("a")), null, emptyList())).isSameInstanceAs(existing)
     }
 
     @Test
     fun `the pool does not grow without bound over a long session`() {
         val existing = List(MusicRadioPlanner.MAX_POOL_SIZE - 2) { track("old$it") }
 
-        val grown = MusicRadioPlanner.growPool(existing, List(20) { track("new$it") }, null, emptySet())
+        val grown = MusicRadioPlanner.growPool(existing, List(20) { track("new$it") }, null, emptyList())
 
         assertThat(grown).hasSize(MusicRadioPlanner.MAX_POOL_SIZE)
         assertThat(grown.map { it.videoId }.takeLast(2)).containsExactly("new0", "new1").inOrder()
@@ -181,14 +181,14 @@ class MusicRadioPlannerTest {
     fun `a full pool is left alone`() {
         val existing = List(MusicRadioPlanner.MAX_POOL_SIZE) { track("old$it") }
 
-        assertThat(MusicRadioPlanner.growPool(existing, listOf(track("new")), null, emptySet())).isSameInstanceAs(existing)
+        assertThat(MusicRadioPlanner.growPool(existing, listOf(track("new")), null, emptyList())).isSameInstanceAs(existing)
     }
 
     @Test
     fun `the queue takes the head of the list the user is looking at`() {
         val pool = listOf(track("a"), track("b"), track("c"), track("d"))
 
-        val batch = MusicRadioPlanner.nextBatch(pool, queueIds = emptySet(), limit = 2)
+        val batch = MusicRadioPlanner.nextBatch(pool, queue = emptyList(), limit = 2)
 
         assertThat(batch.map { it.videoId }).containsExactly("a", "b").inOrder()
     }
@@ -197,7 +197,7 @@ class MusicRadioPlannerTest {
     fun `the queue skips pool entries it already holds`() {
         val pool = listOf(track("a"), track("b"), track("c"))
 
-        val batch = MusicRadioPlanner.nextBatch(pool, queueIds = setOf("a"), limit = 2)
+        val batch = MusicRadioPlanner.nextBatch(pool, queue = listOf(track("a")), limit = 2)
 
         assertThat(batch.map { it.videoId }).containsExactly("b", "c").inOrder()
     }
@@ -206,7 +206,7 @@ class MusicRadioPlannerTest {
     fun `one artist cannot fill the station`() {
         val candidates = List(10) { track("x$it", artist = "Same") }
 
-        val pool = MusicRadioPlanner.seedPool(candidates, currentId = null, queueIds = emptySet())
+        val pool = MusicRadioPlanner.seedPool(candidates, current = null, queue = emptyList())
 
         assertThat(pool).hasSize(MusicRadioPlanner.MAX_TRACKS_PER_ARTIST)
     }
@@ -222,7 +222,7 @@ class MusicRadioPlannerTest {
                 track("c1", "C"),
             )
 
-        val pool = MusicRadioPlanner.seedPool(candidates, currentId = null, queueIds = emptySet())
+        val pool = MusicRadioPlanner.seedPool(candidates, current = null, queue = emptyList())
 
         assertThat(pool.map { it.videoId }).containsExactly("a1", "b1", "a2", "c1").inOrder()
     }
@@ -231,7 +231,7 @@ class MusicRadioPlannerTest {
     fun `a top-up cannot sneak an artist past the cap`() {
         val existing = listOf(track("a1", "A"), track("a2", "A"), track("b1", "B"))
 
-        val grown = MusicRadioPlanner.growPool(existing, listOf(track("a3", "A"), track("b2", "B")), null, emptySet())
+        val grown = MusicRadioPlanner.growPool(existing, listOf(track("a3", "A"), track("b2", "B")), null, emptyList())
 
         assertThat(grown.map { it.videoId }).containsExactly("a1", "a2", "b1", "b2").inOrder()
     }
@@ -240,7 +240,7 @@ class MusicRadioPlannerTest {
     fun `a varied page is kept whole`() {
         val candidates = List(6) { track("t$it", artist = "Artist $it") }
 
-        val pool = MusicRadioPlanner.seedPool(candidates, currentId = null, queueIds = emptySet())
+        val pool = MusicRadioPlanner.seedPool(candidates, current = null, queue = emptyList())
 
         assertThat(pool).hasSize(6)
     }

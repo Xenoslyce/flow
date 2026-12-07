@@ -193,6 +193,7 @@ object YouTubeMusicService {
             isExplicit = item.explicit,
             isVideoSong = item.isVideoTrack,
             artists = item.artists.map { MusicArtist(it.name, it.id) },
+            year = item.year,
         )
 
     /**

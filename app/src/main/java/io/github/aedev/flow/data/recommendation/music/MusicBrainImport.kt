@@ -62,15 +62,19 @@ internal object MusicBrainImport {
         nowMs: Long,
     ): MusicBrain {
         val brain = MusicBrain()
-        var lastCounted: Pair<String, Long>? = null
+        var lastCounted: Triple<String, String, Long>? = null
         for (play in plays) {
             if (play.artistKey.isEmpty()) continue
             val crossed = MusicBrainLearn.newlyCrossed(0.0, play.percent.coerceIn(0.0, 1.0))
             if (crossed.isEmpty()) continue
             val coArtist =
                 lastCounted
-                    ?.takeIf { play.atMs - it.second < MusicBrainParams.SESSION_GAP_MS && it.first != play.artistKey }
+                    ?.takeIf { play.atMs - it.third < MusicBrainParams.SESSION_GAP_MS && it.first != play.artistKey }
                     ?.first
+            val coTrack =
+                lastCounted
+                    ?.takeIf { play.atMs - it.third < MusicBrainParams.SESSION_GAP_MS && it.second != play.trackId }
+                    ?.second
             val signal =
                 MusicSignal(
                     trackId = play.trackId,
@@ -80,7 +84,9 @@ internal object MusicBrainImport {
                     title = play.title,
                     thumbnail = play.thumbnail,
                 )
-            if (MusicBrainLearn.applyMusicSignal(brain, signal, crossed, play.atMs, coArtist)) lastCounted = play.artistKey to play.atMs
+            if (MusicBrainLearn.applyMusicSignal(brain, signal, crossed, play.atMs, coArtist, coTrack)) {
+                lastCounted = Triple(play.artistKey, play.trackId, play.atMs)
+            }
         }
         MusicBrainLearn.decayRotationIfDue(brain, nowMs)
         return brain

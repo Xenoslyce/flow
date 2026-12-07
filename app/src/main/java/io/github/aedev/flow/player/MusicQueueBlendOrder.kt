@@ -1,12 +1,15 @@
 package io.github.aedev.flow.player
 
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.recommendation.music.MusicBlend
 import io.github.aedev.flow.data.recommendation.music.MusicBrain
 import io.github.aedev.flow.data.recommendation.music.MusicBrainParams
 import io.github.aedev.flow.data.recommendation.music.MusicBrainRanker
+import io.github.aedev.flow.data.recommendation.music.MusicPickKind
 import io.github.aedev.flow.data.recommendation.music.MusicRankInput
 import io.github.aedev.flow.data.recommendation.music.musicPairKey
 import io.github.aedev.flow.data.recommendation.music.primaryArtistKey
+import io.github.aedev.flow.data.recommendation.music.userBlend
 
 /**
  * Read-side taste data for one blend. [of] copies the maps under the engine's lock, so [orderForBlend]
@@ -18,6 +21,10 @@ data class MusicBlendSnapshot(
     /** Genre provenance is not a field on [MusicTrack]; surfaces that have it pass it here. */
     val genreByTrackId: Map<String, String> = emptyMap(),
     val anchors: List<String> = emptyList(),
+    /** Artists the listener has actually played, so the blend can tell known from new. */
+    val knownArtists: Set<String> = emptySet(),
+    /** Null means Auto: the player keeps its score order and ignores the blend dials. */
+    val blend: MusicBlend? = null,
 ) {
     companion object {
         fun of(brain: MusicBrain): MusicBlendSnapshot =
@@ -25,6 +32,8 @@ data class MusicBlendSnapshot(
                 artistCooc = HashMap(brain.artistCooc),
                 genreAffinity = HashMap(brain.genreAffinity),
                 anchors = brain.topArtists(MusicBrainParams.COOC_ANCHOR_ARTISTS).map { it.first },
+                knownArtists = HashSet(brain.seenArtists),
+                blend = brain.userBlend(),
             )
     }
 }
@@ -43,25 +52,48 @@ fun orderForBlend(
 ): List<MusicTrack> {
     if (tracks.size <= 1) return tracks
     val distinct = tracks.distinctBy(MusicTrack::videoId)
-    if (distinct.size <= 1 || (brainSnapshot.artistCooc.isEmpty() && brainSnapshot.genreAffinity.isEmpty())) return distinct
+    val cold = brainSnapshot.artistCooc.isEmpty() && brainSnapshot.genreAffinity.isEmpty()
+    if (distinct.size <= 1 || (cold && brainSnapshot.blend == null)) return distinct
 
-    val inputs = distinct.map { MusicRankInput(trackId = it.videoId, artistKey = it.primaryArtistKey()) }
+    val inputs =
+        distinct.map {
+            MusicRankInput(trackId = it.videoId, artistKey = it.primaryArtistKey(), views = it.views)
+        }
     val currentArtist = currentTrack?.primaryArtistKey()
     val anchors =
         buildList {
             addAll(brainSnapshot.anchors)
             if (currentArtist != null) add(currentArtist)
         }.distinct()
-    val scores =
-        inputs.map { input ->
-            val cooc = coocScore(brainSnapshot, input.artistKey, anchors)
-            val genre = brainSnapshot.genreByTrackId[input.trackId]?.trim()?.lowercase()
-            val genreFit = genre?.let { brainSnapshot.genreAffinity[it] }?.coerceIn(0.0, 1.0) ?: 0.0
-            COOC_WEIGHT * cooc + GENRE_WEIGHT * genreFit
+    val kinds =
+        brainSnapshot.blend?.let {
+            distinct.indices.associateWith { idx ->
+                val input = inputs[idx]
+                when {
+                    input.artistKey.isEmpty() || input.artistKey in brainSnapshot.knownArtists -> MusicPickKind.KNOWN
+                    isAdjacent(brainSnapshot, input, anchors) -> MusicPickKind.FRESH
+                    else -> MusicPickKind.WILD
+                }
+            }
         }
-    val order =
+    val scores =
+        inputs.mapIndexed { idx, input ->
+            val cooc = coocScore(brainSnapshot, input.artistKey, anchors)
+            val wildReach =
+                if (kinds?.get(idx) == MusicPickKind.WILD) {
+                    MusicBrainRanker.reach(input.views) * MusicBrainParams.WILD_REACH_WEIGHT
+                } else {
+                    0.0
+                }
+            COOC_WEIGHT * cooc + GENRE_WEIGHT * genreFit(brainSnapshot, input.trackId) + wildReach
+        }
+    val scored =
         distinct.indices
             .sortedWith(compareByDescending<Int> { scores[it] }.thenBy { it })
+    val order =
+        brainSnapshot.blend?.let { blend ->
+            MusicBrainRanker.composeBlend(scored, kinds.orEmpty(), MusicBrainRanker.blendRatios(blend.discovery, blend.wild))
+        } ?: scored
     val spread =
         MusicBrainRanker.spreadArtists(
             order = order,
@@ -78,6 +110,24 @@ fun orderForBlend(
     currentTrack: MusicTrack?,
     brain: MusicBrain,
 ): List<MusicTrack> = orderForBlend(tracks, currentTrack, MusicBlendSnapshot.of(brain))
+
+private fun genreFit(
+    snapshot: MusicBlendSnapshot,
+    trackId: String,
+): Double =
+    snapshot.genreByTrackId[trackId]
+        ?.trim()
+        ?.lowercase()
+        ?.let { snapshot.genreAffinity[it] }
+        ?.coerceIn(0.0, 1.0) ?: 0.0
+
+private fun isAdjacent(
+    snapshot: MusicBlendSnapshot,
+    input: MusicRankInput,
+    anchors: List<String>,
+): Boolean =
+    coocScore(snapshot, input.artistKey, anchors) > 0.0 ||
+        genreFit(snapshot, input.trackId) > MusicBrainParams.ADJACENT_GENRE_THRESHOLD
 
 private fun coocScore(
     snapshot: MusicBlendSnapshot,

@@ -91,6 +91,12 @@ data class MusicTaste(
     val appetite: Float,
     val plays: Int,
     val genres: List<Pair<String, Float>>,
+    /** Top artists by learned affinity, each relative to the strongest one, 0..1. */
+    val artists: List<Pair<String, Float>> = emptyList(),
+    val restingTracks: Int = 0,
+    /** Negative means Auto: the learned appetite decides the blend. */
+    val blendDiscovery: Float = -1f,
+    val blendWild: Float = 0.35f,
 )
 
 @Immutable
@@ -252,6 +258,26 @@ class TasteViewModel
 
         fun resetMusicProfile() = act { musicBrain.resetBrain() }
 
+        /** Moves a blend slider without touching storage; [commitBlend] persists the final value. */
+        fun previewBlend(
+            discovery: Float,
+            wild: Float,
+        ) {
+            _state.update { state ->
+                state.copy(music = state.music?.copy(blendDiscovery = discovery, blendWild = wild))
+            }
+        }
+
+        fun commitBlend() {
+            val music = _state.value.music ?: return
+            act { musicBrain.setBlend(music.blendDiscovery.toDouble(), music.blendWild.toDouble()) }
+        }
+
+        fun setBlendPreset(
+            discovery: Float,
+            wild: Float,
+        ) = act { musicBrain.setBlend(discovery.toDouble(), wild.toDouble()) }
+
         fun exportVideoProfile(uri: Uri) = backup.exportEngine(uri)
 
         fun importVideoProfile(uri: Uri) = backup.importEngine(uri)
@@ -294,11 +320,16 @@ class TasteViewModel
                 music =
                     profile?.let { taste ->
                         val topGenre = taste.topGenres.maxOfOrNull { it.second }?.takeIf { it > 0.0 } ?: 1.0
+                        val topArtist = taste.topArtists.maxOfOrNull { it.score }?.takeIf { it > 0.0 } ?: 1.0
                         MusicTaste(
                             maturity = taste.maturity,
                             appetite = taste.discoveryAppetite.toFloat(),
                             plays = taste.totalPlays,
                             genres = taste.topGenres.take(GENRE_COUNT).map { (name, weight) -> name to (weight / topGenre).toFloat() },
+                            artists = taste.topArtists.take(ARTIST_COUNT).map { it.name to (it.score / topArtist).toFloat() },
+                            restingTracks = taste.restingTracks,
+                            blendDiscovery = taste.blendDiscovery.toFloat(),
+                            blendWild = taste.blendWild.toFloat(),
                         )
                     },
                 hidden = hidden(brain, names),
@@ -371,6 +402,7 @@ class TasteViewModel
             const val GROUP_COUNT = 8
             const val CHANNEL_COUNT = 10
             const val GENRE_COUNT = 8
+            const val ARTIST_COUNT = 4
             const val NAME_LOOKUP_LIMIT = 2_000
             const val STOP_TIMEOUT_MS = 5_000L
         }
