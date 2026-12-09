@@ -31,7 +31,7 @@ behind each rule is in `AGENTS.md` (Local library section) and `docs/decisions/`
 | Metadata resolves in one order: details record, embedded tag, filename (derived), fallback | `TrackDetailsTest`, `DownloadTagRepairPolicyTest`, `TagWriteFieldsTest` | Repair says 0 items while the library shows data for the same file |
 | The download row only gains details: a known title, artist or length is never replaced | `DownloadDetailsKeeperTest` | A good title on the Downloads list reverts to the id or a Topic name |
 | A file-name guess or a length mismatch is never written unasked | `TagWriteFieldsTest`, `TrackDetailsTest` | Wrong artist written into a file from a misleading name |
-| File writes stay inside the download root, need an ownership marker or record, and are atomic | `DownloadTagRepairPolicyTest` (partial, Session 3 audits) | User's own rips rewritten; half-written files |
+| File writes stay inside the download root, need an ownership marker or record, and are atomic | `DownloadTagRepairPolicyTest`, `DownloadRepairPlanTest` (ownership rule) | User's own rips rewritten; half-written files |
 | A valid tag is never replaced by a worse value | `DownloadTagRepairPolicyTest`, `TagWriteFieldsTest` (a known tag is never ticked unasked) | Correct tags degraded by a repair run |
 | Defaults work never writes a stored value or a MODE setting | `AppearanceDefaultsTest` (modes pinned, a stored value kept) | Home Display Mode reverts to the grid |
 | Every Appearance and Player Appearance setting has a class (mode, presentation or player-only) | `AppearanceClassesTest` | A new look ships unclassified, and a later defaults pass moves a mode |
@@ -43,3 +43,6 @@ behind each rule is in `AGENTS.md` (Local library section) and `docs/decisions/`
 | A grid wears one tile shape, from the cover shape setting | `TrackCoverShapeTest` (grid shape) | Radio tiles in mixed shapes |
 | A one-line title rests with an ellipsis and only clips while a marquee pass runs | Review only (`MarqueeTitleText`) | Titles clipped mid-word |
 | Local name sort ignores leading symbols, articles, case and accents | `LocalMusicEntriesTest` | Titles starting with # or "The" sorted out of place |
+| A lookup's stand-in ("Unknown Title", "Unknown Artist", "Unknown Channel") is never kept as a value, and never counts as a known title | `PlaceholderTitleTest` | Liked rows stuck on "Unknown Title" with the right artwork, never asked again |
+| A row with a details record never goes to the network: a like fills from its download row, then from this session's record, before any lookup | `LikedMusicTracksTest`, `DownloadRepairPlanTest` | Opening the liked list fires hundreds of requests; rate limits |
+| Repair counts every tier before it writes, and a run never does more of a tier than its confirmation showed | `DownloadRepairPlanTest` (counts); review for the runner's caps | A repair rewrites or downloads more than the dialog said |
