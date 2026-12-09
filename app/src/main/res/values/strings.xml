@@ -5834,18 +5834,11 @@
     <string name="local_repair_action_summary">Fill in missing artist, album, track and genre tags. A tag the file already has is never changed.</string>
     <string name="local_repair_scan">Check</string>
     <string name="local_repair_scanning">Checking…</string>
-    <string name="local_repair_running_title">Repairing</string>
     <string name="local_repair_progress">%1$d of %2$d</string>
-    <string name="local_repair_done_title">Repaired</string>
     <string name="local_repair_failures_title">Could not repair</string>
-    <string name="local_repair_confirm_title">Repair download tags?</string>
     <string name="local_repair_start">Repair</string>
-    <string name="local_repair_found_title">Downloads to repair</string>
-    <string name="local_repair_kept_title">Kept from the files</string>
-    <string name="local_repair_intro">Flow reads each download, then fills only the tags that are missing. A value the file already has is never changed. Each file is copied, tagged and checked before it replaces the original.</string>
+    <string name="local_repair_intro">Flow checks your downloads, their folders and your liked songs, and shows what it can fix before it changes anything. A tag a file already has is never changed.</string>
     <string name="local_repair_not_checked">Not checked yet</string>
-    <string name="local_repair_progress_title">Progress</string>
-    <string name="local_repair_check_header">Check</string>
     <string name="song_tag_write_title">Write tags to file</string>
     <string name="song_tag_write_matches">The file matches</string>
     <string name="song_tag_write_in_file">%1$s · in the file: %2$s</string>
@@ -5868,6 +5861,50 @@
     <string name="local_repair_result_header">Repair</string>
     <string name="settings_tag_repair_title">Repair download tags</string>
     <string name="settings_tag_repair_summary">Fill missing artist, album, track and genre tags on downloads from older versions</string>
+    <string name="local_repair_idle_body">The check reads your downloads, their folders and your liked songs. It writes nothing and makes no requests.</string>
+    <string name="local_repair_scanning_body">Nothing is written while it checks.</string>
+    <string name="local_repair_nothing_title">Nothing to repair</string>
+    <string name="local_repair_nothing_body">Every download has its tags, and every liked song has a title.</string>
+    <string name="local_repair_check_again">Check again</string>
+    <string name="local_repair_review">Review and repair</string>
+    <string name="local_repair_open">Check downloads</string>
+    <string name="local_repair_banner_body">Flow can fill them in from what it knows about each one, and shows every change before it makes it.</string>
+    <string name="local_repair_two_parts">%1$s, %2$s</string>
+    <string name="local_repair_tier_adopt_title">Free fixes</string>
+    <string name="local_repair_tier_lookup_title">Look up missing titles</string>
+    <string name="local_repair_tier_retag_title">Write missing tags</string>
+    <string name="local_repair_tier_redownload_title">Download again</string>
+    <string name="local_repair_tier_adopt_running">Recording files and filling liked songs</string>
+    <string name="local_repair_tier_lookup_running">Looking up missing titles</string>
+    <string name="local_repair_tier_retag_running">Writing tags</string>
+    <string name="local_repair_tier_redownload_running">Queueing downloads</string>
+    <string name="local_repair_notification_title">Repairing downloads</string>
+    <string name="local_repair_inventory_header">What Flow found</string>
+    <string name="local_repair_records_title">Download records</string>
+    <string name="local_repair_marked_title">Files with Flow\'s mark</string>
+    <string name="local_repair_described_title">Files a record names</string>
+    <string name="local_repair_orphans_title">Flow\'s files with no record</string>
+    <string name="local_repair_unresolved_title">Records whose file is gone</string>
+    <string name="local_repair_not_owned_title">Other files in the folders, left alone</string>
+    <string name="local_repair_untitled_likes_title">Liked songs without a title</string>
+    <string name="local_repair_skipped_header">Left out of tagging</string>
+    <string name="local_repair_skipped_unreadable">File won\'t open</string>
+    <string name="local_repair_finished_title">Repair finished</string>
+    <string name="local_repair_cancelled_title">Repair cancelled</string>
+    <string name="local_repair_cancelled_body">What was written before you cancelled stays written.</string>
+    <string name="local_repair_stopped_title">Repair stopped</string>
+    <string name="local_repair_stopped_body">It stopped before it finished. What was written stays written. Check again to see what is left.</string>
+    <string name="local_repair_dry_run_title">Dry run finished</string>
+    <string name="local_repair_dry_run_body">Every step ran except moving the checked copies into place. Nothing was kept or queued.</string>
+    <string name="local_repair_dry_run_option">Dry run (debug builds): every step except the final move</string>
+    <string name="local_repair_result_lookup">%1$d of %2$d found, %3$d requests</string>
+    <string name="local_repair_files_header">Files</string>
+    <string name="local_repair_files_footer">Failures first, up to 40 files.</string>
+    <string name="local_repair_file_tagged">Tagged</string>
+    <string name="local_repair_file_unchanged">Already had its tags</string>
+    <string name="local_repair_file_unsupported">Can\'t be tagged here</string>
+    <string name="local_repair_file_failed">Couldn\'t write, left unchanged</string>
+    <string name="local_repair_confirm_ownership">Flow only writes files it made: ones it has a download record for, or ones in its download folders that carry its mark or are audio with a video link in their comment. Your other files are left alone.</string>
     <string name="settings_artist_names_title">Artist names</string>
     <string name="settings_artist_names_summary">Artists spelled more than one way, and where each artist came from</string>
     <string name="local_names_intro">These artists are spelled more than one way, or came from different places. A name you pick only changes how Flow shows it. No file is changed.</string>
@@ -5912,13 +5949,73 @@
         <item quantity="one">%1$d tag differs from the file</item>
         <item quantity="other">%1$d tags differ from the file</item>
     </plurals>
-    <plurals name="local_repair_found_body">
-        <item quantity="one">%1$d download to repair</item>
-        <item quantity="other">%1$d downloads to repair</item>
+    <plurals name="local_repair_banner_title">
+        <item quantity="one">%1$d download is missing its tags</item>
+        <item quantity="other">%1$d downloads are missing their tags</item>
+    </plurals>
+    <plurals name="local_repair_found_header">
+        <item quantity="one">%1$d thing to repair</item>
+        <item quantity="other">%1$d things to repair</item>
+    </plurals>
+    <plurals name="local_repair_adopt_files">
+        <item quantity="one">%1$d file to record</item>
+        <item quantity="other">%1$d files to record</item>
+    </plurals>
+    <plurals name="local_repair_adopt_likes">
+        <item quantity="one">%1$d liked song to fill</item>
+        <item quantity="other">%1$d liked songs to fill</item>
+    </plurals>
+    <plurals name="local_repair_lookup_value">
+        <item quantity="one">%1$d song, at most %2$d requests</item>
+        <item quantity="other">%1$d songs, at most %2$d requests</item>
+    </plurals>
+    <plurals name="local_repair_retag_value">
+        <item quantity="one">%1$d download</item>
+        <item quantity="other">%1$d downloads</item>
+    </plurals>
+    <plurals name="local_repair_redownload_value">
+        <item quantity="one">%1$d broken download, about %2$s</item>
+        <item quantity="other">%1$d broken downloads, about %2$s</item>
+    </plurals>
+    <plurals name="local_repair_result_adopted">
+        <item quantity="one">%1$d file recorded</item>
+        <item quantity="other">%1$d files recorded</item>
+    </plurals>
+    <plurals name="local_repair_result_joined">
+        <item quantity="one">%1$d liked song filled</item>
+        <item quantity="other">%1$d liked songs filled</item>
+    </plurals>
+    <plurals name="local_repair_result_queued">
+        <item quantity="one">%1$d download queued</item>
+        <item quantity="other">%1$d downloads queued</item>
+    </plurals>
+    <plurals name="local_repair_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <plurals name="local_repair_confirm_title">
+        <item quantity="one">Repair %1$d thing?</item>
+        <item quantity="other">Repair %1$d things?</item>
+    </plurals>
+    <plurals name="local_repair_confirm_adopt">
+        <item quantity="one">Record %1$d file Flow made but has no record of. Free.</item>
+        <item quantity="other">Record %1$d files Flow made but has no record of. Free.</item>
+    </plurals>
+    <plurals name="local_repair_confirm_joined">
+        <item quantity="one">Fill %1$d liked song from its download. Free.</item>
+        <item quantity="other">Fill %1$d liked songs from their downloads. Free.</item>
+    </plurals>
+    <plurals name="local_repair_confirm_lookup">
+        <item quantity="one">Look up %1$d missing title, with at most %2$d requests to YouTube Music.</item>
+        <item quantity="other">Look up %1$d missing titles, with at most %2$d requests to YouTube Music.</item>
+    </plurals>
+    <plurals name="local_repair_confirm_redownload">
+        <item quantity="one">Also download %1$d broken download again: about %2$s, roughly %3$s at 1 MB/s. This fixes the file\'s bytes only, and replaces it.</item>
+        <item quantity="other">Also download %1$d broken downloads again: about %2$s, roughly %3$s at 1 MB/s. This fixes the files\' bytes only, and replaces them.</item>
     </plurals>
     <plurals name="local_repair_confirm_body">
-        <item quantity="one">Flow will check 1 download and rewrite its file to add the missing tags. A file it fails to write is left as it was.</item>
-        <item quantity="other">Flow will check %1$d downloads and rewrite each file to add the missing tags. A file it fails to write is left as it was.</item>
+        <item quantity="one">Write the missing tags to %1$d download, and to any the lookup names. Each file is copied, tagged and checked before it replaces the original. One that fails is left as it was.</item>
+        <item quantity="other">Write the missing tags to %1$d downloads, and to any the lookup names. Each file is copied, tagged and checked before it replaces the original. One that fails is left as it was.</item>
     </plurals>
     <plurals name="local_repair_confirm_kept">
         <item quantity="one">1 file already has some tags; Flow keeps them as they are.</item>

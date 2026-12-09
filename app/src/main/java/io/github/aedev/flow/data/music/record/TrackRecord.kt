@@ -94,9 +94,10 @@ data class TrackRecord(
 
     companion object {
         /**
-         * A record of what one source says, with absent values left out: a blank title or one that
-         * is only the id, a blank artist, a length of zero. An auto-generated "- Topic" channel's
-         * name is never more than a channel's name, whatever source carried it.
+         * A record of what one source says, with absent values left out: a blank title, one that is
+         * only the id or a lookup's stand-in, a blank or stand-in artist, a length of zero. An
+         * auto-generated "- Topic" channel's name is never more than a channel's name, whatever
+         * source carried it.
          */
         fun of(
             videoId: String,
@@ -110,7 +111,7 @@ data class TrackRecord(
                 videoId = videoId,
                 title = title?.takeIf { isKnownTitle(it, videoId) }?.let { TrackValue(it, confidence, atMs) },
                 artist =
-                    artist?.takeIf { it.isNotBlank() }?.let {
+                    artist?.takeIf { it.isNotBlank() && !isPlaceholderName(it) }?.let {
                         TrackValue(it, if (isTopicChannel(it)) TrackConfidence.CHANNEL else confidence, atMs)
                     },
                 durationSeconds = durationSeconds?.takeIf { it > 0 }?.let { TrackValue(it, confidence, atMs) },
@@ -118,14 +119,35 @@ data class TrackRecord(
     }
 }
 
-/** A title that says something: not null, not blank, and not only the song's id. */
+/**
+ * The stand-in a lookup that found nothing writes where a title belongs. It is never a song's
+ * name, so it never counts as one and is never kept as one (OMEGA 9.3).
+ */
+const val PLACEHOLDER_TITLE = "Unknown Title"
+
+/** The stand-ins a lookup that found nothing writes where an artist or a channel belongs. */
+const val PLACEHOLDER_ARTIST = "Unknown Artist"
+const val PLACEHOLDER_CHANNEL = "Unknown Channel"
+
+/** A title that says something: not null, not blank, not only the song's id, and not [PLACEHOLDER_TITLE]. */
 fun isKnownTitle(
     title: String?,
     videoId: String,
-): Boolean = !title.isNullOrBlank() && title.trim() != videoId
+): Boolean = !title.isNullOrBlank() && title.trim().let { it != videoId && !it.equals(PLACEHOLDER_TITLE, ignoreCase = true) }
 
-/** An artist that names who made the song: not blank, and not an auto-generated "- Topic" channel's name. */
-fun isKnownArtist(artist: String?): Boolean = !artist.isNullOrBlank() && !isTopicChannel(artist)
+/**
+ * An artist that names who made the song: not blank, not an auto-generated "- Topic" channel's
+ * name, and not a lookup's stand-in.
+ */
+fun isKnownArtist(artist: String?): Boolean = !artist.isNullOrBlank() && !isTopicChannel(artist) && !isPlaceholderName(artist)
+
+/** Whether [name] is one of the stand-ins a lookup writes where it found no name. */
+fun isPlaceholderName(name: String): Boolean =
+    name.trim().let {
+        it.equals(PLACEHOLDER_TITLE, ignoreCase = true) ||
+            it.equals(PLACEHOLDER_ARTIST, ignoreCase = true) ||
+            it.equals(PLACEHOLDER_CHANNEL, ignoreCase = true)
+    }
 
 /**
  * The record state of a song from its title, artist and length. Null and blank count as absent,

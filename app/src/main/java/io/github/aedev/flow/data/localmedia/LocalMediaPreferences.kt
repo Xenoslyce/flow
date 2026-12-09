@@ -50,6 +50,7 @@ class LocalMediaPreferences
             val VIDEOS_AS_GRID = booleanPreferencesKey("videos_as_grid")
             val PINNED_ARTIST_NAMES = stringSetPreferencesKey("pinned_artist_names")
             val REVIEWED_ARTISTS = stringSetPreferencesKey("reviewed_artists")
+            val REPAIR_BANNER_DISMISSED_AT = intPreferencesKey("repair_banner_dismissed_at")
         }
 
         val settings: Flow<LocalMediaSettings> =
@@ -69,6 +70,14 @@ class LocalMediaPreferences
                         reviewedArtists = prefs[Keys.REVIEWED_ARTISTS].orEmpty(),
                     )
                 }.distinctUntilChanged()
+
+        /** How many untagged downloads the repair banner showed when it was dismissed; 0 when never dismissed. */
+        val repairBannerDismissedAt: Flow<Int> =
+            context.localMediaStore.data
+                .map { it[Keys.REPAIR_BANNER_DISMISSED_AT] ?: 0 }
+                .distinctUntilChanged()
+
+        suspend fun dismissRepairBanner(count: Int) = context.localMediaStore.edit { it[Keys.REPAIR_BANNER_DISMISSED_AT] = count }
 
         suspend fun setHideAppAudio(hide: Boolean) = context.localMediaStore.edit { it[Keys.HIDE_APP_AUDIO] = hide }
 

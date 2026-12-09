@@ -78,6 +78,8 @@ fun LocalMediaScreen(
     onPlayMusic: (tracks: List<MusicTrack>, startIndex: Int, shuffle: Boolean) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Opens the download repair page, from the banner and the empty music list. */
+    onOpenTagRepair: () -> Unit = {},
     /** Opens an artist at its own page; null keeps the browser's own artist pane. */
     onOpenArtistPage: ((String) -> Unit)? = null,
     /** Opens an album at its own page; null keeps the browser's own album pane. */
@@ -89,6 +91,7 @@ fun LocalMediaScreen(
     val state = remember(builtState, chosen) { builtState.withMusicQuery(chosen) }
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val search by viewModel.searchState.collectAsStateWithLifecycle()
+    val untaggedDownloads by viewModel.untaggedDownloads.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val quickActions = sharedQuickActionsViewModel()
@@ -243,6 +246,7 @@ fun LocalMediaScreen(
             onOpenAlbum = onOpenAlbumPage ?: viewModel::openAlbum,
             onOpenGenre = viewModel::openGenre,
             onManageHidden = onOpenSettings,
+            onOpenTagRepair = onOpenTagRepair,
         )
 
     Scaffold(
@@ -339,12 +343,26 @@ fun LocalMediaScreen(
 
                         else -> {
                             val banner: (@Composable () -> Unit)? =
-                                if (isVideos &&
-                                    access == MediaAccess.PARTIAL
-                                ) {
-                                    ({ PartialAccessBanner(onManage = askForAccess) })
-                                } else {
-                                    null
+                                when {
+                                    isVideos && access == MediaAccess.PARTIAL -> {
+                                        ({ PartialAccessBanner(onManage = askForAccess) })
+                                    }
+
+                                    !isVideos && untaggedDownloads > 0 -> {
+                                        (
+                                            {
+                                                RepairDownloadsBanner(
+                                                    count = untaggedDownloads,
+                                                    onReview = onOpenTagRepair,
+                                                    onDismiss = viewModel::dismissRepairBanner,
+                                                )
+                                            }
+                                        )
+                                    }
+
+                                    else -> {
+                                        null
+                                    }
                                 }
                             val content: @Composable () -> Unit = {
                                 LocalMediaContent(

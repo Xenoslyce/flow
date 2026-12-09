@@ -184,6 +184,20 @@ private fun DownloadedTrack.toEntry(liked: Boolean): LocalMusicEntry =
         liked = liked,
     )
 
+/**
+ * How many device songs are Flow downloads whose file names no artist of its own: neither the file,
+ * its sidecar nor MediaStore gave one (OMEGA 9.14). Matched to downloads by file name and size, the
+ * way the lists join them.
+ */
+internal fun untaggedDownloadCount(
+    music: List<LocalMediaItem>,
+    downloads: List<DownloadedTrack>,
+): Int {
+    if (downloads.isEmpty()) return 0
+    val keys = downloads.mapNotNullTo(HashSet()) { it.fileKey() }
+    return music.count { it.artist.isBlank() && it.fileKey() in keys }
+}
+
 private fun LocalMediaItem.fileKey(): String = "${fileName.lowercase()}:$sizeBytes"
 
 private fun DownloadedTrack.fileKey(): String? {

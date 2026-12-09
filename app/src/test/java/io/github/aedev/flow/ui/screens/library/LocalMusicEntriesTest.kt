@@ -148,4 +148,18 @@ class LocalMusicEntriesTest {
 
         assertThat(shown.map { it.title }).containsExactly("Ábaco", "Mango", "#Rich", "The Weeknd Song", "zebra").inOrder()
     }
+
+    @Test
+    fun `only downloads the index found no artist in count as untagged`() {
+        val music =
+            listOf(
+                song(1, "Untagged download", fileName = "a.m4a", artist = ""),
+                song(2, "Tagged download", fileName = "b.m4a"),
+                song(3, "Untagged device song", fileName = "c.m4a", artist = ""),
+            )
+        val downloads = listOf(download("a", "A", "a.m4a"), download("b", "B", "b.m4a"))
+
+        assertThat(untaggedDownloadCount(music, downloads)).isEqualTo(1)
+        assertThat(untaggedDownloadCount(music, emptyList())).isEqualTo(0)
+    }
 }

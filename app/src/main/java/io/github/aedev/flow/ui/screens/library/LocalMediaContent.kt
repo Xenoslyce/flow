@@ -29,6 +29,7 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -74,6 +75,7 @@ internal class LocalContentActions(
     val onOpenAlbum: (String) -> Unit,
     val onOpenGenre: (String) -> Unit,
     val onManageHidden: () -> Unit,
+    val onOpenTagRepair: () -> Unit = {},
 )
 
 /**
@@ -189,6 +191,18 @@ internal fun LocalMediaContent(
                                 subtitle = if (noSongs) stringResource(R.string.local_media_empty_body) else null,
                                 icon = if (noSongs) Icons.Outlined.MusicNote else Icons.Outlined.SearchOff,
                                 modifier = Modifier.padding(top = 48.dp),
+                                action =
+                                    if (noSongs) {
+                                        (
+                                            {
+                                                TextButton(
+                                                    onClick = actions.onOpenTagRepair,
+                                                ) { Text(stringResource(R.string.local_repair_open)) }
+                                            }
+                                        )
+                                    } else {
+                                        null
+                                    },
                             )
                         }
                     }

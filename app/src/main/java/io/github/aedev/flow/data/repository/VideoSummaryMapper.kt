@@ -1,6 +1,8 @@
 package io.github.aedev.flow.data.repository
 
 import io.github.aedev.flow.data.model.Video
+import io.github.aedev.flow.data.music.record.PLACEHOLDER_CHANNEL
+import io.github.aedev.flow.data.music.record.PLACEHOLDER_TITLE
 import io.github.aedev.flow.innertube.models.response.PlayerResponse
 import io.github.aedev.flow.innertube.models.response.WatchMetadataResponse
 import io.github.aedev.flow.utils.ThumbnailUrlResolver
@@ -33,8 +35,8 @@ internal object VideoSummaryMapper {
         val avatar = watch?.channelAvatarUrl()?.takeIf { it.isNotBlank() }
         return Video(
             id = videoId,
-            title = details.title?.takeIf { it.isNotBlank() } ?: "Unknown Title",
-            channelName = details.author?.takeIf { it.isNotBlank() } ?: "Unknown Channel",
+            title = details.title?.takeIf { it.isNotBlank() } ?: PLACEHOLDER_TITLE,
+            channelName = details.author?.takeIf { it.isNotBlank() } ?: PLACEHOLDER_CHANNEL,
             channelId = details.channelId,
             thumbnailUrl = ThumbnailUrlResolver.normalizeVideoThumbnail(videoId, thumbnail),
             duration = details.lengthSeconds.toIntOrNull() ?: 0,

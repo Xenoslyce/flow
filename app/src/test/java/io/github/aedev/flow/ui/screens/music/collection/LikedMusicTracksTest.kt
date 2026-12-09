@@ -32,4 +32,26 @@ class LikedMusicTracksTest {
 
         assertThat(tracks.single().title).isEqualTo("Song A")
     }
+
+    @Test
+    fun `a downloaded song fills what its like lacks and keeps what it has`() {
+        val liked =
+            listOf(
+                LikedVideoInfo("a", "Unknown Title", "ta", "Unknown Channel", likedAt = 2L, isMusic = true),
+                LikedVideoInfo("b", "Song B", "tb", "Artist B", likedAt = 1L, isMusic = true),
+            )
+        val downloaded =
+            mapOf(
+                "a" to MusicTrack(videoId = "a", title = "Real A", artist = "Real Artist", thumbnailUrl = "", duration = 210),
+                "b" to MusicTrack(videoId = "b", title = "Other B", artist = "Other Artist", thumbnailUrl = "", duration = 99),
+            )
+
+        val tracks = likedMusicTracks(liked, emptyList(), downloaded)
+
+        assertThat(tracks[0].title).isEqualTo("Real A")
+        assertThat(tracks[0].artist).isEqualTo("Real Artist")
+        assertThat(tracks[0].duration).isEqualTo(210)
+        assertThat(tracks[1].title).isEqualTo("Song B")
+        assertThat(tracks[1].artist).isEqualTo("Artist B")
+    }
 }

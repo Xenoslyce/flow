@@ -5,7 +5,6 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
-import io.github.aedev.flow.data.local.dao.DownloadDao
 import io.github.aedev.flow.data.local.entity.DownloadItemStatus
 import io.github.aedev.flow.data.local.entity.DownloadWithItems
 import io.github.aedev.flow.data.music.record.isKnownArtist
@@ -62,16 +61,17 @@ enum class RepairSkip {
 
     /** The record points at a file that is no longer there. */
     FILE_MISSING,
+
+    /** The file is there but carries no tags and does not open as audio or video. */
+    UNREADABLE,
 }
 
-/** One dry run: every candidate with its plan, and how many records were left out and why. */
-data class RepairScan(
-    val records: Int,
-    val candidates: List<DownloadRepairCandidate>,
-    val skipped: Map<RepairSkip, Int>,
-) {
-    /** The candidates a confirmed run writes, in the order it writes them. */
-    val toWrite: List<DownloadRepairCandidate> get() = candidates.filter { it.willWrite }
+/** Why a record cannot be repaired as a plain file, or null when it can. */
+internal fun repairSkipOf(row: DownloadWithItems): RepairSkip? {
+    if (row.overallStatus != DownloadItemStatus.COMPLETED) return RepairSkip.UNFINISHED
+    val item = row.items.singleOrNull() ?: return RepairSkip.SEVERAL_FILES
+    if (DownloadFiles.isDocument(item.filePath)) return RepairSkip.PICKED_FOLDER
+    return null
 }
 
 /**
@@ -87,47 +87,35 @@ val DownloadRepairCandidate.willWrite: Boolean
             )
 
 /**
- * Reads every download once and says what a repair would change. Nothing is written here, so the
- * viewer sees the full count before agreeing to anything.
+ * Plans the tags one download is missing. [DownloadRepairPlanner] runs it over every download for
+ * the repair page; the song menu's tag write runs it for one.
  */
 @Singleton
 class DownloadTagRepairStore
     @Inject
     constructor(
-        private val downloadDao: DownloadDao,
         private val tagReader: DownloadTagReader,
         private val enricher: DownloadMetadataEnricher,
     ) {
-        suspend fun scan(): RepairScan {
-            val rows = downloadDao.getAllDownloadsWithItemsOnce().filterNot { it.download.videoId.startsWith(RECOVERED_PREFIX) }
-            val skipped = mutableMapOf<RepairSkip, Int>()
-            val candidates =
-                rows.mapNotNull { row ->
-                    coroutineContext.ensureActive()
-                    val skip = skipOf(row)
-                    if (skip != null) {
-                        skipped[skip] = (skipped[skip] ?: 0) + 1
-                        return@mapNotNull null
-                    }
-                    inspect(row) ?: run {
-                        skipped[RepairSkip.FILE_MISSING] = (skipped[RepairSkip.FILE_MISSING] ?: 0) + 1
-                        null
-                    }
-                }
-            return RepairScan(records = rows.size, candidates = candidates, skipped = skipped)
-        }
-
-        /** The one file of a finished download with a record, read and planned; null when the file is gone. */
-        suspend fun inspect(row: DownloadWithItems): DownloadRepairCandidate? {
+        /**
+         * The one file of a finished download with a record, read and planned; null when the file is
+         * gone. Only a row that knows neither a title nor an artist asks the saved watch page, and
+         * only when [lookUp]: the repair page's check never asks, so counting costs no request. Its
+         * lookup tier fills such rows first (OMEGA 9.4).
+         */
+        suspend fun inspect(
+            row: DownloadWithItems,
+            lookUp: Boolean = true,
+            embeddedOf: suspend (File) -> EmbeddedTags? = { readTags(it) },
+        ): DownloadRepairCandidate? {
             val item = row.items.singleOrNull() ?: return null
             val file = File(item.filePath)
             if (!file.isFile) return null
-            val embedded = DownloadSidecar.read(file) ?: tagReader.read(Uri.fromFile(file)) ?: emptyTags()
+            val embedded = embeddedOf(file) ?: emptyTags()
             val legacy = LegacyDownloadRequest.from(row)
-            // The record comes first. Only a row that knows neither a title nor an artist asks the
-            // saved watch page; one that does not load leaves the row as it is, then the file name.
+            // The record comes first; a lookup that does not load leaves the row as it is, then the file name.
             val stored =
-                legacy.tags.takeIf { isKnownTitle(it.title, it.videoId) || isKnownArtist(it.displayArtist()) }
+                legacy.tags.takeIf { !lookUp || isKnownTitle(it.title, it.videoId) || isKnownArtist(it.displayArtist()) }
                     ?: runCatching { enricher.enrich(legacy).tags }.getOrNull()
                     ?: legacy.tags
             val plan =
@@ -142,13 +130,8 @@ class DownloadTagRepairStore
             return DownloadRepairCandidate(row = row, file = file, plan = plan, keptFields = keptFields(embedded), embedded = embedded)
         }
 
-        /** Why a record cannot be repaired as a plain file, or null when it can. */
-        private fun skipOf(row: DownloadWithItems): RepairSkip? {
-            if (row.overallStatus != DownloadItemStatus.COMPLETED) return RepairSkip.UNFINISHED
-            val item = row.items.singleOrNull() ?: return RepairSkip.SEVERAL_FILES
-            if (DownloadFiles.isDocument(item.filePath)) return RepairSkip.PICKED_FOLDER
-            return null
-        }
+        /** What a file carries now: its sidecar, else its own tags; null when it carries none. */
+        suspend fun readTags(file: File): EmbeddedTags? = DownloadSidecar.read(file) ?: tagReader.read(Uri.fromFile(file))
 
         private fun emptyTags() = EmbeddedTags(flow = null, title = null, artist = null, album = null, cover = null)
 
@@ -164,11 +147,13 @@ class DownloadTagRepairStore
                 if (tags.genre != null) add(DownloadTagField.GENRE)
                 if (tags.releaseDate != null) add(DownloadTagField.RELEASE_DATE)
             }
-
-        private companion object {
-            const val RECOVERED_PREFIX = "recovered_"
-        }
     }
+
+/** One file a repair pass reached, and what became of it, for the page's per-file summary. */
+data class RepairFileResult(
+    val name: String,
+    val outcome: TagWriteOutcome,
+)
 
 /** What one bounded repair pass did. */
 data class RepairRunResult(
@@ -177,6 +162,7 @@ data class RepairRunResult(
     val unchanged: Int,
     val unsupported: Int,
     val failed: Int,
+    val files: List<RepairFileResult> = emptyList(),
 ) {
     val written: Int get() = tagged
 
@@ -200,34 +186,40 @@ class DownloadTagRepairer
     ) {
         suspend fun repair(
             candidates: List<DownloadRepairCandidate>,
+            dryRun: Boolean = false,
             onProgress: suspend (done: Int, total: Int) -> Unit,
         ): RepairRunResult {
             val targets = candidates.filter { it.willWrite }.take(MAX_FILES)
-            var tagged = 0
-            var unchanged = 0
-            var unsupported = 0
-            var failed = 0
+            val files = ArrayList<RepairFileResult>(targets.size)
             targets.forEachIndexed { index, candidate ->
                 coroutineContext.ensureActive()
-                when (write(candidate, candidate.plan.writes)) {
-                    TagWriteOutcome.TAGGED -> tagged++
-                    TagWriteOutcome.NOTHING_TO_DO -> unchanged++
-                    TagWriteOutcome.UNSUPPORTED -> unsupported++
-                    TagWriteOutcome.FAILED -> failed++
-                }
+                files += RepairFileResult(candidate.file.name, write(candidate, candidate.plan.writes, dryRun))
                 onProgress(index + 1, targets.size)
             }
-            return RepairRunResult(total = targets.size, tagged = tagged, unchanged = unchanged, unsupported = unsupported, failed = failed)
+            return RepairRunResult(
+                total = targets.size,
+                tagged = files.count { it.outcome == TagWriteOutcome.TAGGED },
+                unchanged = files.count { it.outcome == TagWriteOutcome.NOTHING_TO_DO },
+                unsupported = files.count { it.outcome == TagWriteOutcome.UNSUPPORTED },
+                failed = files.count { it.outcome == TagWriteOutcome.FAILED },
+                files = files,
+            )
         }
 
         /**
-         * Writes [fields] into one file through the same path the pass uses: a tagged copy beside it,
-         * read back and played through before it replaces the original, or a sidecar for a container
-         * that cannot carry tags. The media index is told once the file changed.
+         * Writes [fields] into one file through the same path the pass uses: a tagged copy in the same
+         * folder, read back and played through before it is moved over the original, or a sidecar for
+         * a container that cannot carry tags. The media index is told about that one file, so the
+         * library reads it again without indexing everything (OMEGA 9.12, 9.15).
+         *
+         * A process killed before the move leaves the original as it was and a stray copy, which the
+         * next write of that file replaces; the move itself is one rename on the same file system.
+         * [dryRun] does everything but the move: the checked copy is deleted and no sidecar is written.
          */
         suspend fun write(
             candidate: DownloadRepairCandidate,
             fields: RepairFields,
+            dryRun: Boolean = false,
         ): TagWriteOutcome =
             withContext(Dispatchers.IO) {
                 if (fields.isEmpty()) return@withContext TagWriteOutcome.NOTHING_TO_DO
@@ -245,7 +237,7 @@ class DownloadTagRepairer
                     }
                 val tags = TagRepair(fields).merge(base)
                 if (!DownloadSidecar.isEmbeddable(file)) {
-                    return@withContext sidecar(file, tags)
+                    return@withContext if (dryRun) TagWriteOutcome.TAGGED else sidecar(file, tags)
                 }
                 val copy = stagedCopyOf(file)
                 try {
@@ -262,6 +254,7 @@ class DownloadTagRepairer
                         Log.w(TAG, "${candidate.row.download.videoId}: repaired copy did not play")
                         return@withContext TagWriteOutcome.FAILED
                     }
+                    if (dryRun) return@withContext TagWriteOutcome.TAGGED
                     if (!copy.renameTo(file)) return@withContext TagWriteOutcome.FAILED
                     MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), null, null)
                     TagWriteOutcome.TAGGED
@@ -275,13 +268,19 @@ class DownloadTagRepairer
                 }
             }
 
-        /** A container the app cannot tag is covered by a sidecar file beside it, written atomically. */
+        /**
+         * A container the app cannot tag is covered by a sidecar file beside it, written atomically.
+         * The media file's date is touched and the index told, so the library sees the change and
+         * reads that file again with its sidecar.
+         */
         private fun sidecar(
             file: File,
             tags: io.github.aedev.flow.data.video.downloader.tags.DownloadTags,
         ): TagWriteOutcome =
             try {
                 DownloadSidecar.write(file, tags)
+                file.setLastModified(System.currentTimeMillis())
+                MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), null, null)
                 TagWriteOutcome.TAGGED
             } catch (e: IOException) {
                 Log.w(TAG, "${file.name}: sidecar not written", e)

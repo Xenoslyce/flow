@@ -144,6 +144,23 @@ class LocalMediaViewModel
             }.flowOn(Dispatchers.Default)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SHARING_TIMEOUT_MS), LocalMediaUiState())
 
+        /**
+         * Flow downloads the index found no artist in, for the banner that offers the repair page;
+         * 0 while it is dismissed for at least that many (OMEGA 9.14).
+         */
+        val untaggedDownloads: StateFlow<Int> =
+            combine(sources, preferences.repairBannerDismissedAt) { (library, tracks, _), dismissed ->
+                untaggedDownloadCount(library.music, tracks).takeIf { it > dismissed } ?: 0
+            }.distinctUntilChanged()
+                .flowOn(Dispatchers.Default)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SHARING_TIMEOUT_MS), 0)
+
+        /** Hides the banner until more untagged downloads turn up than it showed. */
+        fun dismissRepairBanner() {
+            val count = untaggedDownloads.value
+            if (count > 0) viewModelScope.launch { preferences.dismissRepairBanner(count) }
+        }
+
         /** The music search: settled, cancelled per keystroke and matched off the main thread. */
         val searchState: StateFlow<LocalSearchState> =
             localSearchStates(

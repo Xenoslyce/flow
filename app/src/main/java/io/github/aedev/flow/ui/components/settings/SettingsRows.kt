@@ -151,6 +151,13 @@ fun SettingsGroupScope.info(
     icon: ImageVector? = null,
 ) = row(key) { shape -> InfoRow(title, value, icon, shape) }
 
+/** [info] whose title and value are read inside the row, from resources or a count. */
+fun SettingsGroupScope.info(
+    key: String,
+    title: @Composable () -> String,
+    value: @Composable () -> String?,
+) = row(key) { shape -> InfoRow(title(), value(), icon = null, shape = shape) }
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun InfoRow(

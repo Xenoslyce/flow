@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.aedev.flow.data.music.model.isTopicChannel
+import io.github.aedev.flow.data.music.record.isKnownTitle
+import io.github.aedev.flow.data.music.record.isPlaceholderName
 import io.github.aedev.flow.data.profile.StoreScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -282,15 +284,11 @@ data class LikedVideoInfo(
      */
     fun keepingDetailsOf(stored: LikedVideoInfo): LikedVideoInfo =
         copy(
-            title = stored.title.takeUnless { it.isBlank() || it == videoId } ?: title,
+            title = stored.title.takeIf { isKnownTitle(it, videoId) } ?: title,
             thumbnail = thumbnail.ifBlank { stored.thumbnail },
             channelName =
-                stored.channelName.takeUnless {
-                    it.isBlank() ||
-                        isTopicChannel(
-                            it,
-                        )
-                } ?: channelName.ifBlank { stored.channelName },
+                stored.channelName.takeUnless { it.isBlank() || isTopicChannel(it) || isPlaceholderName(it) }
+                    ?: channelName.ifBlank { stored.channelName },
             channelId = channelId?.takeIf(String::isNotBlank) ?: stored.channelId,
             durationSeconds = durationSeconds.takeIf { it > 0 } ?: stored.durationSeconds,
         )

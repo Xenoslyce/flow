@@ -208,6 +208,17 @@ class VideoDownloadManager
                 hasTreeAccess = { DownloadFiles.hasTreeAccess(context, it) },
             )
 
+        /**
+         * Every folder a download is saved in when none was picked, for audio and video, plus the
+         * Movies folder, which is read even where it cannot be written. The repair page looks here.
+         */
+        fun downloadRoots(): List<File> =
+            (
+                defaultDirectories(DownloadFileType.AUDIO) +
+                    defaultDirectories(DownloadFileType.VIDEO) +
+                    listOfNotNull(publicDirectory(Environment.DIRECTORY_MOVIES, VIDEO_DIR))
+            ).distinctBy { it.absolutePath }
+
         private fun defaultDirectories(fileType: DownloadFileType): List<File> =
             buildList {
                 if (fileType == DownloadFileType.AUDIO) {

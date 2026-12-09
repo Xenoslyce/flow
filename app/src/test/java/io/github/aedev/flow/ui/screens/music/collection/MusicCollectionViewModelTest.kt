@@ -14,6 +14,7 @@ import io.github.aedev.flow.data.local.entity.PlaylistEntity
 import io.github.aedev.flow.data.local.entity.PlaylistVideoCrossRef
 import io.github.aedev.flow.data.model.PlaylistInfo
 import io.github.aedev.flow.data.model.Video
+import io.github.aedev.flow.data.music.DownloadManager
 import io.github.aedev.flow.data.music.YouTubeMusicService
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.PlaylistDetails
@@ -52,6 +53,8 @@ class MusicCollectionViewModelTest {
     private val likes = mockk<LikedVideosRepository>(relaxed = true)
     private val musicLibrary = mockk<MusicLibrary>(relaxed = true)
     private val likedMedia = mockk<LikedMediaUseCase>(relaxed = true)
+    private val downloadedSongs =
+        mockk<DownloadManager>(relaxed = true).also { every { it.downloadedTracks } returns flowOf(emptyList()) }
     private val syncState = mockk<SavedPlaylistSyncStore>(relaxed = true).also { coEvery { it.syncedAt(any()) } returns null }
     private val collections =
         mockk<DownloadedCollections>(relaxed = true).also {
@@ -94,7 +97,7 @@ class MusicCollectionViewModelTest {
         mockk(relaxed = true),
         likes,
         musicLibrary,
-        mockk(relaxed = true),
+        downloadedSongs,
         likedMedia,
         mockk(relaxed = true),
         mockk(relaxed = true),

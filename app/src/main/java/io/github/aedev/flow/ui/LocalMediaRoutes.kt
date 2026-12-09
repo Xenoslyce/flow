@@ -56,6 +56,9 @@ internal fun NavGraphBuilder.localMediaRoutes(
                 onOpenSettings = {
                     navController.navigate("settings?target=${SettingsTarget(SettingsDestination.LOCAL_MEDIA).encode()}")
                 },
+                onOpenTagRepair = {
+                    navController.navigate("settings?target=${SettingsTarget(SettingsDestination.TAG_REPAIR).encode()}")
+                },
             )
         }
     }

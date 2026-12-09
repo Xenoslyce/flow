@@ -10,24 +10,19 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.engagement.LikedMediaUseCase
-import io.github.aedev.flow.data.local.LikedVideoInfo
 import io.github.aedev.flow.data.local.LikedVideosRepository
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.PlaylistRepository
 import io.github.aedev.flow.data.local.SavedPlaylistSyncStore
-import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.model.PlaylistInfo
-import io.github.aedev.flow.data.model.withDetailsOf
+import io.github.aedev.flow.data.music.DownloadManager
 import io.github.aedev.flow.data.music.YouTubeMusicService
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.PlaylistDetails
-import io.github.aedev.flow.data.music.model.isTopicChannel
-import io.github.aedev.flow.data.newmusic.InnertubeMusicService
 import io.github.aedev.flow.data.playlist.PlaylistFileCodec
 import io.github.aedev.flow.data.playlist.PlaylistTransfer
 import io.github.aedev.flow.data.recommendation.music.DailyMixStore
 import io.github.aedev.flow.data.recommendation.music.graph.MusicGraphStore
-import io.github.aedev.flow.data.repository.YouTubeRepository
 import io.github.aedev.flow.data.video.BackgroundDownloadQueuer
 import io.github.aedev.flow.data.video.downloader.collection.DownloadedCollections
 import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionUndo
@@ -36,7 +31,6 @@ import io.github.aedev.flow.ui.screens.music.saveMusicCollection
 import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -45,11 +39,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import io.github.aedev.flow.data.music.PlaylistRepository as MusicLibrary
@@ -58,10 +52,6 @@ private const val REMOTE_TIMEOUT_MS = 12_000L
 private const val TAG = "MusicCollectionVM"
 private const val MAX_PAGES = 60
 private const val SHARING_TIMEOUT_MS = 5_000L
-private const val ENRICHMENT_BATCH = 100
-
-/** Watch-page fallbacks per batch when the music queue returns nothing for it. */
-private const val ENRICHMENT_FALLBACKS = 5
 
 /**
  * One album or playlist page. Each page has its own instance, keyed by the route's id, so Back
@@ -79,7 +69,7 @@ class MusicCollectionViewModel
         private val musicGraph: MusicGraphStore,
         private val likes: LikedVideosRepository,
         private val musicLibrary: MusicLibrary,
-        private val youTubeRepository: YouTubeRepository,
+        private val downloadedSongs: DownloadManager,
         private val likedMedia: LikedMediaUseCase,
         private val preferences: PlayerPreferences,
         private val transfer: PlaylistTransfer,
@@ -120,8 +110,6 @@ class MusicCollectionViewModel
         private var loadJob: Job? = null
         private var moreJob: Job? = null
         private var graphRecorded = false
-        private val attemptedEnrichment = HashSet<String>()
-        private val enrichSemaphore = Semaphore(1)
 
         internal val downloads = MusicCollectionDownloads(viewModelScope, collectionId, queuer, collections, _messages::send)
 
@@ -393,64 +381,23 @@ class MusicCollectionViewModel
         /** Liked music, live: newest like first, with the details the favorites store kept. */
         private suspend fun observeLiked() {
             val title = context.getString(R.string.liked_music_playlist)
-            coroutineScope {
-                // Enrichment runs behind the list; closing the page cancels it with the load.
-                launch(PerformanceDispatcher.networkIO) { enrichMissingLikes() }
-                combine(likes.getLikedMusicFlow(), musicLibrary.favorites) { liked, favorites ->
-                    val tracks = likedMusicTracks(liked, favorites)
-                    PlaylistDetails(
-                        id = collectionId,
-                        title = title,
-                        thumbnailUrl = tracks.firstOrNull()?.thumbnailUrl.orEmpty(),
-                        author = "",
-                        trackCount = tracks.size,
-                        tracks = tracks,
-                    ) to liked.associate { it.videoId to it.likedAt }
-                }.collect { (details, likedAt) ->
-                    _state.update { it.copy(kind = MusicCollectionKind.LIKED, details = details, addedAt = likedAt, isLoading = false) }
-                }
+            // No sweep here: a row missing its title is asked about while it is on screen, and the
+            // whole library only from the repair page's one confirmed action (OMEGA 9.5, 9.7).
+            val downloaded = downloadedSongs.downloadedTracks.map { list -> list.associate { it.track.videoId to it.track } }
+            combine(likes.getLikedMusicFlow(), musicLibrary.favorites, downloaded.onStart { emit(emptyMap()) }) { liked, favorites, rows ->
+                val tracks = likedMusicTracks(liked, favorites, rows)
+                PlaylistDetails(
+                    id = collectionId,
+                    title = title,
+                    thumbnailUrl = tracks.firstOrNull()?.thumbnailUrl.orEmpty(),
+                    author = "",
+                    trackCount = tracks.size,
+                    tracks = tracks,
+                ) to liked.associate { it.videoId to it.likedAt }
+            }.collect { (details, likedAt) ->
+                _state.update { it.copy(kind = MusicCollectionKind.LIKED, details = details, addedAt = likedAt, isLoading = false) }
             }
         }
-
-        /**
-         * A like saved before it carried a title, artist or length gets what YouTube Music reports.
-         * The queue endpoint answers for a whole batch of ids at once, so a library of old likes
-         * fills in a few requests rather than one watch page each; anything it does not return is
-         * left for the next visit rather than retried in a loop.
-         */
-        private suspend fun enrichMissingLikes() {
-            if (!enrichSemaphore.tryAcquire()) return
-            try {
-                while (true) {
-                    val missing =
-                        likes
-                            .getLikedMusicFlow()
-                            .first()
-                            .filter { !LocalMediaIds.isLocal(it.videoId) && it.needsDetails() && it.videoId !in attemptedEnrichment }
-                            .take(ENRICHMENT_BATCH)
-                    if (missing.isEmpty()) return
-                    attemptedEnrichment.addAll(missing.map { it.videoId })
-                    val tracks = InnertubeMusicService.fetchQueue(videoIds = missing.map { it.videoId }).associateBy { it.videoId }
-                    val updates = mutableListOf<LikedVideoInfo>()
-                    missing.forEach { like ->
-                        val track = tracks[like.videoId] ?: return@forEach
-                        val enriched = like.withDetailsOf(track)
-                        if (enriched != like) updates += enriched
-                    }
-                    // Music videos do not come back as songs; the watch page fills a few of them per batch.
-                    missing.filter { it.videoId !in tracks }.take(ENRICHMENT_FALLBACKS).forEach { like ->
-                        val video = runCatching { youTubeRepository.getVideo(like.videoId) }.getOrNull() ?: return@forEach
-                        updates += like.withDetailsOf(video)
-                    }
-                    likes.updateDetails(updates)
-                }
-            } finally {
-                enrichSemaphore.release()
-            }
-        }
-
-        private fun LikedVideoInfo.needsDetails(): Boolean =
-            title.isBlank() || title == videoId || channelName.isBlank() || isTopicChannel(channelName) || durationSeconds <= 0
 
         /** A playlist saved only to Videos opens from YouTube here, and saving it moves it to Music. */
         private suspend fun loadStoredOrRemote() {

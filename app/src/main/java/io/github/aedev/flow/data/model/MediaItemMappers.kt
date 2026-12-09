@@ -4,6 +4,9 @@ import io.github.aedev.flow.data.local.LikedVideoInfo
 import io.github.aedev.flow.data.local.VideoHistoryEntry
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.isTopicChannel
+import io.github.aedev.flow.data.music.record.isKnownArtist
+import io.github.aedev.flow.data.music.record.isKnownTitle
+import io.github.aedev.flow.data.music.record.isPlaceholderName
 
 private const val MILLIS_PER_SECOND = 1000L
 
@@ -41,24 +44,33 @@ fun LikedVideoInfo.toMusicTrack(): MusicTrack =
         channelId = channelId.orEmpty(),
     )
 
-/** This like with what YouTube reports for the video, keeping any title or picture it already had. */
+/**
+ * This like filled from what YouTube Music said about it. A lookup's stand-in ("Unknown Title") is
+ * not a value: it never replaces anything and is never kept, so a failed lookup leaves the like
+ * as missing, and asked again, rather than saved as if it had a name (OMEGA 9.3).
+ */
 fun LikedVideoInfo.withDetailsOf(track: MusicTrack): LikedVideoInfo =
     copy(
-        title = title.takeUnless { it.isBlank() || it == videoId } ?: track.title,
+        title = title.takeIf { isKnownTitle(it, videoId) } ?: track.title.takeIf { isKnownTitle(it, videoId) } ?: title,
         thumbnail = thumbnail.ifBlank { track.thumbnailUrl },
         // A channel's "- Topic" name stood in for the artist until YouTube Music named one.
         channelName =
-            channelName.takeUnless { it.isBlank() || (isTopicChannel(it) && track.artist.isNotBlank() && !isTopicChannel(track.artist)) }
-                ?: track.artist,
+            channelName.takeUnless { it.isBlank() || isPlaceholderName(it) || (isTopicChannel(it) && isKnownArtist(track.artist)) }
+                ?: track.artist.takeUnless { it.isBlank() || isPlaceholderName(it) }
+                ?: channelName,
         channelId = channelId?.takeIf(String::isNotBlank) ?: track.channelId.takeIf(String::isNotBlank),
         durationSeconds = durationSeconds.takeIf { it > 0 } ?: track.duration,
     )
 
+/** [withDetailsOf] from a watch page, which writes "Unknown Title" when the page has no title. */
 fun LikedVideoInfo.withDetailsOf(video: Video): LikedVideoInfo =
     copy(
-        title = title.takeUnless { it.isBlank() || it == videoId } ?: video.title,
+        title = title.takeIf { isKnownTitle(it, videoId) } ?: video.title.takeIf { isKnownTitle(it, videoId) } ?: title,
         thumbnail = thumbnail.ifBlank { video.thumbnailUrl },
-        channelName = channelName.ifBlank { video.channelName },
+        channelName =
+            channelName.takeUnless { it.isBlank() || isPlaceholderName(it) }
+                ?: video.channelName.takeUnless { it.isBlank() || isPlaceholderName(it) }
+                ?: channelName,
         channelId = channelId ?: video.channelId.takeIf(String::isNotBlank),
         durationSeconds = durationSeconds.takeIf { it > 0 } ?: video.duration,
     )

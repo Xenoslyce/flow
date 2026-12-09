@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.ButtonDefaults
@@ -73,6 +74,40 @@ internal fun PartialAccessBanner(
                 Text(stringResource(R.string.local_partial_access_title), style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(R.string.local_partial_access_body), style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = onManage) { Text(stringResource(R.string.local_manage)) }
+            }
+        }
+    }
+}
+
+/**
+ * Offers the repair page when the index found Flow downloads with no title or artist of their own
+ * (OMEGA 9.14). Dismissing hides it until more such files turn up.
+ */
+@Composable
+internal fun RepairDownloadsBanner(
+    count: Int,
+    onReview: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = MaterialTheme.shapes.large,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp, end = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(Icons.Outlined.AutoFixHigh, contentDescription = null)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(pluralStringResource(R.plurals.local_repair_banner_title, count, count), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.local_repair_banner_body), style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onReview) { Text(stringResource(R.string.local_repair_open)) }
+                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss)) }
+                }
             }
         }
     }

@@ -5,23 +5,18 @@ import android.util.Log
 import io.github.aedev.flow.data.local.LikedVideosRepository
 import io.github.aedev.flow.data.model.withDetailsOf
 import io.github.aedev.flow.data.music.model.MusicTrack
-import io.github.aedev.flow.data.newmusic.InnertubeMusicService
 import io.github.aedev.flow.data.video.downloader.work.DownloadDetailsKeeper
 import io.github.aedev.flow.di.ApplicationScope
-import io.github.aedev.flow.innertube.YouTube
-import io.github.aedev.flow.innertube.models.WatchEndpoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -39,13 +34,11 @@ internal val COMPLETION_BACKOFF_MS = listOf(30_000L, 120_000L, 480_000L)
 
 /**
  * Fills [TrackRecords.pending]: every song a surface is showing without its title, artist or
- * length. One worker asks YouTube Music for up to [COMPLETION_BATCH] ids in one queue request, then
- * the music watch page for at most [COMPLETION_FALLBACKS] the queue left out; each request gives
- * up after [COMPLETION_TIMEOUT_MS]. An id YouTube Music answers for settles with what it said; one
- * it does not waits [COMPLETION_BACKOFF_MS] and settles after the last, so a missing fact then
- * shows as absent rather than loading forever. A batch whose ids all leave the screen before it
- * returns is cancelled. What it learns for a liked song is written to the like, so the next open
- * shows it at once.
+ * length. One worker asks [TrackDetailsLookup] about up to [COMPLETION_BATCH] ids at a time. An id
+ * YouTube Music answers for settles with what it said; one it does not waits [COMPLETION_BACKOFF_MS]
+ * and settles after the last, so a missing fact then shows as absent rather than loading forever.
+ * A batch whose ids all leave the screen before it returns is cancelled. What it learns for a liked
+ * song is written to the like, so the next open shows it at once.
  */
 @Singleton
 class TrackRecordCompleter
@@ -83,7 +76,7 @@ class TrackRecordCompleter
         private suspend fun complete(batch: List<String>) {
             val answered =
                 coroutineScope {
-                    val fetch = async { fetch(batch) }
+                    val fetch = async { TrackDetailsLookup.fetch(batch) }
                     val abandon =
                         launch {
                             TrackRecords.pending.first { pending -> batch.none(pending::contains) }
@@ -144,29 +137,6 @@ class TrackRecordCompleter
                 Log.w(TAG, "Keeping ${answered.size} answers failed", e)
             }
         }
-
-        /** What YouTube Music says about [ids]: the queue for all of them, the watch page for a few it left out. */
-        private suspend fun fetch(ids: List<String>): List<MusicTrack> {
-            val queued =
-                withTimeoutOrNull(COMPLETION_TIMEOUT_MS) { InnertubeMusicService.fetchQueue(videoIds = ids) }
-                    .orEmpty()
-                    .filter { it.videoId in ids }
-                    .distinctBy { it.videoId }
-            val left = ids.filterNot { id -> queued.any { it.videoId == id } }.take(COMPLETION_FALLBACKS)
-            val watched =
-                coroutineScope {
-                    left.map { id -> async { withTimeoutOrNull(COMPLETION_TIMEOUT_MS) { watchPageSong(id) } } }.awaitAll()
-                }.filterNotNull()
-            return queued + watched
-        }
-
-        private suspend fun watchPageSong(id: String): MusicTrack? =
-            YouTube
-                .next(WatchEndpoint(videoId = id))
-                .getOrNull()
-                ?.items
-                .orEmpty()
-                .firstNotNullOfOrNull { item -> InnertubeMusicService.convertToMusicTrack(item)?.takeIf { it.videoId == id } }
 
         /** Keeps what YouTube Music said on the likes it answered for, filling or correcting only. */
         private suspend fun keepOnLikes(answered: List<MusicTrack>) {
