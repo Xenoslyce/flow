@@ -218,6 +218,13 @@ class LocalIdentityTest {
     }
 
     @Test
+    fun `non latin names keep their letters and lose only leading punctuation`() {
+        assertThat(localSortKey("Сплин")).isEqualTo("сплин")
+        assertThat(localSortKey("「東京事変」")).isEqualTo("東京事変」")
+        assertThat(localSortKey("#Ελληνικά")).isEqualTo("ελληνικα")
+    }
+
+    @Test
     fun `only a known audio extension is stripped`() {
         assertThat(withoutAudioExtension("Mr. Brightside")).isEqualTo("Mr. Brightside")
         assertThat(withoutAudioExtension("Mr. Brightside.flac")).isEqualTo("Mr. Brightside")
