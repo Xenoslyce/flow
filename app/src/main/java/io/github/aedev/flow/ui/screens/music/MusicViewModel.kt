@@ -31,6 +31,7 @@ import io.github.aedev.flow.data.recommendation.music.MusicArtistInsights
 import io.github.aedev.flow.data.recommendation.music.MusicQuickPicks
 import io.github.aedev.flow.data.recommendation.music.MusicTimeBucket
 import io.github.aedev.flow.data.recommendation.music.graph.MusicGraphStore
+import io.github.aedev.flow.data.recommendation.music.graph.MusicRelatedGraph
 import io.github.aedev.flow.data.recommendation.music.musicArtistKey
 import io.github.aedev.flow.data.recommendation.music.onRepeatShelf
 import io.github.aedev.flow.data.recommendation.music.primaryArtistKey
@@ -83,6 +84,7 @@ class MusicViewModel
         private val musicBrain: io.github.aedev.flow.data.recommendation.music.MusicBrainEngine,
         private val playerPreferences: PlayerPreferences,
         private val musicGraph: MusicGraphStore,
+        private val relatedGraph: MusicRelatedGraph,
         private val dailyMixStore: io.github.aedev.flow.data.recommendation.music.DailyMixStore,
         private val aiList: AiListRepository,
     ) : ViewModel() {
@@ -344,11 +346,10 @@ class MusicViewModel
         ): RelatedMusic? =
             relatedCache.fetchOnce(seedId) {
                 val related =
-                    musicGraph.relatedFor(seedId)?.also { relatedFromGraph.incrementAndGet() }
-                        ?: InnertubeMusicService.getRelatedPage(seedId, audioOnly = true)?.also {
-                            relatedFromNetwork.incrementAndGet()
-                            musicGraph.recordRelated(seedId, seed, it)
-                        }
+                    relatedGraph.related(seedId, seed) { origin ->
+                        val counter = if (origin == MusicRelatedGraph.Origin.GRAPH) relatedFromGraph else relatedFromNetwork
+                        counter.incrementAndGet()
+                    }
                 if (related != null && seedArtistKey != null && related.similarArtists.isNotEmpty()) {
                     musicBrain.recordArtistRelated(seedArtistKey, related.similarArtists.map { it.channelId })
                 }
