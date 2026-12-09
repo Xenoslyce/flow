@@ -49,6 +49,18 @@ interface DownloadDao {
     @Query("SELECT * FROM downloads WHERE videoId = :videoId")
     suspend fun getDownloadByVideoId(videoId: String): DownloadEntity?
 
+    /** A download's title, artist and length replaced in place; every other column stays. */
+    @Query(
+        "UPDATE downloads SET title = :title, uploader = :uploader, artistsJson = :artistsJson, duration = :duration WHERE videoId = :videoId",
+    )
+    suspend fun updateDetails(
+        videoId: String,
+        title: String,
+        uploader: String,
+        artistsJson: String?,
+        duration: Long,
+    )
+
     @Query("SELECT EXISTS(SELECT 1 FROM downloads WHERE videoId = :videoId)")
     suspend fun exists(videoId: String): Boolean
 

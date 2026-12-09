@@ -120,4 +120,68 @@ class DownloadTagRepairPolicyTest {
         assertThat(plan.writes[DownloadTagField.ARTIST]).isEqualTo("Stored artist")
         assertThat(plan.sources[DownloadTagField.TITLE]).isEqualTo(DownloadTagRepairSource.STORED)
     }
+
+    @Test
+    fun `a title that is only the id is replaced by the stored title`() {
+        val plan =
+            planDownloadTagRepair(
+                videoId = "song",
+                filePath = "/music/song.m4a",
+                hasDownloadRecord = true,
+                stored = stored,
+                embedded = EmbeddedTags(null, "song", "Embedded artist", null, null),
+                fileName = "song.m4a",
+            )!!
+
+        assertThat(plan.writes[DownloadTagField.TITLE]).isEqualTo("Stored title")
+        assertThat(plan.writes).doesNotContainKey(DownloadTagField.ARTIST)
+        assertThat(plan.conflicts).contains(DownloadTagField.ARTIST)
+    }
+
+    @Test
+    fun `an artist that is a Topic channel's name is replaced`() {
+        val plan =
+            planDownloadTagRepair(
+                videoId = "song",
+                filePath = "/music/a.m4a",
+                hasDownloadRecord = true,
+                stored = stored.copy(artists = emptyList(), channelName = "Yazida - Topic"),
+                embedded = EmbeddedTags(null, "Embedded title", "Yazida - Topic", null, null),
+                fileName = "a.m4a",
+            )!!
+
+        assertThat(plan.writes[DownloadTagField.ARTIST]).isEqualTo("Yazida")
+    }
+
+    @Test
+    fun `a matching stored value is not a conflict`() {
+        val plan =
+            planDownloadTagRepair(
+                videoId = "song",
+                filePath = "/music/a.m4a",
+                hasDownloadRecord = true,
+                stored = stored,
+                embedded = EmbeddedTags(null, "Stored title", "Stored artist", "Stored album", null),
+                fileName = "a.m4a",
+            )!!
+
+        assertThat(plan.conflicts).containsNoneOf(DownloadTagField.TITLE, DownloadTagField.ARTIST, DownloadTagField.ALBUM)
+    }
+
+    @Test
+    fun `an album track's number is never written as its artist`() {
+        val plan =
+            planDownloadTagRepair(
+                videoId = "song",
+                filePath = "/music/a.m4a",
+                hasDownloadRecord = true,
+                stored = null,
+                embedded = EmbeddedTags(null, null, null, null, null),
+                fileName = "04 - Track.m4a",
+            )!!
+
+        assertThat(plan.writes).doesNotContainKey(DownloadTagField.ARTIST)
+        assertThat(plan.writes[DownloadTagField.TITLE]).isEqualTo("Track")
+        assertThat(plan.sources[DownloadTagField.TITLE]).isEqualTo(DownloadTagRepairSource.FILENAME)
+    }
 }

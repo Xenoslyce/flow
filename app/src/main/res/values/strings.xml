@@ -5846,6 +5846,25 @@
     <string name="local_repair_not_checked">Not checked yet</string>
     <string name="local_repair_progress_title">Progress</string>
     <string name="local_repair_check_header">Check</string>
+    <string name="song_tag_write_title">Write tags to file</string>
+    <string name="song_tag_write_matches">The file matches</string>
+    <string name="song_tag_write_in_file">%1$s · in the file: %2$s</string>
+    <string name="song_tag_write_from_name">%1$s · from the file name, in the file: %2$s</string>
+    <string name="song_tag_write_length_disagree">%1$s in the file, %2$s in the record</string>
+    <string name="song_tag_write_action">Write tags</string>
+    <string name="song_tag_write_writing">Writing…</string>
+    <string name="song_tag_write_done">Tags written to the file</string>
+    <string name="song_tag_write_nothing">The file already had these tags</string>
+    <string name="song_tag_write_unsupported">This file can\'t be written here</string>
+    <string name="song_tag_write_failed">Couldn\'t write the tags. The file is unchanged.</string>
+    <string name="song_tag_write_block_picked">Saved in a picked folder, which can\'t be tagged yet</string>
+    <string name="song_tag_write_block_several">Saved as separate video and audio files</string>
+    <string name="song_tag_write_block_missing">The downloaded file is no longer there</string>
+    <string name="local_repair_check_failed">Couldn\'t read the downloads. Check again.</string>
+    <string name="local_repair_skipped_unfinished">Not finished</string>
+    <string name="local_repair_skipped_picked_folder">In a picked folder, can\'t be tagged yet</string>
+    <string name="local_repair_skipped_several_files">Saved as separate video and audio</string>
+    <string name="local_repair_skipped_file_missing">File no longer there</string>
     <string name="local_repair_result_header">Repair</string>
     <string name="settings_tag_repair_title">Repair download tags</string>
     <string name="settings_tag_repair_summary">Fill missing artist, album, track and genre tags on downloads from older versions</string>
@@ -5855,6 +5874,10 @@
     <string name="local_album_title">Album</string>
     <string name="local_play_artist">Play all songs by this artist</string>
     <string name="local_play_album">Play album</string>
+    <plurals name="song_tag_write_differs">
+        <item quantity="one">%1$d tag differs from the file</item>
+        <item quantity="other">%1$d tags differ from the file</item>
+    </plurals>
     <plurals name="local_repair_found_body">
         <item quantity="one">%1$d download to repair</item>
         <item quantity="other">%1$d downloads to repair</item>

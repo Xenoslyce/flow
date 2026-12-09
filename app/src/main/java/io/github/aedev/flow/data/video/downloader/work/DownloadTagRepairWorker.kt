@@ -34,14 +34,14 @@ class DownloadTagRepairWorker(
     override suspend fun doWork(): Result {
         val candidates =
             try {
-                dependencies.store().scan()
+                dependencies.store().scan().toWrite
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Repair scan failed", e)
                 return Result.failure(workDataOf(KEY_ERROR to (e.message ?: "scan failed")))
             }
-        setProgress(workDataOf(KEY_DONE to 0, KEY_TOTAL to candidates.size))
+        setProgress(workDataOf(KEY_DONE to 0, KEY_TOTAL to minOf(candidates.size, DownloadTagRepairer.MAX_FILES)))
         val result =
             try {
                 dependencies.repairer().repair(candidates) { done, total ->
@@ -55,8 +55,8 @@ class DownloadTagRepairWorker(
             }
         val output =
             workDataOf(
-                KEY_DONE to candidates.size,
-                KEY_TOTAL to candidates.size,
+                KEY_DONE to result.total,
+                KEY_TOTAL to result.total,
                 KEY_TAGGED to result.written,
                 KEY_UNCHANGED to result.unchanged,
                 KEY_UNSUPPORTED to result.unsupported,

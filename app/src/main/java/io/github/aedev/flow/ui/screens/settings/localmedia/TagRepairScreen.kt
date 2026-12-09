@@ -14,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.video.downloader.work.RepairSkip
 import io.github.aedev.flow.ui.components.settings.SettingsPage
 import io.github.aedev.flow.ui.components.settings.info
 import io.github.aedev.flow.ui.components.settings.notice
@@ -31,11 +32,12 @@ internal fun TagRepairScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val candidates =
-        if (state.scanned) {
-            pluralStringResource(R.plurals.local_repair_found_body, state.candidates, state.candidates)
-        } else {
-            stringResource(R.string.local_repair_not_checked)
+        when {
+            state.scanFailed -> stringResource(R.string.local_repair_check_failed)
+            state.scanned -> pluralStringResource(R.plurals.local_repair_found_body, state.candidates, state.candidates)
+            else -> stringResource(R.string.local_repair_not_checked)
         }
+    val skipped = state.skipped.filterValues { it > 0 }.map { (reason, count) -> Triple(reason.name, stringResource(reason.label), count) }
     val progress = stringResource(R.string.local_repair_progress, state.done, state.total)
     val done = pluralStringResource(R.plurals.local_repair_done_body, state.repaired, state.repaired)
     val failed = pluralStringResource(R.plurals.local_repair_failures_body, state.failed, state.failed)
@@ -59,6 +61,9 @@ internal fun TagRepairScreen(
             info(key = "tag_repair.candidates", title = candidatesTitle, value = candidates, icon = Icons.Outlined.Spellcheck)
             if (state.kept > 0) {
                 info(key = "tag_repair.kept", title = keptTitle, value = kept)
+            }
+            skipped.forEach { (reason, label, count) ->
+                info(key = "tag_repair.skipped.$reason", title = label, value = count.toString())
             }
             if (!state.running && !state.finished) {
                 row("tag_repair.check") { shape ->
@@ -124,3 +129,13 @@ private fun RepairConfirmDialog(
         },
     )
 }
+
+/** What the page calls each reason a record was left out of the check. */
+private val RepairSkip.label: Int
+    get() =
+        when (this) {
+            RepairSkip.UNFINISHED -> R.string.local_repair_skipped_unfinished
+            RepairSkip.PICKED_FOLDER -> R.string.local_repair_skipped_picked_folder
+            RepairSkip.SEVERAL_FILES -> R.string.local_repair_skipped_several_files
+            RepairSkip.FILE_MISSING -> R.string.local_repair_skipped_file_missing
+        }

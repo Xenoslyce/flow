@@ -1,10 +1,12 @@
 package io.github.aedev.flow.data.music.record
 
 import android.os.SystemClock
+import android.util.Log
 import io.github.aedev.flow.data.local.LikedVideosRepository
 import io.github.aedev.flow.data.model.withDetailsOf
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.newmusic.InnertubeMusicService
+import io.github.aedev.flow.data.video.downloader.work.DownloadDetailsKeeper
 import io.github.aedev.flow.di.ApplicationScope
 import io.github.aedev.flow.innertube.YouTube
 import io.github.aedev.flow.innertube.models.WatchEndpoint
@@ -50,6 +52,7 @@ class TrackRecordCompleter
     @Inject
     constructor(
         private val likes: LikedVideosRepository,
+        private val downloads: DownloadDetailsKeeper,
         @ApplicationScope private val scope: CoroutineScope,
     ) {
         private val started = AtomicBoolean(false)
@@ -119,7 +122,27 @@ class TrackRecordCompleter
                 retryAt.remove(it)
             }
             TrackRecords.settle(settled)
-            keepOnLikes(answered)
+            keep(answered)
+        }
+
+        /**
+         * Writes the answers where they outlive the process: the likes and the download rows. A store
+         * that fails is logged and left for the next answer; it never stops the worker.
+         */
+        private suspend fun keep(answered: List<MusicTrack>) {
+            try {
+                keepOnLikes(answered)
+                answered.forEach { track ->
+                    downloads.keep(
+                        track.videoId,
+                        DetailValues(title = track.title, artist = track.artist, durationSeconds = track.duration),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Keeping ${answered.size} answers failed", e)
+            }
         }
 
         /** What YouTube Music says about [ids]: the queue for all of them, the watch page for a few it left out. */
@@ -157,3 +180,5 @@ class TrackRecordCompleter
             if (updates.isNotEmpty()) likes.updateDetails(updates)
         }
     }
+
+private const val TAG = "TrackRecordCompleter"

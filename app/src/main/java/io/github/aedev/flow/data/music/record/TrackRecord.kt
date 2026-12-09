@@ -108,7 +108,7 @@ data class TrackRecord(
         ): TrackRecord =
             TrackRecord(
                 videoId = videoId,
-                title = title?.takeIf { it.isNotBlank() && it != videoId }?.let { TrackValue(it, confidence, atMs) },
+                title = title?.takeIf { isKnownTitle(it, videoId) }?.let { TrackValue(it, confidence, atMs) },
                 artist =
                     artist?.takeIf { it.isNotBlank() }?.let {
                         TrackValue(it, if (isTopicChannel(it)) TrackConfidence.CHANNEL else confidence, atMs)
@@ -117,6 +117,15 @@ data class TrackRecord(
             )
     }
 }
+
+/** A title that says something: not null, not blank, and not only the song's id. */
+fun isKnownTitle(
+    title: String?,
+    videoId: String,
+): Boolean = !title.isNullOrBlank() && title.trim() != videoId
+
+/** An artist that names who made the song: not blank, and not an auto-generated "- Topic" channel's name. */
+fun isKnownArtist(artist: String?): Boolean = !artist.isNullOrBlank() && !isTopicChannel(artist)
 
 /**
  * The record state of a song from its title, artist and length. Null and blank count as absent,
@@ -129,8 +138,8 @@ fun trackRecordState(
     artist: String?,
     durationSeconds: Int?,
 ): TrackRecordState {
-    val hasTitle = !title.isNullOrBlank() && title != videoId
-    val hasArtist = !artist.isNullOrBlank() && !isTopicChannel(artist)
+    val hasTitle = isKnownTitle(title, videoId)
+    val hasArtist = isKnownArtist(artist)
     val hasDuration = durationSeconds != null && durationSeconds > 0
     return when {
         hasTitle && hasArtist && hasDuration -> TrackRecordState.COMPLETE

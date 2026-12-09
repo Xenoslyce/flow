@@ -60,7 +60,7 @@ import io.github.aedev.flow.utils.YouTubeLink
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
-private enum class SongMenuPage { Actions, Artists, Details, Save }
+private enum class SongMenuPage { Actions, Artists, Details, WriteTags, Save }
 
 /** The player's "Pause crossfade" row; [paused] while crossfade is off until the app restarts. */
 @Immutable
@@ -101,7 +101,12 @@ fun MusicQuickActionsSheet(
     QuickActionsSheet(
         onDismiss = onDismiss,
         page = page,
-        onBack = if (page == SongMenuPage.Actions) null else toActions,
+        onBack =
+            when (page) {
+                SongMenuPage.Actions -> null
+                SongMenuPage.WriteTags -> ({ page = SongMenuPage.Details })
+                else -> toActions
+            },
     ) { sheet ->
         val close = sheet::close
         when (page) {
@@ -120,6 +125,16 @@ fun MusicQuickActionsSheet(
                             track = track,
                         ),
                 )
+                SongTagWriteEntry(videoId = track.videoId, onOpen = { page = SongMenuPage.WriteTags })
+            }
+
+            SongMenuPage.WriteTags -> {
+                QuickActionsPageHeader(
+                    title = stringResource(R.string.song_tag_write_title),
+                    onBack = { page = SongMenuPage.Details },
+                    onClose = close,
+                )
+                SongTagWritePage(videoId = track.videoId)
             }
 
             SongMenuPage.Artists -> {

@@ -1,6 +1,7 @@
 package io.github.aedev.flow.ui.screens.settings.localmedia
 
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
@@ -10,6 +11,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.localmedia.LocalMediaRepository
 import io.github.aedev.flow.data.video.downloader.work.DownloadTagRepairStore
 import io.github.aedev.flow.data.video.downloader.work.DownloadTagRepairWorker
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,16 +44,26 @@ class TagRepairViewModel
         /** Reads every download and counts what a repair would write, without writing anything. */
         fun scan() {
             if (_state.value.scanning || _state.value.running) return
-            _state.value = _state.value.copy(scanning = true, finished = false, confirmed = false)
+            _state.value = _state.value.copy(scanning = true, scanFailed = false, finished = false, confirmed = false)
             viewModelScope.launch {
-                val found = runCatching { store.scan() }.getOrDefault(emptyList())
+                val scan =
+                    try {
+                        store.scan()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Repair check failed", e)
+                        null
+                    }
+                val toWrite = scan?.toWrite.orEmpty()
                 _state.value =
                     _state.value.copy(
                         scanning = false,
-                        scanned = true,
-                        candidates = found.size,
-                        writes = found.count { !it.plan.isEmpty },
-                        kept = found.count { it.keptFields.isNotEmpty() },
+                        scanned = scan != null,
+                        scanFailed = scan == null,
+                        candidates = toWrite.size,
+                        kept = toWrite.count { it.keptFields.isNotEmpty() },
+                        skipped = scan?.skipped.orEmpty(),
                     )
             }
         }
@@ -106,3 +118,5 @@ class TagRepairViewModel
             if (finished.repaired > 0) localLibrary.refresh()
         }
     }
+
+private const val TAG = "TagRepairViewModel"
