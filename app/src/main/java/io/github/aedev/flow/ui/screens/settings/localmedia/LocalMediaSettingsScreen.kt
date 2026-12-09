@@ -26,12 +26,13 @@ import io.github.aedev.flow.ui.components.shared.FlowChoiceDialog
 import io.github.aedev.flow.ui.components.shared.FlowNavRow
 import io.github.aedev.flow.ui.screens.settings.index.LocalMediaIndex
 
-/** What Local media leaves out, which folders the viewer hid, and the way to the tag repair page. */
+/** What Local media leaves out, which folders the viewer hid, and the way to the tag repair and artist names pages. */
 @Composable
 internal fun LocalMediaSettingsScreen(
     onBack: (() -> Unit)?,
     highlight: String?,
     onOpenTagRepair: () -> Unit,
+    onOpenArtistNames: () -> Unit,
     viewModel: LocalMediaSettingsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -56,6 +57,14 @@ internal fun LocalMediaSettingsScreen(
                     title = stringResource(R.string.local_repair_action),
                     supportingText = stringResource(R.string.local_repair_action_summary),
                     onClick = onOpenTagRepair,
+                    shape = shape,
+                )
+            }
+            row("local_media.artist_names") { shape ->
+                FlowNavRow(
+                    title = stringResource(R.string.settings_artist_names_title),
+                    supportingText = stringResource(R.string.settings_artist_names_summary),
+                    onClick = onOpenArtistNames,
                     shape = shape,
                 )
             }

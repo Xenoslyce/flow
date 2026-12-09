@@ -16,6 +16,10 @@ data class EmbeddedText(
     val year: Int? = null,
     /** True when these tags came from a download's sidecar, not from the file itself. */
     val fromSidecar: Boolean = false,
+    /** Every credited artist in order, when the file keeps them apart; empty when it has one artist tag. */
+    val artists: List<String> = emptyList(),
+    /** Where the artist was read; null for a plain artist tag. */
+    val artistSource: LocalArtistSource? = null,
 ) {
     val isEmpty: Boolean
         get() =
@@ -53,6 +57,8 @@ internal fun LocalMediaItem.withEmbeddedText(
             genre = text.genre ?: genre,
             year = text.year ?: year,
             track = taggedTrack,
+            credits = text.artists.ifEmpty { credits },
+            artistSource = text.artistSource ?: artistSource,
         )
     return if (updated == this) this else updated
 }

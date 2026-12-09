@@ -26,6 +26,10 @@ data class LocalMediaSettings(
     val hiddenFolderIds: Set<String> = emptySet(),
     /** Null follows the window: a list on phones, a grid on wider windows. */
     val videosAsGrid: Boolean? = null,
+    /** Fork: artist spellings the viewer accepted on the name conflicts page, by artist identity. */
+    val pinnedArtistNames: Map<String, String> = emptyMap(),
+    /** Fork: artists the viewer chose to leave as they are, by identity; no longer listed. */
+    val reviewedArtists: Set<String> = emptySet(),
 ) {
     companion object {
         const val DEFAULT_MIN_AUDIO_SECONDS = 60
@@ -44,6 +48,8 @@ class LocalMediaPreferences
             val MIN_AUDIO_SECONDS = intPreferencesKey("min_audio_seconds")
             val HIDDEN_FOLDERS = stringSetPreferencesKey("hidden_folder_ids")
             val VIDEOS_AS_GRID = booleanPreferencesKey("videos_as_grid")
+            val PINNED_ARTIST_NAMES = stringSetPreferencesKey("pinned_artist_names")
+            val REVIEWED_ARTISTS = stringSetPreferencesKey("reviewed_artists")
         }
 
         val settings: Flow<LocalMediaSettings> =
@@ -54,6 +60,13 @@ class LocalMediaPreferences
                         minAudioSeconds = prefs[Keys.MIN_AUDIO_SECONDS] ?: LocalMediaSettings.DEFAULT_MIN_AUDIO_SECONDS,
                         hiddenFolderIds = prefs[Keys.HIDDEN_FOLDERS].orEmpty(),
                         videosAsGrid = prefs[Keys.VIDEOS_AS_GRID],
+                        pinnedArtistNames =
+                            prefs[Keys.PINNED_ARTIST_NAMES]
+                                .orEmpty()
+                                .mapNotNull { entry ->
+                                    entry.split(PIN_SEPARATOR, limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] }
+                                }.toMap(),
+                        reviewedArtists = prefs[Keys.REVIEWED_ARTISTS].orEmpty(),
                     )
                 }.distinctUntilChanged()
 
@@ -70,4 +83,24 @@ class LocalMediaPreferences
         }
 
         suspend fun setVideosAsGrid(grid: Boolean) = context.localMediaStore.edit { it[Keys.VIDEOS_AS_GRID] = grid }
+
+        /** Every row of the artist [key] shows [name], whatever its own tag spells. */
+        suspend fun pinArtistName(
+            key: String,
+            name: String,
+        ) = context.localMediaStore.edit { prefs ->
+            val others = prefs[Keys.PINNED_ARTIST_NAMES].orEmpty().filterNot { it.startsWith(key + PIN_SEPARATOR) }
+            prefs[Keys.PINNED_ARTIST_NAMES] = others.toSet() + (key + PIN_SEPARATOR + name)
+            prefs[Keys.REVIEWED_ARTISTS] = prefs[Keys.REVIEWED_ARTISTS].orEmpty() + key
+        }
+
+        /** The artist [key] is left as it is and no longer listed as a conflict. */
+        suspend fun leaveArtistName(key: String) =
+            context.localMediaStore.edit { prefs ->
+                prefs[Keys.REVIEWED_ARTISTS] = prefs[Keys.REVIEWED_ARTISTS].orEmpty() + key
+            }
+
+        private companion object {
+            const val PIN_SEPARATOR = "\u0001"
+        }
     }

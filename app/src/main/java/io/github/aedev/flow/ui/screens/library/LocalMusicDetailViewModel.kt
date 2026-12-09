@@ -29,7 +29,7 @@ class LocalMusicDetailViewModel
     ) : ViewModel() {
         private val library =
             combine(repository.library, preferences.settings) { library, settings ->
-                LocalMusicLibrary.fromItems(library.music.filter { it.hiddenReason(settings) == null })
+                LocalMusicLibrary.fromItems(library.music.filter { it.hiddenReason(settings) == null }, settings.pinnedArtistNames)
             }.flowOn(Dispatchers.Default)
 
         fun artist(key: String): Flow<LocalArtist?> =

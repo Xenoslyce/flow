@@ -66,7 +66,7 @@ class LocalMusicSearchTest {
         val song = song(title = "Display", artist = "Artist", album = "Album", fileName = "hidden-file.flac")
         val results = searchLocalMusic(LocalMusicLibrary.fromSongs(listOf(song)), "hidden")
 
-        assertThat(results.songs).containsExactly(song)
+        assertThat(results.songs.map { it.item }).containsExactly(song.item)
     }
 
     @Test

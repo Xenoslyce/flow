@@ -23,7 +23,36 @@ data class LocalSongMetadata(
     val year: Int? = null,
     val discNumber: Int? = null,
     val trackNumber: Int? = null,
+    /** The credited artists in order when the file keeps them apart; empty for one artist tag. */
+    val credits: List<String> = emptyList(),
+    /** Where the artist was read; null for a plain artist tag. */
+    val artistSource: LocalArtistSource? = null,
 )
+
+/**
+ * The one spelling each artist shows in, chosen once per library from every spelling its rows
+ * carry (see [chooseLocalName]). Held by identity: every song of one library shares one instance.
+ */
+class LocalNames(
+    private val choices: Map<String, LocalNameChoice>,
+) {
+    fun display(
+        key: String,
+        fallback: String,
+    ): String = choices[key]?.name ?: fallback
+
+    fun choice(key: String): LocalNameChoice? = choices[key]
+
+    /** Artists with more than one spelling or source, for the name conflicts page. */
+    val conflicts: List<LocalNameChoice> by lazy {
+        choices.values.filter(LocalNameChoice::isConflict).sortedWith(compareBy({ it.source.ordinal }, { localSortKey(it.name) }))
+    }
+
+    companion object {
+        /** Every name as its own row spells it. */
+        val Raw = LocalNames(emptyMap())
+    }
+}
 
 /**
  * One device song with the identities the local library groups by. [item] is kept for playback,
@@ -32,32 +61,67 @@ data class LocalSongMetadata(
 data class LocalSong(
     val item: LocalMediaItem,
     val metadata: LocalSongMetadata = LocalSongMetadata(),
+    val names: LocalNames = LocalNames.Raw,
+    /** Set by the library when this track lacks the album artist its folder-mates on the same album carry. */
+    private val joinedAlbumKey: String? = null,
 ) {
     val title: String by lazy { localSongTitle(item).title }
 
     /** The identifier hidden from the title, for the file-inspect sheet only. */
     val rawIdentifier: String? by lazy { localSongTitle(item).rawIdentifier }
 
-    /** What the track row shows, not the album artist that groups it. */
-    val displayArtist: String by lazy {
-        item.artist
-            .trim()
-            .ifEmpty { metadata.albumArtist.trim() }
-            .ifEmpty { UNKNOWN_ARTIST }
+    /** The credited artists in order, as the file spells them: a list, never a joined string. */
+    val credits: List<String> by lazy {
+        metadata.credits
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .ifEmpty { listOfNotNull(item.artist.trim().takeIf(String::isNotEmpty)) }
     }
+
+    /** The class of the first credit's source; null when nothing credits an artist. */
+    val artistSource: LocalArtistSource? by lazy {
+        credits.firstOrNull()?.let { classifyLocalArtist(it, metadata.artistSource ?: LocalArtistSource.TAG) }
+    }
+
+    /** Each credited artist's identity, in credit order. */
+    val creditKeys: List<String> by lazy { credits.map(::localArtistKey).distinct() }
 
     val albumArtist: String by lazy { metadata.albumArtist.trim() }
 
-    /** The artist an album groups under: its album artist, otherwise the track's own artist. */
-    val effectiveArtist: String by lazy { albumArtist.ifEmpty { displayArtist } }
+    private val albumArtistKey: String? by lazy { albumArtist.takeIf(String::isNotEmpty)?.let(::localArtistKey) }
 
-    val artistKey: String by lazy { localArtistKey(effectiveArtist) }
+    /** What the track row shows: every credited artist, each in the library's one spelling. */
+    val displayArtist: String by lazy {
+        credits
+            .map { names.display(localArtistKey(it), localCreditName(it)) }
+            .distinct()
+            .joinToString(CREDIT_SEPARATOR)
+            .ifEmpty { albumArtistKey?.let { names.display(it, localCreditName(albumArtist)) }.orEmpty() }
+            .ifEmpty { UNKNOWN_ARTIST }
+    }
 
-    val displayArtistKey: String by lazy { localArtistKey(displayArtist) }
+    /** The artist an album groups under: its album artist, otherwise the first credited artist. */
+    val effectiveArtist: String by lazy {
+        albumArtistKey?.let { names.display(it, localCreditName(albumArtist)) }
+            ?: credits.firstOrNull()?.let { names.display(localArtistKey(it), localCreditName(it)) }
+            ?: UNKNOWN_ARTIST
+    }
+
+    /** The album artist when tagged, else the first credited artist; never a joined credit or a folder. */
+    val artistKey: String by lazy { albumArtistKey ?: creditKeys.firstOrNull() ?: UNKNOWN_ARTIST_KEY }
+
+    /** Every artist page this song is listed on: its album artist and each credited artist. */
+    val artistKeys: List<String> by lazy { (listOfNotNull(albumArtistKey) + creditKeys).distinct().ifEmpty { listOf(UNKNOWN_ARTIST_KEY) } }
+
+    /** The whole credit as one comparable value, to tell a featured credit from the album's own artist. */
+    val displayArtistKey: String by lazy { creditKeys.joinToString(CREDIT_KEY_SEPARATOR).ifEmpty { artistKey } }
 
     val album: String by lazy { item.album.trim().ifEmpty { UNKNOWN_ALBUM } }
 
-    val albumKey: String by lazy { localAlbumKey(effectiveArtist, album) }
+    val albumKey: String by lazy { joinedAlbumKey ?: localAlbumIdentity(albumArtist, item.album, folderKey) }
+
+    /** This song filed under the album [key], when the library joins it to its folder-mates' album. */
+    internal fun joinedTo(key: String): LocalSong = copy(joinedAlbumKey = key)
 
     val genre: String by lazy { metadata.genre.trim().ifEmpty { UNKNOWN_GENRE } }
 
@@ -121,7 +185,7 @@ data class LocalAlbum(
         get() = songs.firstNotNullOfOrNull { it.artworkUri?.takeIf(String::isNotBlank) }
 
     val isCompilation: Boolean
-        get() = songs.mapTo(LinkedHashSet()) { it.displayArtistKey }.size > 1 && songs.any { it.albumArtist.isNotBlank() }
+        get() = songs.mapTo(LinkedHashSet()) { it.creditKeys.firstOrNull() }.size > 1 && songs.any { it.albumArtist.isNotBlank() }
 
     val sortKey: String by lazy { localSortKey(title) }
 }
@@ -149,6 +213,7 @@ data class LocalMusicLibrary(
     val albums: List<LocalAlbum>,
     val genres: List<LocalGenre>,
     val folders: List<LocalFolder>,
+    val names: LocalNames = LocalNames.Raw,
 ) {
     private val songsByArtistKey: Map<String, List<LocalSong>> by lazy {
         artists.associate { it.key to it.songs }
@@ -161,6 +226,15 @@ data class LocalMusicLibrary(
     private val songsByAlbumKey: Map<String, List<LocalSong>> by lazy {
         albums.associate { it.key to it.songs }
     }
+
+    /** How many songs take their artist from each class of source; null counts songs no source names. */
+    val artistSourceCounts: Map<LocalArtistSource?, Int> by lazy { songs.groupingBy(LocalSong::artistSource).eachCount() }
+
+    /** Songs whose file keeps several credited artists apart, read as a list instead of one run-together name. */
+    val multiCreditSongs: Int by lazy { songs.count { it.credits.size > 1 } }
+
+    /** Songs filed under an album its folder-mates name, because their own album artist tag is missing. */
+    val joinedAlbumSongs: Int by lazy { songs.count { it.albumKey != localAlbumIdentity(it.albumArtist, it.item.album, it.folderKey) } }
 
     fun songsByArtist(key: String): List<LocalSong> = songsByArtistKey[key].orEmpty()
 
@@ -181,49 +255,43 @@ data class LocalMusicLibrary(
          */
         fun fromItems(
             items: List<LocalMediaItem>,
+            pinnedNames: Map<String, String> = emptyMap(),
             metadata: (LocalMediaItem) -> LocalSongMetadata = ::localSongMetadata,
-        ): LocalMusicLibrary = fromSongs(items.filterNot(LocalMediaItem::isVideo).map { LocalSong(it, metadata(it)) })
+        ): LocalMusicLibrary = fromSongs(items.filterNot(LocalMediaItem::isVideo).map { LocalSong(it, metadata(it)) }, pinnedNames)
 
-        fun fromSongs(input: List<LocalSong>): LocalMusicLibrary {
-            val songs = input.filter { !it.item.isVideo }
+        fun fromSongs(
+            input: List<LocalSong>,
+            pinnedNames: Map<String, String> = emptyMap(),
+        ): LocalMusicLibrary {
+            val raw = input.filter { !it.item.isVideo }
+            val names = localNames(raw, pinnedNames)
+            val joined = albumJoins(raw)
+            val songs = raw.map { song -> song.copy(names = names).let { named -> joined[song.item.id]?.let(named::joinedTo) ?: named } }
             val albums =
                 songs
                     .groupBy(LocalSong::albumKey)
                     .map { (key, albumSongs) ->
                         val ordered = albumSongs.sortedWith(LocalTrackOrder.localAlbumOrder)
+                        val artist = albumArtistOf(ordered)
                         LocalAlbum(
                             key = key,
                             title = ordered.first().album,
-                            artist = ordered.first().effectiveArtist,
-                            artistKey = ordered.first().artistKey,
+                            artist = artist.effectiveArtist,
+                            artistKey = artist.artistKey,
                             year = ordered.mapNotNull(LocalSong::year).minOrNull(),
                             songs = ordered,
                         )
                     }.sortedWith(compareBy(LocalAlbum::sortKey, LocalAlbum::title))
             val artistSongs =
                 buildMap<String, MutableList<LocalSong>> {
-                    songs.forEach { song ->
-                        getOrPut(song.artistKey, ::mutableListOf).add(song)
-                        if (song.displayArtistKey != song.artistKey) {
-                            getOrPut(song.displayArtistKey, ::mutableListOf).add(song)
-                        }
-                    }
+                    songs.forEach { song -> song.artistKeys.forEach { key -> getOrPut(key, ::mutableListOf).add(song) } }
                 }
             val artists =
                 artistSongs
                     .map { (key, artistTracks) ->
                         LocalArtist(
                             key = key,
-                            name =
-                                artistTracks.first().let { song ->
-                                    if (song.artistKey ==
-                                        key
-                                    ) {
-                                        song.effectiveArtist
-                                    } else {
-                                        song.displayArtist
-                                    }
-                                },
+                            name = names.display(key, if (key == UNKNOWN_ARTIST_KEY) UNKNOWN_ARTIST else key),
                             songs = artistTracks.distinctBy { it.item.id }.sortedWith(compareBy(LocalSong::sortKey, LocalSong::title)),
                         )
                     }.sortedWith(compareBy({ it.sortKey }, LocalArtist::name))
@@ -258,7 +326,58 @@ data class LocalMusicLibrary(
                 albums = albums,
                 genres = genres,
                 folders = folders,
+                names = names,
             )
+        }
+
+        /**
+         * The artist an album is listed under: its album artist when tagged, else the first credited
+         * artist most of its tracks share, so "#RICHAXXHAITIAN" sits under Mach Hommy however many
+         * guests each track credits. With no majority, its first track's artist.
+         */
+        private fun albumArtistOf(ordered: List<LocalSong>): LocalSong {
+            val first = ordered.first()
+            if (first.albumArtist.isNotEmpty()) return first
+            val leading = ordered.groupBy { it.creditKeys.firstOrNull() }.maxByOrNull { it.value.size } ?: return first
+            return leading.value.takeIf { it.size * 2 > ordered.size }?.first() ?: first
+        }
+
+        /**
+         * A track with no album artist joins the album its folder-mates name, when every tagged track
+         * of that album in that folder agrees on one album artist, so one missing tag never splits it.
+         */
+        private fun albumJoins(songs: List<LocalSong>): Map<Long, String> {
+            fun place(song: LocalSong) = localNameKey(song.item.album) to localFolderIdentity(song.folderKey)
+            val tagged =
+                songs
+                    .filter { it.albumArtist.isNotEmpty() && it.item.album.isNotBlank() }
+                    .groupBy(::place)
+                    .mapValues { (_, same) -> same.mapTo(HashSet()) { it.albumKey } }
+            return songs
+                .filter { it.albumArtist.isEmpty() && it.item.album.isNotBlank() }
+                .mapNotNull { song -> tagged[place(song)]?.singleOrNull()?.let { song.item.id to it } }
+                .toMap()
+        }
+
+        /** Every artist spelling in [songs], one choice per identity. */
+        private fun localNames(
+            songs: List<LocalSong>,
+            pinned: Map<String, String>,
+        ): LocalNames {
+            val seen = HashMap<String, MutableList<LocalNameCandidate>>()
+
+            fun add(
+                raw: String,
+                source: LocalArtistSource,
+            ) {
+                seen.getOrPut(localArtistKey(raw), ::mutableListOf) += LocalNameCandidate(localCreditName(raw), source, rows = 1)
+            }
+            songs.forEach { song ->
+                if (song.albumArtist.isNotEmpty()) add(song.albumArtist, LocalArtistSource.ALBUM_ARTIST)
+                val source = song.metadata.artistSource ?: LocalArtistSource.TAG
+                song.credits.forEach { add(it, classifyLocalArtist(it, source)) }
+            }
+            return LocalNames(seen.mapValues { (key, candidates) -> chooseLocalName(key, candidates, pinned[key]) })
         }
     }
 }
@@ -275,7 +394,7 @@ data class LocalSongTitle(
  */
 fun localSongTitle(item: LocalMediaItem): LocalSongTitle {
     val embedded = item.title.trim()
-    val stem = item.fileName.substringBeforeLast('.', item.fileName).trim()
+    val stem = withoutAudioExtension(item.fileName)
     val parsed = stem.substringAfter(" - ", "").trim().takeIf(String::isNotEmpty)
     val candidates = listOf(embedded, parsed, stem).filterNotNull().filter(String::isNotEmpty)
     val raw = candidates.firstOrNull(::isRawLocalIdentifier)
@@ -283,28 +402,6 @@ fun localSongTitle(item: LocalMediaItem): LocalSongTitle {
     val fallback = localTrackNumber(item).takeIf { it > 0 }?.let { "Track $it" } ?: UNKNOWN_TITLE
     return LocalSongTitle(title ?: fallback, raw)
 }
-
-/** Whether [value] is a machine identifier the library must never show as a title. */
-fun isRawLocalIdentifier(value: String): Boolean {
-    val text = value.trim()
-    return text.matches(YOUTUBE_ID) || text.matches(STREAM_ID) || text.matches(COPY_ID)
-}
-
-/** An artist name compared without case, accents, a leading article or a YouTube topic suffix. */
-fun localArtistKey(name: String): String = localIdentityKey(name).removeSuffix(TOPIC_SUFFIX).trim()
-
-/** The album key is album artist plus album, never the album alone. */
-fun localAlbumKey(
-    albumArtist: String,
-    album: String,
-): String = "${localIdentityKey(albumArtist)}\u0000${localIdentityKey(album)}"
-
-/** Sorting ignores case, accents and a leading English article. */
-fun localSortKey(value: String): String =
-    value
-        .foldForSearch()
-        .replace(LEADING_ARTICLE, "")
-        .trim()
 
 fun localIdentityKey(value: String): String = value.foldForSearch().trim()
 
@@ -316,7 +413,7 @@ fun localDisplaySubtitle(
 ): String {
     val artistText = artist.trim().ifEmpty { UNKNOWN_ARTIST }
     val albumText = album.trim().ifEmpty { UNKNOWN_ALBUM }
-    return if (localIdentityKey(artistText) == localIdentityKey(albumText)) artistText else "$artistText • $albumText"
+    return if (localNameKey(artistText) == localNameKey(albumText)) artistText else "$artistText • $albumText"
 }
 
 /** The tag fields the file list already holds for one item. */
@@ -327,6 +424,8 @@ fun localSongMetadata(item: LocalMediaItem): LocalSongMetadata =
         year = item.year,
         discNumber = item.discNumber.takeIf { it > 0 },
         trackNumber = item.trackNumber.takeIf { it > 0 },
+        credits = item.credits,
+        artistSource = item.artistSource,
     )
 
 fun localFolderKey(item: LocalMediaItem): String =
@@ -355,16 +454,14 @@ private fun localTrackNumber(item: LocalMediaItem): Int = if (item.track >= DISK
 private val LocalArtist.sortKey: String get() = localSortKey(name)
 
 private const val DISK_TRACK_BASE = 1_000
-private const val TOPIC_SUFFIX = " - topic"
+private const val CREDIT_SEPARATOR = ", "
+private const val CREDIT_KEY_SEPARATOR = "\u0001"
 private const val UNKNOWN_TITLE = "Unknown title"
 private const val UNKNOWN_ARTIST = "Unknown artist"
 private const val UNKNOWN_ALBUM = "Unknown album"
 private const val UNKNOWN_GENRE = "Unknown genre"
 private const val UNKNOWN_FOLDER = "Unknown folder"
-private val LEADING_ARTICLE = Regex("""^(the|a|an)\s+""")
-private val YOUTUBE_ID = Regex("""[A-Za-z0-9_-]{11}""")
-private val STREAM_ID = Regex("""stream-\d+""", RegexOption.IGNORE_CASE)
-private val COPY_ID = Regex("""copy_[0-9a-fA-F][0-9a-fA-F-]*""", RegexOption.IGNORE_CASE)
+private val UNKNOWN_ARTIST_KEY = localArtistKey(UNKNOWN_ARTIST)
 
 /** Album order: tagged tracks by disc and number, untagged last, then file name. */
 val LocalTrackOrder.localAlbumOrder: Comparator<LocalSong>

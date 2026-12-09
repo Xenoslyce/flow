@@ -29,7 +29,7 @@ class LocalMusicLibraryTest {
     }
 
     @Test
-    fun `two untagged folders still make one unknown artist and one unknown album`() {
+    fun `two untagged folders make one unknown artist and two unknown albums`() {
         val library =
             LocalMusicLibrary.fromSongs(
                 listOf(
@@ -39,7 +39,8 @@ class LocalMusicLibraryTest {
             )
 
         assertThat(library.artists).hasSize(1)
-        assertThat(library.albums).hasSize(1)
+        assertThat(library.albums).hasSize(2)
+        assertThat(library.albums.map { it.title }).containsExactly("Unknown album", "Unknown album")
         assertThat(library.artists.single().songCount).isEqualTo(2)
     }
 
@@ -122,7 +123,8 @@ class LocalMusicLibraryTest {
 
         assertThat(library.albums).hasSize(2)
         assertThat(library.albums.map { it.artist }).containsExactly("A", "B")
-        assertThat(localAlbumKey("A", "Greatest Hits")).isNotEqualTo(localAlbumKey("B", "Greatest Hits"))
+        assertThat(localAlbumIdentity("A", "Greatest Hits", "Music/Folder/"))
+            .isNotEqualTo(localAlbumIdentity("B", "Greatest Hits", "Music/Folder/"))
     }
 
     @Test
@@ -189,7 +191,7 @@ class LocalMusicLibraryTest {
 
         assertThat(library.songsByArtist(localArtistKey("A"))).hasSize(2)
         assertThat(library.albumsByArtist(localArtistKey("A"))).hasSize(2)
-        assertThat(library.songsByAlbum(localAlbumKey("A", "First"))).hasSize(1)
+        assertThat(library.songsByAlbum(localAlbumIdentity("A", "First", "Music/Folder/"))).hasSize(1)
         assertThat(library.artist(localArtistKey("B"))).isNotNull()
     }
 
@@ -208,6 +210,145 @@ class LocalMusicLibraryTest {
         assertThat(library.genres.last().name).isEqualTo("Unknown genre")
         assertThat(library.folders.first { it.name == "Folder" }.songCount).isEqualTo(2)
         assertThat(library.artists).hasSize(1)
+    }
+
+    @Test
+    fun `an album with no album artist stays one album however many guests each track credits`() {
+        val folder = "Music/Mach Hommy/RICHAXX/"
+        val library =
+            LocalMusicLibrary.fromSongs(
+                listOf(
+                    song(title = "One", album = "#RICHAXXHAITIAN", path = folder, credits = listOf("Mach Hommy")),
+                    song(title = "Two", album = "#RICHAXXHAITIAN", path = folder, credits = listOf("Mach Hommy", "Westside Gunn")),
+                    song(title = "Three", album = "#RICHAXXHAITIAN", path = folder, artist = "Mach Hommy, Tha God Fahim"),
+                ),
+            )
+
+        val album = library.albums.single()
+        assertThat(album.title).isEqualTo("#RICHAXXHAITIAN")
+        assertThat(album.artist).isEqualTo("Mach Hommy")
+        assertThat(album.songs.map { it.displayArtist }).contains("Mach Hommy, Westside Gunn")
+        assertThat(library.songsByArtist(localArtistKey("Mach Hommy"))).hasSize(2)
+        assertThat(library.songsByArtist(localArtistKey("Westside Gunn"))).hasSize(1)
+        assertThat(library.multiCreditSongs).isEqualTo(1)
+    }
+
+    @Test
+    fun `the same album title in two folders stays two albums without an album artist`() {
+        val library =
+            LocalMusicLibrary.fromSongs(
+                listOf(
+                    song(title = "One", artist = "A", album = "Demo", path = "Music/A/"),
+                    song(title = "Two", artist = "B", album = "Demo", path = "Music/B/"),
+                ),
+            )
+
+        assertThat(library.albums).hasSize(2)
+    }
+
+    @Test
+    fun `the same album in two folders is one album when its album artist matches`() {
+        val library =
+            LocalMusicLibrary.fromSongs(
+                listOf(
+                    song(title = "One", artist = "A", album = "Demo", albumArtist = "A", path = "Music/A/"),
+                    song(title = "Two", artist = "A feat. B", album = "Demo", albumArtist = "a", path = "Downloads/"),
+                ),
+            )
+
+        assertThat(library.albums.single().songCount).isEqualTo(2)
+    }
+
+    @Test
+    fun `a track missing its album artist joins the album its folder mates name`() {
+        val library =
+            LocalMusicLibrary.fromSongs(
+                listOf(
+                    song(title = "One", artist = "X", album = "Album", albumArtist = "X", track = 1),
+                    song(title = "Two", artist = "Guest", album = "Album", track = 2),
+                ),
+            )
+
+        assertThat(
+            library.albums
+                .single()
+                .songs
+                .map { it.title },
+        ).containsExactly("One", "Two").inOrder()
+        assertThat(library.joinedAlbumSongs).isEqualTo(1)
+    }
+
+    @Test
+    fun `two spellings of one artist show one name everywhere`() {
+        val library =
+            LocalMusicLibrary.fromSongs(
+                listOf(
+                    song(title = "One", artist = "Tyler the Creator", album = "Igor", path = "Music/Igor/"),
+                    song(title = "Two", artist = "Tyler the Creator", album = "Igor", path = "Music/Igor/"),
+                    song(title = "Three", artist = "Tyler, The Creator", album = "Flower Boy", path = "Music/Flower Boy/"),
+                ),
+            )
+
+        assertThat(library.artists.single().name).isEqualTo("Tyler, The Creator")
+        assertThat(library.songs.map { it.displayArtist }.distinct()).containsExactly("Tyler, The Creator")
+        assertThat(library.albums.map { it.artist }.distinct()).containsExactly("Tyler, The Creator")
+        assertThat(
+            library.names.conflicts
+                .single()
+                .key,
+        ).isEqualTo(localArtistKey("Tyler the Creator"))
+    }
+
+    @Test
+    fun `a pinned spelling replaces the proposed one`() {
+        val songs =
+            listOf(
+                song(title = "One", artist = "Tyler the Creator", album = "Igor"),
+                song(title = "Two", artist = "Tyler, The Creator", album = "Igor"),
+            )
+
+        val library = LocalMusicLibrary.fromSongs(songs, mapOf(localArtistKey("Tyler the Creator") to "Tyler the Creator"))
+
+        assertThat(library.artists.single().name).isEqualTo("Tyler the Creator")
+        assertThat(library.songs.map { it.displayArtist }.distinct()).containsExactly("Tyler the Creator")
+    }
+
+    @Test
+    fun `a topic channel artist joins the artist and is counted as an artist channel`() {
+        val library =
+            LocalMusicLibrary.fromSongs(
+                listOf(
+                    song(title = "One", artist = "Mach Hommy - Topic", album = "A"),
+                    song(title = "Two", artist = "Mach Hommy", album = "A"),
+                ),
+            )
+
+        assertThat(library.artists.single().name).isEqualTo("Mach Hommy")
+        assertThat(library.songs.map { it.displayArtist }.distinct()).containsExactly("Mach Hommy")
+        assertThat(library.artistSourceCounts)
+            .containsExactly(LocalArtistSource.TAG, 1, LocalArtistSource.ARTIST_CHANNEL, 1)
+        assertThat(library.names.conflicts).isEmpty()
+    }
+
+    @Test
+    fun `a fan channel standing in for an artist is marked unverified`() {
+        val song = song(title = "One", album = "A", credits = listOf("Lyrics Vault"), artistSource = LocalArtistSource.CHANNEL)
+
+        assertThat(song.artistSource).isEqualTo(LocalArtistSource.CHANNEL)
+        assertThat(song.displayArtist).isEqualTo("Lyrics Vault")
+    }
+
+    @Test
+    fun `a file name title keeps a dot that is not an audio extension`() {
+        assertThat(localSongTitle(song(title = "", fileName = "Mr. Brightside").item).title).isEqualTo("Mr. Brightside")
+        assertThat(localSongTitle(song(title = "", fileName = "Mr. Brightside.flac").item).title).isEqualTo("Mr. Brightside")
+        assertThat(localSongTitle(song(title = "Live.mp3", fileName = "x.mp3").item).title).isEqualTo("Live.mp3")
+    }
+
+    @Test
+    fun `an eleven letter word stays a title`() {
+        assertThat(song(title = "Butterflies").title).isEqualTo("Butterflies")
+        assertThat(song(title = "Butterflies").rawIdentifier).isNull()
     }
 
     @Test
@@ -242,6 +383,8 @@ class LocalMusicLibraryTest {
         albumArtist: String = "",
         genre: String = "",
         year: Int? = null,
+        credits: List<String> = emptyList(),
+        artistSource: LocalArtistSource? = null,
     ): LocalSong =
         LocalSong(
             item =
@@ -260,7 +403,14 @@ class LocalMusicLibraryTest {
                     album = album,
                     track = track,
                 ),
-            metadata = LocalSongMetadata(albumArtist = albumArtist, genre = genre, year = year),
+            metadata =
+                LocalSongMetadata(
+                    albumArtist = albumArtist,
+                    genre = genre,
+                    year = year,
+                    credits = credits,
+                    artistSource = artistSource,
+                ),
         )
 
     private companion object {

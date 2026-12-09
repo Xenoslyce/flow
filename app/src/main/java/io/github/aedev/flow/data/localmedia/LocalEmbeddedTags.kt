@@ -6,7 +6,10 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.media3.common.Metadata
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.extractor.metadata.id3.TextInformationFrame
+import androidx.media3.extractor.metadata.vorbis.VorbisComment
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.video.downloader.tags.DownloadSidecar
 import io.github.aedev.flow.data.video.downloader.tags.DownloadTagReader
@@ -39,6 +42,8 @@ internal data class StoredEmbeddedText(
     val stamp: String,
     val text: EmbeddedText,
     val titleless: Boolean? = null,
+    /** The reader's version: a read made by an older reader is read again once. */
+    val version: Int = 0,
 )
 
 /**
@@ -83,7 +88,18 @@ class LocalEmbeddedTags
         ): EmbeddedText = lock.withLock { loaded()[mediaStoreId]?.text } ?: read(uri)
 
         private suspend fun readMissing(items: List<LocalMediaItem>) {
-            val missing = lock.withLock { loaded().let { all -> items.filter { all[it.id]?.stamp != it.fileStamp } } }
+            val missing =
+                lock.withLock {
+                    loaded().let { all ->
+                        items.filter {
+                            all[it.id]?.let { kept ->
+                                kept.stamp != it.fileStamp ||
+                                    kept.version != READ_VERSION
+                            }
+                                ?: true
+                        }
+                    }
+                }
             if (missing.isEmpty()) return
             val reads = mutableListOf<Pair<Long, StoredEmbeddedText>>()
             try {
@@ -91,8 +107,12 @@ class LocalEmbeddedTags
                     reads +=
                         coroutineScope {
                             round
-                                .map { item -> async { item.id to StoredEmbeddedText(item.fileStamp, read(Uri.parse(item.contentUri))) } }
-                                .awaitAll()
+                                .map { item ->
+                                    async {
+                                        item.id to
+                                            StoredEmbeddedText(item.fileStamp, read(Uri.parse(item.contentUri)), version = READ_VERSION)
+                                    }
+                                }.awaitAll()
                         }
                 }
             } finally {
@@ -168,6 +188,12 @@ class LocalEmbeddedTags
                     else -> null
                 } ?: return null
             val tags = DownloadSidecar.read(media)?.flow ?: return null
+            val joined =
+                tags.artists
+                    .joinToString(", ")
+                    .ifBlank { tags.albumArtist.orEmpty() }
+                    .takeIf(String::isNotBlank)
+            val credits = localCredits(tags.artists, tags.channelName, emptyList(), joined)
             return EmbeddedText(
                 title = tags.title,
                 artist =
@@ -183,6 +209,8 @@ class LocalEmbeddedTags
                 genre = tags.genre,
                 year = tags.releaseDate?.take(4)?.toIntOrNull(),
                 fromSidecar = true,
+                artists = credits.names.takeIf { it.size > 1 || credits.source != LocalArtistSource.TAG }.orEmpty(),
+                artistSource = credits.source?.takeIf { it != LocalArtistSource.TAG },
             )
         }
 
@@ -214,17 +242,29 @@ class LocalEmbeddedTags
         }
 
         private suspend fun readWithMedia3(uri: Uri): EmbeddedText {
-            val tags = EmbeddedTags.fromEntries(tagReader.entries(uri), readCover = false)
+            val entries = tagReader.entries(uri)
+            val tags = EmbeddedTags.fromEntries(entries, readCover = false)
+            // FLAC, Ogg and Opus keep their tags as Vorbis comments, which the shared reader only
+            // reads for lyrics and descriptions; MediaStore has no genre or album artist column.
+            val vorbis = vorbisFields(entries)
+            val tagValues =
+                entries.firstNotNullOfOrNull { (it as? TextInformationFrame)?.takeIf { frame -> frame.id == ID3_ARTIST }?.values }
+                    ?: vorbis[VORBIS_ARTIST].orEmpty()
+            val artist = embeddedField(tags.artist) ?: vorbis.first(VORBIS_ARTIST)
+            val credits = localCredits(tags.flow?.artists.orEmpty(), tags.flow?.channelName, tagValues, artist)
             return EmbeddedText(
-                title = embeddedField(tags.title),
-                artist = embeddedField(tags.artist),
-                album = embeddedField(tags.album),
-                albumArtist = embeddedField(tags.albumArtist),
-                trackNumber = tags.trackNumber,
-                trackTotal = tags.trackTotal,
-                discNumber = tags.discNumber,
-                genre = embeddedField(tags.genre),
-                year = tags.releaseDate?.take(4)?.toIntOrNull(),
+                title = embeddedField(tags.title) ?: vorbis.first(VORBIS_TITLE),
+                artist = artist,
+                album = embeddedField(tags.album) ?: vorbis.first(VORBIS_ALBUM),
+                albumArtist =
+                    embeddedField(tags.albumArtist) ?: vorbis.first(VORBIS_ALBUM_ARTIST) ?: vorbis.first(VORBIS_ALBUM_ARTIST_SPACED),
+                trackNumber = tags.trackNumber ?: vorbis.number(VORBIS_TRACK),
+                trackTotal = tags.trackTotal ?: vorbis.number(VORBIS_TRACK_TOTAL) ?: vorbis.number(VORBIS_TOTAL_TRACKS),
+                discNumber = tags.discNumber ?: vorbis.number(VORBIS_DISC),
+                genre = embeddedField(tags.genre) ?: vorbis.first(VORBIS_GENRE),
+                year = (tags.releaseDate ?: vorbis.first(VORBIS_DATE))?.take(4)?.toIntOrNull(),
+                artists = credits.names.takeIf { it.size > 1 || credits.source != LocalArtistSource.TAG }.orEmpty(),
+                artistSource = credits.source?.takeIf { it != LocalArtistSource.TAG },
             )
         }
 
@@ -243,12 +283,44 @@ class LocalEmbeddedTags
             const val TAG = "LocalEmbeddedTags"
             const val FILE_NAME = "local_embedded_tags.json"
             const val PARALLEL_READS = 4
+
+            /** 1: credits, Vorbis comments and genres are read; every older read is read again once. */
+            const val READ_VERSION = 1
+            const val ID3_ARTIST = "TPE1"
+            const val VORBIS_TITLE = "TITLE"
+            const val VORBIS_ARTIST = "ARTIST"
+            const val VORBIS_ALBUM = "ALBUM"
+            const val VORBIS_ALBUM_ARTIST = "ALBUMARTIST"
+            const val VORBIS_ALBUM_ARTIST_SPACED = "ALBUM ARTIST"
+            const val VORBIS_TRACK = "TRACKNUMBER"
+            const val VORBIS_TRACK_TOTAL = "TRACKTOTAL"
+            const val VORBIS_TOTAL_TRACKS = "TOTALTRACKS"
+            const val VORBIS_DISC = "DISCNUMBER"
+            const val VORBIS_GENRE = "GENRE"
+            const val VORBIS_DATE = "DATE"
             val json = Json { ignoreUnknownKeys = true }
             val serializer = MapSerializer(Long.serializer(), StoredEmbeddedText.serializer())
         }
     }
 
 private fun LocalLibrary.items(): List<LocalMediaItem> = videos + music
+
+/** Every Vorbis comment by its upper-cased name, each value trimmed, in file order. */
+internal fun vorbisFields(entries: List<Metadata.Entry>): Map<String, List<String>> =
+    entries
+        .filterIsInstance<VorbisComment>()
+        .mapNotNull { comment -> embeddedField(comment.value)?.let { comment.key.uppercase() to it } }
+        .groupBy({ it.first }, { it.second })
+
+private fun Map<String, List<String>>.first(key: String): String? = get(key)?.firstOrNull()
+
+/** "3" and "3/12" both read as 3. */
+private fun Map<String, List<String>>.number(key: String): Int? =
+    first(key)
+        ?.substringBefore('/')
+        ?.trim()
+        ?.toIntOrNull()
+        ?.takeIf { it > 0 }
 
 /** [other] wins on every value it carries; the sidecar fills the rest. */
 private fun EmbeddedText.mergedUnder(other: EmbeddedText) =
@@ -263,4 +335,6 @@ private fun EmbeddedText.mergedUnder(other: EmbeddedText) =
         genre = other.genre ?: genre,
         year = other.year ?: year,
         fromSidecar = true,
+        artists = if (other.artist != null) other.artists else artists,
+        artistSource = if (other.artist != null) other.artistSource else artistSource,
     )

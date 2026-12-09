@@ -53,7 +53,9 @@ class MusicSourceViewModel
 
         val onDevice: StateFlow<OnDeviceMusic?> =
             combine(localRepository.library, localPreferences.settings) { library, settings ->
-                OnDeviceMusic(LocalMusicLibrary.fromItems(library.music.filter { it.hiddenReason(settings) == null }))
+                OnDeviceMusic(
+                    LocalMusicLibrary.fromItems(library.music.filter { it.hiddenReason(settings) == null }, settings.pinnedArtistNames),
+                )
             }.flowOn(Dispatchers.Default)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SHARING_TIMEOUT_MS), null)
 

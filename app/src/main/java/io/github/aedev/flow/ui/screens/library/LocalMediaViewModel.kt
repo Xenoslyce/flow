@@ -234,7 +234,7 @@ internal fun buildState(
         }
     val musicLibrary =
         if (selection.kind == MediaKind.Music) {
-            LocalMusicLibrary.fromItems(deviceMusic)
+            LocalMusicLibrary.fromItems(deviceMusic, settings.pinnedArtistNames)
         } else {
             LocalMusicLibrary.Empty
         }

@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -27,6 +28,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.localmedia.LocalMediaItem
+import io.github.aedev.flow.data.localmedia.LocalSong
+import io.github.aedev.flow.data.localmedia.localSongMetadata
 import io.github.aedev.flow.ui.components.shared.ArtworkThumbnail
 import io.github.aedev.flow.ui.components.shared.quickactions.MediaDetailRows
 import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionsDefaults
@@ -37,6 +40,7 @@ import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionsPrimar
 import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionsSheet
 import io.github.aedev.flow.ui.components.shared.quickactions.QuickPrimaryAction
 import io.github.aedev.flow.ui.components.shared.quickactions.actionRow
+import io.github.aedev.flow.ui.screens.settings.localmedia.detailLabel
 import io.github.aedev.flow.utils.formatDurationMillis
 import io.github.aedev.flow.utils.formatYouTubeRelativeTime
 import kotlinx.coroutines.Dispatchers
@@ -201,8 +205,26 @@ private fun localFileDetails(item: LocalMediaItem): List<Pair<String, String>> {
     lines += stringResource(R.string.bitrate_label) to track.bitrateKbps?.let { "$it ${stringResource(R.string.kbps)}" }
     lines += stringResource(R.string.local_detail_added) to item.dateAddedMs.takeIf { it > 0 }?.let { formatYouTubeRelativeTime(it) }
     if (!item.isVideo) {
-        lines += stringResource(R.string.artist_label) to item.artist.takeIf(String::isNotBlank)
+        val song = remember(item) { LocalSong(item, localSongMetadata(item)) }
+        val artistLabel = stringResource(R.string.artist_label)
+        val source =
+            song.artistSource
+                ?.let {
+                    " ${stringResource(
+                        R.string.metadata_separator,
+                    )} ${stringResource(it.detailLabel)}"
+                }.orEmpty()
+        lines += artistLabel + source to song.credits.joinToString(", ").takeIf(String::isNotBlank)
+        lines += stringResource(R.string.local_detail_album_artist) to song.albumArtist.takeIf(String::isNotBlank)
         lines += stringResource(R.string.album_label) to item.album.takeIf(String::isNotBlank)
+        lines += stringResource(R.string.local_detail_disc) to item.discNumber.takeIf { it > 0 }?.toString()
+        lines +=
+            stringResource(R.string.local_detail_track) to
+            item.trackNumber.takeIf { it > 0 }?.let { number ->
+                if (item.trackTotal > 0) stringResource(R.string.local_detail_track_of, number, item.trackTotal) else number.toString()
+            }
+        lines += stringResource(R.string.local_detail_genre) to item.genre.takeIf(String::isNotBlank)
+        lines += stringResource(R.string.local_detail_raw_id) to song.rawIdentifier
     }
     return lines.mapNotNull { (label, value) -> value?.let { label to it } }
 }

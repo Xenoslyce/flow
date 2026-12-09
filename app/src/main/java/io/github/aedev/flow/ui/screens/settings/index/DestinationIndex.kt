@@ -93,6 +93,7 @@ internal object DestinationIndex {
             SettingsDestination.DOWNLOADS -> R.string.settings_downloads_summary
             SettingsDestination.LOCAL_MEDIA -> R.string.settings_local_media_summary
             SettingsDestination.TAG_REPAIR -> R.string.settings_tag_repair_summary
+            SettingsDestination.ARTIST_NAMES -> R.string.settings_artist_names_summary
             SettingsDestination.CHANNEL_AUTO_DOWNLOAD -> R.string.channel_auto_download_summary
             SettingsDestination.NOTIFICATIONS -> R.string.settings_item_notifications_subtitle
             SettingsDestination.NETWORK -> R.string.settings_network_summary

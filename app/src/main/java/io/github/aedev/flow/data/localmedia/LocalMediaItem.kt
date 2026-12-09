@@ -36,6 +36,10 @@ data class LocalMediaItem(
     val artworkUri: String? = null,
     /** Fork: MediaStore's track number, disc × 1000 + track (1005 is disc 1, track 5); 0 when untagged. */
     val track: Int = 0,
+    /** Fork: the credited artists in order when the file keeps them apart; empty for one artist tag. */
+    val credits: List<String> = emptyList(),
+    /** Fork: where [artist] was read; null for a plain artist tag. */
+    val artistSource: LocalArtistSource? = null,
 ) {
     val mediaId: String get() = LocalMediaIds.of(id)
 

@@ -186,12 +186,18 @@ internal fun SettingsDetail(
                 onBack = onBack,
                 highlight = target.highlight,
                 onOpenTagRepair = { onNavigate(SettingsTarget(SettingsDestination.TAG_REPAIR)) },
+                onOpenArtistNames = { onNavigate(SettingsTarget(SettingsDestination.ARTIST_NAMES)) },
             )
         }
 
         SettingsDestination.TAG_REPAIR -> {
             io.github.aedev.flow.ui.screens.settings.localmedia
                 .TagRepairScreen(onBack = onBack, highlight = target.highlight)
+        }
+
+        SettingsDestination.ARTIST_NAMES -> {
+            io.github.aedev.flow.ui.screens.settings.localmedia
+                .ArtistNamesScreen(onBack = onBack, highlight = target.highlight)
         }
 
         SettingsDestination.CHANNEL_AUTO_DOWNLOAD -> {
