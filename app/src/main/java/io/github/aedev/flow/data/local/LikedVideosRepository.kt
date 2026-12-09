@@ -129,6 +129,18 @@ class LikedVideosRepository private constructor(
         }
     }
 
+    /** [updateDetails] for a whole backfill batch, as one write rather than one per like. */
+    suspend fun updateDetails(videoInfos: List<LikedVideoInfo>) {
+        if (videoInfos.isEmpty()) return
+        dataStore.edit { preferences ->
+            videoInfos.forEach { videoInfo ->
+                val key = videoKey(videoInfo.videoId)
+                val stored = preferences[key]?.let(::deserializeVideo) ?: return@forEach
+                preferences[key] = serializeVideo(videoInfo.copy(likedAt = stored.likedAt, isMusic = stored.isMusic))
+            }
+        }
+    }
+
     /** Unlikes [videoIds] as one change and returns what [restoreLikes] needs to put them back. */
     suspend fun takeLikes(videoIds: Collection<String>): List<LikedVideoInfo> {
         val ids = videoIds.toSet()

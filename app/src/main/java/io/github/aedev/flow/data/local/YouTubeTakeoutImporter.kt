@@ -81,12 +81,14 @@ internal class YouTubeTakeoutImporter(
                 // The library first: its rows carry titles, which a playlist's bare video ids would otherwise claim.
                 val librarySongsImported = saveMusicLibrary(found.librarySongs)
                 found.librarySongs.mapTo(found.musicVideoIds) { it.videoId }
-                found.likes
+                val libraryById = found.librarySongs.associateBy { it.videoId }
+                val likes = found.likes?.map { it.withLibrarySong(libraryById[it.videoId]) }
+                likes
                     .orEmpty()
                     .filter { it.isMusic }
                     .mapTo(found.musicVideoIds) { it.videoId }
                 val playlists = savePlaylists(found)
-                val likesImported = found.likes?.let { saveLikes(it) } ?: 0
+                val likesImported = likes?.let { saveLikes(it) } ?: 0
                 val searchesImported = saveSearches(found.searches)
                 val adsRemoved = removeImportedAds(found)
 
@@ -102,7 +104,7 @@ internal class YouTubeTakeoutImporter(
                     )
                 if (counts.all { it == 0 }) return@withContext Result.failure(Exception("no_content"))
                 if (found.watches > 0) runCatching { learnFromHistory(found.learnable.values) }
-                val musicPlays = runCatching { learnMusic(found.musicWatches, found.likes.orEmpty().filter { it.isMusic }) }.getOrDefault(0)
+                val musicPlays = runCatching { learnMusic(found.musicWatches, likes.orEmpty().filter { it.isMusic }) }.getOrDefault(0)
 
                 Result.success(
                     buildList {
@@ -370,6 +372,18 @@ internal class YouTubeTakeoutImporter(
         if (isMusic) database.playlistDao().setPlaylistIsMusic(playlistId, isMusic = true)
         return isMusic
     }
+
+    /** A My Activity like whose own record left the text out takes it from the matching library song. */
+    private fun TakeoutLike.withLibrarySong(song: TakeoutLibrarySong?): TakeoutLike =
+        if (song == null) {
+            this
+        } else {
+            copy(
+                title = title.takeUnless { it.isBlank() || it == videoId } ?: song.title,
+                channelName = channelName.ifBlank { song.artists },
+                isMusic = true,
+            )
+        }
 
     /** The songs saved to the YouTube Music library, as one music playlist that a second import fills again. */
     private suspend fun saveMusicLibrary(songs: List<TakeoutLibrarySong>): Int {

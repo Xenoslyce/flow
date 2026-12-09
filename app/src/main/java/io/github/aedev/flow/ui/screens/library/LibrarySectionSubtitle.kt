@@ -8,10 +8,17 @@ import io.github.aedev.flow.ui.components.library.LibrarySection
 
 /** Null while the counts are still loading, so a row never flashes a wrong "0". */
 @Composable
-internal fun LibrarySection.subtitle(counts: LibraryCounts?): String? =
+internal fun LibrarySection.subtitle(
+    counts: LibraryCounts?,
+    localMusicCount: Int? = null,
+): String? =
     when (this) {
         LibrarySection.LOCAL_MEDIA -> {
             stringResource(R.string.library_local_media_subtitle)
+        }
+
+        LibrarySection.LOCAL_MUSIC -> {
+            localMusicCount?.let { pluralStringResource(R.plurals.songs_count_template, it, it) }
         }
 
         LibrarySection.SETTINGS -> {

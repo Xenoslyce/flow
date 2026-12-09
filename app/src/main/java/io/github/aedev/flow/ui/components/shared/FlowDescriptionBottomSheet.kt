@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -42,6 +43,8 @@ import io.github.aedev.flow.ui.components.shared.defaultSheetExpandedHeight
 import io.github.aedev.flow.ui.components.shared.rememberFlowBottomSheetState
 import io.github.aedev.flow.ui.components.shared.rememberRichTextInlineContent
 import io.github.aedev.flow.ui.openYouTubeUrl
+import io.github.aedev.flow.ui.theme.FlowNextDimensions
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 import io.github.aedev.flow.utils.toAnnotatedString
 import io.github.aedev.flow.utils.youtubeWatchUrl
 import kotlinx.coroutines.launch
@@ -71,6 +74,7 @@ fun FlowDescriptionBottomSheet(
     enableVerticalDismiss: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    val flowNext = LocalFlowNextUi.current
     val uriHandler = LocalUriHandler.current
     val navigator = LocalMediaNavigator.current
     val context = LocalContext.current
@@ -152,7 +156,7 @@ fun FlowDescriptionBottomSheet(
                 title = stringResource(R.string.description),
                 onClose = { sheetState.dismiss() },
                 modifier = dragModifier,
-                titleStyle = MaterialTheme.typography.headlineMediumEmphasized,
+                titleStyle = if (flowNext) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMediumEmphasized,
                 actions = {
                     IconButton(
                         onClick = {
@@ -232,8 +236,17 @@ fun FlowDescriptionBottomSheet(
 
             val stats = descriptionPage?.factoids?.takeIf { it.isNotEmpty() } ?: fallbackFactoids(video, descriptionPage, showLikes)
 
-            Row(horizontalArrangement = Arrangement.spacedBy(CardSpacing)) {
-                stats.forEach { factoid ->
+            Row(
+                horizontalArrangement = if (flowNext) Arrangement.spacedBy(0.dp) else Arrangement.spacedBy(CardSpacing),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                stats.forEachIndexed { index, factoid ->
+                    if (flowNext && index > 0) {
+                        VerticalDivider(
+                            modifier = Modifier.height(32.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.12f),
+                        )
+                    }
                     FactoidCard(
                         factoid = factoid,
                         tint = tint,
@@ -344,15 +357,15 @@ fun FlowDescriptionBottomSheet(
                     ) {
                         sortedTags.forEach { tag ->
                             Surface(
-                                shape = CircleShape,
-                                color = tint.container,
-                                contentColor = tint.onContainer,
+                                shape = if (flowNext) RectangleShape else CircleShape,
+                                color = if (flowNext) Color.Transparent else tint.container,
+                                contentColor = if (flowNext) tint.accent else tint.onContainer,
                                 modifier =
                                     if (onTagClick == null) Modifier else Modifier.clickable { onTagClick(tag) },
                             ) {
                                 Text(
                                     text = tag,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = if (flowNext) Modifier else Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                     style = MaterialTheme.typography.labelMedium,
                                 )
                             }

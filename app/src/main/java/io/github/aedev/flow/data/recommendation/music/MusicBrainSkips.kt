@@ -166,9 +166,23 @@ internal object MusicBrainSkips {
         if (outcome.verdict == MusicSkipVerdict.WARM_SKIP && canCoolDown(brain, artistKey)) {
             recordArtistSkip(brain, artistKey, nowMs)
         }
-        lane?.trim()?.takeIf { it.isNotEmpty() }?.let { recordLaneMiss(brain, it, laneWeight(percentPlayed)) }
+        val servingLane = lane?.trim()?.takeIf { it.isNotEmpty() }
+        if (servingLane == MusicBrainRanker.SURFACE_RADIO) {
+            brain.radioSkipStreak = (brain.radioSkipStreak + 1).coerceAtMost(MusicBrainParams.RADIO_SKIP_STREAK_CAP)
+            brain.lastSkippedArtistKey = artistKey
+        }
+        servingLane?.let { recordLaneMiss(brain, it, laneWeight(percentPlayed)) }
         MusicBrainLearn.prune(brain)
         return outcome
+    }
+
+    /** Explicit feedback bans the exact song for a month; the artist cooldown is separate. */
+    fun restOnNotInterested(
+        brain: MusicBrain,
+        trackId: String,
+        nowMs: Long,
+    ) {
+        restTrack(brain, trackId, nowMs + MusicBrainParams.NOT_INTERESTED_REST_MS)
     }
 
     private fun restTrack(

@@ -681,6 +681,9 @@ class InnerTube {
         index: Int?,
         params: String?,
         continuation: String? = null,
+        enablePersistentPlaylistPanel: Boolean? = null,
+        isAudioOnly: Boolean? = null,
+        tunerSettingValue: String? = null,
     ) = withRetry {
         httpClient.post("next") {
             ytClient(client, setLogin = true)
@@ -693,6 +696,9 @@ class InnerTube {
                     index = index,
                     params = params,
                     continuation = continuation,
+                    enablePersistentPlaylistPanel = enablePersistentPlaylistPanel,
+                    isAudioOnly = isAudioOnly,
+                    tunerSettingValue = tunerSettingValue,
                 ),
             )
         }

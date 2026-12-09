@@ -16,7 +16,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.ui.components.shared.videoMetadataLine
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 import io.github.aedev.flow.ui.theme.cardTitleSmall
+import io.github.aedev.flow.ui.theme.flowNextCardTitle
 
 /** Thumbnail on the left, details on the right: lists, side panes and search rows. */
 @Composable
@@ -62,7 +64,12 @@ internal fun VideoCardRow(
         ) {
             Text(
                 text = state.title,
-                style = MaterialTheme.typography.cardTitleSmall,
+                style =
+                    if (LocalFlowNextUi.current) {
+                        MaterialTheme.typography.flowNextCardTitle
+                    } else {
+                        MaterialTheme.typography.cardTitleSmall
+                    },
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

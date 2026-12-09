@@ -109,6 +109,7 @@ private const val MAX_LEARNED_LIKES = 500
 
 class BackupRepository(
     private val context: Context,
+    private val namedMusicQueues: NamedMusicQueueStore,
 ) {
     private val playerPreferences = PlayerPreferences(context)
     private val equalizer by lazy {
@@ -173,6 +174,7 @@ class BackupRepository(
         val fontSettings = appFontPreferences.getSettingsBackup()
         val activeIconSuffix = detectActiveIconSuffix().takeIf { includeDevice }
         val equalizerSettings = mapOf(EqStateJson.KEY to equalizer.exportJson())
+        val namedQueueSettings = mapOf(NamedMusicQueues.KEY to NamedMusicQueues.encode(namedMusicQueues.load()))
         val exportedStrings =
             if (activeIconSuffix != null) {
                 playerSettings.strings +
@@ -180,9 +182,15 @@ class BackupRepository(
                     localSettings.strings +
                     searchSettings.strings +
                     fontSettings.strings +
-                    equalizerSettings
+                    equalizerSettings +
+                    namedQueueSettings
             } else {
-                playerSettings.strings + localSettings.strings + searchSettings.strings + fontSettings.strings + equalizerSettings
+                playerSettings.strings +
+                    localSettings.strings +
+                    searchSettings.strings +
+                    fontSettings.strings +
+                    equalizerSettings +
+                    namedQueueSettings
             }
         return SettingsBackup(
             strings = exportedStrings,
@@ -1598,7 +1606,11 @@ class BackupRepository(
         }
         backupData.settings?.let { backedUp ->
             backedUp.strings[EqStateJson.KEY]?.let { equalizer.importJson(it) }
-            val settings = backedUp.copy(strings = backedUp.strings - EqStateJson.KEY)
+            backedUp.strings[NamedMusicQueues.KEY]?.let { namedMusicQueues.save(NamedMusicQueues.decode(it)) }
+            val settings =
+                backedUp.copy(
+                    strings = backedUp.strings - EqStateJson.KEY - NamedMusicQueues.KEY,
+                )
             playerPreferences.restoreData(settings, ownedElsewhere = SETTINGS_OWNED_ELSEWHERE)
             localDataManager.restoreData(settings)
             searchHistoryRepo.restoreSettings(settings)

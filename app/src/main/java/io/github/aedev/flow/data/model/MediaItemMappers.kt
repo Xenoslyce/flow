@@ -33,7 +33,7 @@ fun VideoHistoryEntry.toVideo(): Video =
 fun LikedVideoInfo.toMusicTrack(): MusicTrack =
     MusicTrack(
         videoId = videoId,
-        title = title,
+        title = title.takeUnless { it == videoId }.orEmpty(),
         artist = channelName,
         thumbnailUrl = thumbnail,
         duration = durationSeconds,
@@ -41,13 +41,22 @@ fun LikedVideoInfo.toMusicTrack(): MusicTrack =
     )
 
 /** This like with what YouTube reports for the video, keeping any title or picture it already had. */
+fun LikedVideoInfo.withDetailsOf(track: MusicTrack): LikedVideoInfo =
+    copy(
+        title = title.takeUnless { it.isBlank() || it == videoId } ?: track.title,
+        thumbnail = thumbnail.ifBlank { track.thumbnailUrl },
+        channelName = channelName.ifBlank { track.artist },
+        channelId = channelId?.takeIf(String::isNotBlank) ?: track.channelId.takeIf(String::isNotBlank),
+        durationSeconds = durationSeconds.takeIf { it > 0 } ?: track.duration,
+    )
+
 fun LikedVideoInfo.withDetailsOf(video: Video): LikedVideoInfo =
     copy(
-        title = title.ifBlank { video.title },
+        title = title.takeUnless { it.isBlank() || it == videoId } ?: video.title,
         thumbnail = thumbnail.ifBlank { video.thumbnailUrl },
         channelName = channelName.ifBlank { video.channelName },
-        channelId = video.channelId.takeIf(String::isNotBlank) ?: channelId,
-        durationSeconds = video.duration.takeIf { it > 0 } ?: durationSeconds,
+        channelId = channelId ?: video.channelId.takeIf(String::isNotBlank),
+        durationSeconds = durationSeconds.takeIf { it > 0 } ?: video.duration,
     )
 
 fun LikedVideoInfo.toVideo(): Video =

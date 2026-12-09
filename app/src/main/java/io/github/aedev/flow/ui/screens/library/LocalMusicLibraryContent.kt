@@ -1,0 +1,325 @@
+package io.github.aedev.flow.ui.screens.library
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import io.github.aedev.flow.R
+import io.github.aedev.flow.data.localmedia.LocalAlbum
+import io.github.aedev.flow.data.localmedia.LocalArtist
+import io.github.aedev.flow.data.localmedia.LocalSong
+import io.github.aedev.flow.data.localmedia.searchLocalMusic
+import io.github.aedev.flow.ui.components.shared.ArtworkThumbnail
+import io.github.aedev.flow.ui.components.shared.FlowSectionHeader
+import io.github.aedev.flow.ui.components.shared.MediaRow
+import io.github.aedev.flow.utils.formatDurationMillis
+
+/** One action set for every local-library list, so song rows behave like the rest of the browser. */
+internal class LocalLibraryActions(
+    val onPlaySongs: (List<LocalSong>, Int, Boolean) -> Unit,
+    val onLongClick: (LocalSong) -> Unit,
+    val onOpenArtist: (String) -> Unit,
+    val onOpenAlbum: (String) -> Unit,
+    val onOpenGenre: (String) -> Unit,
+)
+
+/**
+ * The music segment's hierarchy: Songs stay in [LocalMediaContent], while Artists, Albums and
+ * Genres, their detail lists, and the grouped search results are emitted here into the same grid.
+ */
+internal fun LazyGridScope.localMusicLibraryItems(
+    state: LocalMediaUiState,
+    actions: LocalLibraryActions,
+) {
+    val query = state.selection.filters.query
+    val detailArtist = state.openArtist
+    val detailAlbum = state.openAlbum
+    val detailGenre = state.openGenre
+    when {
+        detailArtist != null -> {
+            fullSpan("artist_header") { ArtistHeader(detailArtist) }
+            artistSongItems(detailArtist.songs, actions, keyPrefix = "artist")
+        }
+
+        detailAlbum != null -> {
+            fullSpan("album_header") { AlbumHeader(detailAlbum) }
+            albumSongItems(detailAlbum, actions)
+        }
+
+        detailGenre != null -> {
+            fullSpan("genre_header") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(detailGenre.name, style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        pluralStringResource(R.plurals.songs_count_template, detailGenre.songCount, detailGenre.songCount),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            artistSongItems(detailGenre.songs, actions, keyPrefix = "genre")
+        }
+
+        query.isNotBlank() -> {
+            groupedSearchItems(state, actions)
+        }
+
+        state.selection.view == LocalView.ARTISTS -> {
+            fullSpan("artists_header") { FlowSectionHeader(stringResource(R.string.local_view_artists)) }
+            itemsIndexed(state.musicLibrary.artists, key = { _, artist -> "artist_${artist.key}" }) { index, artist ->
+                ArtistRow(
+                    artist = artist,
+                    onClick = { actions.onOpenArtist(artist.key) },
+                    modifier = Modifier.padding(bottom = if (index == state.musicLibrary.artists.lastIndex) 0.dp else 4.dp),
+                )
+            }
+        }
+
+        state.selection.view == LocalView.ALBUMS -> {
+            fullSpan("albums_header") { FlowSectionHeader(stringResource(R.string.local_view_albums)) }
+            itemsIndexed(state.musicLibrary.albums, key = { _, album -> "album_${album.key}" }) { index, album ->
+                AlbumRow(
+                    album = album,
+                    onClick = { actions.onOpenAlbum(album.key) },
+                    modifier = Modifier.padding(bottom = if (index == state.musicLibrary.albums.lastIndex) 0.dp else 4.dp),
+                )
+            }
+        }
+
+        state.selection.view == LocalView.GENRES -> {
+            fullSpan("genres_header") { FlowSectionHeader(stringResource(R.string.local_view_genres)) }
+            itemsIndexed(state.musicLibrary.genres, key = { _, genre -> "genre_${genre.key}" }) { index, genre ->
+                MediaRow(
+                    title = genre.name,
+                    subtitle = pluralStringResource(R.plurals.songs_count_template, genre.songCount, genre.songCount),
+                    supporting = null,
+                    titleMaxLines = 1,
+                    onClick = { actions.onOpenGenre(genre.key) },
+                    modifier =
+                        Modifier
+                            .padding(horizontal = 16.dp)
+                            .padding(bottom = if (index == state.musicLibrary.genres.lastIndex) 0.dp else 4.dp),
+                    thumbnail = { ArtworkThumbnail(thumbnailUrl = null, placeholder = Icons.Outlined.MusicNote) },
+                )
+            }
+        }
+    }
+}
+
+private fun LazyGridScope.groupedSearchItems(
+    state: LocalMediaUiState,
+    actions: LocalLibraryActions,
+) {
+    val results = searchLocalMusic(state.musicLibrary, state.selection.filters.query)
+    if (results.isEmpty) {
+        fullSpan("search_empty") {
+            Text(
+                text = stringResource(R.string.local_library_no_match),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 32.dp),
+            )
+        }
+        return
+    }
+    results.topResult?.let { top ->
+        fullSpan("search_top_header") { FlowSectionHeader(stringResource(R.string.local_library_top_result)) }
+        fullSpan("search_top") {
+            when (top) {
+                is io.github.aedev.flow.data.localmedia.LocalSearchTopResult.Artist -> {
+                    ArtistRow(top.artist, onClick = { actions.onOpenArtist(top.artist.key) })
+                }
+
+                is io.github.aedev.flow.data.localmedia.LocalSearchTopResult.Album -> {
+                    AlbumRow(top.album, onClick = { actions.onOpenAlbum(top.album.key) })
+                }
+            }
+        }
+    }
+    if (results.artists.isNotEmpty()) {
+        fullSpan("search_artists_header") { FlowSectionHeader(stringResource(R.string.local_view_artists)) }
+        itemsIndexed(results.artists, key = { _, artist -> "search_artist_${artist.key}" }) { _, artist ->
+            ArtistRow(artist, onClick = { actions.onOpenArtist(artist.key) })
+        }
+    }
+    if (results.albums.isNotEmpty()) {
+        fullSpan("search_albums_header") { FlowSectionHeader(stringResource(R.string.local_view_albums)) }
+        itemsIndexed(results.albums, key = { _, album -> "search_album_${album.key}" }) { _, album ->
+            AlbumRow(album, onClick = { actions.onOpenAlbum(album.key) })
+        }
+    }
+    if (results.songs.isNotEmpty()) {
+        fullSpan("search_songs_header") { FlowSectionHeader(stringResource(R.string.local_library_songs)) }
+        artistSongItems(results.songs, actions, keyPrefix = "search_song")
+    }
+}
+
+private fun LazyGridScope.artistSongItems(
+    songs: List<LocalSong>,
+    actions: LocalLibraryActions,
+    keyPrefix: String,
+) {
+    itemsIndexed(songs, key = { _, song -> "${keyPrefix}_${song.item.id}" }) { index, song ->
+        MediaRow(
+            title = song.title,
+            subtitle = song.displaySubtitle,
+            supporting = song.durationMs.takeIf { it > 0L }?.let(::formatDurationMillis),
+            supportingColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            titleMaxLines = 1,
+            onClick = { actions.onPlaySongs(songs, index, false) },
+            onLongClick = { actions.onLongClick(song) },
+            modifier = Modifier.padding(horizontal = 16.dp),
+            thumbnail = { ArtworkThumbnail(thumbnailUrl = song.artworkUri, placeholder = Icons.Outlined.MusicNote) },
+        )
+    }
+}
+
+private fun LazyGridScope.albumSongItems(
+    album: LocalAlbum,
+    actions: LocalLibraryActions,
+) {
+    val songs = album.songs
+    itemsIndexed(songs, key = { _, song -> "album_song_${song.item.id}" }) { index, song ->
+        MediaRow(
+            title = if (song.trackNumber > 0) "${song.trackNumber}. ${song.title}" else song.title,
+            subtitle = song.displayArtist.takeIf { song.displayArtistKey != album.artistKey },
+            supporting = song.durationMs.takeIf { it > 0L }?.let(::formatDurationMillis),
+            supportingColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            titleMaxLines = 1,
+            onClick = { actions.onPlaySongs(songs, index, false) },
+            onLongClick = { actions.onLongClick(song) },
+            modifier = Modifier.padding(horizontal = 16.dp),
+            thumbnail = { ArtworkThumbnail(thumbnailUrl = song.artworkUri, placeholder = Icons.Outlined.MusicNote) },
+        )
+    }
+    fullSpan("album_total") {
+        Text(
+            text = formatDurationMillis(album.durationMs),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+        )
+    }
+}
+
+@Composable
+private fun ArtistHeader(artist: LocalArtist) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        ArtworkThumbnail(
+            thumbnailUrl = artist.artworkUri,
+            shape = CircleShape,
+            modifier = Modifier.size(72.dp),
+            placeholder = Icons.Outlined.MusicNote,
+        )
+        Column(Modifier.padding(start = 16.dp)) {
+            Text(artist.name, style = MaterialTheme.typography.headlineSmall)
+            Text(
+                text =
+                    listOf(
+                        pluralStringResource(R.plurals.albums_count_template, artist.albumCount, artist.albumCount),
+                        pluralStringResource(R.plurals.songs_count_template, artist.songCount, artist.songCount),
+                    ).joinToString(stringResource(R.string.list_separator_dot)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AlbumHeader(album: LocalAlbum) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        ArtworkThumbnail(
+            thumbnailUrl = album.artworkUri,
+            modifier = Modifier.size(72.dp),
+            placeholder = Icons.Outlined.MusicNote,
+        )
+        Column(Modifier.padding(start = 16.dp)) {
+            Text(album.title, style = MaterialTheme.typography.headlineSmall)
+            Text(
+                album.artist,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text =
+                    listOfNotNull(
+                        album.year?.toString(),
+                        pluralStringResource(R.plurals.songs_count_template, album.songCount, album.songCount),
+                    ).joinToString(stringResource(R.string.list_separator_dot)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ArtistRow(
+    artist: LocalArtist,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    MediaRow(
+        title = artist.name,
+        subtitle =
+            listOf(
+                pluralStringResource(R.plurals.albums_count_template, artist.albumCount, artist.albumCount),
+                pluralStringResource(R.plurals.songs_count_template, artist.songCount, artist.songCount),
+            ).joinToString(stringResource(R.string.list_separator_dot)),
+        supporting = null,
+        titleMaxLines = 1,
+        onClick = onClick,
+        modifier = modifier.padding(horizontal = 16.dp),
+        thumbnail = {
+            ArtworkThumbnail(
+                thumbnailUrl = artist.artworkUri,
+                shape = CircleShape,
+                placeholder = Icons.Outlined.MusicNote,
+            )
+        },
+    )
+}
+
+@Composable
+private fun AlbumRow(
+    album: LocalAlbum,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    MediaRow(
+        title = album.title,
+        subtitle = album.artist,
+        supporting =
+            listOfNotNull(
+                album.year?.toString(),
+                pluralStringResource(R.plurals.songs_count_template, album.songCount, album.songCount),
+            ).joinToString(stringResource(R.string.list_separator_dot)),
+        supportingColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        titleMaxLines = 1,
+        onClick = onClick,
+        modifier = modifier.padding(horizontal = 16.dp),
+        thumbnail = { ArtworkThumbnail(thumbnailUrl = album.artworkUri, placeholder = Icons.Outlined.MusicNote) },
+    )
+}
+
+private fun LazyGridScope.fullSpan(
+    key: String,
+    content: @Composable () -> Unit,
+) {
+    item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
+}

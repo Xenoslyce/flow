@@ -46,6 +46,7 @@ fun <T> SettingsPreviewSheet(
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit,
     subtitle: String? = null,
+    description: @Composable (T) -> String? = { null },
     preview: @Composable (T) -> Unit,
 ) {
     ModalBottomSheet(
@@ -80,6 +81,13 @@ fun <T> SettingsPreviewSheet(
                         if (isSelected) {
                             Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         }
+                    }
+                    description(option)?.let { text ->
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     preview(option)
                 }

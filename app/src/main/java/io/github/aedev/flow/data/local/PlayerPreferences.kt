@@ -27,6 +27,7 @@ import io.github.aedev.flow.notification.UpcomingReminder
 import io.github.aedev.flow.player.stream.CaptionTrackResolver
 import io.github.aedev.flow.ui.components.videoplayer.subtitle.SubtitleEdgeType
 import io.github.aedev.flow.ui.components.videoplayer.subtitle.SubtitleStyle
+import io.github.aedev.flow.ui.screens.music.MusicSource
 import io.github.aedev.flow.utils.AppLanguageManager
 import io.github.aedev.flow.utils.DateContextMode
 import io.github.aedev.flow.utils.DateDisplayMode
@@ -184,6 +185,7 @@ class PlayerPreferences(
         val SHORTS_SHELF_ENABLED = booleanPreferencesKey("shorts_shelf_enabled")
         val LIBRARY_SHELF_PREVIEWS_ENABLED = booleanPreferencesKey("library_shelf_previews_enabled")
         val SEPARATE_PLAYLIST_KINDS = booleanPreferencesKey("separate_playlist_kinds")
+        val MUSIC_SOURCE_ON_DEVICE = booleanPreferencesKey("music_source_on_device")
         val PLAYLIST_LIST_ORDER = stringPreferencesKey("playlist_list_order")
         val PLAYLISTS_COMPACT_LAYOUT = booleanPreferencesKey("playlists_compact_layout")
         val PLAYLISTS_SHOW_MUSIC = booleanPreferencesKey("playlists_show_music")
@@ -1175,7 +1177,7 @@ class PlayerPreferences(
     /** Whether the music player's buttons and seek bar take the artwork's colors. */
     val musicArtworkControlColors: Flow<Boolean> =
         context.playerPreferencesDataStore.data
-            .map { preferences -> preferences[Keys.MUSIC_ARTWORK_CONTROL_COLORS] ?: true }
+            .map { preferences -> preferences[Keys.MUSIC_ARTWORK_CONTROL_COLORS] ?: false }
 
     suspend fun setMusicArtworkControlColors(enabled: Boolean) {
         context.playerPreferencesDataStore.edit { preferences ->
@@ -1186,7 +1188,7 @@ class PlayerPreferences(
     /** Whether the video description, comments, chapters and transcript sheets take the thumbnail's colors. */
     val videoArtworkColors: Flow<Boolean> =
         context.playerPreferencesDataStore.data
-            .map { preferences -> preferences[Keys.VIDEO_ARTWORK_COLORS] ?: true }
+            .map { preferences -> preferences[Keys.VIDEO_ARTWORK_COLORS] ?: false }
 
     suspend fun setVideoArtworkColors(enabled: Boolean) {
         context.playerPreferencesDataStore.edit { preferences ->
@@ -1790,6 +1792,18 @@ class PlayerPreferences(
             .map { preferences ->
                 preferences[Keys.TOP_BAR_HIDE_ON_SCROLL] ?: true
             }
+
+    /** Which Music tab the viewer left open, so the tab reopens there. */
+    val musicSource =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> if (preferences[Keys.MUSIC_SOURCE_ON_DEVICE] == true) MusicSource.ON_DEVICE else MusicSource.YOUTUBE }
+            .distinctUntilChanged()
+
+    suspend fun setMusicSource(source: MusicSource) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.MUSIC_SOURCE_ON_DEVICE] = source == MusicSource.ON_DEVICE
+        }
+    }
 
     suspend fun setTopBarHideOnScroll(enabled: Boolean) {
         context.playerPreferencesDataStore.edit { preferences ->

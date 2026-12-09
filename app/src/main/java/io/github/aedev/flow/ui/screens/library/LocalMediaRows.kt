@@ -4,9 +4,13 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -77,6 +81,49 @@ internal fun LocalMediaRow(
         } else {
             ArtworkThumbnail(thumbnailUrl = item.artworkUri, placeholder = Icons.Outlined.MusicNote)
         }
+    }
+}
+
+/** A song as a row, from the device or from Flow's downloads, with its like beside it. */
+@Composable
+internal fun LocalMusicRow(
+    entry: LocalMusicEntry,
+    selectionMode: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    onToggleLike: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val separator = stringResource(R.string.metadata_separator)
+    val supporting =
+        listOfNotNull(
+            entry.album.takeIf(String::isNotBlank),
+            entry.durationMs.takeIf { it > 0L }?.let(::formatDurationMillis),
+            if (entry.isDownload) stringResource(R.string.local_source_downloaded) else null,
+        ).joinToString(" $separator ")
+    MediaRow(
+        title = entry.title,
+        modifier = modifier,
+        subtitle = entry.artist.ifBlank { entry.folderName },
+        supporting = supporting,
+        supportingColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        titleMaxLines = 1,
+        selected = selected,
+        onClick = onClick,
+        onLongClick = if (selectionMode) null else onLongClick,
+        leading = if (selectionMode) ({ Checkbox(checked = selected, onCheckedChange = { onClick() }) }) else null,
+        trailing = {
+            IconButton(onClick = onToggleLike) {
+                Icon(
+                    imageVector = if (entry.liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                    contentDescription = stringResource(if (entry.liked) R.string.cd_liked else R.string.action_like),
+                    tint = if (entry.liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+    ) {
+        ArtworkThumbnail(thumbnailUrl = entry.artworkUri, placeholder = Icons.Outlined.MusicNote)
     }
 }
 

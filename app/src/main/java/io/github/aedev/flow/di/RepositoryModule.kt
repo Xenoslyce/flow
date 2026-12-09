@@ -88,7 +88,8 @@ object RepositoryModule {
     @Singleton
     fun provideBackupRepository(
         @ApplicationContext context: Context,
+        namedMusicQueues: io.github.aedev.flow.data.local.NamedMusicQueueStore,
     ): io.github.aedev.flow.data.local.BackupRepository =
         io.github.aedev.flow.data.local
-            .BackupRepository(context)
+            .BackupRepository(context, namedMusicQueues)
 }

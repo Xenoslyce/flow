@@ -42,6 +42,7 @@ import io.github.aedev.flow.data.model.LiveChatSegment
 import io.github.aedev.flow.data.model.distinctByNonBlankKey
 import io.github.aedev.flow.ui.theme.LiveChatMemberGreen
 import io.github.aedev.flow.ui.theme.LiveChatMemberSurface
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -157,9 +158,21 @@ fun LiveChatList(
 private fun ChatTextRow(message: LiveChatMessage) {
     val tint =
         when {
-            message.isOwner -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
-            message.isModerator -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-            else -> Color.Transparent
+            message.isOwner -> {
+                if (LocalFlowNextUi.current) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                } else {
+                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+                }
+            }
+
+            message.isModerator -> {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+            }
+
+            else -> {
+                Color.Transparent
+            }
         }
     Row(
         modifier =
@@ -337,7 +350,7 @@ private fun ChatMessageText(
 private fun AuthorLine(message: LiveChatMessage) {
     val authorColor =
         when {
-            message.isOwner -> MaterialTheme.colorScheme.error
+            message.isOwner -> if (LocalFlowNextUi.current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
             message.isModerator -> MaterialTheme.colorScheme.primary
             message.isMember -> LiveChatMemberGreen
             else -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -401,7 +414,7 @@ fun LiveChatPreview(
                     Modifier
                         .size(8.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.error),
+                        .background(if (LocalFlowNextUi.current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error),
                 )
                 Spacer(Modifier.width(10.dp))
             }

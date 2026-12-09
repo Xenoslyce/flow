@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.localmedia.LocalMediaItem
+import io.github.aedev.flow.data.localmedia.LocalSong
 import io.github.aedev.flow.ui.OnTabReselected
 import io.github.aedev.flow.ui.components.layout.flowBottomContentPadding
 import io.github.aedev.flow.ui.components.library.LibrarySelection
@@ -58,8 +59,14 @@ private const val PHONE_GRID_COLUMNS = 2
 /** How the viewer acts on files from the list; the screen decides what each does. */
 internal class LocalContentActions(
     val onPlay: (items: List<LocalMediaItem>, index: Int, shuffle: Boolean) -> Unit,
+    val onPlayMusic: (items: List<LocalMusicEntry>, index: Int, shuffle: Boolean) -> Unit,
+    val onPlayLocalSongs: (items: List<LocalSong>, index: Int, shuffle: Boolean) -> Unit,
+    val onToggleLike: (entryId: String) -> Unit,
     val onLongClick: (LocalMediaItem) -> Unit,
     val onOpenFolder: (String?) -> Unit,
+    val onOpenArtist: (String) -> Unit,
+    val onOpenAlbum: (String) -> Unit,
+    val onOpenGenre: (String) -> Unit,
     val onManageHidden: () -> Unit,
 )
 
@@ -83,6 +90,7 @@ internal fun LocalMediaContent(
     scrollToTopRoute: String? = null,
 ) {
     val isVideos = state.selection.kind == MediaKind.Videos
+    val isMusic = !isVideos
     val filters = state.selection.filters
     val gridState = rememberLazyGridState()
     if (scrollToTopRoute != null) OnTabReselected(scrollToTopRoute) { gridState.animateScrollToItem(0) }
@@ -130,6 +138,67 @@ internal fun LocalMediaContent(
                                 actions.onOpenFolder(folder.id)
                             }
                         }
+                    }
+                } else if (isMusic &&
+                    (
+                        state.selection.view != LocalView.ALL ||
+                            state.openArtist != null ||
+                            state.openAlbum != null ||
+                            state.openGenre != null ||
+                            filters.query.isNotBlank()
+                    )
+                ) {
+                    localMusicLibraryItems(
+                        state = state,
+                        actions =
+                            LocalLibraryActions(
+                                onPlaySongs = actions.onPlayLocalSongs,
+                                onLongClick = { actions.onLongClick(it.item) },
+                                onOpenArtist = actions.onOpenArtist,
+                                onOpenAlbum = actions.onOpenAlbum,
+                                onOpenGenre = actions.onOpenGenre,
+                            ),
+                    )
+                } else if (isMusic) {
+                    if (state.musicEntries.isNotEmpty()) {
+                        fullWidth("summary") { MusicPlayAllRow(state.musicEntries, rowInset(columns, showFolders), actions) }
+                    } else {
+                        val noSongs = state.totalCount == 0
+                        fullWidth(if (noSongs) "empty" else "no_results") {
+                            FlowEmptyState(
+                                title =
+                                    stringResource(
+                                        R.string.local_media_empty_title,
+                                        stringResource(R.string.tab_music),
+                                    ),
+                                subtitle = if (noSongs) stringResource(R.string.local_media_empty_body) else null,
+                                icon = if (noSongs) Icons.Outlined.MusicNote else Icons.Outlined.SearchOff,
+                                modifier = Modifier.padding(top = 48.dp),
+                            )
+                        }
+                    }
+                    itemsIndexed(
+                        items = state.musicEntries,
+                        key = { _, entry -> entry.id },
+                        contentType = { _, _ -> "music" },
+                    ) { index, entry ->
+                        LocalMusicRow(
+                            entry = entry,
+                            selectionMode = selection.active,
+                            selected = entry.id in selection.ids,
+                            onClick = {
+                                if (selection.active) {
+                                    selection.onToggle(
+                                        entry.id,
+                                    )
+                                } else {
+                                    actions.onPlayMusic(state.musicEntries, index, false)
+                                }
+                            },
+                            onLongClick = entry.localItem?.let { item -> { actions.onLongClick(item) } },
+                            onToggleLike = { actions.onToggleLike(entry.id) },
+                            modifier = animateMediaGridItem(),
+                        )
                     }
                 } else {
                     val showLane = isVideos && state.openFolder == null && filters.query.isBlank() && !filters.isFiltering
@@ -197,7 +266,7 @@ internal fun LocalMediaContent(
                         }
                     }
                 }
-                if (state.hiddenCount > 0 && state.openFolder == null) {
+                if (state.hiddenCount > 0 && state.openFolder == null && state.selection.musicSource == LocalMusicSource.DEVICE) {
                     fullWidth("hidden") { HiddenFilesNote(state.hiddenCount, actions.onManageHidden) }
                 }
             }
@@ -239,6 +308,32 @@ private fun ContinueWatchingLane(
                 onLongClick = { actions.onLongClick(item) },
                 modifier = Modifier.width(LaneCardWidth),
             )
+        }
+    }
+}
+
+@Composable
+private fun MusicPlayAllRow(
+    items: List<LocalMusicEntry>,
+    inset: Dp,
+    actions: LocalContentActions,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = inset, end = inset, top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = pluralStringResource(R.plurals.local_songs_count, items.size, items.size),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f),
+        )
+        FilledTonalIconButton(onClick = { actions.onPlayMusic(items, items.indices.random(), true) }) {
+            Icon(Icons.Filled.Shuffle, contentDescription = stringResource(R.string.shuffle))
+        }
+        FilledTonalIconButton(onClick = { actions.onPlayMusic(items, 0, false) }) {
+            Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.play_all))
         }
     }
 }

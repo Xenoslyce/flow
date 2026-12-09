@@ -82,6 +82,7 @@ class LocalDataManager
             private val LOADING_ANIMATION = stringPreferencesKey("loading_animation")
             private val MARQUEE_ENABLED = booleanPreferencesKey("marquee_enabled")
             private val CLASSIC_LOADING_INDICATOR = booleanPreferencesKey("classic_loading_indicator")
+            private val FLOW_NEXT_UI = booleanPreferencesKey("flow_next_ui")
 
             val AUTO_BACKUP_LAST_RUN =
                 androidx.datastore.preferences.core
@@ -130,6 +131,7 @@ class LocalDataManager
                         LOADING_ANIMATION.name,
                         MARQUEE_ENABLED.name,
                         CLASSIC_LOADING_INDICATOR.name,
+                        FLOW_NEXT_UI.name,
                     ) +
                     DailyLimitStore.SETTING_NAMES
 
@@ -208,6 +210,13 @@ class LocalDataManager
 
         suspend fun setClassicLoadingIndicator(enabled: Boolean) {
             context.dataStore.edit { prefs -> prefs[CLASSIC_LOADING_INDICATOR] = enabled }
+        }
+
+        /** The restrained Flow Next visual system, opt-in and off by default. */
+        val flowNextUi: Flow<Boolean> = context.dataStore.data.map { prefs -> prefs[FLOW_NEXT_UI] ?: false }
+
+        suspend fun setFlowNextUi(enabled: Boolean) {
+            context.dataStore.edit { prefs -> prefs[FLOW_NEXT_UI] = enabled }
         }
 
         val themeVariant: Flow<ThemeVariant> =

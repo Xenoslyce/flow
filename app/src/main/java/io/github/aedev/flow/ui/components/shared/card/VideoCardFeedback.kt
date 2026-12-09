@@ -42,6 +42,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
+import io.github.aedev.flow.ui.theme.FlowNextDimensions
+import io.github.aedev.flow.ui.theme.FlowNextStandardMotion
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 
 private val FeedbackHeight = ButtonDefaults.ExtraSmallContainerHeight
 private val WatchedToggleWidth = 48.dp
@@ -67,45 +70,53 @@ internal fun VideoCardFeedback(
     val count = (if (showRating) 2 else 0) + (if (showWatched) 1 else 0)
     val likeLabel = stringResource(R.string.i_like_this)
     val notInterestedLabel = stringResource(R.string.not_interested)
+    val feedbackHeight = if (LocalFlowNextUi.current) FlowNextDimensions.FeedbackButtonHeight else FeedbackHeight
 
-    BoxWithConstraints(modifier = modifier) {
-        val layout = rememberFeedbackLayout(listOf(likeLabel, notInterestedLabel), rowWidth = maxWidth, withWatched = showWatched)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-        ) {
-            if (showRating) {
-                FeedbackButton(
-                    icon = Icons.Outlined.ThumbUp.takeIf { layout.showIcons },
-                    label = likeLabel,
-                    weight = layout.weights[0],
-                    shapes = connectedShapes(index = 0, count = count).asButtonShapes(),
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                        actions.onInterested(state.video)
-                    },
-                )
-                FeedbackButton(
-                    icon = Icons.Outlined.ThumbDown.takeIf { layout.showIcons },
-                    label = notInterestedLabel,
-                    weight = layout.weights[1],
-                    shapes = connectedShapes(index = 1, count = count).asButtonShapes(),
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.Reject)
-                        actions.onNotInterested(state.video)
-                    },
-                )
-            }
-            if (showWatched) {
-                WatchedToggle(
-                    state = state,
-                    labelled = !showRating,
-                    shapes = connectedShapes(index = count - 1, count = count),
-                    onWatched = {
-                        haptics.performHapticFeedback(HapticFeedbackType.ToggleOn)
-                        actions.onWatched(state.video)
-                    },
-                )
+    FlowNextStandardMotion {
+        BoxWithConstraints(modifier = modifier) {
+            val layout = rememberFeedbackLayout(listOf(likeLabel, notInterestedLabel), rowWidth = maxWidth, withWatched = showWatched)
+            Row(
+                modifier = if (LocalFlowNextUi.current) Modifier else Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+            ) {
+                if (showRating) {
+                    FeedbackButton(
+                        icon = Icons.Outlined.ThumbUp.takeIf { layout.showIcons },
+                        label = likeLabel,
+                        weight = layout.weights[0],
+                        hugContent = LocalFlowNextUi.current,
+                        shapes = connectedShapes(index = 0, count = count).asButtonShapes(),
+                        height = feedbackHeight,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                            actions.onInterested(state.video)
+                        },
+                    )
+                    FeedbackButton(
+                        icon = Icons.Outlined.ThumbDown.takeIf { layout.showIcons },
+                        label = notInterestedLabel,
+                        weight = layout.weights[1],
+                        hugContent = LocalFlowNextUi.current,
+                        shapes = connectedShapes(index = 1, count = count).asButtonShapes(),
+                        height = feedbackHeight,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.Reject)
+                            actions.onNotInterested(state.video)
+                        },
+                    )
+                }
+                if (showWatched) {
+                    WatchedToggle(
+                        state = state,
+                        labelled = !showRating,
+                        height = feedbackHeight,
+                        shapes = connectedShapes(index = count - 1, count = count),
+                        onWatched = {
+                            haptics.performHapticFeedback(HapticFeedbackType.ToggleOn)
+                            actions.onWatched(state.video)
+                        },
+                    )
+                }
             }
         }
     }
@@ -170,6 +181,8 @@ private fun RowScope.FeedbackButton(
     icon: ImageVector?,
     label: String,
     weight: Float,
+    height: Dp,
+    hugContent: Boolean,
     shapes: ButtonShapes,
     onClick: () -> Unit,
 ) {
@@ -177,7 +190,7 @@ private fun RowScope.FeedbackButton(
         onClick = onClick,
         shapes = shapes,
         contentPadding = ButtonDefaults.ExtraSmallContentPadding,
-        modifier = Modifier.weight(weight).heightIn(min = FeedbackHeight),
+        modifier = (if (hugContent) Modifier else Modifier.weight(weight)).heightIn(min = height),
     ) {
         if (icon != null) {
             Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(ButtonDefaults.ExtraSmallIconSize))
@@ -191,6 +204,7 @@ private fun RowScope.FeedbackButton(
 private fun WatchedToggle(
     state: VideoCardState,
     labelled: Boolean,
+    height: Dp,
     shapes: ToggleButtonShapes,
     onWatched: () -> Unit,
 ) {
@@ -200,7 +214,7 @@ private fun WatchedToggle(
         onCheckedChange = { if (!watched) onWatched() },
         shapes = shapes,
         contentPadding = ButtonDefaults.ExtraSmallContentPadding,
-        modifier = Modifier.heightIn(min = FeedbackHeight).widthIn(min = WatchedToggleWidth),
+        modifier = Modifier.heightIn(min = height).widthIn(min = WatchedToggleWidth),
     ) {
         Icon(
             imageVector = if (watched) Icons.Filled.Visibility else Icons.Outlined.Visibility,

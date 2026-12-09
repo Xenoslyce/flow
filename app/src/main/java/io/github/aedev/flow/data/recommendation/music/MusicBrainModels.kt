@@ -180,6 +180,14 @@ class MusicBrain {
     var blendWild: Double = MusicBrainParams.BLEND_DEFAULT_WILD
 
     var totalPlays: Int = 0
+
+    /**
+     * Consecutive skips while radio was the serving lane. Ephemeral on purpose: it is session
+     * steering, not taste, and must not survive a restart as a permanent verdict.
+     */
+    var radioSkipStreak: Int = 0
+    var lastSkippedArtistKey: String = ""
+
     var lastRotationDecay: Long = 0L
     var schemaVersion: Int = MusicBrainParams.SCHEMA_VERSION
 
@@ -323,6 +331,9 @@ object MusicBrainParams {
 
     /** A song skipped after this many counted plays is tired, not disliked. */
     const val FATIGUE_MIN_PLAYS = 3
+
+    /** An explicit "not interested" retires the song itself, like Pandora's thumb-down ban. */
+    const val NOT_INTERESTED_REST_MS = 30L * 24 * 60 * 60 * 1000
     const val SKIP_REST_SHORT_MS = 7L * 24 * 60 * 60 * 1000
     const val SKIP_REST_LONG_MS = 14L * 24 * 60 * 60 * 1000
 
@@ -367,6 +378,10 @@ object MusicBrainParams {
 
     /** Radio is a station, not an album: back-to-back same-artist reads as a bug there. */
     const val RADIO_MAX_CONSECUTIVE_ARTIST = 1
+
+    /** A skip streak opens the station up, the way SoundCloud widens after repeated skips. */
+    const val RADIO_SKIP_STREAK_CAP = 3
+    const val RADIO_SKIP_NOVELTY_STEP = 0.06
     const val COOC_ANCHOR_ARTISTS = 12
     const val CONTEXT_CONFIDENCE_K = 8.0
     const val ADJACENT_GENRE_THRESHOLD = 0.1

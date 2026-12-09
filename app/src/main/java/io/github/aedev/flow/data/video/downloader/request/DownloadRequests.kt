@@ -58,6 +58,8 @@ fun MusicTrack.toDownloadRequest(
     collectionId: String? = null,
     trackNumber: Int? = null,
     trackTotal: Int? = null,
+    discNumber: Int? = null,
+    genre: String? = null,
     albumArtist: String? = null,
 ): DownloadRequest {
     val credited = artists.filter { it.name.isNotBlank() }.ifEmpty { listOf(MusicArtist(artist, channelId.takeIf { it.isNotBlank() })) }
@@ -75,7 +77,10 @@ fun MusicTrack.toDownloadRequest(
                 albumArtist = albumArtist,
                 trackNumber = trackNumber,
                 trackTotal = trackTotal,
+                discNumber = discNumber,
+                genre = genre,
                 playlistId = collectionId,
+                releaseDate = year?.toString(),
                 sourceUrl = sourceUrlFor(DownloadKind.MUSIC, videoId),
                 viewCount = views.takeIf { it > 0 },
                 likeCount = likes.takeIf { it > 0 },

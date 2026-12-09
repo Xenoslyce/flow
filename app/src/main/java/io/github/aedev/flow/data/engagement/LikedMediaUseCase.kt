@@ -2,6 +2,7 @@ package io.github.aedev.flow.data.engagement
 
 import io.github.aedev.flow.data.local.LikedVideoInfo
 import io.github.aedev.flow.data.local.LikedVideosRepository
+import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.model.toMusicTrack
 import io.github.aedev.flow.data.scrobble.Scrobbler
 import javax.inject.Inject
@@ -23,7 +24,7 @@ class LikedMediaUseCase
             val taken = likes.takeLikes(videoIds)
             taken.filter { it.isMusic }.forEach {
                 musicLibrary.removeFromFavorites(it.videoId)
-                scrobbler.onLikeChanged(it.toMusicTrack(), liked = false)
+                if (!LocalMediaIds.isLocal(it.videoId)) scrobbler.onLikeChanged(it.toMusicTrack(), liked = false)
             }
             return taken
         }
@@ -32,7 +33,7 @@ class LikedMediaUseCase
             likes.restoreLikes(taken)
             taken.filter { it.isMusic }.map { it.toMusicTrack() }.forEach {
                 musicLibrary.addToFavorites(it)
-                scrobbler.onLikeChanged(it, liked = true)
+                if (!LocalMediaIds.isLocal(it.videoId)) scrobbler.onLikeChanged(it, liked = true)
             }
         }
     }

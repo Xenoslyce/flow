@@ -1,0 +1,168 @@
+package io.github.aedev.flow.ui.screens.library
+
+import io.github.aedev.flow.data.localmedia.LocalMediaItem
+import io.github.aedev.flow.data.localmedia.LocalMediaSettings
+import io.github.aedev.flow.data.localmedia.LocalSong
+import io.github.aedev.flow.data.localmedia.hiddenReason
+import io.github.aedev.flow.data.localmedia.localSongMetadata
+import io.github.aedev.flow.data.localmedia.toMusicTrack
+import io.github.aedev.flow.data.music.DownloadedTrack
+import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.utils.foldForSearch
+import io.github.aedev.flow.utils.searchWords
+
+/** Which songs the music tab draws: the device's own files, Flow's downloads, or both. */
+enum class LocalMusicSource { DEVICE, DOWNLOADS, MIXED }
+
+/**
+ * A song row on the music tab, whichever side it came from. A device file keeps its
+ * [LocalMediaItem] for deleting, hiding and sharing; a Flow download has only its stored track.
+ */
+data class LocalMusicEntry(
+    val id: String,
+    val track: MusicTrack,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val folderName: String,
+    val fileName: String,
+    val durationMs: Long,
+    val sizeBytes: Long,
+    val dateAddedMs: Long,
+    val artworkUri: String?,
+    val trackNumber: Int,
+    val localItem: LocalMediaItem?,
+    val liked: Boolean,
+) {
+    val isDownload: Boolean get() = localItem == null
+
+    val searchText: String by lazy {
+        listOf(title, artist, album, folderName, fileName).joinToString("\n").foldForSearch()
+    }
+}
+
+/** Device songs as rows, with Flow's downloads left out so they only show under Downloads or Mixed. */
+internal fun buildMusicEntries(
+    device: List<LocalMediaItem>,
+    downloads: List<DownloadedTrack>,
+    settings: LocalMediaSettings,
+    source: LocalMusicSource,
+    filters: LocalFilters,
+    playback: LocalPlayback,
+    likedIds: Set<String>,
+    nowMs: Long,
+): List<LocalMusicEntry> {
+    val onDevice = visibleDeviceMusic(device, downloads, settings).map { it.toEntry(it.mediaId in likedIds) }
+    val flowDownloads = downloads.distinctBy { it.track.videoId }.map { it.toEntry(it.track.videoId in likedIds) }
+    val entries =
+        when (source) {
+            LocalMusicSource.DEVICE -> onDevice
+            LocalMusicSource.DOWNLOADS -> flowDownloads
+            LocalMusicSource.MIXED -> onDevice + flowDownloads
+        }
+    val words = filters.query.searchWords()
+    return entries
+        .asSequence()
+        .filter { entry -> words.all { it in entry.searchText } }
+        .filter { filters.length.matches(it.durationMs) }
+        .filter { entry ->
+            !filters.unwatchedOnly ||
+                entry.localItem?.let { it.watchState(playback, nowMs) in setOf(WatchState.NEW, WatchState.UNWATCHED) } ?: true
+        }.sortedWith(entryOrder(filters.sort, playback))
+        .toList()
+}
+
+/** Device songs the viewer can see, with Flow's own downloaded files (and hidden folders) left out. */
+internal fun visibleDeviceMusic(
+    device: List<LocalMediaItem>,
+    downloads: List<DownloadedTrack>,
+    settings: LocalMediaSettings,
+): List<LocalMediaItem> {
+    val visible = device.filter { it.hiddenReason(settings) == null }
+    val downloadedFiles = downloads.mapNotNullTo(HashSet(), DownloadedTrack::fileKey)
+    val downloadedNames =
+        downloads
+            .filter { it.fileSize <= 0 }
+            .mapNotNullTo(HashSet()) { it.fileKey()?.substringBefore(':')?.takeIf(String::isNotBlank) }
+    return visible.filterNot { it.fileKey() in downloadedFiles || it.fileName.lowercase() in downloadedNames }
+}
+
+private fun entryOrder(
+    sort: LocalSort,
+    playback: LocalPlayback,
+): Comparator<LocalMusicEntry> =
+    when (sort) {
+        LocalSort.DATE_ADDED -> {
+            compareByDescending { it.dateAddedMs }
+        }
+
+        LocalSort.NAME -> {
+            compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+        }
+
+        LocalSort.LENGTH -> {
+            compareByDescending { it.durationMs }
+        }
+
+        LocalSort.SIZE -> {
+            compareByDescending { it.sizeBytes }
+        }
+
+        LocalSort.RECENTLY_PLAYED -> {
+            compareByDescending<LocalMusicEntry> { playback.lastPlayedMs[it.id] ?: 0L }
+                .thenByDescending { it.dateAddedMs }
+        }
+
+        LocalSort.TRACK -> {
+            compareBy<LocalMusicEntry> { it.folderName.lowercase() }
+                .thenBy { it.trackNumber }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+        }
+    }
+
+private fun LocalMediaItem.toEntry(liked: Boolean): LocalMusicEntry {
+    val song = LocalSong(this, localSongMetadata(this))
+    return LocalMusicEntry(
+        id = mediaId,
+        track = toMusicTrack(),
+        title = song.title,
+        artist = song.effectiveArtist,
+        album = song.album,
+        folderName = folderName,
+        fileName = fileName,
+        durationMs = durationMs,
+        sizeBytes = sizeBytes,
+        dateAddedMs = dateAddedMs,
+        artworkUri = artworkUri,
+        trackNumber = song.discNumber * 1_000 + song.trackNumber,
+        localItem = this,
+        liked = liked,
+    )
+}
+
+private fun DownloadedTrack.toEntry(liked: Boolean): LocalMusicEntry =
+    LocalMusicEntry(
+        id = track.videoId,
+        track = track,
+        title = track.title,
+        artist = track.artist,
+        album = track.album,
+        folderName = "",
+        fileName = fileKey()?.substringBefore(':').orEmpty(),
+        durationMs = track.duration * 1_000L,
+        sizeBytes = fileSize,
+        dateAddedMs = downloadedAt,
+        artworkUri = track.thumbnailUrl.takeIf(String::isNotBlank),
+        trackNumber = 0,
+        localItem = null,
+        liked = liked,
+    )
+
+private fun LocalMediaItem.fileKey(): String = "${fileName.lowercase()}:$sizeBytes"
+
+private fun DownloadedTrack.fileKey(): String? {
+    val raw = filePath.substringAfterLast('/')
+    val decoded = runCatching { java.net.URLDecoder.decode(raw, Charsets.UTF_8.name()) }.getOrDefault(raw)
+    val name = decoded.substringAfterLast('/')
+    return name.takeIf(String::isNotBlank)?.lowercase()?.let { "$it:$fileSize" }
+}

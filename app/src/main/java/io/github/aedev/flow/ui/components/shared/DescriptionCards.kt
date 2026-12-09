@@ -21,16 +21,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import io.github.aedev.flow.R
 import io.github.aedev.flow.innertube.pages.VideoDescriptionChannel
 import io.github.aedev.flow.innertube.pages.VideoDescriptionFactoid
+import io.github.aedev.flow.ui.theme.FlowNextDimensions
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 
 /** One of the three figures above the description: a big value over the label that names it. */
 @Composable
@@ -39,6 +43,28 @@ internal fun FactoidCard(
     tint: MediaArtworkTint,
     modifier: Modifier = Modifier,
 ) {
+    if (LocalFlowNextUi.current) {
+        Column(
+            modifier = modifier.padding(vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = factoid.value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = factoid.label,
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.5.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        return
+    }
     Surface(
         shape = MaterialTheme.shapes.large,
         color = tint.container,
@@ -79,7 +105,16 @@ internal fun DescriptionBody(
     tint: MediaArtworkTint,
     onVideoClick: (DescriptionBlock.VideoCard) -> Unit,
 ) {
-    val highlightColor = tint.onContainer.copy(alpha = HIGHLIGHT_ALPHA)
+    val flowNext = LocalFlowNextUi.current
+    val highlightColor =
+        if (flowNext) {
+            MaterialTheme.colorScheme.primary.copy(
+                alpha = HIGHLIGHT_ALPHA,
+            )
+        } else {
+            tint.onContainer.copy(alpha = HIGHLIGHT_ALPHA)
+        }
+    val textColor = if (flowNext) MaterialTheme.colorScheme.onSurface else tint.onContainer
     val key =
         remember(blocks) {
             blocks.joinToString("\n") { block ->
@@ -94,14 +129,14 @@ internal fun DescriptionBody(
     val collapsedCount = blocks.indexOfFirst { it is DescriptionBlock.Text } + 1
     val shown = if (expanded || collapsedCount == 0) blocks else blocks.take(collapsedCount)
 
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = tint.container,
-        contentColor = tint.onContainer,
+    androidx.compose.material3.Surface(
+        shape = if (flowNext) RectangleShape else MaterialTheme.shapes.large,
+        color = if (flowNext) Color.Transparent else tint.container,
+        contentColor = textColor,
         modifier = Modifier.fillMaxWidth().dpadReadThrough(),
     ) {
         Column(
-            modifier = Modifier.padding(BodyPadding),
+            modifier = if (flowNext) Modifier.fillMaxWidth() else Modifier.padding(BodyPadding),
             verticalArrangement = Arrangement.spacedBy(BodySpacing),
         ) {
             shown.forEach { block ->
@@ -110,7 +145,7 @@ internal fun DescriptionBody(
                         DescriptionTextBlock(
                             text = block.text,
                             inlineContent = inlineContent,
-                            color = tint.onContainer,
+                            color = textColor,
                             highlightColor = highlightColor,
                             maxLines = if (expanded) Int.MAX_VALUE else COLLAPSED_BODY_LINES,
                             onOverflow = { textOverflowed = true },
@@ -123,7 +158,21 @@ internal fun DescriptionBody(
                 }
             }
 
-            if (textOverflowed || shown.size < blocks.size) {
+            if (flowNext) {
+                if (textOverflowed || shown.size < blocks.size) {
+                    TextButton(onClick = { expanded = !expanded }) {
+                        Text(
+                            text =
+                                if (expanded) {
+                                    stringResource(R.string.desc_see_less)
+                                } else {
+                                    stringResource(R.string.desc_see_more)
+                                },
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+            } else if (textOverflowed || shown.size < blocks.size) {
                 OutlinedButton(
                     onClick = { expanded = !expanded },
                     shapes = ButtonDefaults.shapes(),
@@ -190,14 +239,15 @@ internal fun ChannelCard(
     onChannelClick: ((String) -> Unit)?,
     onOpenLink: (String) -> Unit,
 ) {
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = tint.container,
-        contentColor = tint.onContainer,
+    val flowNext = LocalFlowNextUi.current
+    androidx.compose.material3.Surface(
+        shape = if (flowNext) RectangleShape else MaterialTheme.shapes.large,
+        color = if (flowNext) Color.Transparent else tint.container,
+        contentColor = if (flowNext) MaterialTheme.colorScheme.onSurface else tint.onContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(BodyPadding),
+            modifier = if (flowNext) Modifier.fillMaxWidth() else Modifier.padding(BodyPadding),
             verticalArrangement = Arrangement.spacedBy(BodySpacing),
         ) {
             Row(
@@ -287,6 +337,37 @@ internal fun DescriptionSectionRow(
     tint: MediaArtworkTint,
     onClick: () -> Unit,
 ) {
+    if (LocalFlowNextUi.current) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.10f))
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = FlowNextDimensions.ListRowMinHeight)
+                        .clickable(onClick = onClick)
+                        .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = title, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.5.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(FlowNextDimensions.SectionGlyphSize),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.10f))
+        }
+        return
+    }
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,

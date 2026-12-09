@@ -19,11 +19,12 @@ internal fun LibrarySectionList(
     sections: List<LibrarySection>,
     counts: LibraryCounts?,
     onOpenSection: (LibrarySection) -> Unit,
+    localMusicCount: Int? = null,
 ) {
     Column(modifier = Modifier.widthIn(max = FlowMaxContentWidth).padding(horizontal = 16.dp)) {
         LibrarySectionHeader(stringResource(R.string.library_section_header))
         sections.forEach { section ->
-            LibrarySectionRow(section, counts) { onOpenSection(section) }
+            LibrarySectionRow(section, counts, localMusicCount) { onOpenSection(section) }
         }
     }
 }
@@ -42,12 +43,13 @@ internal fun LibrarySectionHeader(text: String) {
 internal fun LibrarySectionRow(
     section: LibrarySection,
     counts: LibraryCounts?,
+    localMusicCount: Int? = null,
     onClick: () -> Unit,
 ) {
     LibraryNavigationRow(
         icon = section.icon,
         title = section.title,
-        subtitle = section.subtitle(counts),
+        subtitle = section.subtitle(counts, localMusicCount),
         onClick = onClick,
     )
 }

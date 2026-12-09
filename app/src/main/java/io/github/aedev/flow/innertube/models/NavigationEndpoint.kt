@@ -12,7 +12,18 @@ data class NavigationEndpoint(
     val shareEntityEndpoint: ShareEntityEndpoint? = null,
     val feedbackEndpoint: FeedbackEndpoint? = null,
     val urlEndpoint: UrlEndpoint? = null,
+    val queueUpdateCommand: QueueUpdateCommand? = null,
 ) {
+    @Serializable
+    data class QueueUpdateCommand(
+        val fetchContentsCommand: FetchContentsCommand? = null,
+    )
+
+    @Serializable
+    data class FetchContentsCommand(
+        val watchEndpoint: WatchEndpoint? = null,
+    )
+
     val endpoint: Endpoint?
         get() =
             watchEndpoint

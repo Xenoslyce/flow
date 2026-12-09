@@ -7,7 +7,9 @@ import android.net.Uri
 import android.text.format.Formatter
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FolderOff
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
@@ -44,6 +46,8 @@ private enum class LocalMenuPage { Actions, Details, Cover }
 
 /** What the file menu can do; the screen owns queueing, sharing and deleting. */
 internal class LocalFileActions(
+    val onToggleLike: (LocalMediaItem) -> Unit,
+    val isLiked: (LocalMediaItem) -> Boolean,
     val onPlayNext: (LocalMediaItem) -> Unit,
     val onAddToQueue: (LocalMediaItem) -> Unit,
     val onShare: (List<LocalMediaItem>) -> Unit,
@@ -96,8 +100,19 @@ internal fun LocalFileMenu(
                 )
             }
         }
+        val liked = !item.isVideo && actions.isLiked(item)
+        val likeAction =
+            QuickPrimaryAction(
+                icon = if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                label = stringResource(if (liked) R.string.unlike else R.string.action_like),
+                onClick = {
+                    actions.onToggleLike(item)
+                    sheet.close()
+                },
+            )
         QuickActionsPrimaryGroup(
-            listOf(
+            listOfNotNull(
+                likeAction.takeUnless { item.isVideo },
                 QuickPrimaryAction(
                     icon = Icons.Outlined.QueuePlayNext,
                     label = stringResource(R.string.play_next),

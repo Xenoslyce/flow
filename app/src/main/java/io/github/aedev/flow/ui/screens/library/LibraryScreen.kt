@@ -58,6 +58,7 @@ fun LibraryScreen(
     onNavigateToSavedShorts: () -> Unit,
     onNavigateToDownloads: () -> Unit,
     onNavigateToLocalMedia: () -> Unit,
+    onNavigateToLocalMusic: () -> Unit,
     onNavigateToNotes: () -> Unit,
     onManageData: () -> Unit,
     onOpenRecap: (RecapPeriod?) -> Unit,
@@ -78,6 +79,7 @@ fun LibraryScreen(
     val recapReady by viewModel.recapReady.collectAsStateWithLifecycle()
     val notesCount by viewModel.notesCount.collectAsStateWithLifecycle()
     val hiddenSections by viewModel.hiddenSections.collectAsStateWithLifecycle()
+    val localMusicCount by viewModel.localMusicCount.collectAsStateWithLifecycle()
     val locale = LocalConfiguration.current.locales[0]
     val listState = rememberLazyListState()
     OnTabReselected(FlowTab.Library.route) { listState.animateScrollToItem(0) }
@@ -93,6 +95,7 @@ fun LibraryScreen(
             LibrarySection.DOWNLOADS -> onNavigateToDownloads()
             LibrarySection.SAVED_SHORTS -> onNavigateToSavedShorts()
             LibrarySection.LOCAL_MEDIA -> onNavigateToLocalMedia()
+            LibrarySection.LOCAL_MUSIC -> onNavigateToLocalMusic()
             LibrarySection.NOTES -> onNavigateToNotes()
             LibrarySection.SETTINGS -> onManageData()
         }
@@ -161,7 +164,12 @@ fun LibraryScreen(
             } else if (contentSections.isNotEmpty()) {
                 item(key = "sections", contentType = "navigation-section") {
                     val counts by viewModel.counts.collectAsStateWithLifecycle()
-                    LibrarySectionList(sections = contentSections, counts = counts, onOpenSection = openSection)
+                    LibrarySectionList(
+                        sections = contentSections,
+                        counts = counts,
+                        onOpenSection = openSection,
+                        localMusicCount = localMusicCount,
+                    )
                 }
             }
 
@@ -189,7 +197,12 @@ fun LibraryScreen(
                                     onClick = onNavigateToNotes,
                                 )
                             } else {
-                                LibrarySectionRow(section = section, counts = null, onClick = { openSection(section) })
+                                LibrarySectionRow(
+                                    section = section,
+                                    counts = null,
+                                    localMusicCount = localMusicCount,
+                                    onClick = { openSection(section) },
+                                )
                             }
                         }
                         Spacer(modifier = Modifier.height(8.dp))
@@ -283,7 +296,7 @@ internal fun LazyListScope.libraryShelves(
                 }
             }
 
-            LibrarySection.LOCAL_MEDIA, LibrarySection.NOTES, LibrarySection.SETTINGS -> {
+            LibrarySection.LOCAL_MEDIA, LibrarySection.LOCAL_MUSIC, LibrarySection.NOTES, LibrarySection.SETTINGS -> {
                 Unit
             }
         }

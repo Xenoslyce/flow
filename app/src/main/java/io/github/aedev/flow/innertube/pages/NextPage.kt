@@ -3,6 +3,7 @@ package io.github.aedev.flow.innertube.pages
 import io.github.aedev.flow.innertube.models.Album
 import io.github.aedev.flow.innertube.models.Artist
 import io.github.aedev.flow.innertube.models.BrowseEndpoint
+import io.github.aedev.flow.innertube.models.MusicQueueFilter
 import io.github.aedev.flow.innertube.models.PlaylistPanelVideoRenderer
 import io.github.aedev.flow.innertube.models.SongItem
 import io.github.aedev.flow.innertube.models.WatchEndpoint
@@ -18,6 +19,7 @@ data class NextResult(
     val relatedEndpoint: BrowseEndpoint? = null,
     val continuation: String?,
     val endpoint: WatchEndpoint, // current or continuation next endpoint
+    val filters: List<MusicQueueFilter> = emptyList(),
 )
 
 object NextPage {

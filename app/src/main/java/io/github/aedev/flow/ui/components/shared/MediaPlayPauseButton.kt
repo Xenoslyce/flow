@@ -5,6 +5,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
@@ -20,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
+import io.github.aedev.flow.ui.theme.FlowNextDimensions
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 
 private val PlayButtonSize = 48.dp
 private val PlayButtonPressedWidth = 60.dp
@@ -38,6 +41,27 @@ fun MediaPlayPauseButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (LocalFlowNextUi.current) {
+        FilledIconButton(
+            onClick = onClick,
+            modifier = modifier.size(FlowNextDimensions.MiniPlayerTransportSize),
+            shape = CircleShape,
+        ) {
+            if (isBuffering) {
+                FlowSpinner(
+                    modifier = Modifier.size(FlowNextDimensions.ActionGlyphSize),
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
+            } else {
+                Icon(
+                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = stringResource(if (isPlaying) R.string.pause else R.string.play),
+                    modifier = Modifier.size(FlowNextDimensions.ActionGlyphSize),
+                )
+            }
+        }
+        return
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val width by animateDpAsState(

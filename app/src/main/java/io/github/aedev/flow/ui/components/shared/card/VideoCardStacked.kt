@@ -21,8 +21,10 @@ import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.ui.components.shared.ChannelAvatarStack
 import io.github.aedev.flow.ui.components.shared.LocalDpadNavigation
 import io.github.aedev.flow.ui.components.shared.videoMetadataLine
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 import io.github.aedev.flow.ui.theme.cardTitle
 import io.github.aedev.flow.ui.theme.cardTitleSmall
+import io.github.aedev.flow.ui.theme.flowNextCardTitle
 
 /**
  * The thumbnail across the full width with the details beneath: feeds and grids. A dense card has no
@@ -140,7 +142,14 @@ private fun StackedCardText(
     ) {
         Text(
             text = state.title,
-            style = if (dense) MaterialTheme.typography.cardTitleSmall else MaterialTheme.typography.cardTitle,
+            style =
+                if (LocalFlowNextUi.current) {
+                    MaterialTheme.typography.flowNextCardTitle
+                } else if (dense) {
+                    MaterialTheme.typography.cardTitleSmall
+                } else {
+                    MaterialTheme.typography.cardTitle
+                },
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,

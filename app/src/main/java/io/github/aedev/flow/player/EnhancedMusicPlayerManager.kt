@@ -3,6 +3,7 @@ package io.github.aedev.flow.player
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import android.os.Bundle
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.os.bundleOf
@@ -12,6 +13,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
@@ -21,6 +23,7 @@ import io.github.aedev.flow.data.local.QueuePersistence
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicArtist
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.innertube.models.MusicQueueFilter
 import io.github.aedev.flow.player.error.PlayerDiagnostics
 import io.github.aedev.flow.player.musicvideo.MusicVideoItems
 import io.github.aedev.flow.player.musicvideo.MusicVideoPlanner
@@ -68,6 +71,10 @@ object EnhancedMusicPlayerManager {
     @Volatile
     var pendingRadioSeedId: String? = null
 
+    /** Playlist/album radio asked for by name, so the service can seed `RDAMPL` instead of a song. */
+    @Volatile
+    var pendingRadioPlaylistId: String? = null
+
     private val _radioLoading = MutableStateFlow(false)
 
     /** True while the service is seeding or topping up the station, for the queue sheet's spinner. */
@@ -75,6 +82,30 @@ object EnhancedMusicPlayerManager {
 
     fun setRadioLoading(loading: Boolean) {
         _radioLoading.value = loading
+    }
+
+    private val _radioFilters = MutableStateFlow<List<MusicQueueFilter>>(emptyList())
+
+    /** Tune chips YouTube served for the active station; empty when the station has none. */
+    val radioFilters: StateFlow<List<MusicQueueFilter>> = _radioFilters.asStateFlow()
+
+    fun setRadioFilters(filters: List<MusicQueueFilter>) {
+        _radioFilters.value = filters
+    }
+
+    /** Asks the service to regenerate the station's autoplay pool with one server-issued chip. */
+    fun applyRadioFilter(filter: MusicQueueFilter) {
+        _radioFilters.value =
+            _radioFilters.value.map { it.copy(selected = it.playlistId == filter.playlistId) }
+        val controller = player as? MediaController ?: return
+        controller.sendCustomCommand(
+            SessionCommand(Media3MusicService.ACTION_APPLY_RADIO_FILTER, Bundle.EMPTY),
+            Bundle().apply {
+                putString(Media3MusicService.EXTRA_RADIO_FILTER_PLAYLIST_ID, filter.playlistId)
+                putString(Media3MusicService.EXTRA_RADIO_FILTER_PARAMS, filter.params)
+                putString(Media3MusicService.EXTRA_RADIO_FILTER_TITLE, filter.title)
+            },
+        )
     }
 
     private val _radioStationActive = MutableStateFlow(false)
@@ -1077,7 +1108,15 @@ object EnhancedMusicPlayerManager {
     fun playNext() {
         PlaybackTarget.current?.let { return it.command("next") }
         val idx = skipBaseIndex()
-        if (idx != -1 && idx < _queue.value.size - 1) skipTo(idx + 1)
+        when {
+            idx != -1 && idx < _queue.value.size - 1 -> {
+                skipTo(idx + 1)
+            }
+
+            idx == _queue.value.size - 1 && _radioStationActive.value -> {
+                (player as? MediaController)?.let(Media3MusicService::requestRadioNext)
+            }
+        }
     }
 
     fun playPrevious() {
@@ -1268,6 +1307,28 @@ object EnhancedMusicPlayerManager {
         }
     }
 
+    /**
+     * Plays an entry the player already holds without rebuilding the queue. Radio suggestions use
+     * this so taking one cannot turn its tail into a fresh station seed.
+     */
+    fun playQueuedEntry(index: Int) {
+        val queue = _queue.value
+        val track = queue.getOrNull(index) ?: return
+        val p = player
+        if (p == null || index !in 0 until p.mediaItemCount) {
+            skipTo(index)
+            return
+        }
+        dropPendingSkip()
+        clearPendingPlayNext()
+        _currentQueueIndex.value = index
+        _currentTrack.value = track
+        _currentPosition.value = 0L
+        _playerState.value = _playerState.value.copy(position = 0L, duration = track.duration * 1000L)
+        p.seekTo(index, 0L)
+        p.play()
+    }
+
     /** The saved queue is already in its shuffled order, so turning the flag back on must not reshuffle it. */
     private fun applySavedShuffle(
         controller: Player?,
@@ -1452,6 +1513,27 @@ object EnhancedMusicPlayerManager {
     }
 
     /**
+     * Steps aside for video playback without losing the music queue. The player and its media items
+     * stop, so the mini player hides and the music service can end, but the queue, its position and
+     * its radio suggestions stay in memory for the queue picker and the next music session.
+     */
+    fun parkForVideo() {
+        scope.launch {
+            player?.pause()
+            player?.stop()
+            player?.clearMediaItems()
+            _currentTrack.value = null
+            _playerState.value = MusicPlayerState()
+            _currentPosition.value = 0L
+            clearPendingPlayNext()
+            triggerQueueSave()
+            // Do not requestStop(): the service answers it with onServiceStopped(), which is the
+            // reset this parking path exists to avoid. The stopped, empty player lets the
+            // notification fall away while the queue stays in memory and on disk.
+        }
+    }
+
+    /**
      * Stops music for a profile switch and lets the service end. The service handles the stop first, then the
      * controller is released, because Android keeps a service alive while a controller is bound to it.
      */
@@ -1484,6 +1566,8 @@ object EnhancedMusicPlayerManager {
         _automixItems.value = emptyList()
         playContextGenre = null
         pendingRadioSeedId = null
+        pendingRadioPlaylistId = null
+        _radioFilters.value = emptyList()
         _radioLoading.value = false
         _radioStationActive.value = false
         _currentQueueIndex.value = 0

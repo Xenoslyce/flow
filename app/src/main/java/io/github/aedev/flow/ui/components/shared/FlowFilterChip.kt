@@ -6,7 +6,9 @@
 
 package io.github.aedev.flow.ui.components.shared
 
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -17,6 +19,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.aedev.flow.ui.theme.FlowNextDimensions
+import io.github.aedev.flow.ui.theme.FlowNextStandardMotion
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 
 /**
  * The single filter chip for every surface: home feed chips, search filters, browse tabs,
@@ -31,19 +37,30 @@ fun FlowFilterChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = {
-            Text(
-                text = label,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        shapes = FilterChipDefaults.shapes(),
-        modifier = modifier,
-    )
+    FlowNextStandardMotion {
+        FilterChip(
+            selected = selected,
+            onClick = onClick,
+            label = {
+                Text(
+                    text = label,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            shapes =
+                if (LocalFlowNextUi.current) {
+                    FilterChipDefaults.shapes(
+                        RoundedCornerShape(8.dp),
+                        RoundedCornerShape(8.dp),
+                        RoundedCornerShape(8.dp),
+                    )
+                } else {
+                    FilterChipDefaults.shapes()
+                },
+            modifier = if (LocalFlowNextUi.current) modifier.height(FlowNextDimensions.FilterChipHeight) else modifier,
+        )
+    }
 }
 
 /**
@@ -58,24 +75,35 @@ fun FlowDropdownFilterChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = {
-            Text(
-                text = label,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        shapes = FilterChipDefaults.shapes(),
-        modifier = modifier,
-        trailingIcon = {
-            Icon(
-                imageVector = Icons.Rounded.KeyboardArrowDown,
-                contentDescription = null,
-                modifier = Modifier.size(FilterChipDefaults.IconSize),
-            )
-        },
-    )
+    FlowNextStandardMotion {
+        FilterChip(
+            selected = selected,
+            onClick = onClick,
+            label = {
+                Text(
+                    text = label,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            shapes =
+                if (LocalFlowNextUi.current) {
+                    FilterChipDefaults.shapes(
+                        RoundedCornerShape(8.dp),
+                        RoundedCornerShape(8.dp),
+                        RoundedCornerShape(8.dp),
+                    )
+                } else {
+                    FilterChipDefaults.shapes()
+                },
+            modifier = if (LocalFlowNextUi.current) modifier.height(FlowNextDimensions.FilterChipHeight) else modifier,
+            trailingIcon = {
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                )
+            },
+        )
+    }
 }

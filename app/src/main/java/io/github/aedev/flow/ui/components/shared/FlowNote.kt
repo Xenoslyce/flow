@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.notes.NoteMoments
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 import io.github.aedev.flow.utils.formatDurationMillis
 
 private const val COLLAPSED_LINES = 3
@@ -73,12 +75,13 @@ fun FlowNoteCard(
     if (text.isBlank()) return
     val linkedText = rememberNoteText(text, linkColor, durationMs, onTimestampClick)
     var expanded by rememberSaveable(text) { mutableStateOf(false) }
+    val flowNext = LocalFlowNextUi.current
 
     Surface(
         onClick = { expanded = !expanded },
-        shape = MaterialTheme.shapes.large,
-        color = containerColor,
-        contentColor = contentColor,
+        shape = if (flowNext) RectangleShape else MaterialTheme.shapes.large,
+        color = if (flowNext) Color.Transparent else containerColor,
+        contentColor = if (flowNext) MaterialTheme.colorScheme.onSurface else contentColor,
         modifier =
             modifier
                 .fillMaxWidth()

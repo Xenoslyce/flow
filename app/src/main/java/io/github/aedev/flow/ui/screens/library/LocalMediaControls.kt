@@ -11,6 +11,8 @@ import io.github.aedev.flow.R
 import io.github.aedev.flow.ui.components.shared.FlowFilterChip
 import io.github.aedev.flow.ui.components.shared.FlowSortChip
 
+private val LOCAL_MUSIC_HIERARCHY = listOf(LocalView.ARTISTS, LocalView.ALBUMS, LocalView.GENRES)
+
 /**
  * The chips under the search field: All or Folders, then sort and the filters that apply to this
  * tab. Video-only filters (quality, orientation, unwatched) are left out on the Music tab.
@@ -24,25 +26,63 @@ internal fun LocalMediaFilterBar(
     onFiltersChange: ((LocalFilters) -> LocalFilters) -> Unit,
     modifier: Modifier = Modifier,
     defaultSort: LocalSort = LocalSort.DATE_ADDED,
+    musicSource: LocalMusicSource = LocalMusicSource.DEVICE,
+    onMusicSourceChange: (LocalMusicSource) -> Unit = {},
 ) {
     LazyRow(
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item(key = "all") {
-            FlowFilterChip(
-                stringResource(R.string.local_view_all),
-                selected = view == LocalView.ALL,
-                onClick = { onViewChange(LocalView.ALL) },
-            )
+        if (!isVideos) {
+            LocalMusicSource.entries.forEach { source ->
+                item(key = "source_${source.name}") {
+                    FlowFilterChip(
+                        stringResource(
+                            when (source) {
+                                LocalMusicSource.DEVICE -> R.string.local_view_device
+                                LocalMusicSource.DOWNLOADS -> R.string.local_view_downloads
+                                LocalMusicSource.MIXED -> R.string.local_view_mixed
+                            },
+                        ),
+                        selected = musicSource == source,
+                        onClick = { onMusicSourceChange(source) },
+                    )
+                }
+            }
         }
-        item(key = "folders") {
-            FlowFilterChip(
-                stringResource(R.string.local_view_folders),
-                selected = view == LocalView.FOLDERS,
-                onClick = { onViewChange(LocalView.FOLDERS) },
-            )
+        if (isVideos || musicSource == LocalMusicSource.DEVICE) {
+            item(key = "all") {
+                FlowFilterChip(
+                    stringResource(if (isVideos) R.string.local_view_all else R.string.local_view_songs),
+                    selected = view == LocalView.ALL,
+                    onClick = { onViewChange(LocalView.ALL) },
+                )
+            }
+            if (!isVideos) {
+                LocalView.entries.filter { it in LOCAL_MUSIC_HIERARCHY }.forEach { target ->
+                    item(key = "view_${target.name}") {
+                        FlowFilterChip(
+                            stringResource(
+                                when (target) {
+                                    LocalView.ARTISTS -> R.string.local_view_artists
+                                    LocalView.ALBUMS -> R.string.local_view_albums
+                                    else -> R.string.local_view_genres
+                                },
+                            ),
+                            selected = view == target,
+                            onClick = { onViewChange(target) },
+                        )
+                    }
+                }
+            }
+            item(key = "folders") {
+                FlowFilterChip(
+                    stringResource(R.string.local_view_folders),
+                    selected = view == LocalView.FOLDERS,
+                    onClick = { onViewChange(LocalView.FOLDERS) },
+                )
+            }
         }
         item(key = "sort") {
             FlowSortChip(

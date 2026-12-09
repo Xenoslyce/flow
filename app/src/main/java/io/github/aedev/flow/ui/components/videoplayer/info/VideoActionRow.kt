@@ -38,12 +38,16 @@ import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
+import io.github.aedev.flow.ui.theme.FlowNextDimensions
+import io.github.aedev.flow.ui.theme.FlowNextStandardMotion
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 import io.github.aedev.flow.utils.formatViewCount
 
 private val ActionSpacing = 8.dp
@@ -82,94 +86,96 @@ internal fun VideoActionRow(
 ) {
     // Keyed items keep the first visible button anchored, so a reordered row would open scrolled past its new first button.
     val listState = remember(actions) { LazyListState() }
-    LazyRow(
-        state = listState,
-        horizontalArrangement = Arrangement.spacedBy(ActionSpacing),
-        contentPadding = contentPadding,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        items(actions, key = { it.name }) { action ->
-            when (action) {
-                WatchAction.LIKE_DISLIKE -> {
-                    SegmentedLikeDislikeButton(
-                        likeState = likeState,
-                        likeCount = likeCount,
-                        dislikeCount = dislikeCount,
-                        onLikeClick = onLikeClick,
-                        onDislikeClick = onDislikeClick,
-                    )
-                }
-
-                WatchAction.SAVE -> {
-                    ActionToggle(
-                        icon = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                        label = if (isSaved) stringResource(R.string.saved) else stringResource(R.string.save),
-                        checked = isSaved,
-                        onCheckedChange = onSaveClick,
-                    )
-                }
-
-                WatchAction.DOWNLOAD -> {
-                    ActionToggle(
-                        icon = if (isDownloaded) Icons.Outlined.CheckCircle else Icons.Outlined.Download,
-                        label = if (isDownloaded) stringResource(R.string.downloaded) else stringResource(R.string.download),
-                        checked = isDownloaded,
-                        onCheckedChange = onDownloadClick,
-                    )
-                }
-
-                WatchAction.NOTE -> {
-                    onNoteClick?.let {
-                        ActionToggle(
-                            icon = if (hasNote) Icons.Filled.StickyNote2 else Icons.Outlined.StickyNote2,
-                            label = stringResource(if (hasNote) R.string.note_title else R.string.note_add),
-                            checked = hasNote,
-                            onCheckedChange = it,
+    FlowNextStandardMotion {
+        LazyRow(
+            state = listState,
+            horizontalArrangement = Arrangement.spacedBy(ActionSpacing),
+            contentPadding = contentPadding,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            items(actions, key = { it.name }) { action ->
+                when (action) {
+                    WatchAction.LIKE_DISLIKE -> {
+                        SegmentedLikeDislikeButton(
+                            likeState = likeState,
+                            likeCount = likeCount,
+                            dislikeCount = dislikeCount,
+                            onLikeClick = onLikeClick,
+                            onDislikeClick = onDislikeClick,
                         )
                     }
-                }
 
-                WatchAction.BACKGROUND -> {
-                    ActionButton(
-                        icon = Icons.Outlined.Headphones,
-                        label = stringResource(R.string.player_action_background),
-                        onClick = onBackgroundPlayClick,
-                    )
-                }
-
-                WatchAction.SHARE -> {
-                    ActionButton(
-                        icon = Icons.Outlined.Share,
-                        label = stringResource(R.string.share),
-                        onClick = onShareClick,
-                    )
-                }
-
-                WatchAction.COPY_LINK -> {
-                    ActionButton(
-                        icon = Icons.Outlined.Link,
-                        label = stringResource(R.string.player_action_copy_link),
-                        haptic = HapticFeedbackType.ContextClick,
-                        onClick = onCopyLinkClick,
-                    )
-                }
-
-                WatchAction.COPY_AT_TIME -> {
-                    ActionButton(
-                        icon = Icons.Outlined.Timer,
-                        label = stringResource(R.string.player_action_copy_link_at_time),
-                        haptic = HapticFeedbackType.ContextClick,
-                        onClick = onCopyLinkAtTimeClick,
-                    )
-                }
-
-                WatchAction.REPORT_AI -> {
-                    onReportAiClick?.let {
-                        ActionButton(
-                            icon = Icons.Outlined.Flag,
-                            label = stringResource(R.string.player_action_report_ai),
-                            onClick = it,
+                    WatchAction.SAVE -> {
+                        ActionToggle(
+                            icon = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                            label = if (isSaved) stringResource(R.string.saved) else stringResource(R.string.save),
+                            checked = isSaved,
+                            onCheckedChange = onSaveClick,
                         )
+                    }
+
+                    WatchAction.DOWNLOAD -> {
+                        ActionToggle(
+                            icon = if (isDownloaded) Icons.Outlined.CheckCircle else Icons.Outlined.Download,
+                            label = if (isDownloaded) stringResource(R.string.downloaded) else stringResource(R.string.download),
+                            checked = isDownloaded,
+                            onCheckedChange = onDownloadClick,
+                        )
+                    }
+
+                    WatchAction.NOTE -> {
+                        onNoteClick?.let {
+                            ActionToggle(
+                                icon = if (hasNote) Icons.Filled.StickyNote2 else Icons.Outlined.StickyNote2,
+                                label = stringResource(if (hasNote) R.string.note_title else R.string.note_add),
+                                checked = hasNote,
+                                onCheckedChange = it,
+                            )
+                        }
+                    }
+
+                    WatchAction.BACKGROUND -> {
+                        ActionButton(
+                            icon = Icons.Outlined.Headphones,
+                            label = stringResource(R.string.player_action_background),
+                            onClick = onBackgroundPlayClick,
+                        )
+                    }
+
+                    WatchAction.SHARE -> {
+                        ActionButton(
+                            icon = Icons.Outlined.Share,
+                            label = stringResource(R.string.share),
+                            onClick = onShareClick,
+                        )
+                    }
+
+                    WatchAction.COPY_LINK -> {
+                        ActionButton(
+                            icon = Icons.Outlined.Link,
+                            label = stringResource(R.string.player_action_copy_link),
+                            haptic = HapticFeedbackType.ContextClick,
+                            onClick = onCopyLinkClick,
+                        )
+                    }
+
+                    WatchAction.COPY_AT_TIME -> {
+                        ActionButton(
+                            icon = Icons.Outlined.Timer,
+                            label = stringResource(R.string.player_action_copy_link_at_time),
+                            haptic = HapticFeedbackType.ContextClick,
+                            onClick = onCopyLinkAtTimeClick,
+                        )
+                    }
+
+                    WatchAction.REPORT_AI -> {
+                        onReportAiClick?.let {
+                            ActionButton(
+                                icon = Icons.Outlined.Flag,
+                                label = stringResource(R.string.player_action_report_ai),
+                                onClick = it,
+                            )
+                        }
                     }
                 }
             }
@@ -187,6 +193,9 @@ internal fun SegmentedLikeDislikeButton(
     onDislikeClick: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
+    val flowNext = LocalFlowNextUi.current
+    val iconSize = if (flowNext) FlowNextDimensions.ActionGlyphSize else ActionIconSize
+    val contentPadding = if (flowNext) PaddingValues(horizontal = 12.dp, vertical = 8.dp) else ActionContentPadding
     val isLiked = likeState == LIKED
     val isDisliked = likeState == DISLIKED
     val likeText =
@@ -206,16 +215,16 @@ internal fun SegmentedLikeDislikeButton(
                 onLikeClick()
             },
             shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-            colors = actionToggleColors(),
-            contentPadding = ActionContentPadding,
+            colors = actionToggleColors(flowNext),
+            contentPadding = contentPadding,
         ) {
             Icon(
                 imageVector = if (isLiked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
                 contentDescription = stringResource(R.string.like),
-                modifier = Modifier.size(ActionIconSize),
+                modifier = Modifier.size(iconSize),
             )
             Spacer(modifier = Modifier.width(ActionIconSpacing))
-            Text(text = likeText, style = MaterialTheme.typography.labelLarge)
+            Text(text = likeText, style = MaterialTheme.typography.labelMedium)
         }
 
         ToggleButton(
@@ -225,17 +234,17 @@ internal fun SegmentedLikeDislikeButton(
                 onDislikeClick()
             },
             shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-            colors = actionToggleColors(),
-            contentPadding = ActionContentPadding,
+            colors = actionToggleColors(flowNext),
+            contentPadding = contentPadding,
         ) {
             Icon(
                 imageVector = if (isDisliked) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
                 contentDescription = stringResource(R.string.player_action_dislike),
-                modifier = Modifier.size(ActionIconSize),
+                modifier = Modifier.size(iconSize),
             )
             if (dislikeCount != null && dislikeCount > 0) {
                 Spacer(modifier = Modifier.width(ActionIconSpacing))
-                Text(text = formatViewCount(dislikeCount), style = MaterialTheme.typography.labelLarge)
+                Text(text = formatViewCount(dislikeCount), style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -251,19 +260,27 @@ private fun ActionToggle(
     onCheckedChange: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
+    val flowNext = LocalFlowNextUi.current
     ToggleButton(
         checked = checked,
         onCheckedChange = {
             haptics.performHapticFeedback(if (checked) HapticFeedbackType.ToggleOff else HapticFeedbackType.Confirm)
             onCheckedChange()
         },
-        shapes = actionToggleShapes(),
-        colors = actionToggleColors(),
-        contentPadding = ActionContentPadding,
+        shapes = actionToggleShapes(flowNext),
+        colors = actionToggleColors(flowNext),
+        contentPadding = if (flowNext) PaddingValues(horizontal = 12.dp, vertical = 8.dp) else ActionContentPadding,
     ) {
-        Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(ActionIconSize))
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(if (flowNext) FlowNextDimensions.ActionGlyphSize else ActionIconSize),
+        )
         Spacer(modifier = Modifier.width(ActionIconSpacing))
-        Text(text = label, style = MaterialTheme.typography.labelLarge)
+        Text(
+            text = label,
+            style = if (flowNext) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+        )
     }
 }
 
@@ -276,6 +293,7 @@ private fun ActionButton(
     haptic: HapticFeedbackType = HapticFeedbackType.Confirm,
 ) {
     val haptics = LocalHapticFeedback.current
+    val flowNext = LocalFlowNextUi.current
     androidx.compose.material3.FilledTonalButton(
         onClick = {
             haptics.performHapticFeedback(haptic)
@@ -283,15 +301,29 @@ private fun ActionButton(
         },
         shapes = ButtonDefaults.shapes(),
         colors =
-            ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            ),
-        contentPadding = ActionContentPadding,
+            if (flowNext) {
+                ButtonDefaults.filledTonalButtonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                )
+            } else {
+                ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                )
+            },
+        contentPadding = if (flowNext) PaddingValues(horizontal = 12.dp, vertical = 8.dp) else ActionContentPadding,
     ) {
-        Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(ActionIconSize))
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(if (flowNext) FlowNextDimensions.ActionGlyphSize else ActionIconSize),
+        )
         Spacer(modifier = Modifier.width(ActionIconSpacing))
-        Text(text = label, style = MaterialTheme.typography.labelLarge)
+        Text(
+            text = label,
+            style = if (flowNext) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+        )
     }
 }
 
@@ -301,20 +333,20 @@ private fun ActionButton(
  * Only a checked toggle is tinted; every action at rest, toggle or one-tap, shares one container.
  */
 @Composable
-private fun actionToggleColors() =
+private fun actionToggleColors(flowNext: Boolean = false) =
     ToggleButtonDefaults.colors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = if (flowNext) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-        checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        checkedContainerColor = if (flowNext) Color.Transparent else MaterialTheme.colorScheme.secondaryContainer,
+        checkedContentColor = if (flowNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer,
     )
 
 @Composable
-private fun actionToggleShapes() =
+private fun actionToggleShapes(flowNext: Boolean = false) =
     ToggleButtonShapes(
-        shape = CircleShape,
+        shape = if (flowNext) MaterialTheme.shapes.medium else CircleShape,
         pressedShape = MaterialTheme.shapes.medium,
-        checkedShape = CircleShape,
+        checkedShape = if (flowNext) MaterialTheme.shapes.medium else CircleShape,
     )
 
 private const val LIKED = "LIKED"

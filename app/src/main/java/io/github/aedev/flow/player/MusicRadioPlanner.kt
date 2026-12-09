@@ -55,6 +55,9 @@ internal object MusicRadioPlanner {
      */
     const val MAX_POOL_SIZE = 100
 
+    /** How many already-served songs a station remembers to keep from coming back. */
+    const val MAX_STATION_HISTORY = 500
+
     /**
      * Songs one artist may hold in the station at a time.
      *
@@ -73,6 +76,20 @@ internal object MusicRadioPlanner {
         val names = artists.filterIsInstance<MusicArtist>().map { it.name }.ifEmpty { listOf(artist) }
         return musicTitleKey(title, names) + "|" + musicArtistKey(names.first())
     }
+
+    /** Identity a station uses for its no-repeat window. */
+    fun keyOf(track: MusicTrack): String = track.songKey()
+
+    /** Drops candidates the station already served, so a refill cannot bring a song back. */
+    fun unserved(
+        candidates: List<MusicTrack>,
+        servedKeys: Set<String>,
+    ): List<MusicTrack> =
+        candidates
+            .asSequence()
+            .filterNot { it.songKey() in servedKeys }
+            .distinctBy { it.songKey() }
+            .toList()
 
     /** The pool a fresh station starts with. */
     fun seedPool(

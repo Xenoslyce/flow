@@ -13,9 +13,12 @@ import io.github.aedev.flow.innertube.models.BrowseEndpoint
 import io.github.aedev.flow.innertube.models.GridRenderer
 import io.github.aedev.flow.innertube.models.MediaInfo
 import io.github.aedev.flow.innertube.models.MusicCarouselShelfRenderer
+import io.github.aedev.flow.innertube.models.MusicQueueFilter
+import io.github.aedev.flow.innertube.models.MusicQueueRenderer
 import io.github.aedev.flow.innertube.models.MusicResponsiveHeaderRenderer
 import io.github.aedev.flow.innertube.models.MusicShelfRenderer
 import io.github.aedev.flow.innertube.models.PlaylistItem
+import io.github.aedev.flow.innertube.models.RadioBuilder
 import io.github.aedev.flow.innertube.models.ReturnYouTubeDislikeResponse
 import io.github.aedev.flow.innertube.models.Run
 import io.github.aedev.flow.innertube.models.Runs
@@ -66,6 +69,7 @@ import io.github.aedev.flow.innertube.pages.NextPage
 import io.github.aedev.flow.innertube.pages.NextResult
 import io.github.aedev.flow.innertube.pages.PlaylistContinuationPage
 import io.github.aedev.flow.innertube.pages.PlaylistPage
+import io.github.aedev.flow.innertube.pages.RadioBuilderPage
 import io.github.aedev.flow.innertube.pages.RelatedPage
 import io.github.aedev.flow.innertube.pages.SearchPage
 import io.github.aedev.flow.innertube.pages.SearchResult
@@ -2427,6 +2431,9 @@ object YouTube {
                         endpoint.index,
                         endpoint.params,
                         continuation,
+                        enablePersistentPlaylistPanel = true,
+                        isAudioOnly = true,
+                        tunerSettingValue = MusicRadioRequest.TUNER_NORMAL,
                     ).parsedBody<NextResponse>()
             // YouTube inserts/reorders watch-next tabs (a Comments tab appeared at
             // index 2 in 2026), so lyrics/related must be found by browseId prefix,
@@ -2443,19 +2450,7 @@ object YouTube {
                         ?.browseEndpoint
                         ?.takeIf { it.browseId.startsWith("MPTRt") }
                 }
-            val playlistPanelRenderer =
-                response.continuationContents?.playlistPanelContinuation
-                    ?: response.contents.singleColumnMusicWatchNextResultsRenderer
-                        ?.tabbedRenderer
-                        ?.watchNextTabbedResultsRenderer
-                        ?.tabs
-                        ?.get(0)
-                        ?.tabRenderer
-                        ?.content
-                        ?.musicQueueRenderer
-                        ?.content
-                        ?.playlistPanelRenderer!!
-            val title =
+            val queueRenderer =
                 response.contents.singleColumnMusicWatchNextResultsRenderer
                     ?.tabbedRenderer
                     ?.watchNextTabbedResultsRenderer
@@ -2464,12 +2459,19 @@ object YouTube {
                     ?.tabRenderer
                     ?.content
                     ?.musicQueueRenderer
+            val playlistPanelRenderer =
+                response.continuationContents?.playlistPanelContinuation
+                    ?: queueRenderer?.content?.playlistPanelRenderer
+                    ?: return@runCatching NextResult(items = emptyList(), continuation = null, endpoint = endpoint)
+            val title =
+                queueRenderer
                     ?.header
                     ?.musicQueueHeaderRenderer
                     ?.subtitle
                     ?.runs
                     ?.firstOrNull()
                     ?.text
+            val filters = queueRenderer?.queueFilters().orEmpty()
             val items =
                 playlistPanelRenderer.contents.mapNotNull { content ->
                     content.playlistPanelVideoRenderer
@@ -2496,6 +2498,7 @@ object YouTube {
                             relatedEndpoint = relatedBrowseEndpoint,
                             currentIndex = currentIndex,
                             endpoint = watchPlaylistEndpoint,
+                            filters = filters.ifEmpty { result.filters },
                         )
                     }
                 }
@@ -2507,8 +2510,51 @@ object YouTube {
                 relatedEndpoint = relatedBrowseEndpoint,
                 continuation = playlistPanelRenderer.continuations?.getContinuation(),
                 endpoint = endpoint,
+                filters = filters,
             )
         }
+
+    /** The official Android radio builder; WEB_REMIX serves a different dialog instead. */
+    suspend fun radioBuilder(): Result<RadioBuilder> =
+        runCatching {
+            val root =
+                innerTube
+                    .browse(ANDROID_MUSIC, "FEmusic_radio_builder")
+                    .parsedBody<JsonObject>()
+            withContext(Dispatchers.Default) {
+                RadioBuilderPage.parse(root) ?: error("Radio builder page was empty")
+            }
+        }
+
+    private fun MusicQueueRenderer.queueFilters(): List<MusicQueueFilter> =
+        subHeaderChipCloud
+            ?.chipCloudRenderer
+            ?.chips
+            .orEmpty()
+            .mapNotNull { chip ->
+                val renderer = chip.chipCloudChipRenderer
+                val endpoint =
+                    renderer.navigationEndpoint.queueUpdateCommand
+                        ?.fetchContentsCommand
+                        ?.watchEndpoint ?: return@mapNotNull null
+                val title =
+                    renderer.text
+                        ?.runs
+                        ?.joinToString("") { it.text }
+                        ?.trim()
+                        .orEmpty()
+                val playlistId = endpoint.playlistId ?: return@mapNotNull null
+                if (title.isEmpty()) {
+                    null
+                } else {
+                    MusicQueueFilter(
+                        title = title,
+                        playlistId = playlistId,
+                        params = endpoint.params,
+                        selected = renderer.isSelected,
+                    )
+                }
+            }
 
     private fun NextResponse.lyricsBrowseEndpoint(): BrowseEndpoint? =
         contents.singleColumnMusicWatchNextResultsRenderer

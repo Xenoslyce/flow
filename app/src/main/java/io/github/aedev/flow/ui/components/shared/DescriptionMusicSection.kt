@@ -22,6 +22,7 @@ import coil3.compose.AsyncImage
 import io.github.aedev.flow.R
 import io.github.aedev.flow.innertube.pages.VideoDescriptionMusic
 import io.github.aedev.flow.innertube.pages.VideoDescriptionSong
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 import io.github.aedev.flow.utils.RichTextLinkActions
 import io.github.aedev.flow.utils.clickAction
 
@@ -35,6 +36,7 @@ internal fun DescriptionMusicSection(
     tint: MediaArtworkTint,
     actions: RichTextLinkActions,
 ) {
+    val flowNext = LocalFlowNextUi.current
     Column(verticalArrangement = Arrangement.spacedBy(DescriptionChipSpacing)) {
         Text(
             text = music.title ?: stringResource(R.string.description_music_section),
@@ -46,17 +48,17 @@ internal fun DescriptionMusicSection(
             val onClick = song.target?.clickAction(actions)
             if (onClick == null) {
                 Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = tint.container,
-                    contentColor = tint.onContainer,
+                    shape = if (flowNext) androidx.compose.ui.graphics.RectangleShape else MaterialTheme.shapes.large,
+                    color = if (flowNext) androidx.compose.ui.graphics.Color.Transparent else tint.container,
+                    contentColor = if (flowNext) MaterialTheme.colorScheme.onSurface else tint.onContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) { SongRow(song) }
             } else {
                 Surface(
                     onClick = onClick,
-                    shape = MaterialTheme.shapes.large,
-                    color = tint.container,
-                    contentColor = tint.onContainer,
+                    shape = if (flowNext) androidx.compose.ui.graphics.RectangleShape else MaterialTheme.shapes.large,
+                    color = if (flowNext) androidx.compose.ui.graphics.Color.Transparent else tint.container,
+                    contentColor = if (flowNext) MaterialTheme.colorScheme.onSurface else tint.onContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) { SongRow(song) }
             }

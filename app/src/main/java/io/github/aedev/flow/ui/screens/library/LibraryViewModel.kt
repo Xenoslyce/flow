@@ -7,6 +7,9 @@ import io.github.aedev.flow.data.local.LikedVideosRepository
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.PlaylistRepository
 import io.github.aedev.flow.data.local.ViewHistory
+import io.github.aedev.flow.data.localmedia.LocalMediaPreferences
+import io.github.aedev.flow.data.localmedia.LocalMediaRepository
+import io.github.aedev.flow.data.localmedia.hiddenReason
 import io.github.aedev.flow.data.model.toVideo
 import io.github.aedev.flow.data.notes.NotesRepository
 import io.github.aedev.flow.data.playlist.sortedFor
@@ -70,6 +73,8 @@ class LibraryViewModel
         playerPreferences: PlayerPreferences,
         private val recapReadiness: RecapReadiness,
         notesRepository: NotesRepository,
+        localMediaRepository: LocalMediaRepository,
+        localMediaPreferences: LocalMediaPreferences,
     ) : ViewModel() {
         private val sharing = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000L)
 
@@ -171,6 +176,17 @@ class LibraryViewModel
         internal val shortsEnabled =
             shortsContentFilter.enabled
                 .stateIn(viewModelScope, sharing, true)
+
+        /** The device's own songs and videos, the same read the local browser shows. */
+        private val localLibrary = localMediaRepository.library
+
+        /** The local music row's count; null until the device has been read once. */
+        internal val localMusicCount: StateFlow<Int?> =
+            combine(localLibrary, localMediaPreferences.settings) { library, settings ->
+                library.music.count { it.hiddenReason(settings) == null }
+            }.distinctUntilChanged()
+                .flowOn(Dispatchers.Default)
+                .stateIn(viewModelScope, sharing, null)
 
         internal val separatePlaylistKinds =
             playerPreferences.separatePlaylistKinds

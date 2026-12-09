@@ -289,6 +289,21 @@ internal object MusicBrainRanker {
         return (base + flex).coerceIn(MusicBrainParams.NOVELTY_MIN, MusicBrainParams.NOVELTY_MAX)
     }
 
+    /**
+     * Radio's novelty target: a skip streak widens the station (SoundCloud), while a lane that
+     * keeps missing narrows it again. Bounded so a bad run cannot turn radio into pure noise.
+     */
+    fun radioNoveltyTarget(
+        appetite: Double,
+        skipStreak: Int,
+        laneMiss: Double,
+    ): Double =
+        (
+            surfaceTargetNovelty(SURFACE_RADIO, appetite) -
+                laneMiss.coerceIn(0.0, MusicBrainParams.LANE_MISS_CAP) * 0.5 +
+                skipStreak.coerceIn(0, MusicBrainParams.RADIO_SKIP_STREAK_CAP) * MusicBrainParams.RADIO_SKIP_NOVELTY_STEP
+        ).coerceIn(MusicBrainParams.NOVELTY_MIN, MusicBrainParams.NOVELTY_MAX)
+
     /** KNOWN / FRESH / WILD for one candidate. An unattributed artist is never counted as wild. */
     fun pickKind(
         brain: MusicBrain,
@@ -474,7 +489,12 @@ internal object MusicBrainRanker {
         val bucket = MusicTimeBucket.fromTimestamp(nowMs)
         val anchors = brain.topArtists(MusicBrainParams.COOC_ANCHOR_ARTISTS).map { it.first }
 
-        val scores = inputs.map { scoreCandidate(brain, it, w, anchors, trackAnchors, bucket, nowMs) }
+        val scores = inputs.map { scoreCandidate(brain, it, w, anchors, trackAnchors, bucket, nowMs) }.toMutableList()
+        if (surface == SURFACE_RADIO && brain.radioSkipStreak >= 2 && brain.lastSkippedArtistKey.isNotEmpty()) {
+            inputs.indices.forEach { idx ->
+                if (inputs[idx].artistKey == brain.lastSkippedArtistKey) scores[idx] *= 0.5
+            }
+        }
         val order = alive.sortedWith(compareByDescending<Int> { scores[it] }.thenBy { it })
 
         // What just played stays available but goes behind everything else: a shelf
@@ -492,8 +512,12 @@ internal object MusicBrainRanker {
         // Scaling every score instead would be order-preserving and change nothing.
         val laneMiss = (brain.laneMiss[surface] ?: 0.0).coerceIn(0.0, MusicBrainParams.LANE_MISS_CAP)
         val target =
-            (surfaceTargetNovelty(surface, brain.discoveryAppetite) - laneMiss * 0.5)
-                .coerceIn(MusicBrainParams.NOVELTY_MIN, MusicBrainParams.NOVELTY_MAX)
+            if (surface == SURFACE_RADIO) {
+                radioNoveltyTarget(brain.discoveryAppetite, brain.radioSkipStreak, laneMiss)
+            } else {
+                (surfaceTargetNovelty(surface, brain.discoveryAppetite) - laneMiss * 0.5)
+                    .coerceIn(MusicBrainParams.NOVELTY_MIN, MusicBrainParams.NOVELTY_MAX)
+            }
         val novel = primary.filter { inputs[it].artistKey.isNotEmpty() && inputs[it].artistKey !in brain.seenArtists }.toSet()
         val adjacent = primary.filter { it in novel && isTasteAdjacent(brain, inputs[it], anchors) }.toSet()
         val blend = brain.userBlend()

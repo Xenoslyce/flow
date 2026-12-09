@@ -18,4 +18,8 @@ data class NextBody(
     val contentCheckOk: Boolean = true,
     val racyCheckOk: Boolean = true,
     val formData: JsonObject? = null,
+    // Music watch-queue flags. Null keeps every non-music next request byte-identical.
+    val enablePersistentPlaylistPanel: Boolean? = null,
+    val isAudioOnly: Boolean? = null,
+    val tunerSettingValue: String? = null,
 )

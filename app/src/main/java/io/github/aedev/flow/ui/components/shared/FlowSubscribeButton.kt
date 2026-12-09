@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -48,6 +49,8 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
+import io.github.aedev.flow.ui.theme.FlowNextDimensions
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 
 private val MenuWidth = 200.dp
 private val MenuLabelHorizontalPadding = 16.dp
@@ -108,13 +111,32 @@ fun FlowSubscribeButton(
 ) {
     val haptics = LocalHapticFeedback.current
     var menuExpanded by remember { mutableStateOf(false) }
+    val flowNext = LocalFlowNextUi.current
     val compact = size == FlowSubscribeButtonSize.Compact
     val containerHeight =
-        if (compact) ButtonDefaults.ExtraSmallContainerHeight else ButtonDefaults.MinHeight
+        if (flowNext) {
+            FlowNextDimensions.PrimaryActionHeight
+        } else if (compact) {
+            ButtonDefaults.ExtraSmallContainerHeight
+        } else {
+            ButtonDefaults.MinHeight
+        }
     val leadingIconSize =
-        if (compact) ButtonDefaults.ExtraSmallIconSize else SplitButtonDefaults.LeadingIconSize
+        if (flowNext) {
+            FlowNextDimensions.ActionGlyphSize
+        } else if (compact) {
+            ButtonDefaults.ExtraSmallIconSize
+        } else {
+            SplitButtonDefaults.LeadingIconSize
+        }
     val trailingIconSize =
-        if (compact) SplitButtonDefaults.ExtraSmallTrailingButtonIconSize else SplitButtonDefaults.TrailingIconSize
+        if (flowNext) {
+            FlowNextDimensions.SectionGlyphSize
+        } else if (compact) {
+            SplitButtonDefaults.ExtraSmallTrailingButtonIconSize
+        } else {
+            SplitButtonDefaults.TrailingIconSize
+        }
 
     val fill = if (size == FlowSubscribeButtonSize.Wide) Modifier.fillMaxWidth() else Modifier
 
@@ -122,7 +144,12 @@ fun FlowSubscribeButton(
     // contrast is against the theme surface rather than against the tint the card actually drew.
     // Filling with the ink the tint already clamped to 4.5:1 stays readable whatever the avatar is.
     val tonalColors =
-        if (tint != null) {
+        if (flowNext) {
+            ButtonDefaults.filledTonalButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            )
+        } else if (tint != null) {
             ButtonDefaults.filledTonalButtonColors(
                 containerColor = tint.raised,
                 contentColor = tint.onContainer,

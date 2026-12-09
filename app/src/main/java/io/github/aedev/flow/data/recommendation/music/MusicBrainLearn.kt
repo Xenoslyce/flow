@@ -67,6 +67,9 @@ internal object MusicBrainLearn {
         val counted = crossed.any { it >= MusicBrainParams.COUNT_MILESTONE } || sig.isExplicitLike
 
         if (counted) {
+            // A song that actually landed ends the skip streak; the next radio batch is normal again.
+            brain.radioSkipStreak = 0
+            brain.lastSkippedArtistKey = ""
             pushPlay(brain, sig.trackId, nowMs)
             storeTrackMeta(brain, sig)
 

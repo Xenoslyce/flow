@@ -12,6 +12,7 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.withTypedArtists
+import io.github.aedev.flow.data.music.model.withoutIdTitle
 import io.github.aedev.flow.data.profile.ProfileFiles
 import io.github.aedev.flow.data.profile.StoreScope
 import kotlinx.coroutines.CoroutineScope
@@ -160,14 +161,14 @@ class QueuePersistence private constructor(
             val queueJson = prefs[QUEUE_KEY] ?: return null
             val type = object : TypeToken<List<MusicTrack>>() {}.type
             val queue: List<MusicTrack> =
-                gson.fromJson<List<MusicTrack>>(queueJson, type)?.map { it.withTypedArtists() } ?: return null
+                gson.fromJson<List<MusicTrack>>(queueJson, type)?.map { it.withTypedArtists().withoutIdTitle() } ?: return null
 
             if (queue.isEmpty()) return null
 
             val automixJson = prefs[AUTOMIX_KEY]
             val automix: List<MusicTrack> =
                 if (!automixJson.isNullOrBlank()) {
-                    gson.fromJson<List<MusicTrack>>(automixJson, type)?.map { it.withTypedArtists() } ?: emptyList()
+                    gson.fromJson<List<MusicTrack>>(automixJson, type)?.map { it.withTypedArtists().withoutIdTitle() } ?: emptyList()
                 } else {
                     emptyList()
                 }

@@ -528,6 +528,28 @@ class MusicBrainEngine
             )
         }
 
+        /**
+         * "Not interested" on a song: the track rests for a month (Pandora's thumb-down ban)
+         * and the artist takes the usual reversible cooldown. A second tap escalates in
+         * [MusicBrainLearn.applyDislike], exactly as before.
+         */
+        suspend fun notInterestedInTrack(track: MusicTrack) {
+            if (track.videoId.isBlank() || LocalMediaIds.isLocal(track.videoId)) return
+            ensureInitialized()
+            val primary = track.artists.firstOrNull()
+            val artistName = primary?.name ?: track.artist
+            val key = musicArtistKey(primary?.id ?: track.channelId.takeIf { it.isNotBlank() }, artistName)
+            val now = System.currentTimeMillis()
+            mutex.withLock {
+                MusicBrainSkips.restOnNotInterested(brain, track.videoId, now)
+                stampDisplayLocked(key, artistName)
+                MusicBrainLearn.applyDislike(brain, key, now)
+                MusicStatsLedgerOps.recordSaidNo(ledger, now, key, artistName.trim(), blocked = false)
+                refreshHiddenArtistsLocked()
+            }
+            scheduleDebouncedSave()
+        }
+
         suspend fun dislikeArtist(
             artistId: String?,
             artistName: String,

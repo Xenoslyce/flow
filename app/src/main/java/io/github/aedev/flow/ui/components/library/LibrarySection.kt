@@ -32,6 +32,7 @@ internal enum class LibrarySection(
     DOWNLOADS(R.string.library_downloads_label),
     SAVED_SHORTS(R.string.library_saved_shorts_label),
     LOCAL_MEDIA(R.string.library_local_media_label),
+    LOCAL_MUSIC(R.string.library_local_music_label),
     NOTES(R.string.notes_title),
     SETTINGS(R.string.settings),
     ;
@@ -48,6 +49,7 @@ internal enum class LibrarySection(
                 DOWNLOADS -> Icons.Outlined.Download
                 SAVED_SHORTS -> ImageVector.vectorResource(R.drawable.ic_shorts)
                 LOCAL_MEDIA -> Icons.Outlined.PermMedia
+                LOCAL_MUSIC -> Icons.Outlined.LibraryMusic
                 NOTES -> Icons.Outlined.StickyNote2
                 SETTINGS -> Icons.Outlined.Settings
             }
@@ -61,10 +63,10 @@ internal enum class LibrarySection(
             buildList {
                 add(HISTORY)
                 if (separatePlaylistKinds) addAll(listOf(VIDEO_PLAYLISTS, MUSIC_PLAYLISTS)) else add(PLAYLISTS)
-                addAll(listOf(WATCH_LATER, LIKED_VIDEOS, LIKED_MUSIC, DOWNLOADS, SAVED_SHORTS))
+                addAll(listOf(WATCH_LATER, LIKED_VIDEOS, LIKED_MUSIC, LOCAL_MEDIA, LOCAL_MUSIC, DOWNLOADS, SAVED_SHORTS))
             }
 
-        val settingsAndData: List<LibrarySection> = listOf(LOCAL_MEDIA, NOTES, SETTINGS)
+        val settingsAndData: List<LibrarySection> = listOf(NOTES, SETTINGS)
 
         fun fromStored(names: Set<String>): Set<LibrarySection> = entries.filterTo(HashSet()) { it.name in names }
     }

@@ -8,6 +8,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
 import io.github.aedev.flow.data.local.ThumbnailQuality
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 import io.github.aedev.flow.ui.theme.ensureContrastOn
 import io.github.aedev.flow.ui.theme.tone
 import io.github.aedev.flow.ui.theme.withTone
@@ -52,10 +53,18 @@ fun rememberMediaArtworkTint(
     thumbnailUrl: String?,
     followsSetting: Boolean = true,
 ): MediaArtworkTint {
+    val scheme = MaterialTheme.colorScheme
+    if (LocalFlowNextUi.current) {
+        return MediaArtworkTint(
+            container = scheme.surfaceContainerHigh,
+            onContainer = scheme.onSurface,
+            accent = scheme.primary,
+            raised = scheme.surfaceContainerHighest,
+        )
+    }
     val artworkUrl = thumbnailUrl.takeIf { !followsSetting || LocalArtworkColors.current }
     val palette =
         rememberMediaPalette(artworkUrl, animated = false, cacheOnly = LocalThumbnailQuality.current == ThumbnailQuality.OFF)
-    val scheme = MaterialTheme.colorScheme
     val hasArtwork = !artworkUrl.isNullOrBlank() && palette.accent.isSpecified
     return remember(palette, scheme, hasArtwork) {
         if (!hasArtwork) {

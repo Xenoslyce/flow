@@ -6,7 +6,13 @@ import kotlinx.serialization.Serializable
 data class MusicQueueRenderer(
     val content: Content?,
     val header: Header?,
+    val subHeaderChipCloud: SubHeaderChipCloud? = null,
 ) {
+    @Serializable
+    data class SubHeaderChipCloud(
+        val chipCloudRenderer: SectionListRenderer.Header.ChipCloudRenderer? = null,
+    )
+
     @Serializable
     data class Content(
         val playlistPanelRenderer: PlaylistPanelRenderer,

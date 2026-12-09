@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.innertube.pages.VideoDescriptionDisclosure
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 import io.github.aedev.flow.utils.RichTextLinkActions
 import io.github.aedev.flow.utils.toAnnotatedString
 
@@ -32,14 +33,16 @@ internal fun DescriptionDisclosureCard(
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        val flowNext = LocalFlowNextUi.current
+        val bodyColor = if (flowNext) MaterialTheme.colorScheme.onSurface else tint.onContainer
         Surface(
-            shape = MaterialTheme.shapes.large,
-            color = tint.container,
-            contentColor = tint.onContainer,
+            shape = if (flowNext) androidx.compose.ui.graphics.RectangleShape else MaterialTheme.shapes.large,
+            color = if (flowNext) androidx.compose.ui.graphics.Color.Transparent else tint.container,
+            contentColor = bodyColor,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
-                modifier = Modifier.padding(CardPadding),
+                modifier = if (flowNext) Modifier else Modifier.padding(CardPadding),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 disclosure.header?.let {
@@ -47,8 +50,12 @@ internal fun DescriptionDisclosureCard(
                 }
                 disclosure.body?.let { body ->
                     val text =
-                        remember(body, tint, actions) {
-                            body.toAnnotatedString(linkColor = tint.accent, textColor = tint.onContainer, actions = actions)
+                        remember(body, tint, actions, bodyColor) {
+                            body.toAnnotatedString(
+                                linkColor = tint.accent,
+                                textColor = bodyColor,
+                                actions = actions,
+                            )
                         }
                     Text(text = text, style = MaterialTheme.typography.bodyMedium)
                 }

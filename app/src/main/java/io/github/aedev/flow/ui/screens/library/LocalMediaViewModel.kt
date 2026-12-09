@@ -3,20 +3,30 @@ package io.github.aedev.flow.ui.screens.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.aedev.flow.data.local.LikedVideoInfo
+import io.github.aedev.flow.data.local.LikedVideosRepository
 import io.github.aedev.flow.data.local.ViewHistory
+import io.github.aedev.flow.data.localmedia.LocalAlbum
+import io.github.aedev.flow.data.localmedia.LocalArtist
+import io.github.aedev.flow.data.localmedia.LocalGenre
 import io.github.aedev.flow.data.localmedia.LocalLibrary
 import io.github.aedev.flow.data.localmedia.LocalMediaItem
 import io.github.aedev.flow.data.localmedia.LocalMediaPreferences
 import io.github.aedev.flow.data.localmedia.LocalMediaRepository
 import io.github.aedev.flow.data.localmedia.LocalMediaSettings
+import io.github.aedev.flow.data.localmedia.LocalMusicLibrary
 import io.github.aedev.flow.data.localmedia.hiddenReason
+import io.github.aedev.flow.data.music.DownloadManager
+import io.github.aedev.flow.data.music.PlaylistRepository
 import io.github.aedev.flow.ui.components.shared.MediaKind
+import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -32,8 +42,8 @@ private const val SHARING_TIMEOUT_MS = 5_000L
 // stateIn drops it instead of recomposing the grid.
 private fun stateClockMs(): Long = Instant.now().truncatedTo(ChronoUnit.MINUTES).toEpochMilli()
 
-/** Whether a tab lists every file or its folders. */
-enum class LocalView { ALL, FOLDERS }
+/** Whether a music tab lists songs, folders or one of the library's entities. */
+enum class LocalView { ALL, FOLDERS, ARTISTS, ALBUMS, GENRES }
 
 /** What the viewer has chosen to look at, as opposed to what the device holds. */
 data class LocalMediaSelection(
@@ -41,6 +51,11 @@ data class LocalMediaSelection(
     val view: LocalView = LocalView.ALL,
     val openFolderId: String? = null,
     val filters: LocalFilters = LocalFilters(),
+    /** Music only: the device's files, Flow's downloads, or both. */
+    val musicSource: LocalMusicSource = LocalMusicSource.DEVICE,
+    val openArtistKey: String? = null,
+    val openAlbumKey: String? = null,
+    val openGenreKey: String? = null,
 )
 
 data class LocalMediaUiState(
@@ -50,6 +65,8 @@ data class LocalMediaUiState(
     val settings: LocalMediaSettings = LocalMediaSettings(),
     /** The files the current tab shows after search, filters and sort, or the open folder's. */
     val items: List<LocalMediaItem> = emptyList(),
+    /** The music tab's rows, already merged and filtered for the chosen source. */
+    val musicEntries: List<LocalMusicEntry> = emptyList(),
     val totalCount: Int = 0,
     val folders: List<LocalFolder> = emptyList(),
     val openFolder: LocalFolder? = null,
@@ -57,6 +74,11 @@ data class LocalMediaUiState(
     val listsFolders: Boolean = false,
     val continueWatching: List<LocalMediaItem> = emptyList(),
     val hiddenCount: Int = 0,
+    /** Device songs grouped by artist, album, genre and folder; empty on the video tab. */
+    val musicLibrary: LocalMusicLibrary = LocalMusicLibrary.Empty,
+    val openArtist: LocalArtist? = null,
+    val openAlbum: LocalAlbum? = null,
+    val openGenre: LocalGenre? = null,
     val playback: LocalPlayback = LocalPlayback(),
     val nowMs: Long = 0L,
 )
@@ -67,6 +89,9 @@ class LocalMediaViewModel
     constructor(
         private val repository: LocalMediaRepository,
         private val preferences: LocalMediaPreferences,
+        private val downloads: DownloadManager,
+        private val likedVideos: LikedVideosRepository,
+        private val playlists: PlaylistRepository,
         viewHistory: ViewHistory,
     ) : ViewModel() {
         private val selection = MutableStateFlow(LocalMediaSelection())
@@ -81,9 +106,16 @@ class LocalMediaViewModel
                     )
                 }.distinctUntilChanged()
 
+        private val sources =
+            combine(
+                repository.library,
+                downloads.downloadedTracks,
+                likedVideos.getAllLikedVideos().map { likes -> likes.mapTo(HashSet()) { it.videoId } }.distinctUntilChanged(),
+            ) { library, tracks, liked -> Triple(library, tracks, liked) }
+
         val uiState: StateFlow<LocalMediaUiState> =
-            combine(repository.library, preferences.settings, playback, selection) { library, settings, played, chosen ->
-                buildState(library, settings, played, chosen, stateClockMs())
+            combine(sources, preferences.settings, playback, selection) { (library, tracks, liked), settings, played, chosen ->
+                buildState(library, settings, played, chosen, stateClockMs(), tracks, liked)
             }.flowOn(Dispatchers.Default)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SHARING_TIMEOUT_MS), LocalMediaUiState())
 
@@ -91,9 +123,45 @@ class LocalMediaViewModel
 
         fun refresh() = repository.refresh()
 
-        fun selectKind(kind: MediaKind) = selection.update { it.copy(kind = kind, openFolderId = null) }
+        /** The Music tab opens this page on its own list, not on the videos it would list first. */
+        fun showMusic() =
+            selection.update {
+                it.copy(kind = MediaKind.Music, musicSource = LocalMusicSource.DEVICE, view = LocalView.ALL)
+            }
 
-        fun selectView(view: LocalView) = selection.update { it.copy(view = view, openFolderId = null) }
+        fun selectKind(kind: MediaKind) =
+            selection.update {
+                it.copy(
+                    kind = kind,
+                    view = LocalView.ALL,
+                    openFolderId = null,
+                    openArtistKey = null,
+                    openAlbumKey = null,
+                    openGenreKey = null,
+                )
+            }
+
+        fun selectView(view: LocalView) =
+            selection.update {
+                it.copy(
+                    view = view,
+                    openFolderId = null,
+                    openArtistKey = null,
+                    openAlbumKey = null,
+                    openGenreKey = null,
+                )
+            }
+
+        fun openArtist(key: String?) = selection.update { it.copy(openArtistKey = key) }
+
+        fun isArtistOpen(key: String): Boolean = uiState.value.selection.openArtistKey == key
+
+        fun openAlbum(key: String?) = selection.update { it.copy(openAlbumKey = key) }
+
+        fun openGenre(key: String?) = selection.update { it.copy(openGenreKey = key) }
+
+        fun selectMusicSource(source: LocalMusicSource) =
+            selection.update { it.copy(musicSource = source, view = LocalView.ALL, openFolderId = null) }
 
         fun openFolder(folderId: String?) = selection.update { it.copy(openFolderId = folderId) }
 
@@ -107,6 +175,31 @@ class LocalMediaViewModel
         fun setVideosAsGrid(grid: Boolean) {
             viewModelScope.launch { preferences.setVideosAsGrid(grid) }
         }
+
+        /** Likes a device file under its local id, or a Flow download under its video id, and unlikes it again. */
+        fun toggleLike(entryId: String) {
+            val entry = uiState.value.musicEntries.firstOrNull { it.id == entryId } ?: return
+            viewModelScope.launch(PerformanceDispatcher.diskIO) {
+                val liked = likedVideos.getLikeState(entryId).first() == "LIKED"
+                if (liked) {
+                    playlists.removeFromFavorites(entryId)
+                    likedVideos.removeLikeState(entryId)
+                } else {
+                    playlists.addToFavorites(entry.track)
+                    likedVideos.likeVideo(
+                        LikedVideoInfo(
+                            videoId = entry.id,
+                            title = entry.title,
+                            thumbnail = entry.artworkUri.orEmpty(),
+                            channelName = entry.artist,
+                            isMusic = true,
+                            channelId = entry.track.channelId.takeIf(String::isNotBlank),
+                            durationSeconds = (entry.durationMs / 1_000L).toInt(),
+                        ),
+                    )
+                }
+            }
+        }
     }
 
 /** Everything the screen shows, from what the device holds and what the viewer chose. Pure, for tests. */
@@ -116,25 +209,56 @@ internal fun buildState(
     playback: LocalPlayback,
     selection: LocalMediaSelection,
     nowMs: Long,
+    downloads: List<io.github.aedev.flow.data.music.DownloadedTrack> = emptyList(),
+    likedIds: Set<String> = emptySet(),
 ): LocalMediaUiState {
     val all = if (selection.kind == MediaKind.Videos) library.videos else library.music
     val (hidden, shown) = all.partition { it.hiddenReason(settings) != null }
-    val folders = shown.folders()
+    val deviceMusic = if (selection.kind == MediaKind.Music) visibleDeviceMusic(shown, downloads, settings) else shown
+    val folders = deviceMusic.folders()
     val openFolder = selection.openFolderId?.let { id -> folders.firstOrNull { it.id == id } }
-    val source = openFolder?.items ?: shown
+    val source = openFolder?.items ?: deviceMusic
     val filters = selection.filters.forFolder(musicFolder = openFolder != null && selection.kind == MediaKind.Music)
+    val musicDevice = if (selection.musicSource == LocalMusicSource.DEVICE) source else deviceMusic
+    val musicEntries =
+        if (selection.kind == MediaKind.Music) {
+            buildMusicEntries(musicDevice, downloads, settings, selection.musicSource, filters, playback, likedIds, nowMs)
+        } else {
+            emptyList()
+        }
+    val musicTotal =
+        if (selection.kind == MediaKind.Music) {
+            buildMusicEntries(musicDevice, downloads, settings, selection.musicSource, LocalFilters(), playback, likedIds, nowMs).size
+        } else {
+            0
+        }
+    val musicLibrary =
+        if (selection.kind == MediaKind.Music) {
+            LocalMusicLibrary.fromItems(deviceMusic)
+        } else {
+            LocalMusicLibrary.Empty
+        }
     return LocalMediaUiState(
         isLoading = false,
         failed = library.failed,
         selection = selection,
         settings = settings,
         items = source.applyLocalFilters(filters, playback, nowMs),
-        totalCount = shown.size,
+        musicEntries = musicEntries,
+        totalCount = if (selection.kind == MediaKind.Music) musicTotal else shown.size,
         folders = folders,
         openFolder = openFolder,
-        listsFolders = selection.view == LocalView.FOLDERS && openFolder == null && selection.filters.query.isBlank(),
+        listsFolders =
+            selection.view == LocalView.FOLDERS &&
+                selection.musicSource == LocalMusicSource.DEVICE &&
+                openFolder == null &&
+                selection.filters.query.isBlank(),
         continueWatching = if (selection.kind == MediaKind.Videos) shown.continueWatching(playback, nowMs) else emptyList(),
         hiddenCount = hidden.size,
+        musicLibrary = musicLibrary,
+        openArtist = selection.openArtistKey?.let(musicLibrary::artist),
+        openAlbum = selection.openAlbumKey?.let(musicLibrary::album),
+        openGenre = selection.openGenreKey?.let { key -> musicLibrary.genres.firstOrNull { it.key == key } },
         playback = playback,
         nowMs = nowMs,
     )
