@@ -45,12 +45,11 @@ import io.github.aedev.flow.ui.components.music.common.MusicNowPlayingOverlay
 import io.github.aedev.flow.ui.components.music.common.isTrackPlaying
 import io.github.aedev.flow.ui.components.shared.DownloadedBadge
 import io.github.aedev.flow.ui.components.shared.LocalSharedArtworkImages
+import io.github.aedev.flow.ui.components.shared.MarqueeTitleText
 import io.github.aedev.flow.ui.components.shared.SharedArtworkImage
 import io.github.aedev.flow.ui.components.shared.focusLift
 import io.github.aedev.flow.ui.components.shared.onMenuKey
 import io.github.aedev.flow.ui.components.shared.sharedArtwork
-import io.github.aedev.flow.ui.components.shared.titleMarquee
-import io.github.aedev.flow.ui.components.shared.titleMarqueeOverflow
 
 /**
  * The single grid card for anything that is not a single track — albums, playlists, artists,
@@ -133,14 +132,11 @@ fun MusicCollectionCard(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        Text(
+        MarqueeTitleText(
             text = title,
             style = MaterialTheme.typography.bodyMediumEmphasized,
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = textAlign,
-            maxLines = 1,
-            overflow = titleMarqueeOverflow(),
-            modifier = Modifier.titleMarquee(),
         )
 
         if (!subtitle.isNullOrBlank()) {

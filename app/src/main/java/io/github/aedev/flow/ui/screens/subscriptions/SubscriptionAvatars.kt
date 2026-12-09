@@ -42,11 +42,10 @@ import io.github.aedev.flow.data.model.Channel
 import io.github.aedev.flow.ui.components.shared.ChannelAvatarImage
 import io.github.aedev.flow.ui.components.shared.ChannelGroupBadge
 import io.github.aedev.flow.ui.components.shared.FlowNewBadge
+import io.github.aedev.flow.ui.components.shared.MarqueeTitleText
 import io.github.aedev.flow.ui.components.shared.flowArtistShape
 import io.github.aedev.flow.ui.components.shared.focusLift
 import io.github.aedev.flow.ui.components.shared.rememberChannelOrganizeActions
-import io.github.aedev.flow.ui.components.shared.titleMarquee
-import io.github.aedev.flow.ui.components.shared.titleMarqueeOverflow
 import io.github.aedev.flow.ui.components.shared.toOrganizeTarget
 
 private val AvatarItemWidth = 64.dp
@@ -132,14 +131,12 @@ internal fun ChannelAvatarItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(NewBadgeSpacing),
         ) {
-            Text(
+            MarqueeTitleText(
                 text = channel.name,
                 style = MaterialTheme.typography.labelSmall,
-                maxLines = 1,
-                overflow = titleMarqueeOverflow(),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f, fill = false).titleMarquee(),
+                modifier = Modifier.weight(1f, fill = false),
             )
             if (hasNewUploads) FlowNewBadge()
         }

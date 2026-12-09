@@ -37,3 +37,7 @@ behind each rule is in `AGENTS.md` (Local library section) and `docs/decisions/`
 | Reduced motion removes DECORATIVE motion only; the artwork morph follows Cover motion | None yet (Session 7) | Player state changes become invisible, or the morph ignores the user's choice |
 | Every user-facing string lives in `values/strings.xml`, and none is left orphaned | Android lint `UnusedResources` (not run in CI) | Untranslatable text; dead strings |
 | A settings search entry matches a row key on its page | None yet (Session 7) | Search finds a setting, opens the page and highlights nothing |
+| Every cover reads one resolved shape (`trackCoverShape`, keyed on the video id) and clips a centre-cropped bitmap with no frame, fill or shadow | `TrackCoverShapeTest`; review for the clip | A white blob around letterboxed art; one song wearing two shapes |
+| A grid wears one tile shape, from the cover shape setting | `TrackCoverShapeTest` (grid shape) | Radio tiles in mixed shapes |
+| A one-line title rests with an ellipsis and only clips while a marquee pass runs | Review only (`MarqueeTitleText`) | Titles clipped mid-word |
+| Local name sort ignores leading symbols, articles, case and accents | `LocalMusicEntriesTest` | Titles starting with # or "The" sorted out of place |
