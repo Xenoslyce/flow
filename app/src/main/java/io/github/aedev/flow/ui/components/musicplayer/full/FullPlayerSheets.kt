@@ -27,6 +27,7 @@ internal class FullPlayerSheetState {
     var saveTracks by mutableStateOf(emptyList<MusicTrack>())
     var audioSettings by mutableStateOf(false)
     var sleepTimer by mutableStateOf(false)
+    var artwork by mutableStateOf(false)
     var artists by mutableStateOf(emptyList<MusicArtist>())
 }
 
@@ -62,6 +63,14 @@ internal fun FullPlayerSheets(
             onSleepTimerClick = { state.sleepTimer = true },
             crossfadePause = if (crossfadeOn) CrossfadePauseRow(crossfadePaused, crossfade::toggle) else null,
             onCastClick = cast::openPicker,
+            onArtworkClick = { state.artwork = true },
+        )
+    }
+
+    if (state.artwork && currentTrack != null) {
+        ArtworkSettingsSheet(
+            artworkUrl = currentTrack.highResThumbnailUrl,
+            onDismiss = { state.artwork = false },
         )
     }
 

@@ -60,12 +60,14 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.model.displayTitle
 import io.github.aedev.flow.ui.components.PlayingWaveform
 import io.github.aedev.flow.ui.components.musicplayer.common.formatTime
 import io.github.aedev.flow.ui.components.musicplayer.motion.QueueRowSwipeGestureHandler
 import io.github.aedev.flow.ui.components.shared.FlowSpinner
 import io.github.aedev.flow.ui.components.shared.LocalDpadNavigation
 import io.github.aedev.flow.ui.components.shared.onMenuKey
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -128,16 +130,31 @@ internal fun QueueTrackRow(
             )
         }
 
+    val flowNext = LocalFlowNextUi.current
     val rowCorner by animateDpAsState(
-        targetValue = if (isCurrent) 30.dp else 14.dp,
+        targetValue =
+            if (flowNext) {
+                0.dp
+            } else if (isCurrent) {
+                30.dp
+            } else {
+                14.dp
+            },
         label = "queueRowCorner",
     )
     val artCorner by animateDpAsState(
-        targetValue = if (isCurrent) 22.dp else 10.dp,
+        targetValue =
+            if (flowNext) {
+                8.dp
+            } else if (isCurrent) {
+                22.dp
+            } else {
+                10.dp
+            },
         label = "queueArtCorner",
     )
     val elevation by animateDpAsState(
-        targetValue = if (isDragging) 6.dp else 0.dp,
+        targetValue = if (isDragging && !flowNext) 6.dp else 0.dp,
         label = "queueRowElevation",
     )
 
@@ -187,7 +204,13 @@ internal fun QueueTrackRow(
                     ),
             shape = RoundedCornerShape(rowCorner),
             color =
-                if (selected == true) {
+                if (flowNext) {
+                    when {
+                        selected == true -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                        isCurrent -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                        else -> Color.Transparent
+                    }
+                } else if (selected == true) {
                     MaterialTheme.colorScheme.primaryContainer
                 } else if (isCurrent) {
                     MaterialTheme.colorScheme.secondaryContainer
@@ -250,7 +273,7 @@ internal fun QueueTrackRow(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = track.title,
+                        text = track.displayTitle.ifBlank { stringResource(R.string.fallback_unknown_title) },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color =

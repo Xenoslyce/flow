@@ -61,7 +61,7 @@ internal fun rememberMusicPlayerAppearance(
     val lightPlayer = musicPlayerTurnsLight(backgroundStyle, followLightTheme, MaterialTheme.colorScheme.surface)
     val playerScheme = rememberMusicPlayerColorScheme(palette, backgroundStyle, lightPlayer)
     val backdrop = remember(palette, lightPlayer) { playerBackdropColors(palette.base, palette.accent, lightPlayer) }
-    val artworkControlColors by playerPreferences.musicArtworkControlColors.collectAsState(initial = true)
+    val artworkControlColors by playerPreferences.musicArtworkControlColors.collectAsState(initial = false)
     val plainControlColors by playerPreferences.musicPlainControlColors.collectAsState(initial = MusicPlainControlColors.MONOCHROME)
     val controlScheme =
         rememberMusicControlColorScheme(playerScheme, MaterialTheme.colorScheme, artworkControlColors, plainControlColors)

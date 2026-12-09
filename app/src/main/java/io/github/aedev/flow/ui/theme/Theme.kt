@@ -15,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 
@@ -143,6 +144,27 @@ data class ExtendedColors(
     val creatorHeart: Color,
 )
 
+/** Whether the restrained Flow Next visual system is on. Read by screens and shared components that
+ * have a Flow Next variant; the default keeps every existing call site on today's appearance. */
+val LocalFlowNextUi = staticCompositionLocalOf { false }
+
+/** Utilitarian Flow Next controls use the documented standard motion scheme, not the app's expressive root. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun FlowNextStandardMotion(content: @Composable () -> Unit) {
+    if (!LocalFlowNextUi.current) {
+        content()
+        return
+    }
+    MaterialTheme(
+        colorScheme = MaterialTheme.colorScheme,
+        motionScheme = MotionScheme.standard(),
+        shapes = MaterialTheme.shapes,
+        typography = MaterialTheme.typography,
+        content = content,
+    )
+}
+
 val LocalExtendedColors =
     staticCompositionLocalOf {
         ExtendedColors(
@@ -164,6 +186,7 @@ fun FlowTheme(
     systemDarkThemeMode: ThemeMode = ThemeMode.DARK,
     systemDarkThemeVariant: ThemeVariant = ThemeVariant.DARK,
     fontFamily: FontFamily = FlowFontFamily,
+    flowNextUi: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colorScheme =
@@ -176,6 +199,7 @@ fun FlowTheme(
             systemLightThemeMode = systemLightThemeMode,
             systemDarkThemeMode = systemDarkThemeMode,
             systemDarkThemeVariant = systemDarkThemeVariant,
+            flowNextUi = flowNextUi,
         )
 
     val extendedColors =
@@ -189,11 +213,14 @@ fun FlowTheme(
             creatorHeart = YouTubeRed,
         )
 
-    CompositionLocalProvider(LocalExtendedColors provides extendedColors) {
+    CompositionLocalProvider(
+        LocalExtendedColors provides extendedColors,
+        LocalFlowNextUi provides flowNextUi,
+    ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
             motionScheme = MotionScheme.expressive(),
-            typography = remember(fontFamily) { flowTypography(fontFamily) },
+            typography = remember(fontFamily, flowNextUi) { flowTypography(fontFamily, flowNextUi) },
             content = content,
         )
     }
@@ -213,26 +240,52 @@ fun resolveFlowColorScheme(
     systemLightThemeMode: ThemeMode,
     systemDarkThemeMode: ThemeMode,
     systemDarkThemeVariant: ThemeVariant,
+    flowNextUi: Boolean = false,
 ): ColorScheme {
     val (effectiveThemeMode, effectiveVariant) =
         resolveFlowThemeSlot(isSystemDark, themeMode, themeVariant, systemLightThemeMode, systemDarkThemeMode, systemDarkThemeVariant)
-    return when {
-        effectiveThemeMode == ThemeMode.MATERIAL_YOU && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            when (effectiveVariant) {
-                ThemeVariant.LIGHT -> dynamicLightColorScheme(context)
-                ThemeVariant.DARK -> dynamicDarkColorScheme(context)
-                ThemeVariant.AMOLED -> dynamicDarkColorScheme(context).withBlackSurfaces()
+    val scheme =
+        when {
+            effectiveThemeMode == ThemeMode.MATERIAL_YOU && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                when (effectiveVariant) {
+                    ThemeVariant.LIGHT -> dynamicLightColorScheme(context)
+                    ThemeVariant.DARK -> dynamicDarkColorScheme(context)
+                    ThemeVariant.AMOLED -> dynamicDarkColorScheme(context).withBlackSurfaces()
+                }
+            }
+
+            effectiveThemeMode == ThemeMode.CUSTOM && customTheme != null -> {
+                customTheme.colorsFor(effectiveVariant).toColorScheme(effectiveVariant)
+            }
+
+            else -> {
+                FlowPalettes.forMode(effectiveThemeMode).colorsFor(effectiveVariant).toColorScheme(effectiveVariant)
             }
         }
+    return if (flowNextUi) scheme.withFlowNextSurfaces() else scheme
+}
 
-        effectiveThemeMode == ThemeMode.CUSTOM && customTheme != null -> {
-            customTheme.colorsFor(effectiveVariant).toColorScheme(effectiveVariant)
-        }
-
-        else -> {
-            FlowPalettes.forMode(effectiveThemeMode).colorsFor(effectiveVariant).toColorScheme(effectiveVariant)
-        }
-    }
+/**
+ * Flow Next keeps every surface inside a narrow near-black band around the palette's background,
+ * so a bar or card is a step in the same material rather than a lighter slab dropped on it.
+ */
+private fun ColorScheme.withFlowNextSurfaces(): ColorScheme {
+    if (background.luminance() >= 0.5f) return this
+    val base = mixColors(surface, background, 0.34f)
+    val container = mixColors(surface, background, 0.52f)
+    val high = mixColors(surface, background, 0.36f)
+    val highest = mixColors(surface, background, 0.22f)
+    return copy(
+        surface = base,
+        surfaceDim = background,
+        surfaceBright = highest,
+        surfaceContainerLowest = background,
+        surfaceContainerLow = mixColors(surface, background, 0.70f),
+        surfaceContainer = container,
+        surfaceContainerHigh = high,
+        surfaceContainerHighest = highest,
+        surfaceVariant = highest,
+    )
 }
 
 /** The palette and variant the app shows while the system is in one night mode. */

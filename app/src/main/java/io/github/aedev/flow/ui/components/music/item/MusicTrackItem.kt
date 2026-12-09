@@ -52,6 +52,7 @@ import io.github.aedev.flow.R
 import io.github.aedev.flow.data.contentfilter.aislist.AiVerdict
 import io.github.aedev.flow.data.images.MusicArtwork
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.model.displayTitle
 import io.github.aedev.flow.ui.components.music.common.MusicNowPlayingOverlay
 import io.github.aedev.flow.ui.components.music.common.isTrackPlaying
 import io.github.aedev.flow.ui.components.music.common.rememberMusicArtworkColors
@@ -60,6 +61,7 @@ import io.github.aedev.flow.ui.components.shared.ExplicitBadge
 import io.github.aedev.flow.ui.components.shared.card.rememberAiListVerdict
 import io.github.aedev.flow.ui.components.shared.onMenuKey
 import io.github.aedev.flow.ui.theme.Dimensions
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 import io.github.aedev.flow.utils.formatDuration
 import io.github.aedev.flow.utils.formatViewCount
 
@@ -118,7 +120,8 @@ fun MusicTrackItem(
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
-    val highlight = if (isPlaying) rememberMusicArtworkColors(track.thumbnailUrl) else null
+    val flowNext = LocalFlowNextUi.current
+    val highlight = if (isPlaying && !flowNext) rememberMusicArtworkColors(track.thumbnailUrl) else null
     val artwork =
         remember(context, track.videoId, track.thumbnailUrl) {
             ImageRequest
@@ -127,11 +130,11 @@ fun MusicTrackItem(
                 .crossfade(true)
                 .build()
         }
-    val rowColor = highlight?.container ?: containerColor
-    val titleColor = highlight?.onContainer ?: scheme.onBackground
+    val rowColor = highlight?.container ?: if (isPlaying && flowNext) scheme.primary.copy(alpha = 0.10f) else containerColor
+    val titleColor = highlight?.onContainer ?: if (flowNext) scheme.onSurface else scheme.onBackground
     val aiWarned = rememberAiListVerdict(track) { it.verdict(track) == AiVerdict.WARN }
     val subtitleColor = highlight?.onContainer?.copy(alpha = HIGHLIGHT_SUBTITLE_ALPHA) ?: scheme.onBackground.copy(alpha = SUBTITLE_ALPHA)
-    val accentColor = highlight?.accent ?: scheme.onSurfaceVariant
+    val accentColor = highlight?.accent ?: if (isPlaying && flowNext) scheme.primary else scheme.onSurfaceVariant
 
     Row(
         modifier =
@@ -198,7 +201,7 @@ fun MusicTrackItem(
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
-                text = track.title.ifBlank { stringResource(R.string.fallback_unknown_title) },
+                text = track.displayTitle.ifBlank { stringResource(R.string.fallback_unknown_title) },
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (isPlaying) FontWeight.Bold else FontWeight.Medium,
                 color = titleColor,

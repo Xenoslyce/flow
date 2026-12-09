@@ -1,27 +1,32 @@
 package io.github.aedev.flow.ui.components.musicplayer.queue
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -39,19 +44,21 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.player.RepeatMode
 import io.github.aedev.flow.ui.components.shared.FlowAlertDialog
+import io.github.aedev.flow.ui.theme.FlowNextDimensions
 
-/** Title, track count, Select, and the shuffle and repeat pair shared by the sheet and the side pane. */
+/** Title, track count, the queue picker, Select, and the shuffle and repeat pair shared by the sheet and side pane. */
 @Composable
 internal fun QueueHeader(
     trackCount: Int,
     shuffleEnabled: Boolean,
     repeatMode: RepeatMode,
-    namedQueues: List<Pair<String, String>>,
+    namedQueues: List<SavedQueueChoice>,
     onSaveQueue: (name: String) -> Unit,
     onLoadQueue: (String) -> Unit,
     onDeleteQueue: (String) -> Unit,
@@ -62,13 +69,29 @@ internal fun QueueHeader(
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
-    var queueMenuOpen by remember { mutableStateOf(false) }
+    var queuePickerOpen by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
     if (naming) {
         SaveQueueDialog(
             defaultName = stringResource(R.string.queue_default_name, namedQueues.size + 1),
             onSave = onSaveQueue,
             onDismiss = { naming = false },
+        )
+    }
+    if (queuePickerOpen) {
+        QueuePickerDialog(
+            queues = namedQueues,
+            canSaveCurrent = trackCount > 0,
+            onSaveCurrent = {
+                queuePickerOpen = false
+                naming = true
+            },
+            onStart = { id ->
+                queuePickerOpen = false
+                onLoadQueue(id)
+            },
+            onDelete = onDeleteQueue,
+            onDismiss = { queuePickerOpen = false },
         )
     }
     Row(
@@ -92,48 +115,8 @@ internal fun QueueHeader(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Box {
-            IconButton(onClick = { queueMenuOpen = true }) {
-                Icon(Icons.Rounded.Bookmark, contentDescription = stringResource(R.string.queue_save))
-            }
-            DropdownMenu(expanded = queueMenuOpen, onDismissRequest = { queueMenuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.queue_save)) },
-                    onClick = {
-                        queueMenuOpen = false
-                        naming = true
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.queue_dj_order)) },
-                    onClick = {
-                        queueMenuOpen = false
-                        onDjOrder()
-                    },
-                )
-                HorizontalDivider()
-                namedQueues.forEach { (id, name) ->
-                    DropdownMenuItem(
-                        text = { Text(name) },
-                        onClick = {
-                            queueMenuOpen = false
-                            onLoadQueue(id)
-                        },
-                        trailingIcon = {
-                            IconButton(onClick = { onDeleteQueue(id) }) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.queue_delete, name))
-                            }
-                        },
-                    )
-                }
-                if (namedQueues.isEmpty()) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.queue_no_saved)) },
-                        onClick = { queueMenuOpen = false },
-                        enabled = false,
-                    )
-                }
-            }
+        IconButton(onClick = { queuePickerOpen = true }) {
+            Icon(Icons.Rounded.Bookmark, contentDescription = stringResource(R.string.saved))
         }
         IconButton(onClick = onSelect) {
             Icon(Icons.Rounded.Checklist, contentDescription = stringResource(R.string.select_songs))
@@ -214,6 +197,101 @@ internal fun QueueHeader(
             }
         }
     }
+}
+
+/**
+ * Every saved queue with what it holds and a direct Play action. The dialog is the queue picker;
+ * choosing a queue starts it without first loading the current queue and hunting for a menu.
+ */
+@Composable
+private fun QueuePickerDialog(
+    queues: List<SavedQueueChoice>,
+    canSaveCurrent: Boolean,
+    onSaveCurrent: () -> Unit,
+    onStart: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    FlowAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.up_next)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(
+                    onClick = onSaveCurrent,
+                    enabled = canSaveCurrent,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.Bookmark, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.queue_save))
+                }
+                HorizontalDivider()
+                if (queues.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.queue_no_saved),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 16.dp),
+                    )
+                } else {
+                    LazyColumn(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = FlowNextDimensions.ListRowMaxHeight * 5),
+                    ) {
+                        items(queues, key = { it.id }) { queue ->
+                            ListItem(
+                                headlineContent = {
+                                    Text(
+                                        text = queue.name,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                supportingContent = {
+                                    Text(
+                                        text =
+                                            pluralStringResource(
+                                                R.plurals.queue_track_count,
+                                                queue.trackCount,
+                                                queue.trackCount,
+                                            ),
+                                    )
+                                },
+                                trailingContent = {
+                                    Row {
+                                        if (queue.trackCount > 0) {
+                                            IconButton(onClick = { onStart(queue.id) }) {
+                                                Icon(
+                                                    Icons.Rounded.PlayArrow,
+                                                    contentDescription = stringResource(R.string.play),
+                                                )
+                                            }
+                                        }
+                                        IconButton(onClick = { onDelete(queue.id) }) {
+                                            Icon(
+                                                Icons.Rounded.DeleteOutline,
+                                                contentDescription = stringResource(R.string.queue_delete, queue.name),
+                                            )
+                                        }
+                                    }
+                                },
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = queue.trackCount > 0) { onStart(queue.id) },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+        },
+    )
 }
 
 /** Names a saved queue; the next free default name is filled in so Save works in one tap. */

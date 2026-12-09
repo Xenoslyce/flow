@@ -3,13 +3,16 @@
 package io.github.aedev.flow.ui.components.musicplayer.mini
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.toPath
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +55,8 @@ import io.github.aedev.flow.data.local.MiniCoverShape
 import io.github.aedev.flow.ui.components.PlayingWaveform
 import io.github.aedev.flow.ui.theme.ArtworkScrimContent
 import io.github.aedev.flow.ui.theme.ArtworkScrimNowPlaying
+import io.github.aedev.flow.ui.theme.FlowNextDimensions
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -67,6 +72,13 @@ private const val ALWAYS_DEGREES_PER_SECOND = 36f
 private const val ALWAYS_HOLD_SECONDS = 1.6f
 private const val ALWAYS_MORPH_SECONDS = 0.9f
 private const val ALWAYS_CYCLE_SECONDS = ALWAYS_HOLD_SECONDS + ALWAYS_MORPH_SECONDS
+
+/**
+ * The artwork morph's own timing, pinned to the standard scheme's spatial curve. It must not read
+ * MaterialTheme.motionScheme: the player sheet sets that to expressive, so the one animation the
+ * app keeps would change with a chrome setting.
+ */
+internal val ArtworkMorphSpec: FiniteAnimationSpec<Float> = MotionScheme.standard().slowSpatialSpec()
 
 /** The shape a pose starts from before anything has been shown. */
 private val StartShape: RoundedPolygon get() = CoverShape.CIRCLE.coverPolygon()
@@ -108,6 +120,22 @@ internal fun MiniPlayerCover(
 ) {
     val ringTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
     val ringFillColor = MaterialTheme.colorScheme.primary
+    if (LocalFlowNextUi.current) {
+        Box(
+            modifier =
+                modifier
+                    .size(FlowNextDimensions.MiniPlayerArtworkSize)
+                    .clip(RoundedCornerShape(8.dp)),
+        ) {
+            AsyncImage(
+                model = thumbnailUrl,
+                contentDescription = stringResource(R.string.album_art),
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        }
+        return
+    }
     if (look.coverShape == MiniCoverShape.CIRCLE) {
         CircleCover(thumbnailUrl, isPlaying, animationsEnabled, look.coverRing, ringProgress, ringTrackColor, ringFillColor, modifier)
     } else {
@@ -232,7 +260,7 @@ private fun MorphingCover(
     val shapeIndex = remember(trackId, shapes.size) { miniCoverShapeIndex(trackId, shapes.size) }
     val trackShape = shapes[shapeIndex]
     val target = restingShape(motion, isPlaying, trackShape, look.pausedShape?.coverPolygon() ?: trackShape)
-    val spatial = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
+    val spatial = ArtworkMorphSpec
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val shown = animationsEnabled && lifecycle.isAtLeast(Lifecycle.State.STARTED)
 

@@ -41,6 +41,7 @@ internal fun NowPlayingArtwork(
     viewModel: MusicPlayerViewModel,
     onDragPreviewChange: (SkipDirection?) -> Unit,
     onVideoShowingChange: (Boolean) -> Unit,
+    onArtworkLongPress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     PlayerArtworkFrame(
@@ -50,6 +51,7 @@ internal fun NowPlayingArtwork(
     ) {
         PlayerArtwork(
             thumbnailUrl = thumbnailUrl,
+            isPlaying = isPlaying,
             previousThumbnailUrl = previousTrack?.highResThumbnailUrl,
             nextThumbnailUrl = nextTrack?.highResThumbnailUrl,
             previewDirection = previewDirection,
@@ -59,6 +61,7 @@ internal fun NowPlayingArtwork(
                 if (immersive || videoShowing) Color.Unspecified else MaterialTheme.colorScheme.surfaceContainerHigh,
             onSkipPrevious = { viewModel.skipToPrevious() },
             onSkipNext = { viewModel.skipToNext() },
+            onLongPress = onArtworkLongPress,
             modifier = Modifier.fillMaxSize(),
             onDragPreviewChange = onDragPreviewChange,
             underlay =

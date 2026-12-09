@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.JoinInner
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.QueuePlayNext
 import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Share
@@ -77,6 +78,7 @@ fun MusicQuickActionsSheet(
     onSleepTimerClick: (() -> Unit)? = null,
     crossfadePause: CrossfadePauseRow? = null,
     onCastClick: (() -> Unit)? = null,
+    onArtworkClick: (() -> Unit)? = null,
     viewModel: MusicPlayerViewModel = sharedMusicPlayerViewModel(),
     quickActions: QuickActionsViewModel = sharedQuickActionsViewModel(),
 ) {
@@ -162,16 +164,34 @@ fun MusicQuickActionsSheet(
                 QuickActionsGroup(
                     title = stringResource(R.string.more_header),
                     rows =
-                        listOf(
-                            QuickActionRow("details") { shape ->
-                                FlowNavRow(
-                                    title = stringResource(R.string.details_metadata),
-                                    leadingIcon = Icons.Outlined.Info,
-                                    onClick = { page = SongMenuPage.Details },
-                                    shape = shape,
+                        buildList {
+                            onArtworkClick?.let { open ->
+                                add(
+                                    QuickActionRow("artwork") { shape ->
+                                        FlowNavRow(
+                                            title = stringResource(R.string.artwork_sheet_title),
+                                            supportingText = stringResource(R.string.artwork_sheet_menu_summary),
+                                            leadingIcon = Icons.Outlined.Palette,
+                                            onClick = {
+                                                close()
+                                                open()
+                                            },
+                                            shape = shape,
+                                        )
+                                    },
                                 )
-                            },
-                        ),
+                            }
+                            add(
+                                QuickActionRow("details") { shape ->
+                                    FlowNavRow(
+                                        title = stringResource(R.string.details_metadata),
+                                        leadingIcon = Icons.Outlined.Info,
+                                        onClick = { page = SongMenuPage.Details },
+                                        shape = shape,
+                                    )
+                                },
+                            )
+                        },
                 )
             }
         }

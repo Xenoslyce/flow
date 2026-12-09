@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.innertube.models.MusicQueueFilter
 import io.github.aedev.flow.player.RepeatMode
 import io.github.aedev.flow.ui.components.layout.FlowBottomInsets
 import io.github.aedev.flow.ui.components.layout.LocalFlowBottomInsets
@@ -65,6 +66,14 @@ import io.github.aedev.flow.ui.components.shared.FlowSelectionToolbar
 import io.github.aedev.flow.ui.components.shared.FlowSwitch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+
+/** One saved queue as the picker shows it: stable id, name and how many songs it holds. */
+@Immutable
+data class SavedQueueChoice(
+    val id: String,
+    val name: String,
+    val trackCount: Int,
+)
 
 /** What the queue can ask the player to do; one instance per player so rows stay skippable. */
 @Immutable
@@ -78,12 +87,14 @@ internal class QueueActions(
     val onPlayNextRadio: (MusicTrack) -> Unit,
     val onAddRadioToQueue: (MusicTrack) -> Unit,
     val onToggleEndlessRadio: (Boolean) -> Unit,
+    val radioFilters: List<MusicQueueFilter>,
+    val onSelectRadioFilter: (MusicQueueFilter) -> Unit,
     val onShuffleQueue: () -> Unit,
     val onCycleRepeat: () -> Unit,
     val onRemoveTracks: (List<Int>) -> Unit,
     val onDownloadTracks: (List<MusicTrack>) -> Unit,
     val onSaveTracks: (List<MusicTrack>) -> Unit,
-    val namedQueues: List<Pair<String, String>>,
+    val namedQueues: List<SavedQueueChoice>,
     val onSaveQueue: (name: String) -> Unit,
     val onLoadQueue: (String) -> Unit,
     val onDeleteQueue: (String) -> Unit,
@@ -226,6 +237,13 @@ internal fun QueueList(
                 Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp), contentAlignment = Alignment.CenterEnd) {
                     TextButton(onClick = { selection.start() }) { Text(stringResource(R.string.select_songs)) }
                 }
+            }
+            if (!selecting && actions.radioFilters.isNotEmpty()) {
+                QueueFilterRow(
+                    filters = actions.radioFilters,
+                    onSelect = actions.onSelectRadioFilter,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
             }
             LazyColumn(
                 state = listState,

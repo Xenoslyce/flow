@@ -52,7 +52,9 @@ fun LazyListScope.musicHomeFeed(
     onLoadMore: () -> Unit,
     onChipRetry: () -> Unit,
     onChipLoadMore: () -> Unit,
+    header: (LazyListScope.() -> Unit)? = null,
 ) {
+    header?.invoke(this)
     val downloaded = uiState.downloadedTrackIds
 
     fun shown(shelf: MusicHomeShelf) = shelf !in library.hidden

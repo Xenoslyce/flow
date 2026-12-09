@@ -25,6 +25,29 @@ object Dimensions {
     val PlayerHorizontalPadding: Dp = 32.dp
 }
 
+/** Named sizes for the restrained Flow Next surfaces. Call sites reference these, never literals. */
+object FlowNextDimensions {
+    val FeedbackButtonHeight: Dp = 40.dp
+    val FilterChipHeight: Dp = 32.dp
+    val CompactSortChipHeight: Dp = 34.dp
+    val ActionIconSize: Dp = 40.dp
+    val ActionGlyphSize: Dp = 20.dp
+    val SectionGlyphSize: Dp = 20.dp
+    val ListRowHeight: Dp = 60.dp
+    val ListRowMinHeight: Dp = 56.dp
+    val ListRowMaxHeight: Dp = 64.dp
+    val MiniPlayerHeight: Dp = 56.dp
+    val MiniPlayerArtworkSize: Dp = 40.dp
+    val MiniPlayerTransportSize: Dp = 40.dp
+    val AlbumPrimaryActionHeight: Dp = 42.dp
+    val CardRadius: Dp = 20.dp
+    val ThumbnailRadius: Dp = 12.dp
+    val PagePadding: Dp = 16.dp
+    val RowSpacing: Dp = 12.dp
+    val PrimaryActionHeight: Dp = 40.dp
+    val MinimumTouchTarget: Dp = 48.dp
+}
+
 enum class GridItemSize {
     BIG,
     SMALL,

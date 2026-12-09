@@ -57,6 +57,7 @@ import io.github.aedev.flow.R
 import io.github.aedev.flow.data.local.MiniBarButton
 import io.github.aedev.flow.data.local.MiniCoverTap
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.model.displayTitle
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.ui.components.musicplayer.lyrics.SYNCED_LINE_UNSUNG_ALPHA
 import io.github.aedev.flow.ui.components.musicplayer.lyrics.SyncedLines
@@ -178,7 +179,7 @@ internal fun MiniPlayerContent(
                 ) {
                     key(track.videoId) {
                         Text(
-                            text = track.title,
+                            text = track.displayTitle.ifBlank { stringResource(R.string.fallback_unknown_title) },
                             style = MaterialTheme.typography.titleSmall,
                             maxLines = 1,
                             color = MaterialTheme.colorScheme.onSurface,

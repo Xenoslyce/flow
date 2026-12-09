@@ -25,13 +25,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import io.github.aedev.flow.R
 import io.github.aedev.flow.data.local.MusicPlayerBackgroundStyle
 import io.github.aedev.flow.data.local.MusicPlayerLayoutStyle
 import io.github.aedev.flow.data.local.MusicPlayerTitleAlign
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.model.displayTitle
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.player.SleepTimerManager
 import io.github.aedev.flow.ui.components.musicplayer.common.PlayerBackdropColors
@@ -157,7 +160,12 @@ internal fun FullMusicPlayerContent(
     val immersiveBackground = backgroundStyle == MusicPlayerBackgroundStyle.IMMERSIVE
     var lyricsInPlace by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(immersiveBackground) { if (!immersiveBackground) lyricsInPlace = false }
-    val displayTitle = previewTrack?.title ?: uiState.currentTrack?.title ?: track.title
+    val displayTitle =
+        (previewTrack ?: uiState.currentTrack ?: track).displayTitle.ifBlank {
+            stringResource(
+                R.string.fallback_unknown_title,
+            )
+        }
     val displayArtist = previewTrack?.artist ?: uiState.currentTrack?.artist ?: track.artist
 
     val panes = rememberPlayerPanes()
@@ -260,6 +268,7 @@ internal fun FullMusicPlayerContent(
                         viewModel = viewModel,
                         onDragPreviewChange = { artworkDragPreview = it },
                         onVideoShowingChange = { videoShowing = it },
+                        onArtworkLongPress = { sheets.artwork = true },
                         modifier = modifier,
                     )
                 },

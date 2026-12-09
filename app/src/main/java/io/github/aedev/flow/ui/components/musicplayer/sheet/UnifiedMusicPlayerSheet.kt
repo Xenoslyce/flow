@@ -62,6 +62,8 @@ import io.github.aedev.flow.ui.components.shared.MediaMiniBarBounds
 import io.github.aedev.flow.ui.components.shared.MediaMiniBarDefaults
 import io.github.aedev.flow.ui.components.shared.mediaMiniBarSwipe
 import io.github.aedev.flow.ui.components.shared.rememberMediaMiniBarSwipeHandler
+import io.github.aedev.flow.ui.theme.FlowNextDimensions
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 import io.github.aedev.flow.ui.utils.LocalWindowSizeClass
 import io.github.aedev.flow.ui.utils.isMediumWidth
 import kotlinx.coroutines.flow.first
@@ -124,6 +126,7 @@ internal fun UnifiedMusicPlayerSheet(
     val playerScheme = appearance.playerScheme
     val controlScheme = appearance.controlScheme
     val miniLook = rememberMiniPlayerLook()
+    val flowNext = LocalFlowNextUi.current
     val miniActions = rememberMiniBarActions(state, onDismiss)
 
     val motionController =
@@ -407,7 +410,7 @@ internal fun UnifiedMusicPlayerSheet(
                         Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
-                            .height(MediaMiniBarDefaults.Height)
+                            .height(if (flowNext) FlowNextDimensions.MiniPlayerHeight else MediaMiniBarDefaults.Height)
                             .graphicsLayer {
                                 alpha = (1f - state.expansionFraction.value * 2f).coerceIn(0f, 1f)
                             }.layout { measurable, constraints ->

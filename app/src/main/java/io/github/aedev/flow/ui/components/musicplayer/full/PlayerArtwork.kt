@@ -8,11 +8,15 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.toPath
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -20,7 +24,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.input.pointer.pointerInput
@@ -29,13 +37,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.graphics.shapes.Morph
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.request.crossfade
 import coil3.size.Precision
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.local.CoverShape
+import io.github.aedev.flow.data.local.MiniCoverMotion
+import io.github.aedev.flow.data.local.MiniCoverShape
+import io.github.aedev.flow.ui.components.musicplayer.mini.ArtworkMorphSpec
+import io.github.aedev.flow.ui.components.musicplayer.mini.coverPolygon
+import io.github.aedev.flow.ui.components.musicplayer.mini.rememberMiniPlayerLook
+import io.github.aedev.flow.ui.components.musicplayer.mini.trackCoverShapes
 import io.github.aedev.flow.ui.components.shared.SkipDirection
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 import kotlinx.coroutines.launch
 
 internal val PlayerArtworkCornerRadius = 12.dp
@@ -62,9 +79,11 @@ private fun rememberArtworkRequest(thumbnailUrl: String?): ImageRequest {
  * An [underlay] sits beneath the cover and shows through once the cover is hidden; an [overlay]
  * draws over it. Both stay inside the swipe area, so swiping still skips.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PlayerArtwork(
     thumbnailUrl: String?,
+    isPlaying: Boolean = false,
     previousThumbnailUrl: String?,
     nextThumbnailUrl: String?,
     previewDirection: SkipDirection?,
@@ -75,18 +94,59 @@ fun PlayerArtwork(
     onSkipNext: () -> Unit,
     modifier: Modifier = Modifier,
     onDragPreviewChange: (SkipDirection?) -> Unit = {},
+    onLongPress: () -> Unit = {},
     underlay: (@Composable () -> Unit)? = null,
     overlay: (@Composable () -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val dragOffsetX = remember { Animatable(0f) }
     val density = LocalDensity.current
+    val look = rememberMiniPlayerLook()
+    val flowNext = LocalFlowNextUi.current
+    val shapes = remember(look.coverShapes) { look.coverShapes.map(CoverShape::coverPolygon) }
+    val trackShape = remember(thumbnailUrl, shapes) { trackCoverShapes(thumbnailUrl.orEmpty(), look.coverShapes).first.coverPolygon() }
+    val pausedShape = remember(look.pausedShape, trackShape) { (look.pausedShape ?: CoverShape.CIRCLE).coverPolygon() }
+    val morph = remember(pausedShape, trackShape) { Morph(pausedShape, trackShape) }
+    val morphProgress = remember { Animatable(1f) }
+    LaunchedEffect(look.coverMotion, look.coverShape, isPlaying, thumbnailUrl, flowNext) {
+        if (flowNext || look.coverShape != MiniCoverShape.MORPHING || look.coverMotion == MiniCoverMotion.STILL) {
+            morphProgress.snapTo(1f)
+        } else if (isPlaying) {
+            morphProgress.snapTo(0f)
+            morphProgress.animateTo(1f, ArtworkMorphSpec)
+        } else {
+            morphProgress.snapTo(0f)
+        }
+    }
+    val artworkClip =
+        if (flowNext) {
+            Modifier.clip(RoundedCornerShape(PlayerArtworkCornerRadius))
+        } else {
+            when (look.coverShape) {
+                MiniCoverShape.CIRCLE -> {
+                    Modifier.clip(CoverShape.CIRCLE.coverPolygon().toShape())
+                }
+
+                MiniCoverShape.MORPHING -> {
+                    Modifier.drawWithCache {
+                        val path = Path()
+                        val matrix = android.graphics.Matrix()
+                        onDrawWithContent {
+                            morph.toPath(morphProgress.value.coerceIn(0f, 1f), path)
+                            matrix.setScale(size.minDimension, size.minDimension)
+                            path.asAndroidPath().transform(matrix)
+                            clipPath(path) { this@onDrawWithContent.drawContent() }
+                        }
+                    }
+                }
+            }
+        }
 
     val invisibleSlot = hideArtwork && !hiddenArtworkColor.isSpecified
     BoxWithConstraints(
         modifier =
             modifier
-                .clip(RoundedCornerShape(PlayerArtworkCornerRadius))
+                .then(if (invisibleSlot) Modifier else artworkClip)
                 .then(if (invisibleSlot) Modifier else Modifier.background(Color.Black)),
     ) {
         val widthPx = with(density) { maxWidth.toPx() }
@@ -121,7 +181,9 @@ fun PlayerArtwork(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .pointerInput(previousThumbnailUrl != null, nextThumbnailUrl != null) {
+                    .pointerInput(onLongPress) {
+                        detectTapGestures(onLongPress = { onLongPress() })
+                    }.pointerInput(previousThumbnailUrl != null, nextThumbnailUrl != null) {
                         detectHorizontalDragGestures(
                             onDragStart = {
                                 scope.launch { dragOffsetX.stop() }

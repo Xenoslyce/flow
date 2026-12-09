@@ -21,6 +21,7 @@ import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.ui.components.musicplayer.lyrics.LyricsCoverLayer
 import io.github.aedev.flow.ui.components.musicplayer.lyrics.rememberLyricsCover
 import io.github.aedev.flow.ui.components.shared.MediaMiniBarDefaults
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 import io.github.aedev.flow.ui.theme.MusicPlayerTrueBlack
 import io.github.aedev.flow.ui.theme.PlayerScrimContent
 import io.github.aedev.flow.ui.theme.PlayerScrimContentSecondary
@@ -43,9 +44,11 @@ internal fun MiniBarSurface(
     content: @Composable () -> Unit,
 ) {
     val playerScheme = MaterialTheme.colorScheme
+    val flowNext = LocalFlowNextUi.current
+    val effectiveStyle = if (flowNext) MiniBarBackground.APP_THEME else style
     val scheme =
-        remember(style, controlScheme, appScheme, playerScheme) {
-            when (style) {
+        remember(effectiveStyle, controlScheme, appScheme, playerScheme) {
+            when (effectiveStyle) {
                 MiniBarBackground.TINTED -> {
                     controlScheme
                 }
@@ -67,7 +70,7 @@ internal fun MiniBarSurface(
             }
         }
     val paint =
-        when (style) {
+        when (effectiveStyle) {
             MiniBarBackground.TINTED, MiniBarBackground.COVER_COLOURS -> {
                 Modifier
             }
@@ -91,7 +94,7 @@ internal fun MiniBarSurface(
             }
         }
     Box(modifier = modifier.fillMaxSize().then(paint)) {
-        if (style == MiniBarBackground.COVER_COLOURS) {
+        if (effectiveStyle == MiniBarBackground.COVER_COLOURS) {
             LyricsCoverLayer(cover = rememberLyricsCover(artworkUrl, enabled = true), moving = false, running = false)
             Box(Modifier.fillMaxSize().background(PlayerScrimImmersiveBackdrop))
         }

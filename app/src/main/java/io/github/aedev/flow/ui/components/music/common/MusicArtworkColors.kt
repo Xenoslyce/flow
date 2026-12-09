@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import io.github.aedev.flow.ui.components.shared.MediaPalette
 import io.github.aedev.flow.ui.components.shared.rememberMediaPalette
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 import io.github.aedev.flow.ui.theme.ensureContrastOn
 import io.github.aedev.flow.ui.theme.tone
 import io.github.aedev.flow.ui.theme.withTone
@@ -39,8 +40,17 @@ data class MusicArtworkColors(
 
 @Composable
 fun rememberMusicArtworkColors(thumbnailUrl: String?): MusicArtworkColors {
-    val palette = rememberMediaPalette(thumbnailUrl, animated = false)
     val scheme = MaterialTheme.colorScheme
+    if (LocalFlowNextUi.current) {
+        return MusicArtworkColors(
+            container = scheme.surfaceContainerHigh,
+            onContainer = scheme.onSurface,
+            tonalContainer = scheme.surfaceContainerHigh,
+            accent = scheme.primary,
+            onAccent = scheme.onPrimary,
+        )
+    }
+    val palette = rememberMediaPalette(thumbnailUrl, animated = false)
     return remember(palette, scheme) { artworkColors(palette, scheme) }
 }
 

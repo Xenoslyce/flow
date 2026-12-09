@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import io.github.aedev.flow.ui.components.shared.MediaPalette
 import io.github.aedev.flow.ui.components.shared.rememberMediaPalette
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 import io.github.aedev.flow.ui.theme.ensureContrastOn
 import io.github.aedev.flow.ui.theme.tone
 import io.github.aedev.flow.ui.theme.withTone
@@ -30,8 +31,9 @@ private const val GRAPHIC_CONTRAST = 3f
  */
 @Composable
 fun rememberMusicCollectionColorScheme(thumbnailUrl: String?): ColorScheme {
-    val palette = rememberMediaPalette(thumbnailUrl, animated = false)
     val appScheme = MaterialTheme.colorScheme
+    if (LocalFlowNextUi.current) return appScheme
+    val palette = rememberMediaPalette(thumbnailUrl, animated = false)
     return remember(palette, appScheme) { collectionColorScheme(palette, appScheme) }
 }
 

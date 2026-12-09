@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import io.github.aedev.flow.R
+import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueueActions
 import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionUndo
 import io.github.aedev.flow.ui.components.shared.quickactions.sharedQuickActionsViewModel
@@ -22,7 +23,8 @@ internal fun rememberPlayerQueueActions(
     val removedFromQueue = stringResource(R.string.removed_from_queue)
     val resources = LocalResources.current
     val namedQueues by viewModel.namedQueueOptions.collectAsState()
-    return remember(viewModel, quickActions, removedFromQueue, resources, sheets, namedQueues) {
+    val radioFilters by EnhancedMusicPlayerManager.radioFilters.collectAsState()
+    return remember(viewModel, quickActions, removedFromQueue, resources, sheets, namedQueues, radioFilters) {
         QueueActions(
             onTrackClick = { viewModel.playFromQueue(it) },
             onMoveTrack = { from, to -> viewModel.moveTrack(from, to) },
@@ -35,10 +37,13 @@ internal fun rememberPlayerQueueActions(
             onPlayNextRadio = { viewModel.playNextFromRadio(it) },
             onAddRadioToQueue = { viewModel.addRadioTrackToQueue(it) },
             onToggleEndlessRadio = { viewModel.setEndlessRadioEnabled(it) },
+            radioFilters = radioFilters,
+            onSelectRadioFilter = { viewModel.selectRadioFilter(it) },
             onShuffleQueue = { viewModel.toggleShuffle() },
             onCycleRepeat = { viewModel.toggleRepeat() },
             onRemoveTracks = { indices ->
-                val removed = indices.count { viewModel.removeFromQueue(it) != null }
+                // Descending order keeps every chosen index valid while the queue shrinks.
+                val removed = indices.sortedDescending().count { viewModel.removeFromQueue(it) != null }
                 if (removed > 0) {
                     quickActions.announce(resources.getQuantityString(R.plurals.songs_removed_from_queue, removed, removed))
                 }

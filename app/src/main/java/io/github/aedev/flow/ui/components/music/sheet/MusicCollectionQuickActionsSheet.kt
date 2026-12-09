@@ -57,7 +57,13 @@ fun MusicCollectionQuickActionsSheet(
     QuickActionsSheet(onDismiss = onDismiss) { sheet ->
         fun play(mode: CollectionPlayMode) {
             viewModel.play(item, mode, announce) { first, queue, asRadio ->
-                player.loadAndPlayTrack(first, queue, sourceName = item.title, asRadio = asRadio)
+                player.loadAndPlayTrack(
+                    first,
+                    queue,
+                    sourceName = item.title,
+                    asRadio = asRadio,
+                    radioPlaylistId = item.id.takeIf { asRadio && !item.isAlbum },
+                )
             }
             sheet.close()
         }
