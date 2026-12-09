@@ -16,13 +16,13 @@ behind each rule is in `AGENTS.md` (Local library section) and `docs/decisions/`
 | Normalization never reorders words or removes a comma | None yet (Session 4) | "Tyler, The Creator" shown as "Tyler the Creator" on some rows |
 | Only an auto-generated artist channel loses its " - Topic" suffix, by classification | None yet (Session 4) | Lyric or fan channels shown as the artist |
 | Audio extensions are stripped only from filename-derived titles | None yet (Session 4) | Titles ending in .mp3, or names with dots cut short |
-| Every record is UNKNOWN, PARTIAL or COMPLETE, gated on title, artist and duration (null and empty are absent) | None yet (Session 2) | "Unknown Title" rows; a channel name shown as the artist |
-| A PARTIAL field renders a skeleton or em dash at final row height | None yet (Session 2) | Rows jump in height; placeholder text read as real data |
+| Every record is UNKNOWN, PARTIAL or COMPLETE, gated on title, artist and duration (null and empty are absent) | `TrackRecordTest` | "Unknown Title" rows; a channel name shown as the artist |
+| A PARTIAL field renders a skeleton or em dash at final row height | Review only (`TextLineSkeleton`, device check) | Rows jump in height; placeholder text read as real data |
 | No display-time string stripping | Code review (absolute rule) | Inconsistent names across surfaces |
-| One observable per item id across row, mini player, full player, notification and sheet | None yet (Session 2) | Two surfaces show different artists for the same song |
-| A surface's row set is fixed at first composition | None yet (Session 2) | The Details sheet grows from five rows to ten while open |
-| Every PARTIAL record has a completion job; failed or empty fetches are never persisted as valid | None yet (Session 2) | Records stay partial forever |
-| Writes are monotonic by confidence | None yet (Session 2) | A good value is overwritten by a worse late arrival |
+| One observable per item id across row, mini player, full player, notification and sheet | `TrackRecordsTest` (one write, one emission) | Two surfaces show different artists for the same song |
+| A surface's row set is fixed at first composition | Review only (Details sheet, device check) | The Details sheet grows from five rows to ten while open |
+| Every PARTIAL record has a completion job; failed or empty fetches are never persisted as valid | `TrackRecordsTest` (pending set); completer by review | Records stay partial forever |
+| Writes are monotonic by confidence | `TrackRecordTest`, `LikedRecordTest` | A good value is overwritten by a worse late arrival |
 | Metadata resolves in one order: details record, embedded tag, filename (derived), fallback | None yet (Session 3) | Repair says 0 items while the library shows data for the same file |
 | File writes stay inside the download root, need an ownership marker or record, and are atomic | `DownloadTagRepairPolicyTest` (partial, Session 3 audits) | User's own rips rewritten; half-written files |
 | A valid tag is never replaced by a worse value | `DownloadTagRepairPolicyTest` (partial) | Correct tags degraded by a repair run |
