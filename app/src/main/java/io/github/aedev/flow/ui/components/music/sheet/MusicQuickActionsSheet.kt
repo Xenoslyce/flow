@@ -35,6 +35,9 @@ import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicArtist
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.ui.components.layout.navigation.LocalMediaNavigator
+import io.github.aedev.flow.ui.components.music.common.rememberTrackFacts
+import io.github.aedev.flow.ui.components.music.common.shownArtist
+import io.github.aedev.flow.ui.components.music.common.shownTitle
 import io.github.aedev.flow.ui.components.shared.ArtworkThumbnail
 import io.github.aedev.flow.ui.components.shared.ChannelAvatarStack
 import io.github.aedev.flow.ui.components.shared.FlowNavRow
@@ -83,6 +86,7 @@ fun MusicQuickActionsSheet(
     quickActions: QuickActionsViewModel = sharedQuickActionsViewModel(),
 ) {
     var page by rememberSaveable(track.videoId) { mutableStateOf(SongMenuPage.Actions) }
+    val facts = rememberTrackFacts(track)
     val toActions = { page = SongMenuPage.Actions }
     val artists by produceState(track.menuArtists(), track) { value = viewModel.resolveArtists(track) }
     val avatars by produceState(emptyMap<String, String>(), artists) {
@@ -113,6 +117,7 @@ fun MusicQuickActionsSheet(
                             channelId = track.channelId,
                             viewCount = track.views,
                             durationSeconds = track.duration,
+                            track = track,
                         ),
                 )
             }
@@ -122,7 +127,10 @@ fun MusicQuickActionsSheet(
             }
 
             else -> {
-                QuickActionsHeader(title = track.title, subtitle = track.artist) {
+                QuickActionsHeader(
+                    title = facts.shownTitle().orEmpty(),
+                    subtitle = facts.shownArtist() ?: stringResource(R.string.value_absent),
+                ) {
                     ArtworkThumbnail(
                         thumbnailUrl = track.listThumbnailUrl,
                         size = QuickActionsDefaults.SquareArtworkSize,

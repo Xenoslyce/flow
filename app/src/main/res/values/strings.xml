@@ -4669,6 +4669,8 @@
     <string name="fallback_unknown_channel">Unknown Channel</string>
     <string name="fallback_unknown_playlist">Unknown Playlist</string>
     <string name="fallback_unknown_artist">Unknown Artist</string>
+    <!-- Shown in place of a fact that is known to be missing, such as a song's artist after every lookup failed. -->
+    <string name="value_absent" translatable="false">—</string>
     <string name="fallback_unknown_album">Unknown Album</string>
     <string name="fallback_unknown_video">Unknown Video</string>
     <string name="fallback_local_video">Local video</string>

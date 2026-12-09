@@ -15,6 +15,7 @@ import io.github.aedev.flow.data.contentfilter.aislist.AiListRepository
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.SubscriptionRepository
 import io.github.aedev.flow.data.music.MusicCache
+import io.github.aedev.flow.data.music.record.TrackRecordCompleter
 import io.github.aedev.flow.data.profile.ActiveProfile
 import io.github.aedev.flow.data.profile.PendingSlice
 import io.github.aedev.flow.data.profile.PostSwitchWork
@@ -134,6 +135,9 @@ class FlowApplication :
     lateinit var outputDeviceEq: OutputDeviceEq
 
     @Inject
+    lateinit var trackRecordCompleter: TrackRecordCompleter
+
+    @Inject
     lateinit var heapSampler: HeapSampler
 
     @Inject
@@ -169,6 +173,7 @@ class FlowApplication :
         appLock.install()
         playlistDownloadFollower.install()
         outputDeviceEq.install()
+        trackRecordCompleter.start()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             // Left by the InnerTube HTTP cache of older builds; nothing writes to it any more.
             cacheDir.resolve("innertube_http_cache").deleteRecursively()

@@ -32,10 +32,15 @@ internal class SessionPlayer(
     private val onResume: () -> Unit,
 ) : ForwardingSimpleBasePlayer(player) {
     private var lyricLine: String? = null
+    private val record = SessionTrackRecord(player) { invalidateState() }
 
-    /** Republishes the state whenever the followed session changes, for as long as [scope] lives. */
+    /**
+     * Republishes the state whenever the followed session or the playing song's record changes,
+     * for as long as [scope] lives.
+     */
     fun follow(scope: CoroutineScope) {
         scope.launch { PlaybackTarget.followed.collect { invalidateState() } }
+        record.follow(scope)
     }
 
     /** The driven device, when the request comes from outside the app while following it. */
@@ -54,13 +59,20 @@ internal class SessionPlayer(
     override fun getState(): State {
         val state = super.getState()
         val followed = PlaybackTarget.followed.value
-        if (followed == null || state.playlist.isEmpty()) return state.withLyricLine()
+        if (followed == null || state.playlist.isEmpty()) return state.withRecord().withLyricLine()
         return state
             .buildUpon()
             .setPlaybackState(STATE_READY)
             .setPlayWhenReady(followed.playing, PLAY_WHEN_READY_CHANGE_REASON_REMOTE)
             .setContentPositionMs { followed.positionAt(System.currentTimeMillis()) }
             .build()
+    }
+
+    private fun State.withRecord(): State {
+        if (playlist.isEmpty()) return this
+        val metadata = record.overlay(player.currentMediaItem, currentMetadata)
+        if (metadata === currentMetadata) return this
+        return buildUpon().setPlaylist(timeline, currentTracks, metadata).build()
     }
 
     private fun State.withLyricLine(): State {

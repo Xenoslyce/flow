@@ -42,6 +42,7 @@ import io.github.aedev.flow.player.RepeatMode
 import io.github.aedev.flow.ui.components.musicplayer.controls.PlayerMainActionButtons
 import io.github.aedev.flow.ui.components.musicplayer.controls.PlayerSecondaryActions
 import io.github.aedev.flow.ui.components.shared.LocalMarqueeEnabled
+import io.github.aedev.flow.ui.components.shared.TextLineSkeleton
 
 internal val PlayerHorizontalPadding = 28.dp
 
@@ -173,6 +174,11 @@ private fun TrackTitleText(
             transitionSpec = { fadeIn() togetherWith fadeOut() },
             label = "title",
         ) { value ->
+            // An empty title is still coming: a bone as tall as the line, so nothing moves when it lands.
+            if (value.isEmpty()) {
+                TextLineSkeleton(style = MaterialTheme.typography.titleLarge, widthFraction = TITLE_SKELETON_WIDTH)
+                return@AnimatedContent
+            }
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleLarge,
@@ -190,6 +196,10 @@ private fun TrackTitleText(
             transitionSpec = { fadeIn() togetherWith fadeOut() },
             label = "artist",
         ) { value ->
+            if (value.isEmpty()) {
+                TextLineSkeleton(style = MaterialTheme.typography.bodyLarge, widthFraction = ARTIST_SKELETON_WIDTH)
+                return@AnimatedContent
+            }
             Text(
                 text = value,
                 style = MaterialTheme.typography.bodyLarge,
@@ -270,3 +280,6 @@ internal fun PlayerActionRow(
         }
     }
 }
+
+private const val TITLE_SKELETON_WIDTH = 0.7f
+private const val ARTIST_SKELETON_WIDTH = 0.4f

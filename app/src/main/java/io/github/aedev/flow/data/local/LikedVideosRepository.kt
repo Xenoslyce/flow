@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import io.github.aedev.flow.data.music.model.isTopicChannel
 import io.github.aedev.flow.data.profile.StoreScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -274,9 +275,22 @@ data class LikedVideoInfo(
     val channelId: String? = null,
     val durationSeconds: Int = 0,
 ) {
-    /** This like, with the channel and length [stored] already knew where this one lacks them. */
+    /**
+     * This like, never knowing less than [stored]: a like re-applied by sync or a restore carries
+     * what the song was listed with, so the title and artist an enrichment stored stay, a channel's
+     * "- Topic" name never replaces an artist, and the channel and length fill where this lacks them.
+     */
     fun keepingDetailsOf(stored: LikedVideoInfo): LikedVideoInfo =
         copy(
+            title = stored.title.takeUnless { it.isBlank() || it == videoId } ?: title,
+            thumbnail = thumbnail.ifBlank { stored.thumbnail },
+            channelName =
+                stored.channelName.takeUnless {
+                    it.isBlank() ||
+                        isTopicChannel(
+                            it,
+                        )
+                } ?: channelName.ifBlank { stored.channelName },
             channelId = channelId?.takeIf(String::isNotBlank) ?: stored.channelId,
             durationSeconds = durationSeconds.takeIf { it > 0 } ?: stored.durationSeconds,
         )

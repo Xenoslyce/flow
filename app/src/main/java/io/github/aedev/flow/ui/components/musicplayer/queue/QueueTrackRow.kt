@@ -54,14 +54,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.music.model.MusicTrack
-import io.github.aedev.flow.data.music.model.displayTitle
 import io.github.aedev.flow.ui.components.PlayingWaveform
+import io.github.aedev.flow.ui.components.music.common.TrackFactLine
+import io.github.aedev.flow.ui.components.music.common.rememberTrackFacts
+import io.github.aedev.flow.ui.components.music.common.shownArtist
+import io.github.aedev.flow.ui.components.music.common.shownTitle
 import io.github.aedev.flow.ui.components.musicplayer.common.formatTime
 import io.github.aedev.flow.ui.components.musicplayer.motion.QueueRowSwipeGestureHandler
 import io.github.aedev.flow.ui.components.shared.FlowSpinner
@@ -105,6 +107,7 @@ internal fun QueueTrackRow(
     selected: Boolean? = null,
 ) {
     val scope = rememberCoroutineScope()
+    val facts = rememberTrackFacts(track)
     val dpad = LocalDpadNavigation.current
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -272,8 +275,8 @@ internal fun QueueTrackRow(
                     }
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = track.displayTitle.ifBlank { stringResource(R.string.fallback_unknown_title) },
+                    TrackFactLine(
+                        text = facts.shownTitle(),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color =
@@ -282,8 +285,6 @@ internal fun QueueTrackRow(
                             } else {
                                 MaterialTheme.colorScheme.onSurface
                             },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Row(
@@ -298,12 +299,10 @@ internal fun QueueTrackRow(
                                 modifier = Modifier.size(14.dp),
                             )
                         }
-                        Text(
-                            text = track.artist,
+                        TrackFactLine(
+                            text = facts.shownArtist(),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
                         if (track.duration > 0) {

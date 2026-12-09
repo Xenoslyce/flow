@@ -45,7 +45,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -55,10 +54,13 @@ import io.github.aedev.flow.R
 import io.github.aedev.flow.data.contentfilter.aislist.AiVerdict
 import io.github.aedev.flow.data.images.MusicArtwork
 import io.github.aedev.flow.data.music.model.MusicTrack
-import io.github.aedev.flow.data.music.model.displayTitle
 import io.github.aedev.flow.ui.components.music.common.MusicNowPlayingOverlay
+import io.github.aedev.flow.ui.components.music.common.TrackFactLine
 import io.github.aedev.flow.ui.components.music.common.isTrackPlaying
 import io.github.aedev.flow.ui.components.music.common.rememberMusicArtworkColors
+import io.github.aedev.flow.ui.components.music.common.rememberTrackFacts
+import io.github.aedev.flow.ui.components.music.common.shownArtist
+import io.github.aedev.flow.ui.components.music.common.shownTitle
 import io.github.aedev.flow.ui.components.shared.DownloadedBadge
 import io.github.aedev.flow.ui.components.shared.ExplicitBadge
 import io.github.aedev.flow.ui.components.shared.card.rememberAiListVerdict
@@ -70,6 +72,7 @@ import io.github.aedev.flow.utils.formatViewCount
 
 private const val SUBTITLE_ALPHA = 0.6f
 private const val HIGHLIGHT_SUBTITLE_ALPHA = 0.8f
+private const val TITLE_SKELETON_WIDTH = 0.7f
 
 /**
  * Row height and artwork size. Comfortable is the default browse density; Compact is for dense
@@ -131,6 +134,7 @@ fun MusicTrackItem(
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val flowNext = LocalFlowNextUi.current
+    val facts = rememberTrackFacts(track)
     val highlight = if (isPlaying && !flowNext) rememberMusicArtworkColors(track.thumbnailUrl) else null
     val artwork =
         remember(context, track.videoId, track.thumbnailUrl) {
@@ -212,13 +216,12 @@ fun MusicTrackItem(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(
-                text = track.displayTitle.ifBlank { stringResource(R.string.fallback_unknown_title) },
+            TrackFactLine(
+                text = facts.shownTitle(),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (isPlaying) FontWeight.Bold else FontWeight.Medium,
                 color = titleColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                skeletonWidth = TITLE_SKELETON_WIDTH,
             )
             Spacer(modifier = Modifier.height(4.dp))
             Row(
@@ -238,12 +241,10 @@ fun MusicTrackItem(
                     )
                 }
 
-                Text(
-                    text = track.metadataLine(),
+                TrackFactLine(
+                    text = facts.shownArtist()?.let { metadataLine(it, facts.durationSeconds ?: 0, track.views) },
                     style = MaterialTheme.typography.bodySmall,
                     color = subtitleColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -267,7 +268,11 @@ fun MusicTrackItem(
 }
 
 @Composable
-private fun MusicTrack.metadataLine(): String {
+private fun metadataLine(
+    artist: String,
+    duration: Int,
+    views: Long,
+): String {
     val suffix =
         when {
             duration > 0 -> formatDuration(duration)

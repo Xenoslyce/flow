@@ -3,6 +3,7 @@ package io.github.aedev.flow.data.model
 import io.github.aedev.flow.data.local.LikedVideoInfo
 import io.github.aedev.flow.data.local.VideoHistoryEntry
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.model.isTopicChannel
 
 private const val MILLIS_PER_SECOND = 1000L
 
@@ -45,7 +46,10 @@ fun LikedVideoInfo.withDetailsOf(track: MusicTrack): LikedVideoInfo =
     copy(
         title = title.takeUnless { it.isBlank() || it == videoId } ?: track.title,
         thumbnail = thumbnail.ifBlank { track.thumbnailUrl },
-        channelName = channelName.ifBlank { track.artist },
+        // A channel's "- Topic" name stood in for the artist until YouTube Music named one.
+        channelName =
+            channelName.takeUnless { it.isBlank() || (isTopicChannel(it) && track.artist.isNotBlank() && !isTopicChannel(track.artist)) }
+                ?: track.artist,
         channelId = channelId?.takeIf(String::isNotBlank) ?: track.channelId.takeIf(String::isNotBlank),
         durationSeconds = durationSeconds.takeIf { it > 0 } ?: track.duration,
     )

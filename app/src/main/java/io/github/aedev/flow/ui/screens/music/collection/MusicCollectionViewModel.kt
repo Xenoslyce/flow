@@ -21,6 +21,7 @@ import io.github.aedev.flow.data.model.withDetailsOf
 import io.github.aedev.flow.data.music.YouTubeMusicService
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.PlaylistDetails
+import io.github.aedev.flow.data.music.model.isTopicChannel
 import io.github.aedev.flow.data.newmusic.InnertubeMusicService
 import io.github.aedev.flow.data.playlist.PlaylistFileCodec
 import io.github.aedev.flow.data.playlist.PlaylistTransfer
@@ -449,7 +450,7 @@ class MusicCollectionViewModel
         }
 
         private fun LikedVideoInfo.needsDetails(): Boolean =
-            title.isBlank() || title == videoId || channelName.isBlank() || durationSeconds <= 0
+            title.isBlank() || title == videoId || channelName.isBlank() || isTopicChannel(channelName) || durationSeconds <= 0
 
         /** A playlist saved only to Videos opens from YouTube here, and saving it moves it to Music. */
         private suspend fun loadStoredOrRemote() {

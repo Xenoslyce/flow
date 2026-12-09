@@ -96,7 +96,8 @@ fun FlowSelectionRow(
  * [selected] marks the page currently open beside a two-pane list. [leadingContent] and
  * [trailingContent] replace the icon and the value-and-chevron with any content, such as an avatar
  * or a button, and [supportingContent] the supporting text; [destructive] draws the title and icon in the error colour; [stateDescription] tells
- * TalkBack the row's current state, for an action that toggles.
+ * TalkBack the row's current state, for an action that toggles. [titleContent] draws in place of the title, such as a
+ * loading bone.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -118,6 +119,7 @@ fun FlowNavRow(
     stateDescription: String? = null,
     supportingContent: (@Composable () -> Unit)? = null,
     titleBadge: Boolean = false,
+    titleContent: (@Composable () -> Unit)? = null,
 ) {
     val trailing: (@Composable () -> Unit)? =
         if (trailingContent != null) {
@@ -161,7 +163,7 @@ fun FlowNavRow(
         colors = rowColors(shape = shape, showSelectedContainer = true, destructive = destructive),
         contentPadding = rowPadding(shape, NavRowVerticalPadding),
     ) {
-        FlowBadgedTitle(title = title, badge = titleBadge)
+        if (titleContent != null) titleContent() else FlowBadgedTitle(title = title, badge = titleBadge)
     }
 }
 

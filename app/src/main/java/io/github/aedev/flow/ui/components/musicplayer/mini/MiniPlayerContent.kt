@@ -34,7 +34,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,15 +49,17 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.local.MiniBarButton
 import io.github.aedev.flow.data.local.MiniCoverTap
 import io.github.aedev.flow.data.music.model.MusicTrack
-import io.github.aedev.flow.data.music.model.displayTitle
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
+import io.github.aedev.flow.ui.components.music.common.TrackFactLine
+import io.github.aedev.flow.ui.components.music.common.rememberTrackFacts
+import io.github.aedev.flow.ui.components.music.common.shownArtist
+import io.github.aedev.flow.ui.components.music.common.shownTitle
 import io.github.aedev.flow.ui.components.musicplayer.lyrics.SYNCED_LINE_UNSUNG_ALPHA
 import io.github.aedev.flow.ui.components.musicplayer.lyrics.SyncedLines
 import io.github.aedev.flow.ui.components.musicplayer.lyrics.SyncedLyricLine
@@ -92,6 +93,7 @@ internal fun MiniPlayerContent(
     actions: MiniBarActions? = null,
 ) {
     val playerState by EnhancedMusicPlayerManager.playerState.collectAsStateWithLifecycle()
+    val facts = rememberTrackFacts(track)
     val haptics = LocalHapticFeedback.current
     // While the user drives another device from here, the player follows it and its controls go there.
     val elsewhere =
@@ -178,12 +180,10 @@ internal fun MiniPlayerContent(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     key(track.videoId) {
-                        Text(
-                            text = track.displayTitle.ifBlank { stringResource(R.string.fallback_unknown_title) },
+                        TrackFactLine(
+                            text = facts.shownTitle(),
                             style = MaterialTheme.typography.titleSmall,
-                            maxLines = 1,
                             color = MaterialTheme.colorScheme.onSurface,
-                            overflow = TextOverflow.Ellipsis,
                             modifier = if (animationsEnabled) Modifier.titleMarquee() else Modifier,
                         )
                     }
@@ -197,12 +197,10 @@ internal fun MiniPlayerContent(
                             MaterialTheme.colorScheme.onSurfaceVariant
                         }
                     val artistLine: @Composable () -> Unit = {
-                        Text(
-                            text = elsewhere?.let { stringResource(R.string.play_on_playing_on, it.name) } ?: track.artist,
+                        TrackFactLine(
+                            text = elsewhere?.let { stringResource(R.string.play_on_playing_on, it.name) } ?: facts.shownArtist(),
                             style = MaterialTheme.typography.bodySmall,
                             color = artistColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     if (lyrics != null && elsewhere == null) {

@@ -34,9 +34,11 @@ import io.github.aedev.flow.data.local.MusicPlayerBackgroundStyle
 import io.github.aedev.flow.data.local.MusicPlayerLayoutStyle
 import io.github.aedev.flow.data.local.MusicPlayerTitleAlign
 import io.github.aedev.flow.data.music.model.MusicTrack
-import io.github.aedev.flow.data.music.model.displayTitle
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.player.SleepTimerManager
+import io.github.aedev.flow.ui.components.music.common.rememberTrackFacts
+import io.github.aedev.flow.ui.components.music.common.shownArtist
+import io.github.aedev.flow.ui.components.music.common.shownTitle
 import io.github.aedev.flow.ui.components.musicplayer.common.PlayerBackdropColors
 import io.github.aedev.flow.ui.components.musicplayer.controls.PlayerProgressSlider
 import io.github.aedev.flow.ui.components.musicplayer.lyrics.DEFAULT_LYRICS_TEXT_SIZE
@@ -160,13 +162,10 @@ internal fun FullMusicPlayerContent(
     val immersiveBackground = backgroundStyle == MusicPlayerBackgroundStyle.IMMERSIVE
     var lyricsInPlace by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(immersiveBackground) { if (!immersiveBackground) lyricsInPlace = false }
-    val displayTitle =
-        (previewTrack ?: uiState.currentTrack ?: track).displayTitle.ifBlank {
-            stringResource(
-                R.string.fallback_unknown_title,
-            )
-        }
-    val displayArtist = previewTrack?.artist ?: uiState.currentTrack?.artist ?: track.artist
+    // The header shows what the song's record knows; an empty line is still coming and draws as a bone.
+    val shownFacts = rememberTrackFacts(previewTrack ?: uiState.currentTrack ?: track)
+    val displayTitle = shownFacts.shownTitle().orEmpty()
+    val displayArtist = shownFacts.shownArtist().orEmpty()
 
     val panes = rememberPlayerPanes()
     val layout =
