@@ -23,7 +23,8 @@ internal object LocalMediaIndex {
     val hideAppAudio = entry("hide_app_audio", R.string.local_setting_hide_app_audio, R.string.local_setting_hide_app_audio_desc)
     val minAudio = entry("min_audio", R.string.local_setting_min_audio)
     val hiddenFolders = entry("hidden_folders", R.string.local_setting_hidden_folders)
-    val repairTags = entry("repair_tags", R.string.settings_tag_repair_title, R.string.settings_tag_repair_summary)
+    val repairTags = entry("repair_tags", R.string.local_repair_action, R.string.local_repair_action_summary)
+    val artistNames = entry("artist_names", R.string.settings_artist_names_title, R.string.settings_artist_names_summary)
 
-    val all = listOf(hideAppAudio, minAudio, hiddenFolders, repairTags)
+    val all = listOf(hideAppAudio, minAudio, hiddenFolders, repairTags, artistNames)
 }

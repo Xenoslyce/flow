@@ -20,6 +20,7 @@ import io.github.aedev.flow.data.localmedia.LocalMediaSettings
 import io.github.aedev.flow.ui.components.settings.SettingsPage
 import io.github.aedev.flow.ui.components.settings.choice
 import io.github.aedev.flow.ui.components.settings.info
+import io.github.aedev.flow.ui.components.settings.nav
 import io.github.aedev.flow.ui.components.settings.switch
 import io.github.aedev.flow.ui.components.shared.FlowChoice
 import io.github.aedev.flow.ui.components.shared.FlowChoiceDialog
@@ -52,22 +53,9 @@ internal fun LocalMediaSettingsScreen(
             }
         }
         group(key = "local_media.repair", header = R.string.local_repair_section) {
-            row("local_media.repair_action") { shape ->
-                FlowNavRow(
-                    title = stringResource(R.string.local_repair_action),
-                    supportingText = stringResource(R.string.local_repair_action_summary),
-                    onClick = onOpenTagRepair,
-                    shape = shape,
-                )
-            }
-            row("local_media.artist_names") { shape ->
-                FlowNavRow(
-                    title = stringResource(R.string.settings_artist_names_title),
-                    supportingText = stringResource(R.string.settings_artist_names_summary),
-                    onClick = onOpenArtistNames,
-                    shape = shape,
-                )
-            }
+            // Search hits land here: each row carries its index entry's key and strings.
+            nav(LocalMediaIndex.repairTags, onClick = onOpenTagRepair)
+            nav(LocalMediaIndex.artistNames, onClick = onOpenArtistNames)
         }
         group(key = "local_media.folders", header = R.string.local_setting_hidden_folders) {
             if (hidden.isEmpty()) {

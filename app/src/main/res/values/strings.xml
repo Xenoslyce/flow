@@ -5937,7 +5937,6 @@
     <string name="settings_artist_names_summary">Artists spelled more than one way, and where each artist came from</string>
     <string name="local_names_intro">These artists are spelled more than one way, or came from different places. A name you pick only changes how Flow shows it. No file is changed.</string>
     <string name="local_names_sources_header">Where artists came from</string>
-    <string name="local_names_conflicts_header">Spelled more than one way</string>
     <string name="local_names_none">Every artist is spelled one way.</string>
     <string name="local_names_multi_credit">Songs with more than one artist</string>
     <string name="local_names_joined">Songs grouped with their album</string>
@@ -6086,18 +6085,12 @@
     <string name="music_radio_builder_genres">Genres</string>
     <string name="music_radio_builder_error">Could not build the radio</string>
     <string name="music_radio_builder_open">Open the radio tuner</string>
-    <string name="proxy_type_socks">SOCKS</string>
-    <string name="search_feature_vr">VR</string>
     <string name="settings_flow_next_title">Flow Next</string>
-    <string name="settings_flow_next_summary">Blend known, fresh and wild picks</string>
-    <string name="settings_flow_next_keywords">Keywords</string>
+    <string name="settings_flow_next_summary">A quieter look: calmer type, smaller controls, colours from the theme</string>
+    <string name="settings_flow_next_keywords">quiet, calm, minimal, compact, look, style, redesign</string>
     <plurals name="albums_count_template">
         <item quantity="one">%1$d album</item>
         <item quantity="other">%1$d albums</item>
-    </plurals>
-    <plurals name="local_more_artists">
-        <item quantity="one">%1$d more artist in Local media</item>
-        <item quantity="other">%1$d more artists in Local media</item>
     </plurals>
     <string name="music_source_on_device">On this device</string>
     <string name="artwork_sheet_title">Artwork</string>
@@ -6108,7 +6101,6 @@
     <string name="artwork_sheet_shape_subtitle">Pick one shape. The full player and the mini player both use it.</string>
     <string name="artwork_sheet_motion_section">Motion</string>
     <string name="artwork_sheet_motion_title">Cover motion</string>
-    <string name="artwork_sheet_motion_summary">When the cover changes shape.</string>
     <string name="artwork_sheet_motion_subtitle">The morph runs once per play and then holds.</string>
     <string name="artwork_sheet_ring_title">Ring progress</string>
     <string name="artwork_sheet_ring_summary">Draw playback progress around the mini player cover.</string>
