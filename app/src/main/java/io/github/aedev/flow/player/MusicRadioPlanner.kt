@@ -21,15 +21,21 @@ internal object MusicRadioPlanner {
         val knownIds: List<String>,
     )
 
+    /**
+     * [newQueue] marks a swap the player knows is a new queue though the song playing is in it, as
+     * when a saved queue is loaded around it; the ids alone would read that as an edit.
+     */
     fun resolveQueueContext(
         currentId: String,
         queueIds: List<String>,
         previousIds: List<String>?,
         explicitSeedId: String?,
+        newQueue: Boolean = false,
     ): QueueContext {
         if (explicitSeedId == currentId) {
             return QueueContext(reseed = true, explicit = true, knownIds = queueIds)
         }
+        if (newQueue) return QueueContext(reseed = true, explicit = false, knownIds = queueIds)
 
         val previous =
             previousIds

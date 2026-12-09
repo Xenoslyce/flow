@@ -39,6 +39,35 @@ class MusicRadioPlannerTest {
     }
 
     @Test
+    fun `a saved queue loaded around the playing song opens a new session`() {
+        val context =
+            MusicRadioPlanner.resolveQueueContext(
+                currentId = "b",
+                queueIds = listOf("x", "b", "y"),
+                previousIds = listOf("a", "b", "c"),
+                explicitSeedId = null,
+                newQueue = true,
+            )
+
+        assertThat(context.reseed).isTrue()
+        assertThat(context.explicit).isFalse()
+        assertThat(context.knownIds).containsExactly("x", "b", "y").inOrder()
+    }
+
+    @Test
+    fun `a reorder of the songs still to come keeps the session`() {
+        val context =
+            MusicRadioPlanner.resolveQueueContext(
+                currentId = "b",
+                queueIds = listOf("a", "b", "y", "x"),
+                previousIds = listOf("a", "b", "x", "y"),
+                explicitSeedId = null,
+            )
+
+        assertThat(context.reseed).isFalse()
+    }
+
+    @Test
     fun `the first queue of the process opens a session`() {
         val context =
             MusicRadioPlanner.resolveQueueContext(

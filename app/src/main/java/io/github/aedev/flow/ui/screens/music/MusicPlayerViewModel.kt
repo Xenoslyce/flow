@@ -295,8 +295,10 @@ class MusicPlayerViewModel
             queue: List<MusicTrack>,
             localUris: Map<String, Uri>,
             asRadio: Boolean = false,
+            sourceName: String? = null,
         ) {
             loadTrackJob?.cancel()
+            val label = sourceName?.trim()?.takeIf { it.isNotEmpty() } ?: context.getString(R.string.local_media_title)
             loadTrackJob =
                 viewModelScope.launch {
                     val activeQueue = if (queue.isNotEmpty()) queue else listOf(track)
@@ -305,7 +307,7 @@ class MusicPlayerViewModel
                             currentTrack = track,
                             isLoading = false,
                             error = null,
-                            playingFrom = context.getString(R.string.local_media_title),
+                            playingFrom = label,
                         )
                     }
                     val startPositionMs = playStart.resumePosition(track)
@@ -316,7 +318,7 @@ class MusicPlayerViewModel
                             audioUrl = localUris[track.videoId]?.toString() ?: "",
                             queue = activeQueue,
                             startPositionMs = startPositionMs,
-                            sourceName = context.getString(R.string.local_media_title),
+                            sourceName = label,
                             localUriOverrides = localUris,
                         )
                     }
@@ -340,6 +342,7 @@ class MusicPlayerViewModel
             asRadio: Boolean = false,
             startPositionMs: Long? = null,
             radioPlaylistId: String? = null,
+            keepMixedQueue: Boolean = false,
         ) {
             // Tapping the song that is already loaded, from any list, keeps it going instead of
             // fetching and restarting it; a paused one resumes. The queue is left as it is.
@@ -352,7 +355,9 @@ class MusicPlayerViewModel
                 EnhancedMusicPlayerManager.pendingRadioPlaylistId = null
                 PlaybackTarget.current?.release()
                 val localUris = (queue + track).mapNotNull { t -> LocalMediaIds.audioUri(t.videoId)?.let { t.videoId to it } }.toMap()
-                playLocalMusic(track, queue.filter { isLocalMediaId(it.videoId) }, localUris, asRadio = asRadio)
+                // A saved queue keeps its online songs around the device files, and its own name.
+                val startQueue = if (keepMixedQueue) queue else queue.filter { isLocalMediaId(it.videoId) }
+                playLocalMusic(track, startQueue, localUris, asRadio = asRadio, sourceName = sourceName.takeIf { keepMixedQueue })
                 return
             }
             PlaybackTarget.current?.let { remote ->
@@ -547,18 +552,27 @@ class MusicPlayerViewModel
         }
 
         /**
-         * Switches to a saved queue. When the song playing is in it, that song carries on with the saved
-         * queue around it; otherwise the queue plays from its first song, under its own name.
+         * Switches to a saved queue, under its own name and as a new queue: a running station ends and
+         * the radio starts over. When the song playing is in it, that song carries on with the saved
+         * queue around it; otherwise the queue plays from its first song.
          */
         fun loadNamedQueue(id: String) {
             viewModelScope.launch {
                 val queue = withContext(Dispatchers.IO) { namedQueueStore.load().queue(id) } ?: return@launch
                 val first = queue.tracks.firstOrNull() ?: return@launch
-                val playing = EnhancedMusicPlayerManager.currentTrack.value?.videoId
-                if (playing == null || queue.tracks.none { it.videoId == playing } ||
-                    !EnhancedMusicPlayerManager.replaceQueue(queue.tracks)
-                ) {
-                    loadAndPlayTrack(first, queue.tracks, sourceName = queue.name)
+                val playing = EnhancedMusicPlayerManager.currentTrack.value
+                val keepsPlaying =
+                    playing != null &&
+                        queue.tracks.any { it.videoId == playing.videoId } &&
+                        EnhancedMusicPlayerManager.replaceQueue(
+                            queue.tracks,
+                            newQueue = true,
+                            sourceName = musicSourceLabel(context, queue.name, playing),
+                        )
+                if (keepsPlaying) {
+                    EnhancedMusicPlayerManager.playContextGenre = null
+                } else {
+                    loadAndPlayTrack(first, queue.tracks, sourceName = queue.name, keepMixedQueue = true)
                 }
                 withContext(Dispatchers.IO) { namedQueueStore.setActive(id) }
             }

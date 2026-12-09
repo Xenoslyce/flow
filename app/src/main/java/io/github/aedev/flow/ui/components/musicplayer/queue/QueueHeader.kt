@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
@@ -85,6 +86,11 @@ internal fun QueueHeader(
             onSaveCurrent = {
                 queuePickerOpen = false
                 naming = true
+            },
+            canDjOrder = trackCount > 1,
+            onDjOrder = {
+                queuePickerOpen = false
+                onDjOrder()
             },
             onStart = { id ->
                 queuePickerOpen = false
@@ -201,20 +207,24 @@ internal fun QueueHeader(
 
 /**
  * Every saved queue with what it holds and a direct Play action. The dialog is the queue picker;
- * choosing a queue starts it without first loading the current queue and hunting for a menu.
+ * choosing a queue starts it without first loading the current queue and hunting for a menu. Above
+ * the list sit the two actions on the queue playing that the bookmark menu always held: save it, and
+ * DJ order.
  */
 @Composable
 private fun QueuePickerDialog(
     queues: List<SavedQueueChoice>,
     canSaveCurrent: Boolean,
     onSaveCurrent: () -> Unit,
+    canDjOrder: Boolean,
+    onDjOrder: () -> Unit,
     onStart: (String) -> Unit,
     onDelete: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     FlowAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.up_next)) },
+        title = { Text(stringResource(R.string.queue_saved_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(
@@ -225,6 +235,15 @@ private fun QueuePickerDialog(
                     Icon(Icons.Rounded.Bookmark, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.queue_save))
+                }
+                TextButton(
+                    onClick = onDjOrder,
+                    enabled = canDjOrder,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.GraphicEq, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.queue_dj_order))
                 }
                 HorizontalDivider()
                 if (queues.isEmpty()) {

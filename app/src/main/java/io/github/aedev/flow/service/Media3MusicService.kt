@@ -415,6 +415,12 @@ class Media3MusicService : MediaLibraryService() {
         lifecycleScope.launch { prefs.pauseMusicWhenMuted.collect { pauseWhenMuted = it } }
         lifecycleScope.launch { stationEngine.state.collect { stationRowActive = it.active } }
         lifecycleScope.launch {
+            io.github.aedev.flow.player.EnhancedMusicPlayerManager.newQueueAroundCurrent.collect {
+                io.github.aedev.flow.player.EnhancedMusicPlayerManager.currentTrack.value
+                    ?.let { onQueueContextChanged(it.videoId, newQueue = true) }
+            }
+        }
+        lifecycleScope.launch {
             prefs.musicLoudnessNormalizationEnabled.collect {
                 loudnessNormalizationEnabled = it
                 applyLoudnessGain()
@@ -1734,8 +1740,12 @@ class Media3MusicService : MediaLibraryService() {
     /**
      * Decides whether this PLAYLIST_CHANGED is a real new queue (reseed the
      * radio) or just an in-queue skip routed through playTrack (extend only).
+     * [newQueue] is a swap the player marked as a new queue around the song playing.
      */
-    private fun onQueueContextChanged(playingId: String) {
+    private fun onQueueContextChanged(
+        playingId: String,
+        newQueue: Boolean = false,
+    ) {
         val manager = io.github.aedev.flow.player.EnhancedMusicPlayerManager
         // A swapped-in video belongs to its song's queue context and seeds the radio as that song.
         val currentId = videoSwitch.listenId(playingId)
@@ -1752,6 +1762,7 @@ class Media3MusicService : MediaLibraryService() {
                 queueIds = queueIds,
                 previousIds = lastQueueIds,
                 explicitSeedId = explicitSeedId,
+                newQueue = newQueue,
             )
         lastQueueIds = context.knownIds
         if (!context.reseed) {
@@ -1787,6 +1798,12 @@ class Media3MusicService : MediaLibraryService() {
             context.explicit -> {
                 endStation()
                 startRadio(currentId, explicitPlaylistId)
+            }
+
+            // A saved queue loaded around the song playing: never the station's, whatever it holds.
+            newQueue -> {
+                endStation()
+                if (!local) startRadio(currentId, explicitPlaylistId)
             }
 
             stationRowActive != false -> {

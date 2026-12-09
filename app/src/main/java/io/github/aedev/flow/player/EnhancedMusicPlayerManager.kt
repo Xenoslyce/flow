@@ -236,6 +236,15 @@ object EnhancedMusicPlayerManager {
     private val _playbackWarnings = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val playbackWarnings: SharedFlow<String> = _playbackWarnings.asSharedFlow()
 
+    /**
+     * A swap that keeps the playing song but is a new queue all the same (a saved queue loaded
+     * around it). The service would read it as an edit, since the song was already queued, so it is
+     * told: the station ends and the radio reseeds. Not replayed, so a service that is not running
+     * never acts on a stale swap.
+     */
+    private val _newQueueAroundCurrent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val newQueueAroundCurrent: SharedFlow<Unit> = _newQueueAroundCurrent.asSharedFlow()
+
     /** Emitted after every seek, however it was asked for, so other devices hear the new position at once. */
     private val _seekEvent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val seekEvent: SharedFlow<Unit> = _seekEvent.asSharedFlow()
@@ -1041,14 +1050,25 @@ object EnhancedMusicPlayerManager {
 
     /**
      * Replaces the queue with [tracks] around the track playing, which goes on uninterrupted, as a
-     * linked device's `cmd queue` asks. False when nothing is loaded.
+     * linked device's `cmd queue` asks. False when nothing is loaded. With [newQueue] the swap starts
+     * a queue of its own, named [sourceName]; without it, it is an edit of the queue playing.
      */
-    fun replaceQueue(tracks: List<MusicTrack>): Boolean {
+    fun replaceQueue(
+        tracks: List<MusicTrack>,
+        newQueue: Boolean = false,
+        sourceName: String? = null,
+    ): Boolean {
         val current = _currentTrack.value ?: return false
         val (before, after) = aroundCurrent(tracks) { it.videoId == current.videoId }
         _queue.value = before + current + after
         playerItemFiles = emptyMap()
         player?.replaceAround(before.map { buildMediaItem(it) }, after.map { buildMediaItem(it) })
+        if (newQueue) {
+            clearPendingPlayNext()
+            _radioStationActive.value = false
+            sourceName?.let { _playingFrom.value = it }
+            _newQueueAroundCurrent.tryEmit(Unit)
+        }
         triggerQueueSave()
         return true
     }
