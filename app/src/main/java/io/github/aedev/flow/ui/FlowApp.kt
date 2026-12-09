@@ -147,7 +147,6 @@ fun FlowApp(
     val openLocalMedia = remember(navController) { { navController.openLocalMedia(currentNavigationTabs, currentStartRoute) } }
     val openLocalMusic = remember(navController) { { navController.openLocalMusic() } }
 
-    // Mini Player Customizations
     val miniPlayerScale by preferences.miniPlayerScale.collectAsState(initial = 0.45f)
     val miniPlayerShowSkipControls by preferences.miniPlayerShowSkipControls.collectAsState(initial = false)
     val miniPlayerShowNextPrevControls by preferences.miniPlayerShowNextPrevControls.collectAsState(initial = false)
@@ -164,9 +163,7 @@ fun FlowApp(
         }
     }
 
-    // Onboarding check
     var needsOnboarding by remember { mutableStateOf<Boolean?>(null) }
-
     LaunchedEffect(Unit) {
         PendingSlice.await()
         LinkedCatchUp.await()

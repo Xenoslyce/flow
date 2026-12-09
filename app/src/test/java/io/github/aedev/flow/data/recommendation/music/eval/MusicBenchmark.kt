@@ -7,6 +7,7 @@
 package io.github.aedev.flow.data.recommendation.music.eval
 
 import io.github.aedev.flow.data.recommendation.music.MusicAffinity
+import io.github.aedev.flow.data.recommendation.music.MusicBlendMix
 import io.github.aedev.flow.data.recommendation.music.MusicBrain
 import io.github.aedev.flow.data.recommendation.music.MusicBrainLearn
 import io.github.aedev.flow.data.recommendation.music.MusicBrainMixes
@@ -300,10 +301,10 @@ internal object MusicBenchmark {
         val kinds = pool.map { MusicBrainRanker.pickKind(brain, it, listOf(known[0])) }
 
         val blended =
-            MusicBrainRanker.composeBlend(
+            MusicBlendMix.composeBlend(
                 pool.indices.toList(),
                 kinds.withIndex().associate { it.index to it.value },
-                MusicBrainRanker.blendRatios(0.5, 0.5),
+                MusicBlendMix.blendRatios(0.5, 0.5),
             )
         val counts = IntArray(3)
         blended.forEach { counts[kinds[it].ordinal]++ }

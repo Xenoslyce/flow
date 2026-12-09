@@ -2,6 +2,7 @@ package io.github.aedev.flow.player
 
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.recommendation.music.MusicBlend
+import io.github.aedev.flow.data.recommendation.music.MusicBlendMix
 import io.github.aedev.flow.data.recommendation.music.MusicBrain
 import io.github.aedev.flow.data.recommendation.music.MusicBrainParams
 import io.github.aedev.flow.data.recommendation.music.MusicBrainRanker
@@ -92,7 +93,7 @@ fun orderForBlend(
             .sortedWith(compareByDescending<Int> { scores[it] }.thenBy { it })
     val order =
         brainSnapshot.blend?.let { blend ->
-            MusicBrainRanker.composeBlend(scored, kinds.orEmpty(), MusicBrainRanker.blendRatios(blend.discovery, blend.wild))
+            MusicBlendMix.composeBlend(scored, kinds.orEmpty(), MusicBlendMix.blendRatios(blend.discovery, blend.wild))
         } ?: scored
     val spread =
         MusicBrainRanker.spreadArtists(

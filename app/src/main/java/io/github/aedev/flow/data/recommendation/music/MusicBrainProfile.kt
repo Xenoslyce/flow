@@ -134,7 +134,7 @@ internal object MusicBrainProfile {
             totalPlays = brain.totalPlays,
             distinctArtists = distinctArtists,
             trackedTracks = brain.trackPlays.size,
-            onRepeatCount = MusicBrainRanker.heavyRotation(brain, nowMs, ON_REPEAT_PROBE).size,
+            onRepeatCount = MusicLocalShelves.heavyRotation(brain, nowMs, ON_REPEAT_PROBE).size,
             maturity = maturityLabel(brain.totalPlays),
             timeOfDay = timeOfDay,
             restingTracks = brain.restedTracks.count { (_, until) -> until > nowMs },

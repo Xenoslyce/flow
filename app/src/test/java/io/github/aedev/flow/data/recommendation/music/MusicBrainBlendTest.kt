@@ -19,13 +19,13 @@ class MusicBrainBlendTest {
 
     @Test
     fun `blend ratios always sum to one and wild is a slice of discovery`() {
-        val ratios = MusicBrainRanker.blendRatios(discovery = 0.5, wild = 0.4)
+        val ratios = MusicBlendMix.blendRatios(discovery = 0.5, wild = 0.4)
 
         assertThat(ratios.sum()).isWithin(1e-9).of(1.0)
         assertThat(ratios[0]).isWithin(1e-9).of(0.5)
         assertThat(ratios[1]).isWithin(1e-9).of(0.3)
         assertThat(ratios[2]).isWithin(1e-9).of(0.2)
-        assertThat(MusicBrainRanker.blendRatios(-1.0, 2.0).sum()).isWithin(1e-9).of(1.0)
+        assertThat(MusicBlendMix.blendRatios(-1.0, 2.0).sum()).isWithin(1e-9).of(1.0)
     }
 
     @Test
@@ -40,7 +40,7 @@ class MusicBrainBlendTest {
                 }
             }
 
-        val blended = MusicBrainRanker.composeBlend(order, kinds, MusicBrainRanker.blendRatios(0.5, 0.5))
+        val blended = MusicBlendMix.composeBlend(order, kinds, MusicBlendMix.blendRatios(0.5, 0.5))
 
         assertThat(blended).containsExactlyElementsIn(order)
         assertThat(blended.count { kinds[it] == MusicPickKind.KNOWN }).isEqualTo(20)
@@ -54,7 +54,7 @@ class MusicBrainBlendTest {
         val order = (0 until 10).toList()
         val kinds = order.associateWith { MusicPickKind.KNOWN }
 
-        val blended = MusicBrainRanker.composeBlend(order, kinds, MusicBrainRanker.blendRatios(0.8, 1.0))
+        val blended = MusicBlendMix.composeBlend(order, kinds, MusicBlendMix.blendRatios(0.8, 1.0))
 
         assertThat(blended).containsExactlyElementsIn(order)
     }

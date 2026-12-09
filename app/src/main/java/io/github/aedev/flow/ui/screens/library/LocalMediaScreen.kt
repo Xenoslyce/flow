@@ -1,29 +1,19 @@
 package io.github.aedev.flow.ui.screens.library
 
 import android.app.Activity
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ViewList
-import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.QueuePlayNext
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -51,7 +41,6 @@ import io.github.aedev.flow.data.localmedia.toMusicTrack
 import io.github.aedev.flow.data.localmedia.toVideo
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.ui.components.layout.navigation.FlowTab
-import io.github.aedev.flow.ui.components.layout.topbar.FlowTopBar
 import io.github.aedev.flow.ui.components.library.LibraryKindHeader
 import io.github.aedev.flow.ui.components.library.LibrarySelection
 import io.github.aedev.flow.ui.components.shared.FlowErrorState
@@ -62,10 +51,8 @@ import io.github.aedev.flow.ui.components.shared.FlowSidePanes
 import io.github.aedev.flow.ui.components.shared.MediaKind
 import io.github.aedev.flow.ui.components.shared.dismissKeyboardOnPress
 import io.github.aedev.flow.ui.components.shared.flowGridColumns
-import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionUndo
 import io.github.aedev.flow.ui.components.shared.quickactions.sharedQuickActionsViewModel
 import io.github.aedev.flow.ui.components.shared.rememberFlowPaneState
-import io.github.aedev.flow.ui.components.shared.shareMediaFiles
 import io.github.aedev.flow.ui.screens.music.sharedMusicPlayerViewModel
 
 private val FolderPaneWidth = 360.dp
@@ -131,57 +118,8 @@ fun LocalMediaScreen(
         selectionMode = false
         selectedIds = emptySet()
     }
-    var pendingDelete by remember { mutableStateOf<List<String>>(emptyList()) }
-    val deleteLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-            if (result.resultCode == Activity.RESULT_OK) {
-                exitSelection()
-                if (deleteMovesToTrash) {
-                    quickActions.announce(
-                        context.resources.getQuantityString(R.plurals.local_files_trashed, pendingDelete.size, pendingDelete.size),
-                        QuickActionUndo.RestoreFromTrash(pendingDelete),
-                    )
-                } else {
-                    // On Android 10 the prompt only grants access; the delete itself runs again now.
-                    val outcome = context.contentResolver.requestDelete(pendingDelete.map(Uri::parse))
-                    if (outcome is LocalDeleteOutcome.Deleted) {
-                        quickActions.announce(
-                            context.resources.getQuantityString(R.plurals.local_files_deleted, outcome.count, outcome.count),
-                        )
-                    }
-                }
-            }
-            pendingDelete = emptyList()
-        }
-    val deleteFiles = { items: List<LocalMediaItem> ->
-        when (val outcome = context.contentResolver.requestDelete(items.map { Uri.parse(it.contentUri) })) {
-            is LocalDeleteOutcome.NeedsConsent -> {
-                pendingDelete = items.map { it.contentUri }
-                deleteLauncher.launch(IntentSenderRequest.Builder(outcome.request).build())
-            }
-
-            is LocalDeleteOutcome.Deleted -> {
-                quickActions.announce(
-                    context.resources.getQuantityString(R.plurals.local_files_deleted, outcome.count, outcome.count),
-                )
-            }
-
-            LocalDeleteOutcome.Failed -> {
-                quickActions.announce(context.getString(R.string.local_delete_failed))
-            }
-        }
-    }
-    val shareFiles = { items: List<LocalMediaItem> ->
-        val mime =
-            if (items.all { it.isVideo }) {
-                "video/*"
-            } else if (items.none { it.isVideo }) {
-                "audio/*"
-            } else {
-                "*/*"
-            }
-        context.shareMediaFiles(items.map { Uri.parse(it.contentUri) }, mime)
-    }
+    val deleteFiles = rememberLocalFileDelete(quickActions, onDeleted = exitSelection)
+    val shareFiles = { items: List<LocalMediaItem> -> context.shareLocalFiles(items) }
     val fileActions =
         LocalFileActions(
             onToggleLike = { viewModel.toggleLike(it.mediaId) },
@@ -433,48 +371,4 @@ fun LocalMediaScreen(
     }
 
     menuItem?.let { item -> LocalFileMenu(item = item, actions = fileActions, onDismiss = { menuItem = null }) }
-}
-
-@Composable
-private fun LocalMediaTopBar(
-    title: String,
-    onBack: (() -> Unit)?,
-    selectionMode: Boolean,
-    canSelect: Boolean,
-    showGridToggle: Boolean,
-    asGrid: Boolean,
-    onSelect: () -> Unit,
-    onSelectAll: () -> Unit,
-    onToggleGrid: () -> Unit,
-    onOpenSettings: () -> Unit,
-) {
-    FlowTopBar(
-        title = title,
-        onBack = onBack,
-        crowded = true,
-        actions = {
-            if (selectionMode) {
-                IconButton(
-                    onClick = onSelectAll,
-                ) { Icon(Icons.Default.SelectAll, contentDescription = stringResource(R.string.select_all)) }
-                return@FlowTopBar
-            }
-            if (showGridToggle) {
-                IconButton(onClick = onToggleGrid) {
-                    Icon(
-                        imageVector = if (asGrid) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
-                        contentDescription = stringResource(if (asGrid) R.string.local_list_view else R.string.local_grid_view),
-                    )
-                }
-            }
-            if (canSelect) {
-                IconButton(
-                    onClick = onSelect,
-                ) { Icon(Icons.Default.Checklist, contentDescription = stringResource(R.string.select_videos)) }
-            }
-            IconButton(onClick = onOpenSettings) {
-                Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.settings_local_media_title))
-            }
-        },
-    )
 }

@@ -568,15 +568,8 @@ class PlaylistDetailViewModel
                     stubs.chunked(ENRICHMENT_CHUNK_SIZE).forEach { chunk ->
                         coroutineScope {
                             chunk
-                                .map { video ->
-                                    async {
-                                        try {
-                                            youTubeRepository.getVideo(video.id)
-                                        } catch (_: Exception) {
-                                            null
-                                        }
-                                    }
-                                }.awaitAll()
+                                .map { video -> async { runCatching { youTubeRepository.getVideo(video.id) }.getOrNull() } }
+                                .awaitAll()
                                 .forEach { refreshed -> if (refreshed != null) repository.updateVideoMetadata(refreshed) }
                         }
                     }

@@ -268,7 +268,7 @@ class MusicBrainRankerTest {
         // "hot": 4 plays in the last 4 hours. "stale": 1 play 3 weeks ago.
         brain.trackPlays["hot"] = (0 until 4).map { now - it * 3_600_000L }.toMutableList()
         brain.trackPlays["stale"] = mutableListOf(now - 21L * 86_400_000L)
-        val ids = MusicBrainRanker.heavyRotation(brain, now, 10)
+        val ids = MusicLocalShelves.heavyRotation(brain, now, 10)
         assertThat(ids.first()).isEqualTo("hot")
         assertThat(ids).doesNotContain("stale")
     }
@@ -279,7 +279,7 @@ class MusicBrainRankerTest {
         brain.trackPlays["t"] = mutableListOf(now - 60_000L, now - 120_000L)
         brain.trackMeta["t"] = MusicTrackMeta("Song", "Bad", "UCbad", "")
         brain.blockedArtists.add("UCbad")
-        assertThat(MusicBrainRanker.heavyRotation(brain, now, 10)).isEmpty()
+        assertThat(MusicLocalShelves.heavyRotation(brain, now, 10)).isEmpty()
     }
 
     @Test
@@ -327,24 +327,24 @@ class MusicBrainRankerTest {
 
     @Test
     fun `a radio skip streak widens the station while lane misses narrow it`() {
-        val base = MusicBrainRanker.radioNoveltyTarget(0.3, skipStreak = 0, laneMiss = 0.0)
-        val afterSkips = MusicBrainRanker.radioNoveltyTarget(0.3, skipStreak = 3, laneMiss = 0.0)
-        val afterMisses = MusicBrainRanker.radioNoveltyTarget(0.3, skipStreak = 0, laneMiss = 0.5)
+        val base = MusicBlendMix.radioNoveltyTarget(0.3, skipStreak = 0, laneMiss = 0.0)
+        val afterSkips = MusicBlendMix.radioNoveltyTarget(0.3, skipStreak = 3, laneMiss = 0.0)
+        val afterMisses = MusicBlendMix.radioNoveltyTarget(0.3, skipStreak = 0, laneMiss = 0.5)
 
         assertThat(afterSkips).isGreaterThan(base)
         assertThat(afterMisses).isLessThan(base)
-        assertThat(MusicBrainRanker.radioNoveltyTarget(0.3, skipStreak = 99, laneMiss = 0.0))
+        assertThat(MusicBlendMix.radioNoveltyTarget(0.3, skipStreak = 99, laneMiss = 0.0))
             .isAtMost(MusicBrainParams.NOVELTY_MAX)
     }
 
     @Test
     fun `surface novelty targets are distinct and appetite flexes discovery only`() {
-        val lowQp = MusicBrainRanker.surfaceTargetNovelty(MusicBrainRanker.SURFACE_QUICK_PICKS, 0.9)
-        val highQp = MusicBrainRanker.surfaceTargetNovelty(MusicBrainRanker.SURFACE_QUICK_PICKS, 0.1)
+        val lowQp = MusicBlendMix.surfaceTargetNovelty(MusicBrainRanker.SURFACE_QUICK_PICKS, 0.9)
+        val highQp = MusicBlendMix.surfaceTargetNovelty(MusicBrainRanker.SURFACE_QUICK_PICKS, 0.1)
         assertThat(lowQp).isEqualTo(highQp)
 
-        val discoverLow = MusicBrainRanker.surfaceTargetNovelty(MusicBrainRanker.SURFACE_DISCOVER, 0.05)
-        val discoverHigh = MusicBrainRanker.surfaceTargetNovelty(MusicBrainRanker.SURFACE_DISCOVER, 0.95)
+        val discoverLow = MusicBlendMix.surfaceTargetNovelty(MusicBrainRanker.SURFACE_DISCOVER, 0.05)
+        val discoverHigh = MusicBlendMix.surfaceTargetNovelty(MusicBrainRanker.SURFACE_DISCOVER, 0.95)
         assertThat(discoverHigh).isGreaterThan(discoverLow)
         assertThat(discoverHigh).isAtMost(MusicBrainParams.NOVELTY_MAX)
         assertThat(lowQp).isLessThan(discoverLow)
@@ -375,7 +375,7 @@ class MusicBrainRankerTest {
         brain.addTrack("b1", "UCblockedStale", listOf(staleAt))
 
         // One track per artist, and the most-played track wins the slot.
-        assertThat(MusicBrainRanker.rediscover(brain, now, 10)).containsExactly("s1")
+        assertThat(MusicLocalShelves.rediscover(brain, now, 10)).containsExactly("s1")
     }
 
     @Test
@@ -389,7 +389,7 @@ class MusicBrainRankerTest {
         brain.addTrack("elsewhere", "UCb", otherBucket)
         brain.addTrack("once", "UCc", sameBucket.take(1))
 
-        assertThat(MusicBrainRanker.timeOfDayRotation(brain, now, 10)).containsExactly("inBucket")
+        assertThat(MusicLocalShelves.timeOfDayRotation(brain, now, 10)).containsExactly("inBucket")
     }
 
     @Test
@@ -401,7 +401,7 @@ class MusicBrainRankerTest {
         brain.addTrack("cooled", "UCc", listOf(weekAgo(1), weekAgo(2)))
         brain.dislikedArtists["UCc"] = now - 1000
 
-        assertThat(MusicBrainRanker.timeOfDayRotation(brain, now, 10))
+        assertThat(MusicLocalShelves.timeOfDayRotation(brain, now, 10))
             .containsExactly("thrice", "twice")
             .inOrder()
     }

@@ -419,15 +419,15 @@ class MusicBrainEngine
 
         /** On Repeat, rendered entirely from local meta — zero network. */
         suspend fun heavyRotationTracks(limit: Int): List<MusicTrack> =
-            localShelf(limit) { now, cap -> MusicBrainRanker.heavyRotation(brain, now, cap) }
+            localShelf(limit) { now, cap -> MusicLocalShelves.heavyRotation(brain, now, cap) }
 
         /** Loved-but-quiet artists' best tracks — zero network. */
         suspend fun rediscoverTracks(limit: Int): List<MusicTrack> =
-            localShelf(limit) { now, cap -> MusicBrainRanker.rediscover(brain, now, cap) }
+            localShelf(limit) { now, cap -> MusicLocalShelves.rediscover(brain, now, cap) }
 
         /** Tracks the user actually plays at this time of day — zero network. */
         suspend fun timeOfDayTracks(limit: Int): List<MusicTrack> =
-            localShelf(limit) { now, cap -> MusicBrainRanker.timeOfDayRotation(brain, now, cap) }
+            localShelf(limit) { now, cap -> MusicLocalShelves.timeOfDayRotation(brain, now, cap) }
 
         /**
          * The brain's history with one artist, matched across both key forms.
