@@ -23,9 +23,11 @@ behind each rule is in `AGENTS.md` (Local library section) and `docs/decisions/`
 | A surface's row set is fixed at first composition | Review only (Details sheet, device check) | The Details sheet grows from five rows to ten while open |
 | Every PARTIAL record has a completion job; failed or empty fetches are never persisted as valid | `TrackRecordsTest` (pending set); completer by review | Records stay partial forever |
 | Writes are monotonic by confidence | `TrackRecordTest`, `LikedRecordTest` | A good value is overwritten by a worse late arrival |
-| Metadata resolves in one order: details record, embedded tag, filename (derived), fallback | None yet (Session 3) | Repair says 0 items while the library shows data for the same file |
+| Metadata resolves in one order: details record, embedded tag, filename (derived), fallback | `TrackDetailsTest`, `DownloadTagRepairPolicyTest`, `TagWriteFieldsTest` | Repair says 0 items while the library shows data for the same file |
+| The download row only gains details: a known title, artist or length is never replaced | `DownloadDetailsKeeperTest` | A good title on the Downloads list reverts to the id or a Topic name |
+| A file-name guess or a length mismatch is never written unasked | `TagWriteFieldsTest`, `TrackDetailsTest` | Wrong artist written into a file from a misleading name |
 | File writes stay inside the download root, need an ownership marker or record, and are atomic | `DownloadTagRepairPolicyTest` (partial, Session 3 audits) | User's own rips rewritten; half-written files |
-| A valid tag is never replaced by a worse value | `DownloadTagRepairPolicyTest` (partial) | Correct tags degraded by a repair run |
+| A valid tag is never replaced by a worse value | `DownloadTagRepairPolicyTest`, `TagWriteFieldsTest` (a known tag is never ticked unasked) | Correct tags degraded by a repair run |
 | Defaults work never writes a stored value or a MODE setting | None yet (Session 8 classifier test) | Home Display Mode reverts to the grid |
 | Reduced motion removes DECORATIVE motion only; the artwork morph follows Cover motion | None yet (Session 7) | Player state changes become invisible, or the morph ignores the user's choice |
 | Every user-facing string lives in `values/strings.xml`, and none is left orphaned | Android lint `UnusedResources` (not run in CI) | Untranslatable text; dead strings |
