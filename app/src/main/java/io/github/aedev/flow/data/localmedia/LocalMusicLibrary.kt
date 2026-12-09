@@ -236,6 +236,9 @@ data class LocalMusicLibrary(
     /** Songs filed under an album its folder-mates name, because their own album artist tag is missing. */
     val joinedAlbumSongs: Int by lazy { songs.count { it.albumKey != localAlbumIdentity(it.albumArtist, it.item.album, it.folderKey) } }
 
+    /** Every searchable field folded once, built on first search off the main thread. */
+    val searchIndex: LocalSearchIndex by lazy { LocalSearchIndex.of(this) }
+
     fun songsByArtist(key: String): List<LocalSong> = songsByArtistKey[key].orEmpty()
 
     fun albumsByArtist(key: String): List<LocalAlbum> = albumsByArtistKey[key].orEmpty()
@@ -451,7 +454,7 @@ fun localAudioContainer(fileName: String): LocalAudioContainer =
 
 private fun localTrackNumber(item: LocalMediaItem): Int = if (item.track >= DISK_TRACK_BASE) item.track % DISK_TRACK_BASE else item.track
 
-private val LocalArtist.sortKey: String get() = localSortKey(name)
+internal val LocalArtist.sortKey: String get() = localSortKey(name)
 
 private const val DISK_TRACK_BASE = 1_000
 private const val CREDIT_SEPARATOR = ", "

@@ -85,6 +85,7 @@ fun LocalMediaScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+    val search by viewModel.searchState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val quickActions = sharedQuickActionsViewModel()
@@ -353,6 +354,7 @@ fun LocalMediaScreen(
                                     onRefresh = viewModel::refresh,
                                     banner = banner,
                                     scrollToTopRoute = if (onBackClick == null) FlowTab.LocalMedia.route else null,
+                                    search = search,
                                 )
                             }
                             if (twoPaneFolders) {

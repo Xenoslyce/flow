@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.localmedia.LocalSearchState
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.ui.components.shared.FlowConnectedToggleGroup
 import io.github.aedev.flow.ui.components.shared.FlowToggleOption
@@ -34,6 +35,9 @@ internal fun OnDeviceMusicPane(
     source: MusicSource,
     onSelectSource: (MusicSource) -> Unit,
     music: OnDeviceMusic?,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    search: LocalSearchState,
     onTrackPlay: (MusicTrack, List<MusicTrack>, String?) -> Unit,
     onLongPressTrack: (MusicTrack) -> Unit,
     topPadding: Dp,
@@ -44,6 +48,9 @@ internal fun OnDeviceMusicPane(
         source = source,
         onSelectSource = onSelectSource,
         music = music,
+        query = query,
+        onQueryChange = onQueryChange,
+        search = search,
         onTrackPlay = onTrackPlay,
         onLongPressTrack = onLongPressTrack,
         onOpenAlbum = onOpenAlbum,

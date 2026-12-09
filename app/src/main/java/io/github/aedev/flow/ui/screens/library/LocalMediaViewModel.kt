@@ -15,9 +15,12 @@ import io.github.aedev.flow.data.localmedia.LocalMediaPreferences
 import io.github.aedev.flow.data.localmedia.LocalMediaRepository
 import io.github.aedev.flow.data.localmedia.LocalMediaSettings
 import io.github.aedev.flow.data.localmedia.LocalMusicLibrary
+import io.github.aedev.flow.data.localmedia.LocalSearchState
 import io.github.aedev.flow.data.localmedia.hiddenReason
+import io.github.aedev.flow.data.localmedia.localSearchStates
 import io.github.aedev.flow.data.music.DownloadManager
 import io.github.aedev.flow.data.music.PlaylistRepository
+import io.github.aedev.flow.ui.components.search.SUGGESTION_DEBOUNCE_MS
 import io.github.aedev.flow.ui.components.shared.MediaKind
 import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -113,11 +116,24 @@ class LocalMediaViewModel
                 likedVideos.getAllLikedVideos().map { likes -> likes.mapTo(HashSet()) { it.videoId } }.distinctUntilChanged(),
             ) { library, tracks, liked -> Triple(library, tracks, liked) }
 
+        private val musicLibraries = MusicLibraryMemo()
+
         val uiState: StateFlow<LocalMediaUiState> =
             combine(sources, preferences.settings, playback, selection) { (library, tracks, liked), settings, played, chosen ->
-                buildState(library, settings, played, chosen, stateClockMs(), tracks, liked)
+                buildState(library, settings, played, chosen, stateClockMs(), tracks, liked) { music ->
+                    musicLibraries.of(library, tracks, settings) { LocalMusicLibrary.fromItems(music, settings.pinnedArtistNames) }
+                }
             }.flowOn(Dispatchers.Default)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SHARING_TIMEOUT_MS), LocalMediaUiState())
+
+        /** The music search: settled, cancelled per keystroke and matched off the main thread. */
+        val searchState: StateFlow<LocalSearchState> =
+            localSearchStates(
+                libraries = uiState.map { it.musicLibrary },
+                queries = selection.map { it.filters.query },
+                debounceMs = SUGGESTION_DEBOUNCE_MS,
+            ).flowOn(Dispatchers.Default)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SHARING_TIMEOUT_MS), LocalSearchState())
 
         val isRefreshing: StateFlow<Boolean> = repository.refreshing
 
@@ -211,6 +227,7 @@ internal fun buildState(
     nowMs: Long,
     downloads: List<io.github.aedev.flow.data.music.DownloadedTrack> = emptyList(),
     likedIds: Set<String> = emptySet(),
+    musicLibraryOf: (List<LocalMediaItem>) -> LocalMusicLibrary = { LocalMusicLibrary.fromItems(it, settings.pinnedArtistNames) },
 ): LocalMediaUiState {
     val all = if (selection.kind == MediaKind.Videos) library.videos else library.music
     val (hidden, shown) = all.partition { it.hiddenReason(settings) != null }
@@ -234,7 +251,7 @@ internal fun buildState(
         }
     val musicLibrary =
         if (selection.kind == MediaKind.Music) {
-            LocalMusicLibrary.fromItems(deviceMusic, settings.pinnedArtistNames)
+            musicLibraryOf(deviceMusic)
         } else {
             LocalMusicLibrary.Empty
         }
@@ -262,4 +279,29 @@ internal fun buildState(
         playback = playback,
         nowMs = nowMs,
     )
+}
+
+/**
+ * The last music library built, kept while the device files, downloads and settings it came from
+ * are the same objects. Only a query, sort or page changed, so it is reused and typing never
+ * regroups thousands of songs.
+ */
+private class MusicLibraryMemo {
+    private var inputs: Triple<Any, Any, Any>? = null
+    private var built: LocalMusicLibrary = LocalMusicLibrary.Empty
+
+    @Synchronized
+    fun of(
+        library: Any,
+        downloads: Any,
+        settings: Any,
+        build: () -> LocalMusicLibrary,
+    ): LocalMusicLibrary {
+        val kept = inputs
+        if (kept == null || kept.first !== library || kept.second !== downloads || kept.third !== settings) {
+            built = build()
+            inputs = Triple(library, downloads, settings)
+        }
+        return built
+    }
 }

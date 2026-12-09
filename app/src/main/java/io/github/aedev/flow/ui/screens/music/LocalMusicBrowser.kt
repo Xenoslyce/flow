@@ -19,10 +19,8 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -41,22 +39,23 @@ import io.github.aedev.flow.data.localmedia.LocalListSection
 import io.github.aedev.flow.data.localmedia.LocalMusicLibrary
 import io.github.aedev.flow.data.localmedia.LocalMusicSearchResults
 import io.github.aedev.flow.data.localmedia.LocalRowType
+import io.github.aedev.flow.data.localmedia.LocalSearchGroup
+import io.github.aedev.flow.data.localmedia.LocalSearchPhase
+import io.github.aedev.flow.data.localmedia.LocalSearchState
 import io.github.aedev.flow.data.localmedia.LocalSearchTopResult
 import io.github.aedev.flow.data.localmedia.LocalSong
-import io.github.aedev.flow.data.localmedia.searchLocalMusic
 import io.github.aedev.flow.data.localmedia.toMusicTrack
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.ui.components.layout.flowBottomContentPadding
-import io.github.aedev.flow.ui.components.search.SUGGESTION_DEBOUNCE_MS
 import io.github.aedev.flow.ui.components.shared.ArtworkThumbnail
 import io.github.aedev.flow.ui.components.shared.FlowNavRow
 import io.github.aedev.flow.ui.components.shared.FlowSearchField
 import io.github.aedev.flow.ui.components.shared.FlowSectionHeader
 import io.github.aedev.flow.ui.components.shared.MediaRow
+import io.github.aedev.flow.ui.screens.library.LocalSearchGroupsSaver
+import io.github.aedev.flow.ui.screens.library.LocalSearchMessage
+import io.github.aedev.flow.ui.screens.library.LocalSearchMoreRow
 import io.github.aedev.flow.utils.formatDurationMillis
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 
 private val RowPadding = 16.dp
 private val ListThumbnailSize = 48.dp
@@ -78,6 +77,9 @@ internal fun LocalMusicBrowser(
     source: MusicSource,
     onSelectSource: (MusicSource) -> Unit,
     music: OnDeviceMusic?,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    search: LocalSearchState,
     onTrackPlay: (MusicTrack, List<MusicTrack>, String?) -> Unit,
     onLongPressTrack: (MusicTrack) -> Unit,
     onOpenAlbum: (String) -> Unit,
@@ -87,19 +89,8 @@ internal fun LocalMusicBrowser(
     val library = music?.library ?: LocalMusicLibrary.Empty
     var placeName by rememberSaveable { mutableStateOf(LocalPlace.ROOT.name) }
     var detailKey by rememberSaveable { mutableStateOf("") }
-    var query by rememberSaveable { mutableStateOf("") }
-    var appliedQuery by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(query) {
-        delay(SUGGESTION_DEBOUNCE_MS)
-        appliedQuery = query
-    }
-    val results by produceState<LocalMusicSearchResults?>(null, appliedQuery, library) {
-        value =
-            if (appliedQuery.isBlank()) {
-                null
-            } else {
-                withContext(Dispatchers.Default) { searchLocalMusic(library, appliedQuery) }
-            }
+    var expandedSearch by rememberSaveable(query.trim(), stateSaver = LocalSearchGroupsSaver) {
+        mutableStateOf(emptySet<LocalSearchGroup>())
     }
     val place = runCatching { LocalPlace.valueOf(placeName) }.getOrDefault(LocalPlace.ROOT)
     val sourceName = stringResource(R.string.music_source_on_device)
@@ -123,9 +114,9 @@ internal fun LocalMusicBrowser(
         item(key = "local_search", contentType = "local_search_field") {
             FlowSearchField(
                 query = query,
-                onQueryChange = { query = it },
+                onQueryChange = onQueryChange,
                 placeholder = searchPlaceholder,
-                onClear = { query = "" },
+                onClear = { onQueryChange("") },
                 modifier = Modifier.padding(horizontal = RowPadding, vertical = 8.dp),
             )
         }
@@ -143,7 +134,7 @@ internal fun LocalMusicBrowser(
         if (library.songs.isEmpty()) {
             item(key = "local_empty", contentType = MESSAGE_TYPE) {
                 Text(
-                    text = stringResource(R.string.local_library_no_music),
+                    text = stringResource(if (music.failed) R.string.local_load_failed else R.string.local_library_no_music),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = RowPadding, vertical = 24.dp),
@@ -151,9 +142,11 @@ internal fun LocalMusicBrowser(
             }
             return@LazyColumn
         }
-        val searched = results
-        if (appliedQuery.isNotBlank() && searched != null) {
-            searchItems(searched, onOpenAlbum, onOpenArtist, onLongPressTrack, onTrackPlay, sourceName)
+        if (query.isNotBlank()) {
+            val searchActions = SearchActions(onOpenAlbum, onOpenArtist, onLongPressTrack, onTrackPlay, sourceName)
+            searchItems(search.phase(query, libraryFailed = music.failed), search.results, expandedSearch, searchActions) { group ->
+                expandedSearch = if (group in expandedSearch) expandedSearch - group else expandedSearch + group
+            }
             return@LazyColumn
         }
         when (place) {
@@ -435,22 +428,29 @@ private fun LazyListScope.songItems(
     }
 }
 
+/** What a search row does when tapped, gathered so the grouped results take one argument. */
+private class SearchActions(
+    val onOpenAlbum: (String) -> Unit,
+    val onOpenArtist: (String) -> Unit,
+    val onLongPressTrack: (MusicTrack) -> Unit,
+    val onTrackPlay: (MusicTrack, List<MusicTrack>, String?) -> Unit,
+    val sourceName: String,
+)
+
+/**
+ * The grouped results the view model ranked off the main thread; nothing is matched here. Each
+ * section shows up to its cap, then See all. Loading, no match and a failed scan show one message.
+ */
 private fun LazyListScope.searchItems(
-    results: LocalMusicSearchResults,
-    onOpenAlbum: (String) -> Unit,
-    onOpenArtist: (String) -> Unit,
-    onLongPressTrack: (MusicTrack) -> Unit,
-    onTrackPlay: (MusicTrack, List<MusicTrack>, String?) -> Unit,
-    sourceName: String,
+    phase: LocalSearchPhase,
+    results: LocalMusicSearchResults?,
+    expanded: Set<LocalSearchGroup>,
+    actions: SearchActions,
+    onToggleGroup: (LocalSearchGroup) -> Unit,
 ) {
-    if (results.isEmpty) {
-        item(key = "local_search_empty", contentType = MESSAGE_TYPE) {
-            Text(
-                text = stringResource(R.string.local_library_no_match),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = RowPadding, vertical = 24.dp),
-            )
+    if (phase != LocalSearchPhase.POPULATED || results == null) {
+        item(key = "local_search_message", contentType = MESSAGE_TYPE) {
+            LocalSearchMessage(phase, Modifier.padding(horizontal = RowPadding, vertical = 24.dp))
         }
         return
     }
@@ -461,33 +461,51 @@ private fun LazyListScope.searchItems(
         when (top) {
             is LocalSearchTopResult.Artist -> {
                 item(key = LocalListKeys.topResult(top), contentType = LocalRowType.ARTIST.contentType) {
-                    LocalArtistRow(top.artist, onOpenArtist)
+                    LocalArtistRow(top.artist, actions.onOpenArtist)
                 }
             }
 
             is LocalSearchTopResult.Album -> {
                 item(key = LocalListKeys.topResult(top), contentType = LocalRowType.ALBUM.contentType) {
-                    LocalAlbumRow(top.album, onOpenAlbum)
+                    LocalAlbumRow(top.album, actions.onOpenAlbum)
                 }
             }
         }
     }
-    if (results.artists.isNotEmpty()) {
+    val artists = results.shownArtists(LocalSearchGroup.ARTISTS in expanded)
+    if (artists.isNotEmpty()) {
         item(key = "local_search_artists_header", contentType = HEADER_TYPE) {
             FlowSectionHeader(stringResource(R.string.local_view_artists))
         }
-        artistItems(LocalListSection.SEARCH, results.artists, onOpenArtist)
+        artistItems(LocalListSection.SEARCH, artists, actions.onOpenArtist)
+        moreItem(results, LocalSearchGroup.ARTISTS, expanded, onToggleGroup)
     }
-    if (results.albums.isNotEmpty()) {
+    val albums = results.shownAlbums(LocalSearchGroup.ALBUMS in expanded)
+    if (albums.isNotEmpty()) {
         item(key = "local_search_albums_header", contentType = HEADER_TYPE) {
             FlowSectionHeader(stringResource(R.string.local_view_albums))
         }
-        albumItems(LocalListSection.SEARCH, results.albums, onOpenAlbum)
+        albumItems(LocalListSection.SEARCH, albums, actions.onOpenAlbum)
+        moreItem(results, LocalSearchGroup.ALBUMS, expanded, onToggleGroup)
     }
-    if (results.songs.isNotEmpty()) {
+    val songs = results.shownSongs(LocalSearchGroup.SONGS in expanded)
+    if (songs.isNotEmpty()) {
         item(key = "local_search_songs_header", contentType = HEADER_TYPE) {
             FlowSectionHeader(stringResource(R.string.local_view_songs))
         }
-        songItems(LocalListSection.SEARCH, results.songs, onTrackPlay, onLongPressTrack, sourceName)
+        songItems(LocalListSection.SEARCH, songs, actions.onTrackPlay, actions.onLongPressTrack, actions.sourceName)
+        moreItem(results, LocalSearchGroup.SONGS, expanded, onToggleGroup)
+    }
+}
+
+private fun LazyListScope.moreItem(
+    results: LocalMusicSearchResults,
+    group: LocalSearchGroup,
+    expanded: Set<LocalSearchGroup>,
+    onToggleGroup: (LocalSearchGroup) -> Unit,
+) {
+    if (!results.hasMore(group)) return
+    item(key = "local_search_more_${group.name}", contentType = "local_search_more") {
+        LocalSearchMoreRow(total = results.total(group), expanded = group in expanded, onToggle = { onToggleGroup(group) })
     }
 }

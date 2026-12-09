@@ -5946,6 +5946,9 @@
     <string name="local_source_downloaded">Downloaded</string>
     <string name="local_library_no_music">No songs on this device yet</string>
     <string name="local_library_no_match">No song matches</string>
+    <string name="local_search_searching">Searching…</string>
+    <string name="local_search_see_all">See all %1$d</string>
+    <string name="local_search_show_fewer">Show fewer</string>
     <string name="local_library_songs">Songs</string>
     <string name="local_library_top_result">Top result</string>
     <string name="queue_tune">Tune</string>

@@ -94,6 +94,8 @@ fun EnhancedMusicScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val musicSource by sourceViewModel.source.collectAsStateWithLifecycle()
     val onDevice by sourceViewModel.onDevice.collectAsStateWithLifecycle()
+    val deviceQuery by sourceViewModel.query.collectAsStateWithLifecycle()
+    val deviceSearch by sourceViewModel.searchState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val topBarHideOnScroll by remember(context) { PlayerPreferences(context) }
         .topBarHideOnScroll
@@ -241,6 +243,9 @@ fun EnhancedMusicScreen(
                     source = musicSource,
                     onSelectSource = sourceViewModel::selectSource,
                     music = onDevice,
+                    query = deviceQuery,
+                    onQueryChange = sourceViewModel::setQuery,
+                    search = deviceSearch,
                     onTrackPlay = onSongClick,
                     onLongPressTrack = musicMenus::openSong,
                     topPadding = topPadding,

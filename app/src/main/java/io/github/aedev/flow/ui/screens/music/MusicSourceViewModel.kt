@@ -7,13 +7,19 @@ import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.localmedia.LocalMediaPreferences
 import io.github.aedev.flow.data.localmedia.LocalMediaRepository
 import io.github.aedev.flow.data.localmedia.LocalMusicLibrary
+import io.github.aedev.flow.data.localmedia.LocalSearchState
 import io.github.aedev.flow.data.localmedia.LocalSong
 import io.github.aedev.flow.data.localmedia.hiddenReason
+import io.github.aedev.flow.data.localmedia.localSearchStates
+import io.github.aedev.flow.ui.components.search.SUGGESTION_DEBOUNCE_MS
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -29,6 +35,7 @@ enum class MusicSource { YOUTUBE, ON_DEVICE }
  */
 data class OnDeviceMusic(
     val library: LocalMusicLibrary = LocalMusicLibrary.Empty,
+    val failed: Boolean = false,
 ) {
     val songs: List<LocalSong> get() = library.songs
 
@@ -55,9 +62,28 @@ class MusicSourceViewModel
             combine(localRepository.library, localPreferences.settings) { library, settings ->
                 OnDeviceMusic(
                     LocalMusicLibrary.fromItems(library.music.filter { it.hiddenReason(settings) == null }, settings.pinnedArtistNames),
+                    failed = library.failed,
                 )
             }.flowOn(Dispatchers.Default)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SHARING_TIMEOUT_MS), null)
+
+        private val searchQuery = MutableStateFlow("")
+
+        /** What the viewer typed in the On this device search field. */
+        val query: StateFlow<String> = searchQuery
+
+        /** The same search path as the Library tab: settled, cancelled per keystroke, off the main thread. */
+        val searchState: StateFlow<LocalSearchState> =
+            localSearchStates(
+                libraries = onDevice.filterNotNull().map { it.library },
+                queries = searchQuery,
+                debounceMs = SUGGESTION_DEBOUNCE_MS,
+            ).flowOn(Dispatchers.Default)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SHARING_TIMEOUT_MS), LocalSearchState())
+
+        fun setQuery(query: String) {
+            searchQuery.value = query
+        }
 
         fun selectSource(next: MusicSource) {
             viewModelScope.launch {

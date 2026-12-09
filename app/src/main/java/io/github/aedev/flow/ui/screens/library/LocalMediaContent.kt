@@ -31,7 +31,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -40,6 +44,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.localmedia.LocalMediaItem
+import io.github.aedev.flow.data.localmedia.LocalSearchGroup
+import io.github.aedev.flow.data.localmedia.LocalSearchState
 import io.github.aedev.flow.data.localmedia.LocalSong
 import io.github.aedev.flow.ui.OnTabReselected
 import io.github.aedev.flow.ui.components.layout.flowBottomContentPadding
@@ -88,11 +94,15 @@ internal fun LocalMediaContent(
     modifier: Modifier = Modifier,
     banner: (@Composable () -> Unit)? = null,
     scrollToTopRoute: String? = null,
+    search: LocalSearchState = LocalSearchState(),
 ) {
     val isVideos = state.selection.kind == MediaKind.Videos
     val isMusic = !isVideos
     val filters = state.selection.filters
     val gridState = rememberLazyGridState()
+    var expandedSearch by rememberSaveable(filters.query.trim(), stateSaver = LocalSearchGroupsSaver) {
+        mutableStateOf(emptySet<LocalSearchGroup>())
+    }
     if (scrollToTopRoute != null) OnTabReselected(scrollToTopRoute) { gridState.animateScrollToItem(0) }
     FlowPullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -150,6 +160,11 @@ internal fun LocalMediaContent(
                 ) {
                     localMusicLibraryItems(
                         state = state,
+                        search = search,
+                        expandedSearch = expandedSearch,
+                        onToggleSearchGroup = { group ->
+                            expandedSearch = if (group in expandedSearch) expandedSearch - group else expandedSearch + group
+                        },
                         actions =
                             LocalLibraryActions(
                                 onPlaySongs = actions.onPlayLocalSongs,

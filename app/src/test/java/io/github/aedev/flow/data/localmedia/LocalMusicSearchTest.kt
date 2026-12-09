@@ -1,6 +1,12 @@
 package io.github.aedev.flow.data.localmedia
 
+import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 class LocalMusicSearchTest {
@@ -93,6 +99,121 @@ class LocalMusicSearchTest {
         assertThat(results.topResult).isNotNull()
         assertThat(results.isEmpty).isFalse()
     }
+
+    @Test
+    fun `a later word start beats a substring found earlier in the same field`() {
+        assertThat(localMatchRank("ban", listOf("Urban Band"))).isEqualTo(2)
+        assertThat(localMatchRank("ban", listOf("Urban"))).isEqualTo(3)
+        assertThat(localMatchRank("remix", listOf("Song (Remix)"))).isEqualTo(2)
+        assertThat(localMatchRank("feat", listOf("Song-feat. Someone"))).isEqualTo(2)
+    }
+
+    @Test
+    fun `songs rank by match, then album year with undated last, then title`() {
+        val songs =
+            LocalMusicLibrary.fromSongs(
+                listOf(
+                    song(title = "Glove", artist = "Ann", album = "Hands", year = 1950),
+                    song(title = "Love Story", artist = "Gus", album = "Nineties Two", year = 1990),
+                    song(title = "Love Again", artist = "Cal", album = "Undated"),
+                    song(title = "Love Song", artist = "Bea", album = "Nineties", year = 1990),
+                    song(title = "Big Love", artist = "Fay", album = "Eighties", year = 1987),
+                    song(title = "Love Me Do", artist = "Dee", album = "Sixties", year = 1963),
+                    song(title = "Love", artist = "Eve", album = "Recent", year = 2020),
+                ),
+            )
+
+        assertThat(searchLocalMusic(songs, "love").songs.map { it.title })
+            .containsExactly("Love", "Love Me Do", "Love Song", "Love Story", "Love Again", "Big Love", "Glove")
+            .inOrder()
+    }
+
+    @Test
+    fun `several words match across fields only when no field holds the whole query`() {
+        val acrossFields = searchLocalMusic(library, "queen bohemian")
+        assertThat(acrossFields.songs.map { it.title }).containsExactly("Bohemian Rhapsody")
+        assertThat(acrossFields.topResult).isNull()
+
+        assertThat(searchLocalMusic(library, "beatles something").songs.map { it.title }).containsExactly("Something")
+        assertThat(searchLocalMusic(library, "queen nothing").isEmpty).isTrue()
+    }
+
+    @Test
+    fun `each section is capped until the viewer opens it in full`() {
+        val big =
+            LocalMusicLibrary.fromSongs(
+                (1..25).map { n -> song(title = "Cap Song $n", artist = "Cap Artist $n", album = "Cap Album $n") },
+            )
+
+        val results = searchLocalMusic(big, "cap")
+
+        LocalSearchGroup.entries.forEach { group ->
+            assertThat(results.total(group)).isEqualTo(25)
+            assertThat(results.hasMore(group)).isTrue()
+        }
+        assertThat(results.shownArtists(expanded = false)).hasSize(5)
+        assertThat(results.shownAlbums(expanded = false)).hasSize(5)
+        assertThat(results.shownSongs(expanded = false)).hasSize(20)
+        assertThat(results.shownSongs(expanded = true)).hasSize(25)
+        assertThat(searchLocalMusic(library, "queen").hasMore(LocalSearchGroup.SONGS)).isFalse()
+    }
+
+    @Test
+    fun `phase covers idle, loading, empty, populated and error`() {
+        val queen = LocalSearchState("queen", searchLocalMusic(library, "queen"))
+        val none = LocalSearchState("zzz", LocalMusicSearchResults.none("zzz"))
+
+        assertThat(LocalSearchState().phase("", libraryFailed = false)).isEqualTo(LocalSearchPhase.IDLE)
+        assertThat(LocalSearchState().phase("q", libraryFailed = false)).isEqualTo(LocalSearchPhase.LOADING)
+        assertThat(queen.phase("queen", libraryFailed = true)).isEqualTo(LocalSearchPhase.ERROR)
+        assertThat(queen.phase("queen ", libraryFailed = false)).isEqualTo(LocalSearchPhase.POPULATED)
+        // Rows already showing stay up while the next query settles.
+        assertThat(queen.phase("queens", libraryFailed = false)).isEqualTo(LocalSearchPhase.POPULATED)
+        assertThat(none.phase("zzz", libraryFailed = false)).isEqualTo(LocalSearchPhase.EMPTY)
+        assertThat(none.phase("zzzz", libraryFailed = false)).isEqualTo(LocalSearchPhase.LOADING)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `typing settles once, drops repeats and clears at once`() =
+        runTest {
+            val queries = MutableStateFlow("")
+            localSearchStates(flowOf(library), queries, debounceMs = 280L).test {
+                assertThat(awaitItem()).isEqualTo(LocalSearchState())
+
+                queries.value = "q"
+                queries.value = "qu"
+                queries.value = "que"
+                advanceTimeBy(279L)
+                expectNoEvents()
+                advanceTimeBy(2L)
+                val settled = awaitItem()
+                assertThat(settled.query).isEqualTo("que")
+                assertThat(settled.results?.artists?.map { it.name }).containsExactly("Queen")
+
+                queries.value = "que "
+                advanceTimeBy(1_000L)
+                expectNoEvents()
+
+                queries.value = ""
+                assertThat(awaitItem()).isEqualTo(LocalSearchState())
+            }
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a new library reruns the settled query`() =
+        runTest {
+            val libraries = MutableStateFlow(library)
+            val queries = MutableStateFlow("queen")
+            localSearchStates(libraries, queries, debounceMs = 280L).test {
+                assertThat(awaitItem().results?.artists?.map { it.name }).containsExactly("Queen")
+
+                libraries.value =
+                    LocalMusicLibrary.fromSongs(listOf(song(title = "Killer Queen", artist = "Queen", album = "Sheer Heart Attack")))
+                assertThat(awaitItem().results?.songs?.map { it.title }).containsExactly("Killer Queen")
+            }
+        }
 
     private fun song(
         title: String,

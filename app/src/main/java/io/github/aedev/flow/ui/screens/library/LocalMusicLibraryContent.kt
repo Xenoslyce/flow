@@ -23,10 +23,13 @@ import io.github.aedev.flow.data.localmedia.LocalAlbum
 import io.github.aedev.flow.data.localmedia.LocalArtist
 import io.github.aedev.flow.data.localmedia.LocalListKeys
 import io.github.aedev.flow.data.localmedia.LocalListSection
+import io.github.aedev.flow.data.localmedia.LocalMusicSearchResults
 import io.github.aedev.flow.data.localmedia.LocalRowType
+import io.github.aedev.flow.data.localmedia.LocalSearchGroup
+import io.github.aedev.flow.data.localmedia.LocalSearchPhase
+import io.github.aedev.flow.data.localmedia.LocalSearchState
 import io.github.aedev.flow.data.localmedia.LocalSearchTopResult
 import io.github.aedev.flow.data.localmedia.LocalSong
-import io.github.aedev.flow.data.localmedia.searchLocalMusic
 import io.github.aedev.flow.ui.components.shared.ArtworkThumbnail
 import io.github.aedev.flow.ui.components.shared.FlowSectionHeader
 import io.github.aedev.flow.ui.components.shared.MediaRow
@@ -47,6 +50,9 @@ internal class LocalLibraryActions(
  */
 internal fun LazyGridScope.localMusicLibraryItems(
     state: LocalMediaUiState,
+    search: LocalSearchState,
+    expandedSearch: Set<LocalSearchGroup>,
+    onToggleSearchGroup: (LocalSearchGroup) -> Unit,
     actions: LocalLibraryActions,
 ) {
     val query = state.selection.filters.query
@@ -79,7 +85,7 @@ internal fun LazyGridScope.localMusicLibraryItems(
         }
 
         query.isNotBlank() -> {
-            groupedSearchItems(state, actions)
+            groupedSearchItems(state, search, expandedSearch, onToggleSearchGroup, actions)
         }
 
         state.selection.view == LocalView.ARTISTS -> {
@@ -136,19 +142,22 @@ internal fun LazyGridScope.localMusicLibraryItems(
     }
 }
 
+/**
+ * The grouped results from [search], which the view model ranked off the main thread; nothing is
+ * matched here. Each section shows up to its cap, then See all.
+ */
 private fun LazyGridScope.groupedSearchItems(
     state: LocalMediaUiState,
+    search: LocalSearchState,
+    expanded: Set<LocalSearchGroup>,
+    onToggleGroup: (LocalSearchGroup) -> Unit,
     actions: LocalLibraryActions,
 ) {
-    val results = searchLocalMusic(state.musicLibrary, state.selection.filters.query)
-    if (results.isEmpty) {
-        fullSpan("search_empty") {
-            Text(
-                text = stringResource(R.string.local_library_no_match),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 32.dp),
-            )
+    val results = search.results
+    val phase = search.phase(state.selection.filters.query, libraryFailed = state.failed)
+    if (phase != LocalSearchPhase.POPULATED || results == null) {
+        fullSpan("search_message") {
+            LocalSearchMessage(phase, Modifier.padding(horizontal = 16.dp, vertical = 32.dp))
         }
         return
     }
@@ -168,29 +177,47 @@ private fun LazyGridScope.groupedSearchItems(
             }
         }
     }
-    if (results.artists.isNotEmpty()) {
+    val artists = results.shownArtists(LocalSearchGroup.ARTISTS in expanded)
+    if (artists.isNotEmpty()) {
         fullSpan("search_artists_header") { FlowSectionHeader(stringResource(R.string.local_view_artists)) }
         itemsIndexed(
-            results.artists,
+            artists,
             key = { _, artist -> LocalListKeys.artist(LocalListSection.SEARCH, artist) },
             contentType = { _, _ -> LocalRowType.ARTIST.contentType },
         ) { _, artist ->
             ArtistRow(artist, onClick = { actions.onOpenArtist(artist.key) })
         }
+        searchMoreItem(results, LocalSearchGroup.ARTISTS, expanded, onToggleGroup)
     }
-    if (results.albums.isNotEmpty()) {
+    val albums = results.shownAlbums(LocalSearchGroup.ALBUMS in expanded)
+    if (albums.isNotEmpty()) {
         fullSpan("search_albums_header") { FlowSectionHeader(stringResource(R.string.local_view_albums)) }
         itemsIndexed(
-            results.albums,
+            albums,
             key = { _, album -> LocalListKeys.album(LocalListSection.SEARCH, album) },
             contentType = { _, _ -> LocalRowType.ALBUM.contentType },
         ) { _, album ->
             AlbumRow(album, onClick = { actions.onOpenAlbum(album.key) })
         }
+        searchMoreItem(results, LocalSearchGroup.ALBUMS, expanded, onToggleGroup)
     }
-    if (results.songs.isNotEmpty()) {
+    val songs = results.shownSongs(LocalSearchGroup.SONGS in expanded)
+    if (songs.isNotEmpty()) {
         fullSpan("search_songs_header") { FlowSectionHeader(stringResource(R.string.local_library_songs)) }
-        localSongItems(LocalListSection.SEARCH, results.songs, actions)
+        localSongItems(LocalListSection.SEARCH, songs, actions)
+        searchMoreItem(results, LocalSearchGroup.SONGS, expanded, onToggleGroup)
+    }
+}
+
+private fun LazyGridScope.searchMoreItem(
+    results: LocalMusicSearchResults,
+    group: LocalSearchGroup,
+    expanded: Set<LocalSearchGroup>,
+    onToggleGroup: (LocalSearchGroup) -> Unit,
+) {
+    if (!results.hasMore(group)) return
+    fullSpan("search_more_${group.name}") {
+        LocalSearchMoreRow(results.total(group), expanded = group in expanded, onToggle = { onToggleGroup(group) })
     }
 }
 
