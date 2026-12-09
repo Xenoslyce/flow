@@ -33,7 +33,9 @@ behind each rule is in `AGENTS.md` (Local library section) and `docs/decisions/`
 | A file-name guess or a length mismatch is never written unasked | `TagWriteFieldsTest`, `TrackDetailsTest` | Wrong artist written into a file from a misleading name |
 | File writes stay inside the download root, need an ownership marker or record, and are atomic | `DownloadTagRepairPolicyTest` (partial, Session 3 audits) | User's own rips rewritten; half-written files |
 | A valid tag is never replaced by a worse value | `DownloadTagRepairPolicyTest`, `TagWriteFieldsTest` (a known tag is never ticked unasked) | Correct tags degraded by a repair run |
-| Defaults work never writes a stored value or a MODE setting | None yet (Session 8 classifier test) | Home Display Mode reverts to the grid |
+| Defaults work never writes a stored value or a MODE setting | `AppearanceDefaultsTest` (modes pinned, a stored value kept) | Home Display Mode reverts to the grid |
+| Every Appearance and Player Appearance setting has a class (mode, presentation or player-only) | `AppearanceClassesTest` | A new look ships unclassified, and a later defaults pass moves a mode |
+| A restrained default is read from `AppearanceDefaults`, so the store, the view models and first frames agree | `AppearanceDefaultsTest` (store); review for first frames | The settings screen shows one value while the app draws another, or the player flashes the old look |
 | Reduced motion removes DECORATIVE motion only; the artwork morph follows Cover motion | None yet (Session 7) | Player state changes become invisible, or the morph ignores the user's choice |
 | Every user-facing string lives in `values/strings.xml`, and none is left orphaned | Android lint `UnusedResources` (not run in CI) | Untranslatable text; dead strings |
 | A settings search entry matches a row key on its page | None yet (Session 7) | Search finds a setting, opens the page and highlights nothing |
