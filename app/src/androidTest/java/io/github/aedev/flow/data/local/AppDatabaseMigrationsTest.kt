@@ -114,4 +114,19 @@ class AppDatabaseMigrationsTest {
                 }
             }
         }
+
+    @Test
+    fun migrate34To35AddsTheEmptyStationTables() =
+        runTest {
+            helper.createDatabase(34).close()
+
+            helper.runMigrationsAndValidate(35).use { connection ->
+                for (table in listOf("music_station", "music_station_feedback")) {
+                    connection.prepare("SELECT COUNT(*) FROM $table").use {
+                        assertTrue(it.step())
+                        assertEquals(0L, it.getLong(0))
+                    }
+                }
+            }
+        }
 }
