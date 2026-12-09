@@ -55,9 +55,10 @@ internal class CollectionListMode(
     val kind: MusicCollectionKind?,
     val canReorder: Boolean,
     val selectedKeys: Set<String>? = null,
-    /** Set while a search narrows the list; each song keeps its number in the whole collection. */
+    /** Set while a search narrows the list. */
     val searchQuery: String = "",
-    val positions: Map<String, Int> = emptyMap(),
+    /** Each song's number in the whole collection, which a search does not change. */
+    val numbers: CollectionNumbers = CollectionNumbers.Empty,
 ) {
     val inSelection: Boolean get() = selectedKeys != null
 }
@@ -126,7 +127,8 @@ internal fun MusicCollectionList(
                             .padding(horizontal = Dimensions.ContentPaddingHorizontal)
                             .reorderLift(isDragging),
                     density = MusicItemDensity.Compact,
-                    index = mode.positions[key] ?: (index + 1),
+                    index = mode.numbers.of(key) ?: (index + 1),
+                    indexMax = maxOf(mode.numbers.largest, tracks.size),
                     shape = flowSegmentShape(index = index, count = tracks.size),
                     containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else rowColor,
                     leadingContent =

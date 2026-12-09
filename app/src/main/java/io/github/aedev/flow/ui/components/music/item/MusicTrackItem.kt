@@ -39,8 +39,11 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -77,6 +80,11 @@ enum class MusicItemDensity {
     Compact,
 }
 
+private val IndexMinWidth = 32.dp
+
+// The widest figure in most typefaces, so a column measured with it fits any number of that length.
+private const val INDEX_WIDTH_DIGIT = "8"
+
 private val MusicItemDensity.rowHeight: Dp
     get() = if (this == MusicItemDensity.Comfortable) 72.dp else Dimensions.ListItemHeight
 
@@ -93,7 +101,8 @@ private val MusicItemDensity.horizontalPadding: Dp
  * Variants are expressed through the slots rather than through separate composables: [index] or
  * [leadingContent] for anything before the artwork, [thumbnailOverlay] for progress or state drawn
  * on it, [trailingContent] for an extra affordance before the overflow menu. [leadingContent] wins
- * when both it and [index] are supplied.
+ * when both it and [index] are supplied. [indexMax] is the largest number the list shows, so every
+ * row's number column is sized alike.
  *
  * The playing row keeps its shape and takes its container and text colours from its own artwork,
  * so the highlight is the record's colour rather than the theme's.
@@ -106,6 +115,7 @@ fun MusicTrackItem(
     modifier: Modifier = Modifier,
     density: MusicItemDensity = MusicItemDensity.Comfortable,
     index: Int? = null,
+    indexMax: Int? = null,
     shape: Shape = RectangleShape,
     containerColor: Color = Color.Transparent,
     thumbnailWidth: Dp = density.thumbnailSize,
@@ -157,12 +167,14 @@ fun MusicTrackItem(
             }
 
             index != null -> {
+                val indexStyle = MaterialTheme.typography.titleMediumEmphasized
                 Text(
                     text = index.toString(),
-                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    style = indexStyle,
                     color = accentColor,
-                    modifier = Modifier.width(32.dp),
+                    modifier = Modifier.width(indexColumnWidth(maxOf(index, indexMax ?: index), indexStyle)),
                     textAlign = TextAlign.Center,
+                    softWrap = false,
                     maxLines = 1,
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -263,4 +275,22 @@ private fun MusicTrack.metadataLine(): String {
             else -> null
         }
     return if (suffix != null) stringResource(R.string.year_artist_template, artist, suffix) else artist
+}
+
+/**
+ * The number column's width: wide enough for [largest], so a list past 999 shows 1000 rather than
+ * clipping it to 100, and every row of one list lines up because each is sized for the same number.
+ */
+@Composable
+private fun indexColumnWidth(
+    largest: Int,
+    style: TextStyle,
+): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val digits = largest.toString().length
+    return remember(digits, style, density) {
+        val measured = measurer.measure(INDEX_WIDTH_DIGIT.repeat(digits), style, softWrap = false, maxLines = 1).size.width
+        maxOf(IndexMinWidth, with(density) { measured.toDp() })
+    }
 }

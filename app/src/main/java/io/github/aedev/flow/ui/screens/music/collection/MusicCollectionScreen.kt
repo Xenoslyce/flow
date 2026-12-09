@@ -178,16 +178,7 @@ private fun CollectionContent(
     val tracks = remember(ordered) { ordered.map { it.second } }
     val shown =
         remember(ordered, searchQuery) { ordered.filterBySearch(searchQuery.orEmpty()) { (_, t) -> "${t.title} ${t.artist} ${t.album}" } }
-    val positions =
-        remember(ordered, isSearching) {
-            if (isSearching) {
-                ordered.withIndex().associate { (i, e) ->
-                    e.first to i + 1
-                }
-            } else {
-                emptyMap()
-            }
-        }
+    val numbers = remember(ordered) { CollectionNumbers.of(ordered.map { it.first }) }
     val selected = selectedKeys
     val selectedTracks =
         remember(ordered, selected) {
@@ -310,7 +301,7 @@ private fun CollectionContent(
                 val list: @Composable (header: (@Composable () -> Unit)?) -> Unit = { header ->
                     MusicCollectionList(
                         tracks = shown,
-                        mode = CollectionListMode(state.kind, canReorder, selected, searchQuery.orEmpty(), positions),
+                        mode = CollectionListMode(state.kind, canReorder, selected, searchQuery.orEmpty(), numbers),
                         footer =
                             CollectionFooter(
                                 songsSummary(tracks.size, details.durationText),

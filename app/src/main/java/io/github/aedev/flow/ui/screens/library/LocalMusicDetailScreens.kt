@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,6 +16,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.localmedia.LocalListKeys
+import io.github.aedev.flow.data.localmedia.LocalListSection
+import io.github.aedev.flow.data.localmedia.LocalRowType
 import io.github.aedev.flow.data.localmedia.LocalSong
 import io.github.aedev.flow.data.localmedia.toMusicTrack
 import io.github.aedev.flow.ui.components.layout.flowBottomContentPadding
@@ -75,18 +78,22 @@ private fun LocalMusicDetailPage(
             modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
             contentPadding = PaddingValues(bottom = flowBottomContentPadding(16.dp)),
         ) {
-            item(key = "play_all") {
+            item(key = "play_all", contentType = "play_all") {
                 FlowNavRow(
                     title = playLabel,
                     onClick = { if (songs.isNotEmpty()) onPlay(LocalPlayRequest(songs, 0)) },
                     showChevron = false,
                 )
             }
-            items(songs, key = { it.item.id }) { song ->
+            itemsIndexed(
+                songs,
+                key = { _, song -> LocalListKeys.song(LocalListSection.BROWSE, song) },
+                contentType = { _, _ -> LocalRowType.SONG.contentType },
+            ) { index, song ->
                 FlowNavRow(
                     title = song.title,
                     supportingText = song.displayArtist,
-                    onClick = { onPlay(LocalPlayRequest(songs, songs.indexOf(song).coerceAtLeast(0))) },
+                    onClick = { onPlay(LocalPlayRequest(songs, index)) },
                     showChevron = false,
                 )
             }

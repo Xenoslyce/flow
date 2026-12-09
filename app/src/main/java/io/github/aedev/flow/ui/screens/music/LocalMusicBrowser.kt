@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -22,7 +23,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -34,9 +34,13 @@ import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.localmedia.LocalAlbum
 import io.github.aedev.flow.data.localmedia.LocalArtist
+import io.github.aedev.flow.data.localmedia.LocalFolder
 import io.github.aedev.flow.data.localmedia.LocalGenre
+import io.github.aedev.flow.data.localmedia.LocalListKeys
+import io.github.aedev.flow.data.localmedia.LocalListSection
 import io.github.aedev.flow.data.localmedia.LocalMusicLibrary
 import io.github.aedev.flow.data.localmedia.LocalMusicSearchResults
+import io.github.aedev.flow.data.localmedia.LocalRowType
 import io.github.aedev.flow.data.localmedia.LocalSearchTopResult
 import io.github.aedev.flow.data.localmedia.LocalSong
 import io.github.aedev.flow.data.localmedia.searchLocalMusic
@@ -58,6 +62,8 @@ private val RowPadding = 16.dp
 private val ListThumbnailSize = 48.dp
 private val PaneBottomClearance = 96.dp
 private const val DOT_SEPARATOR = " · "
+private const val HEADER_TYPE = "local_header"
+private const val MESSAGE_TYPE = "local_message"
 
 /** The five things the device library is made of. */
 private enum class LocalPlace { ROOT, SONGS, ARTISTS, ALBUMS, GENRES, FOLDERS, GENRE_SONGS, FOLDER_SONGS }
@@ -78,8 +84,7 @@ internal fun LocalMusicBrowser(
     onOpenArtist: (String) -> Unit,
     topPadding: Dp,
 ) {
-    val songs = music?.songs.orEmpty()
-    val library = remember(songs) { LocalMusicLibrary.fromSongs(songs) }
+    val library = music?.library ?: LocalMusicLibrary.Empty
     var placeName by rememberSaveable { mutableStateOf(LocalPlace.ROOT.name) }
     var detailKey by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
@@ -108,14 +113,14 @@ internal fun LocalMusicBrowser(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = topPadding, bottom = flowBottomContentPadding(PaneBottomClearance)),
     ) {
-        item(key = "music_source") {
+        item(key = "music_source", contentType = "music_source") {
             MusicSourceChips(
                 source = source,
                 onSelect = onSelectSource,
                 modifier = Modifier.padding(start = RowPadding, end = RowPadding, bottom = 8.dp),
             )
         }
-        item(key = "local_search") {
+        item(key = "local_search", contentType = "local_search_field") {
             FlowSearchField(
                 query = query,
                 onQueryChange = { query = it },
@@ -125,7 +130,7 @@ internal fun LocalMusicBrowser(
             )
         }
         if (music == null) {
-            item(key = "local_loading") {
+            item(key = "local_loading", contentType = MESSAGE_TYPE) {
                 Text(
                     text = stringResource(R.string.local_library_scanning),
                     style = MaterialTheme.typography.bodyLarge,
@@ -136,7 +141,7 @@ internal fun LocalMusicBrowser(
             return@LazyColumn
         }
         if (library.songs.isEmpty()) {
-            item(key = "local_empty") {
+            item(key = "local_empty", contentType = MESSAGE_TYPE) {
                 Text(
                     text = stringResource(R.string.local_library_no_music),
                     style = MaterialTheme.typography.bodyLarge,
@@ -151,7 +156,6 @@ internal fun LocalMusicBrowser(
             searchItems(searched, onOpenAlbum, onOpenArtist, onLongPressTrack, onTrackPlay, sourceName)
             return@LazyColumn
         }
-        val list = this
         when (place) {
             LocalPlace.ROOT -> {
                 sectionRow("songs", {
@@ -184,46 +188,42 @@ internal fun LocalMusicBrowser(
             LocalPlace.SONGS -> {
                 backItem { open(LocalPlace.ROOT, "") }
                 header("songs", { stringResource(R.string.local_view_songs) }, library.songs.size, R.plurals.songs_count_template)
-                songItems(library.songs, onTrackPlay, onLongPressTrack, sourceName)
+                songItems(LocalListSection.BROWSE, library.songs, onTrackPlay, onLongPressTrack, sourceName)
             }
 
             LocalPlace.ARTISTS -> {
                 backItem { open(LocalPlace.ROOT, "") }
                 header("artists", { stringResource(R.string.local_view_artists) }, library.artists.size, R.plurals.local_artists_count)
-                itemsIndexed(library.artists, key = { _, artist -> "local_artist_${artist.key}" }) { _, artist ->
-                    list.artistRow(artist, onOpenArtist)
-                }
+                artistItems(LocalListSection.BROWSE, library.artists, onOpenArtist)
             }
 
             LocalPlace.ALBUMS -> {
                 backItem { open(LocalPlace.ROOT, "") }
                 header("albums", { stringResource(R.string.local_view_albums) }, library.albums.size, R.plurals.albums_count_template)
-                itemsIndexed(library.albums, key = { _, album -> "local_album_${album.key}" }) { _, album ->
-                    list.albumRow(album, onOpenAlbum)
-                }
+                albumItems(LocalListSection.BROWSE, library.albums, onOpenAlbum)
             }
 
             LocalPlace.GENRES -> {
                 backItem { open(LocalPlace.ROOT, "") }
                 header("genres", { stringResource(R.string.local_view_genres) }, library.genres.size, R.plurals.local_genres_count)
-                itemsIndexed(library.genres, key = { _, genre -> "local_genre_${genre.key}" }) { _, genre ->
-                    list.genreRow(genre) { open(LocalPlace.GENRE_SONGS, genre.key) }
+                items(
+                    library.genres,
+                    key = { LocalListKeys.genre(LocalListSection.BROWSE, it) },
+                    contentType = { LocalRowType.GENRE.contentType },
+                ) { genre ->
+                    LocalGenreRow(genre) { open(LocalPlace.GENRE_SONGS, genre.key) }
                 }
             }
 
             LocalPlace.FOLDERS -> {
                 backItem { open(LocalPlace.ROOT, "") }
                 header("folders", { stringResource(R.string.local_view_folders) }, library.folders.size, R.plurals.local_folders_count)
-                itemsIndexed(library.folders, key = { _, folder -> "local_folder_${folder.key}" }) { _, folder ->
-                    MediaRow(
-                        title = folder.name,
-                        subtitle = pluralStringResource(R.plurals.songs_count_template, folder.songCount, folder.songCount),
-                        supporting = null,
-                        titleMaxLines = 1,
-                        onClick = { open(LocalPlace.FOLDER_SONGS, folder.key) },
-                        modifier = Modifier.padding(horizontal = RowPadding),
-                        thumbnail = { ArtworkThumbnail(thumbnailUrl = null, placeholder = Icons.Outlined.Folder) },
-                    )
+                items(
+                    library.folders,
+                    key = { LocalListKeys.folder(LocalListSection.BROWSE, it) },
+                    contentType = { LocalRowType.FOLDER.contentType },
+                ) { folder ->
+                    LocalFolderRow(folder) { open(LocalPlace.FOLDER_SONGS, folder.key) }
                 }
             }
 
@@ -232,7 +232,7 @@ internal fun LocalMusicBrowser(
                 backItem { open(LocalPlace.GENRES, "") }
                 if (genre != null) {
                     header("genre", { genre.name }, genre.songCount, R.plurals.songs_count_template)
-                    songItems(genre.songs, onTrackPlay, onLongPressTrack, sourceName)
+                    songItems(LocalListSection.BROWSE, genre.songs, onTrackPlay, onLongPressTrack, sourceName)
                 }
             }
 
@@ -241,7 +241,7 @@ internal fun LocalMusicBrowser(
                 backItem { open(LocalPlace.FOLDERS, "") }
                 if (folder != null) {
                     header("folder", { folder.name }, folder.songCount, R.plurals.songs_count_template)
-                    songItems(folder.songs, onTrackPlay, onLongPressTrack, sourceName)
+                    songItems(LocalListSection.BROWSE, folder.songs, onTrackPlay, onLongPressTrack, sourceName)
                 }
             }
         }
@@ -249,7 +249,7 @@ internal fun LocalMusicBrowser(
 }
 
 private fun LazyListScope.backItem(onBack: () -> Unit) {
-    item(key = "local_back") {
+    item(key = "local_back", contentType = "local_back") {
         FlowNavRow(
             title = stringResource(R.string.back),
             leadingIcon = Icons.AutoMirrored.Outlined.ArrowBack,
@@ -265,7 +265,7 @@ private fun LazyListScope.header(
     count: Int,
     countRes: Int,
 ) {
-    item(key = "local_header_$key") {
+    item(key = "local_header_$key", contentType = HEADER_TYPE) {
         FlowSectionHeader(text = title())
         Text(
             text = pluralStringResource(countRes, count, count),
@@ -284,7 +284,7 @@ private fun LazyListScope.sectionRow(
     icon: ImageVector,
     onClick: () -> Unit,
 ) {
-    item(key = "local_section_$key") {
+    item(key = "local_section_$key", contentType = "local_section") {
         MediaRow(
             title = title(),
             subtitle = pluralStringResource(countRes, count, count),
@@ -297,73 +297,85 @@ private fun LazyListScope.sectionRow(
     }
 }
 
-private fun LazyListScope.artistRow(
+@Composable
+private fun LocalArtistRow(
     artist: LocalArtist,
     onOpenArtist: (String) -> Unit,
-    keyPrefix: String = "local_artist_row_",
 ) {
-    item(key = "$keyPrefix${artist.key}") {
-        MediaRow(
-            title = artist.name,
-            subtitle =
-                listOf(
-                    pluralStringResource(R.plurals.albums_count_template, artist.albumCount, artist.albumCount),
-                    pluralStringResource(R.plurals.songs_count_template, artist.songCount, artist.songCount),
-                ).joinToString(DOT_SEPARATOR),
-            supporting = null,
-            titleMaxLines = 1,
-            onClick = { onOpenArtist(artist.key) },
-            modifier = Modifier.padding(horizontal = RowPadding),
-            thumbnail = {
-                ArtworkThumbnail(
-                    thumbnailUrl = artist.artworkUri,
-                    shape = CircleShape,
-                    modifier = Modifier.size(ListThumbnailSize),
-                    placeholder = Icons.Outlined.Person,
-                )
-            },
-        )
-    }
-}
-
-private fun LazyListScope.albumRow(
-    album: LocalAlbum,
-    onOpenAlbum: (String) -> Unit,
-    keyPrefix: String = "local_album_row_",
-) {
-    item(key = "$keyPrefix${album.key}") {
-        MediaRow(
-            title = album.title,
-            subtitle = album.artist,
-            supporting = album.year?.toString(),
-            supportingColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            titleMaxLines = 1,
-            onClick = { onOpenAlbum(album.key) },
-            modifier = Modifier.padding(horizontal = RowPadding),
-            thumbnail = { ArtworkThumbnail(thumbnailUrl = album.artworkUri, placeholder = Icons.Outlined.Album) },
-        )
-    }
-}
-
-private fun LazyListScope.genreRow(
-    genre: LocalGenre,
-    onClick: () -> Unit,
-) {
-    item(key = "local_genre_row_${genre.key}") {
-        MediaRow(
-            title = genre.name,
-            subtitle = pluralStringResource(R.plurals.songs_count_template, genre.songCount, genre.songCount),
-            supporting = null,
-            titleMaxLines = 1,
-            onClick = onClick,
-            modifier = Modifier.padding(horizontal = RowPadding),
-            thumbnail = { ArtworkThumbnail(thumbnailUrl = null, placeholder = Icons.Outlined.Category) },
-        )
-    }
+    MediaRow(
+        title = artist.name,
+        subtitle =
+            listOf(
+                pluralStringResource(R.plurals.albums_count_template, artist.albumCount, artist.albumCount),
+                pluralStringResource(R.plurals.songs_count_template, artist.songCount, artist.songCount),
+            ).joinToString(DOT_SEPARATOR),
+        supporting = null,
+        titleMaxLines = 1,
+        onClick = { onOpenArtist(artist.key) },
+        modifier = Modifier.padding(horizontal = RowPadding),
+        thumbnail = {
+            ArtworkThumbnail(
+                thumbnailUrl = artist.artworkUri,
+                shape = CircleShape,
+                modifier = Modifier.size(ListThumbnailSize),
+                placeholder = Icons.Outlined.Person,
+            )
+        },
+    )
 }
 
 @Composable
-private fun songRow(
+private fun LocalAlbumRow(
+    album: LocalAlbum,
+    onOpenAlbum: (String) -> Unit,
+) {
+    MediaRow(
+        title = album.title,
+        subtitle = album.artist,
+        supporting = album.year?.toString(),
+        supportingColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        titleMaxLines = 1,
+        onClick = { onOpenAlbum(album.key) },
+        modifier = Modifier.padding(horizontal = RowPadding),
+        thumbnail = { ArtworkThumbnail(thumbnailUrl = album.artworkUri, placeholder = Icons.Outlined.Album) },
+    )
+}
+
+@Composable
+private fun LocalGenreRow(
+    genre: LocalGenre,
+    onClick: () -> Unit,
+) {
+    MediaRow(
+        title = genre.name,
+        subtitle = pluralStringResource(R.plurals.songs_count_template, genre.songCount, genre.songCount),
+        supporting = null,
+        titleMaxLines = 1,
+        onClick = onClick,
+        modifier = Modifier.padding(horizontal = RowPadding),
+        thumbnail = { ArtworkThumbnail(thumbnailUrl = null, placeholder = Icons.Outlined.Category) },
+    )
+}
+
+@Composable
+private fun LocalFolderRow(
+    folder: LocalFolder,
+    onClick: () -> Unit,
+) {
+    MediaRow(
+        title = folder.name,
+        subtitle = pluralStringResource(R.plurals.songs_count_template, folder.songCount, folder.songCount),
+        supporting = null,
+        titleMaxLines = 1,
+        onClick = onClick,
+        modifier = Modifier.padding(horizontal = RowPadding),
+        thumbnail = { ArtworkThumbnail(thumbnailUrl = null, placeholder = Icons.Outlined.Folder) },
+    )
+}
+
+/** A song row; the queue is built from [songs] when the row is played, not when it is drawn. */
+@Composable
+private fun LocalSongRow(
     song: LocalSong,
     index: Int,
     songs: List<LocalSong>,
@@ -371,29 +383,55 @@ private fun songRow(
     onLongPressTrack: (MusicTrack) -> Unit,
     sourceName: String,
 ) {
-    val queue = remember(songs) { songs.map { it.item.toMusicTrack() } }
-    val track = queue.getOrNull(index) ?: return
     MediaRow(
         title = song.title,
         subtitle = song.displaySubtitle,
         supporting = song.durationMs.takeIf { it > 0L }?.let(::formatDurationMillis),
         supportingColor = MaterialTheme.colorScheme.onSurfaceVariant,
         titleMaxLines = 1,
-        onClick = { onTrackPlay(track, queue, sourceName) },
-        onLongClick = { onLongPressTrack(track) },
+        onClick = {
+            val queue = songs.map { it.item.toMusicTrack() }
+            onTrackPlay(queue[index], queue, sourceName)
+        },
+        onLongClick = { onLongPressTrack(song.item.toMusicTrack()) },
         modifier = Modifier.padding(horizontal = RowPadding),
         thumbnail = { ArtworkThumbnail(thumbnailUrl = song.artworkUri, placeholder = Icons.Outlined.MusicNote) },
     )
 }
 
+private fun LazyListScope.artistItems(
+    section: LocalListSection,
+    artists: List<LocalArtist>,
+    onOpenArtist: (String) -> Unit,
+) {
+    items(artists, key = { LocalListKeys.artist(section, it) }, contentType = { LocalRowType.ARTIST.contentType }) { artist ->
+        LocalArtistRow(artist, onOpenArtist)
+    }
+}
+
+private fun LazyListScope.albumItems(
+    section: LocalListSection,
+    albums: List<LocalAlbum>,
+    onOpenAlbum: (String) -> Unit,
+) {
+    items(albums, key = { LocalListKeys.album(section, it) }, contentType = { LocalRowType.ALBUM.contentType }) { album ->
+        LocalAlbumRow(album, onOpenAlbum)
+    }
+}
+
 private fun LazyListScope.songItems(
+    section: LocalListSection,
     songs: List<LocalSong>,
     onTrackPlay: (MusicTrack, List<MusicTrack>, String?) -> Unit,
     onLongPressTrack: (MusicTrack) -> Unit,
     sourceName: String,
 ) {
-    itemsIndexed(songs, key = { _, song -> "local_song_${song.item.id}" }) { index, song ->
-        songRow(song, index, songs, onTrackPlay, onLongPressTrack, sourceName)
+    itemsIndexed(
+        songs,
+        key = { _, song -> LocalListKeys.song(section, song) },
+        contentType = { _, _ -> LocalRowType.SONG.contentType },
+    ) { index, song ->
+        LocalSongRow(song, index, songs, onTrackPlay, onLongPressTrack, sourceName)
     }
 }
 
@@ -406,7 +444,7 @@ private fun LazyListScope.searchItems(
     sourceName: String,
 ) {
     if (results.isEmpty) {
-        item(key = "local_search_empty") {
+        item(key = "local_search_empty", contentType = MESSAGE_TYPE) {
             Text(
                 text = stringResource(R.string.local_library_no_match),
                 style = MaterialTheme.typography.bodyLarge,
@@ -417,22 +455,39 @@ private fun LazyListScope.searchItems(
         return
     }
     results.topResult?.let { top ->
-        item(key = "local_search_top_header") { FlowSectionHeader(stringResource(R.string.local_library_top_result)) }
+        item(key = "local_search_top_header", contentType = HEADER_TYPE) {
+            FlowSectionHeader(stringResource(R.string.local_library_top_result))
+        }
         when (top) {
-            is LocalSearchTopResult.Artist -> artistRow(top.artist, onOpenArtist, keyPrefix = "local_search_top_artist_")
-            is LocalSearchTopResult.Album -> albumRow(top.album, onOpenAlbum, keyPrefix = "local_search_top_album_")
+            is LocalSearchTopResult.Artist -> {
+                item(key = LocalListKeys.topResult(top), contentType = LocalRowType.ARTIST.contentType) {
+                    LocalArtistRow(top.artist, onOpenArtist)
+                }
+            }
+
+            is LocalSearchTopResult.Album -> {
+                item(key = LocalListKeys.topResult(top), contentType = LocalRowType.ALBUM.contentType) {
+                    LocalAlbumRow(top.album, onOpenAlbum)
+                }
+            }
         }
     }
     if (results.artists.isNotEmpty()) {
-        item(key = "local_search_artists_header") { FlowSectionHeader(stringResource(R.string.local_view_artists)) }
-        results.artists.forEach { artist -> artistRow(artist, onOpenArtist) }
+        item(key = "local_search_artists_header", contentType = HEADER_TYPE) {
+            FlowSectionHeader(stringResource(R.string.local_view_artists))
+        }
+        artistItems(LocalListSection.SEARCH, results.artists, onOpenArtist)
     }
     if (results.albums.isNotEmpty()) {
-        item(key = "local_search_albums_header") { FlowSectionHeader(stringResource(R.string.local_view_albums)) }
-        results.albums.forEach { album -> albumRow(album, onOpenAlbum) }
+        item(key = "local_search_albums_header", contentType = HEADER_TYPE) {
+            FlowSectionHeader(stringResource(R.string.local_view_albums))
+        }
+        albumItems(LocalListSection.SEARCH, results.albums, onOpenAlbum)
     }
     if (results.songs.isNotEmpty()) {
-        item(key = "local_search_songs_header") { FlowSectionHeader(stringResource(R.string.local_view_songs)) }
-        songItems(results.songs, onTrackPlay, onLongPressTrack, sourceName)
+        item(key = "local_search_songs_header", contentType = HEADER_TYPE) {
+            FlowSectionHeader(stringResource(R.string.local_view_songs))
+        }
+        songItems(LocalListSection.SEARCH, results.songs, onTrackPlay, onLongPressTrack, sourceName)
     }
 }

@@ -6,10 +6,10 @@ behind each rule is in `AGENTS.md` (Local library section) and `docs/decisions/`
 
 | Invariant | Enforced by | Symptom when broken |
 | --- | --- | --- |
-| A lazy-list key is entity identity, plus type and position where one identity can repeat | None yet (Session 1) | `IllegalArgumentException` on duplicate keys; the screen crashes on scroll or search |
-| A `LazyListScope` builder is only called from the list's content lambda, never from inside an item's content | None yet (Session 1) | Rows render empty, extra rows pile up at the end, then a duplicate key crash |
-| A row's position number is its list position | None yet (Session 1) | Liked list numbering repeats (111 eleven times) |
-| Duplicates are removed where the list is built, never with `distinctBy` in a composable | None yet (Session 1) | Rows vanish or reorder between recompositions |
+| A lazy-list key is entity identity, plus type and position where one identity can repeat | `LocalListKeysTest` (local library); `withStableKeys` in collections | `IllegalArgumentException` on duplicate keys; the screen crashes on scroll or search |
+| A `LazyListScope` builder is only called from the list's content lambda, never from inside an item's content | Review only; Session 1 removed the last case | Rows render empty, extra rows pile up at the end, then a duplicate key crash |
+| A row's position number is its list position, drawn in full | `CollectionNumbersTest`; the number column is measured for the largest number | Liked list numbering repeats (111 eleven times) |
+| Duplicates are removed where the list is built, never with `distinctBy` in a composable | Review only; no fork list does it, upstream shelves still do | Rows vanish or reorder between recompositions |
 | Album identity: (album artist, album), else (album, folder), else folder as Unknown album | `LocalMusicLibraryTest` (partial, Session 4 replaces) | One album splits into many rows; album count far above reality (1079 for 6964 songs) |
 | The folder is never displayed as an album or artist name | None yet (Session 4) | Folder paths appear as album titles |
 | A credit is an ordered list of names, joined only for display | None yet (Session 4) | Artist pages for "A B C" concatenations; featured artists missing from navigation |

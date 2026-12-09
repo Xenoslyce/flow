@@ -21,6 +21,10 @@ import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.localmedia.LocalAlbum
 import io.github.aedev.flow.data.localmedia.LocalArtist
+import io.github.aedev.flow.data.localmedia.LocalListKeys
+import io.github.aedev.flow.data.localmedia.LocalListSection
+import io.github.aedev.flow.data.localmedia.LocalRowType
+import io.github.aedev.flow.data.localmedia.LocalSearchTopResult
 import io.github.aedev.flow.data.localmedia.LocalSong
 import io.github.aedev.flow.data.localmedia.searchLocalMusic
 import io.github.aedev.flow.ui.components.shared.ArtworkThumbnail
@@ -52,7 +56,7 @@ internal fun LazyGridScope.localMusicLibraryItems(
     when {
         detailArtist != null -> {
             fullSpan("artist_header") { ArtistHeader(detailArtist) }
-            artistSongItems(detailArtist.songs, actions, keyPrefix = "artist")
+            localSongItems(LocalListSection.BROWSE, detailArtist.songs, actions)
         }
 
         detailAlbum != null -> {
@@ -71,7 +75,7 @@ internal fun LazyGridScope.localMusicLibraryItems(
                     )
                 }
             }
-            artistSongItems(detailGenre.songs, actions, keyPrefix = "genre")
+            localSongItems(LocalListSection.BROWSE, detailGenre.songs, actions)
         }
 
         query.isNotBlank() -> {
@@ -80,7 +84,11 @@ internal fun LazyGridScope.localMusicLibraryItems(
 
         state.selection.view == LocalView.ARTISTS -> {
             fullSpan("artists_header") { FlowSectionHeader(stringResource(R.string.local_view_artists)) }
-            itemsIndexed(state.musicLibrary.artists, key = { _, artist -> "artist_${artist.key}" }) { index, artist ->
+            itemsIndexed(
+                state.musicLibrary.artists,
+                key = { _, artist -> LocalListKeys.artist(LocalListSection.BROWSE, artist) },
+                contentType = { _, _ -> LocalRowType.ARTIST.contentType },
+            ) { index, artist ->
                 ArtistRow(
                     artist = artist,
                     onClick = { actions.onOpenArtist(artist.key) },
@@ -91,7 +99,11 @@ internal fun LazyGridScope.localMusicLibraryItems(
 
         state.selection.view == LocalView.ALBUMS -> {
             fullSpan("albums_header") { FlowSectionHeader(stringResource(R.string.local_view_albums)) }
-            itemsIndexed(state.musicLibrary.albums, key = { _, album -> "album_${album.key}" }) { index, album ->
+            itemsIndexed(
+                state.musicLibrary.albums,
+                key = { _, album -> LocalListKeys.album(LocalListSection.BROWSE, album) },
+                contentType = { _, _ -> LocalRowType.ALBUM.contentType },
+            ) { index, album ->
                 AlbumRow(
                     album = album,
                     onClick = { actions.onOpenAlbum(album.key) },
@@ -102,7 +114,11 @@ internal fun LazyGridScope.localMusicLibraryItems(
 
         state.selection.view == LocalView.GENRES -> {
             fullSpan("genres_header") { FlowSectionHeader(stringResource(R.string.local_view_genres)) }
-            itemsIndexed(state.musicLibrary.genres, key = { _, genre -> "genre_${genre.key}" }) { index, genre ->
+            itemsIndexed(
+                state.musicLibrary.genres,
+                key = { _, genre -> LocalListKeys.genre(LocalListSection.BROWSE, genre) },
+                contentType = { _, _ -> LocalRowType.GENRE.contentType },
+            ) { index, genre ->
                 MediaRow(
                     title = genre.name,
                     subtitle = pluralStringResource(R.plurals.songs_count_template, genre.songCount, genre.songCount),
@@ -138,13 +154,15 @@ private fun LazyGridScope.groupedSearchItems(
     }
     results.topResult?.let { top ->
         fullSpan("search_top_header") { FlowSectionHeader(stringResource(R.string.local_library_top_result)) }
-        fullSpan("search_top") {
-            when (top) {
-                is io.github.aedev.flow.data.localmedia.LocalSearchTopResult.Artist -> {
+        when (top) {
+            is LocalSearchTopResult.Artist -> {
+                fullSpan(LocalListKeys.topResult(top), LocalRowType.ARTIST.contentType) {
                     ArtistRow(top.artist, onClick = { actions.onOpenArtist(top.artist.key) })
                 }
+            }
 
-                is io.github.aedev.flow.data.localmedia.LocalSearchTopResult.Album -> {
+            is LocalSearchTopResult.Album -> {
+                fullSpan(LocalListKeys.topResult(top), LocalRowType.ALBUM.contentType) {
                     AlbumRow(top.album, onClick = { actions.onOpenAlbum(top.album.key) })
                 }
             }
@@ -152,28 +170,40 @@ private fun LazyGridScope.groupedSearchItems(
     }
     if (results.artists.isNotEmpty()) {
         fullSpan("search_artists_header") { FlowSectionHeader(stringResource(R.string.local_view_artists)) }
-        itemsIndexed(results.artists, key = { _, artist -> "search_artist_${artist.key}" }) { _, artist ->
+        itemsIndexed(
+            results.artists,
+            key = { _, artist -> LocalListKeys.artist(LocalListSection.SEARCH, artist) },
+            contentType = { _, _ -> LocalRowType.ARTIST.contentType },
+        ) { _, artist ->
             ArtistRow(artist, onClick = { actions.onOpenArtist(artist.key) })
         }
     }
     if (results.albums.isNotEmpty()) {
         fullSpan("search_albums_header") { FlowSectionHeader(stringResource(R.string.local_view_albums)) }
-        itemsIndexed(results.albums, key = { _, album -> "search_album_${album.key}" }) { _, album ->
+        itemsIndexed(
+            results.albums,
+            key = { _, album -> LocalListKeys.album(LocalListSection.SEARCH, album) },
+            contentType = { _, _ -> LocalRowType.ALBUM.contentType },
+        ) { _, album ->
             AlbumRow(album, onClick = { actions.onOpenAlbum(album.key) })
         }
     }
     if (results.songs.isNotEmpty()) {
         fullSpan("search_songs_header") { FlowSectionHeader(stringResource(R.string.local_library_songs)) }
-        artistSongItems(results.songs, actions, keyPrefix = "search_song")
+        localSongItems(LocalListSection.SEARCH, results.songs, actions)
     }
 }
 
-private fun LazyGridScope.artistSongItems(
+private fun LazyGridScope.localSongItems(
+    section: LocalListSection,
     songs: List<LocalSong>,
     actions: LocalLibraryActions,
-    keyPrefix: String,
 ) {
-    itemsIndexed(songs, key = { _, song -> "${keyPrefix}_${song.item.id}" }) { index, song ->
+    itemsIndexed(
+        songs,
+        key = { _, song -> LocalListKeys.song(section, song) },
+        contentType = { _, _ -> LocalRowType.SONG.contentType },
+    ) { index, song ->
         MediaRow(
             title = song.title,
             subtitle = song.displaySubtitle,
@@ -193,7 +223,11 @@ private fun LazyGridScope.albumSongItems(
     actions: LocalLibraryActions,
 ) {
     val songs = album.songs
-    itemsIndexed(songs, key = { _, song -> "album_song_${song.item.id}" }) { index, song ->
+    itemsIndexed(
+        songs,
+        key = { _, song -> LocalListKeys.song(LocalListSection.BROWSE, song) },
+        contentType = { _, _ -> LocalRowType.SONG.contentType },
+    ) { index, song ->
         MediaRow(
             title = if (song.trackNumber > 0) "${song.trackNumber}. ${song.title}" else song.title,
             subtitle = song.displayArtist.takeIf { song.displayArtistKey != album.artistKey },
@@ -319,7 +353,8 @@ private fun AlbumRow(
 
 private fun LazyGridScope.fullSpan(
     key: String,
+    contentType: String = key,
     content: @Composable () -> Unit,
 ) {
-    item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
+    item(key = key, span = { GridItemSpan(maxLineSpan) }, contentType = contentType) { content() }
 }
