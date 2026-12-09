@@ -35,7 +35,10 @@ sealed interface StationStart {
         val poolSize: Int,
     ) : StationStart
 
-    /** Fewer songs than one diversity window: the station would break its own rules in its first minute. */
+    /**
+     * [found] songs fit one diversity window, fewer than it holds: the station would break its own
+     * rules, or stall, in its first minute.
+     */
     data class TooSmall(
         val found: Int,
         val gaps: Map<Int, StationGap>,
@@ -103,20 +106,23 @@ class StationEngine
                 val weights = StationWeights()
                 val pool = builder.gather(seeds, depth)
                 val ranked = rank(pool, depth, weights)
-                if (ranked.size < StationParams.MIN_VIABLE_POOL) {
-                    Log.d(TAG, "Station too small: ${ranked.size} songs, gaps=${pool.gaps}")
-                    return@withLock StationStart.TooSmall(ranked.size, pool.gaps)
+                val filled = pool.filledDepth(depth)
+                val read = pool.seeds.ifEmpty { seeds }
+                // A station that could only fill its first step is a "This artist" station, and spaces artists like one.
+                val exempt = stationExemptArtists(read, StationDepth.ofHop(filled))
+                val capacity = StationSequencer.windowCapacity(ranked, exempt)
+                if (capacity < StationParams.MIN_VIABLE_POOL) {
+                    Log.d(TAG, "Station too small: ${ranked.size} songs, $capacity fit one window, gaps=${pool.gaps}")
+                    return@withLock StationStart.TooSmall(capacity, pool.gaps)
                 }
                 val leadKey = lead?.let { StationTrack.of(it, 0).songKey() }
                 val reserve = ranked.filterNot { it.songKey() == leadKey }
-                val exempt = stationExemptArtists(pool.seeds.ifEmpty { seeds }, depth)
                 val leadArtist = listOfNotNull(lead?.let { StationTrack.of(it, 0).artistKey() })
                 val first = StationSequencer.takeBatch(reserve, leadArtist, setOfNotNull(leadKey), FIRST_BATCH, exempt)
                 val now = System.currentTimeMillis()
-                val filled = pool.filledDepth(depth)
                 store.update {
                     StationState(
-                        seeds = pool.seeds.ifEmpty { seeds },
+                        seeds = read,
                         depth = depth.hop,
                         weights = weights,
                         filledDepth = filled,
@@ -143,37 +149,34 @@ class StationEngine
 
         /**
          * The next [limit] songs of the running station, from its reserve. The pool is gathered
-         * again only once the reserve runs short, and only for songs it has not played; when even
-         * that finds nothing new, the pool is exhausted and older songs may come back.
+         * again only once the reserve runs short, or once nothing unplayed fits the window; then
+         * the pool is exhausted and a played song may come back once it has left the window.
          */
         suspend fun refill(limit: Int = StationParams.BATCH): List<MusicTrack> =
             mutex.withLock {
                 val state = store.current()
                 if (!state.active || !state.hasStation) return@withLock emptyList()
                 val depth = StationDepth.ofHop(state.depth)
-                var reserve = state.pending
-                var emitted = state.emitted
-                if (reserve.size < limit) {
-                    val pool = builder.gather(state.seeds, depth)
-                    val played = emitted.toHashSet()
-                    val ranked = rank(pool, depth, state.weights)
-                    val fresh = ranked.filterNot { it.songKey() in played }
-                    val held = reserve.mapTo(HashSet()) { it.songKey() }
-                    reserve = reserve + fresh.filterNot { it.songKey() in held }
-                    if (reserve.isEmpty() && fresh.isEmpty()) {
-                        // Exhausted: everything reachable has played. Keep only the last window out.
-                        emitted = emitted.takeLast(StationParams.WINDOW)
-                        val recent = emitted.toHashSet()
-                        reserve = ranked.filterNot { it.songKey() in recent }
-                        Log.d(TAG, "Station pool exhausted; repeats allowed outside the last ${StationParams.WINDOW}")
+                var filled = state.filledDepth
+                val exempt = stationExemptArtists(state.seeds, StationDepth.ofHop(filled))
+                val next =
+                    StationSequencer.refill(state.pending, state.emitted, state.recentArtists, limit, exempt) {
+                        val pool = builder.gather(state.seeds, depth)
+                        filled = maxOf(filled, pool.filledDepth(depth))
+                        rank(pool, depth, state.weights)
                     }
+                if (next.exhausted) {
+                    Log.d(
+                        TAG,
+                        "Station pool exhausted; songs return once they leave the ${StationParams.WINDOW} song window",
+                    )
                 }
-                val exempt = stationExemptArtists(state.seeds, depth)
-                val batch = StationSequencer.takeBatch(reserve, state.recentArtists, emitted.toHashSet(), limit, exempt)
+                val batch = next.batch
                 store.update {
                     it.copy(
+                        filledDepth = filled,
                         pending = batch.rest.take(StationParams.MAX_PENDING),
-                        emitted = (emitted + batch.picked.map { track -> track.songKey() }).takeLast(StationParams.MAX_EMITTED),
+                        emitted = next.emitted,
                         recentArtists = batch.recentArtists,
                         updatedAt = System.currentTimeMillis(),
                     )

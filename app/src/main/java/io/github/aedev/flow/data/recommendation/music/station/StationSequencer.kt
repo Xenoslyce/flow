@@ -9,6 +9,13 @@ data class StationBatch(
     val recentArtists: List<String>,
 )
 
+/** A refill's batch, the played list to keep, and whether the pool had run dry. */
+data class StationRefill(
+    val batch: StationBatch,
+    val emitted: List<String>,
+    val exhausted: Boolean,
+)
+
 internal fun StationTrack.artistKey(): String = musicArtistKey(artist)
 
 internal fun StationTrack.songKey(): String = stationSongKey(title, artist)
@@ -78,6 +85,78 @@ internal object StationSequencer {
         rest.removeAll { it.songKey() in seen }
         return StationBatch(picked, rest, (recentArtists + picked.map { it.artistKey() }).takeLast(StationParams.WINDOW - 1))
     }
+
+    /**
+     * The next batch for a running station. Unplayed songs come first: the reserve, topped up from
+     * [pool] when it runs short. When no unplayed song fits the window the pool is exhausted
+     * (OMEGA 10.4): a played song may then return once it has left the last
+     * [StationParams.WINDOW] songs, never sooner, and unplayed songs still go first whenever the
+     * window lets them. The artist cap holds either way. [pool] is read at most once.
+     */
+    suspend fun refill(
+        reserve: List<StationTrack>,
+        emitted: List<String>,
+        recentArtists: List<String>,
+        limit: Int,
+        exemptArtists: Set<String>,
+        pool: suspend () -> List<StationTrack>,
+    ): StationRefill {
+        var cache: List<StationTrack>? = null
+
+        suspend fun ranked(): List<StationTrack> = cache ?: pool().also { cache = it }
+
+        var held = reserve
+        if (held.size < limit) {
+            val played = emitted.toHashSet()
+            val keys = held.mapTo(HashSet()) { it.songKey() }
+            held = held + ranked().filter { it.songKey() !in played && it.songKey() !in keys }
+        }
+        val batch = takeBatch(held, recentArtists, emitted.toHashSet(), limit, exemptArtists)
+        if (batch.picked.isNotEmpty()) {
+            return StationRefill(
+                batch,
+                (emitted + batch.picked.map { it.songKey() }).takeLast(StationParams.MAX_EMITTED),
+                exhausted = false,
+            )
+        }
+        // Each pass may only replay what has left the window, so a small pool takes several passes.
+        val picked = ArrayList<StationTrack>()
+        var rest = held
+        var artists = recentArtists
+        var recent = emitted.takeLast(StationParams.WINDOW - 1)
+        while (picked.size < limit) {
+            val keys = recent.toHashSet()
+            val inRest = rest.mapTo(HashSet()) { it.songKey() }
+            val candidates = rest + ranked().filter { it.songKey() !in keys && it.songKey() !in inRest }
+            val pass = takeBatch(candidates, artists, keys, limit - picked.size, exemptArtists)
+            if (pass.picked.isEmpty()) break
+            picked += pass.picked
+            rest = pass.rest
+            artists = pass.recentArtists
+            recent = (recent + pass.picked.map { it.songKey() }).takeLast(StationParams.WINDOW - 1)
+        }
+        return StationRefill(
+            StationBatch(picked, rest, artists),
+            (emitted + picked.map { it.songKey() }).takeLast(StationParams.MAX_EMITTED),
+            exhausted = true,
+        )
+    }
+
+    /**
+     * How many of [tracks] one diversity window could hold: every song by an exempt artist, at most
+     * [StationParams.ARTIST_CAP] by any other. Below one full window a station would stall after
+     * its first songs, so it does not start.
+     */
+    fun windowCapacity(
+        tracks: List<StationTrack>,
+        exemptArtists: Set<String> = emptySet(),
+    ): Int =
+        tracks
+            .distinctBy { it.songKey() }
+            .groupingBy { it.artistKey() }
+            .eachCount()
+            .entries
+            .sumOf { (artist, count) -> if (artist in exemptArtists) count else minOf(count, StationParams.ARTIST_CAP) }
 
     /** True when no window of [StationParams.WINDOW] holds more than the cap for one artist. */
     fun holdsWindow(

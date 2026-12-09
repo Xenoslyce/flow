@@ -2,6 +2,7 @@ package io.github.aedev.flow.data.recommendation.music.station
 
 import com.google.common.truth.Truth.assertThat
 import io.github.aedev.flow.data.music.model.musicArtistKey
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 class StationSequencerTest {
@@ -80,4 +81,57 @@ class StationSequencerTest {
         assertThat(stationExemptArtists(listOf(StationSeed.Liked), StationDepth.THIS_ARTIST)).isEmpty()
         assertThat(stationExemptArtists(listOf(StationSeed.genre("Shoegaze")), StationDepth.THIS_ARTIST)).isEmpty()
     }
+
+    @Test
+    fun aPoolHoldsOneWindowOnlyWithEnoughArtists() {
+        val oneArtist = List(30) { stationTrack("x$it", "x") } + listOf("a", "b", "c", "d").map { stationTrack("${it}0", it) }
+
+        assertThat(StationSequencer.windowCapacity(oneArtist)).isEqualTo(6)
+        assertThat(StationSequencer.windowCapacity(oneArtist, exemptArtists = setOf("x"))).isEqualTo(34)
+    }
+
+    @Test
+    fun anExhaustedStationKeepsPlayingWithoutBreakingItsRules() =
+        runTest {
+            val pool = listOf("a", "b", "c", "d", "e").flatMap { artist -> List(2) { stationTrack("$artist$it", artist) } }
+            var reserve = emptyList<StationTrack>()
+            var emitted = emptyList<String>()
+            var recent = emptyList<String>()
+            val played = mutableListOf<StationTrack>()
+            val exhausted = mutableListOf<Boolean>()
+
+            repeat(4) {
+                val next = StationSequencer.refill(reserve, emitted, recent, limit = 25, exemptArtists = emptySet()) { pool }
+                played += next.batch.picked
+                exhausted += next.exhausted
+                reserve = next.batch.rest
+                emitted = next.emitted
+                recent = next.batch.recentArtists
+            }
+
+            assertThat(exhausted).containsExactly(false, true, true, true).inOrder()
+            assertThat(played).hasSize(10 + 3 * 25)
+            assertThat(played.take(10).map { it.songKey() }.toSet()).hasSize(10)
+            assertThat(StationSequencer.holdsWindow(played.map { it.artistKey() })).isTrue()
+            played.map { it.songKey() }.windowed(StationParams.WINDOW).forEach { window ->
+                assertThat(window.toSet()).hasSize(window.size)
+            }
+        }
+
+    @Test
+    fun aFullReserveIsServedWithoutGatheringAgain() =
+        runTest {
+            val reserve = listOf("a", "b", "c", "d", "e", "f").flatMap { artist -> List(6) { stationTrack("$artist$it", artist) } }
+            var gathered = 0
+
+            val next =
+                StationSequencer.refill(reserve, emptyList(), emptyList(), limit = 25, exemptArtists = emptySet()) {
+                    gathered++
+                    reserve
+                }
+
+            assertThat(gathered).isEqualTo(0)
+            assertThat(next.batch.picked).hasSize(25)
+            assertThat(next.exhausted).isFalse()
+        }
 }

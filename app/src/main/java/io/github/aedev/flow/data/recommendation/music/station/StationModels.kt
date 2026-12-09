@@ -153,7 +153,10 @@ object StationParams {
     const val WINDOW = 10
     const val ARTIST_CAP = 2
 
-    /** Below one full diversity window a station cannot keep its own promise, so it does not start. */
+    /**
+     * A station starts only when one full diversity window can be built from its pool, counting at
+     * most [ARTIST_CAP] songs per artist: below that it cannot keep its own promise.
+     */
     const val MIN_VIABLE_POOL = WINDOW
 
     /** Songs a station hands the queue at a time, and the most it holds in reserve. */

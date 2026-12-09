@@ -623,7 +623,7 @@
     <string name="station_start">Start station</string>
     <string name="station_start_desc">Plays now and keeps going</string>
     <string name="station_starting">Gathering songs…</string>
-    <string name="station_too_small">Only %1$d songs found, and a station needs %2$d. Try a further step or another seed.</string>
+    <string name="station_too_small">Only %1$d songs fit, at two per artist, and a station needs %2$d. Try another step or seed.</string>
     <string name="station_started_short">Station started at %1$s, the furthest step it could fill</string>
     <string name="station_playing_from">Station</string>
     <string name="play_next">Play next</string>
