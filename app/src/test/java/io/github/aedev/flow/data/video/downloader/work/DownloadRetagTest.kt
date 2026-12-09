@@ -37,14 +37,16 @@ class DownloadRetagTest {
     fun `an older finished mp4 or m4a the app saved is retagged`() {
         assertThat(DownloadRetagger.isCandidate(row())).isTrue()
         assertThat(DownloadRetagger.isCandidate(row(path = "/Music/Flow/Song.m4a"))).isTrue()
+
+        // A container Flow cannot tag is tagged through its sidecar, so it is a candidate too.
+        assertThat(DownloadRetagger.isCandidate(row(path = "/Download/Flow/Video.mkv"))).isTrue()
     }
 
     @Test
-    fun `new, unfinished, recovered, untaggable and picked-folder downloads are left alone`() {
+    fun `new, unfinished, recovered and picked-folder downloads are left alone`() {
         assertThat(DownloadRetagger.isCandidate(row(requestJson = "{}"))).isFalse()
         assertThat(DownloadRetagger.isCandidate(row(status = DownloadItemStatus.PAUSED))).isFalse()
         assertThat(DownloadRetagger.isCandidate(row(videoId = "recovered_123"))).isFalse()
-        assertThat(DownloadRetagger.isCandidate(row(path = "/Download/Flow/Video.mkv"))).isFalse()
         assertThat(DownloadRetagger.isCandidate(row(path = "content://com.android.externalstorage.documents/document/1"))).isFalse()
     }
 

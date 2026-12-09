@@ -168,8 +168,7 @@ class VideoPlayerViewModelEntryPointsTest {
             verifyOrder {
                 harness.playerManager.pause()
                 harness.playerManager.clearAll()
-                EnhancedMusicPlayerManager.stop()
-                EnhancedMusicPlayerManager.clearCurrentTrack()
+                EnhancedMusicPlayerManager.parkForVideo()
                 harness.playerManager.startBackgroundService("local_1", video.title, video.channelName, video.thumbnailUrl)
                 harness.playerManager.initialize(harness.context)
                 harness.playerManager.playLocalFile("local_1", "content://media/external/video/1", any(), any(), any())

@@ -46,6 +46,8 @@ class Mp4TagWriterTest {
             albumArtist = "Rick Astley",
             trackNumber = 1,
             trackTotal = 10,
+            discNumber = 2,
+            genre = "Pop",
             playlistId = "OLAK5uy_list",
             releaseDate = "1987-11-16",
             description = "Official audio",
@@ -71,6 +73,7 @@ class Mp4TagWriterTest {
         assertThat(Mp4Fixtures.ilstText(ilst, "©ART")).isEqualTo("Rick Astley")
         assertThat(Mp4Fixtures.ilstText(ilst, "©alb")).isEqualTo(tags.album)
         assertThat(Mp4Fixtures.ilstText(ilst, "aART")).isEqualTo(tags.albumArtist)
+        assertThat(Mp4Fixtures.ilstText(ilst, "©gen")).isEqualTo(tags.genre)
         assertThat(Mp4Fixtures.ilstText(ilst, "©day")).isEqualTo("1987-11-16")
         assertThat(Mp4Fixtures.ilstText(ilst, "©cmt")).isEqualTo(tags.sourceUrl)
         assertThat(Mp4Fixtures.ilstText(ilst, "desc")).isEqualTo(tags.description)
@@ -79,9 +82,22 @@ class Mp4TagWriterTest {
         val trkn = Mp4Fixtures.ilstData(ilst, "trkn")!!
         assertThat(trkn.first).isEqualTo(0)
         assertThat(trkn.second.map { it.toInt() }).containsExactly(0, 0, 0, 1, 0, 10, 0, 0).inOrder()
+        val disk = Mp4Fixtures.ilstData(ilst, "disk")!!
+        assertThat(disk.first).isEqualTo(0)
+        assertThat(disk.second.map { it.toInt() }).containsExactly(0, 0, 0, 2, 0, 0, 0, 0).inOrder()
         val covr = Mp4Fixtures.ilstData(ilst, "covr")!!
         assertThat(covr.first).isEqualTo(13)
         assertThat(covr.second).isEqualTo(jpeg)
+    }
+
+    @Test
+    fun `absent disc and genre write no atoms`() {
+        val file = folder.newFile().apply { writeBytes(Mp4Fixtures.moovLast().bytes) }
+        writer.write(file, DownloadTags(kind = DownloadKind.MUSIC, videoId = "v", title = "Song"))
+        val ilst = ilst(file.readBytes())
+
+        assertThat(Mp4Fixtures.ilstText(ilst, "disk")).isNull()
+        assertThat(Mp4Fixtures.ilstText(ilst, "©gen")).isNull()
     }
 
     @Test

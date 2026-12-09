@@ -128,6 +128,15 @@ class MusicRadioPlannerTest {
     ) = MusicTrack(videoId = id, title = id, artist = artist, thumbnailUrl = "", duration = 100)
 
     @Test
+    fun `a station never refills with a song it already served`() {
+        val candidates = listOf(track("a"), track("b"), track("a"), track("c"))
+
+        val fresh = MusicRadioPlanner.unserved(candidates, setOf(MusicRadioPlanner.keyOf(track("a"))))
+
+        assertThat(fresh.map { it.videoId }).containsExactly("b", "c").inOrder()
+    }
+
+    @Test
     fun `a fresh pool never lists what is already queued`() {
         val pool =
             MusicRadioPlanner.seedPool(

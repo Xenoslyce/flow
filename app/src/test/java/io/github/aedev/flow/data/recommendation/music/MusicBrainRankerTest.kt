@@ -326,6 +326,18 @@ class MusicBrainRankerTest {
     }
 
     @Test
+    fun `a radio skip streak widens the station while lane misses narrow it`() {
+        val base = MusicBrainRanker.radioNoveltyTarget(0.3, skipStreak = 0, laneMiss = 0.0)
+        val afterSkips = MusicBrainRanker.radioNoveltyTarget(0.3, skipStreak = 3, laneMiss = 0.0)
+        val afterMisses = MusicBrainRanker.radioNoveltyTarget(0.3, skipStreak = 0, laneMiss = 0.5)
+
+        assertThat(afterSkips).isGreaterThan(base)
+        assertThat(afterMisses).isLessThan(base)
+        assertThat(MusicBrainRanker.radioNoveltyTarget(0.3, skipStreak = 99, laneMiss = 0.0))
+            .isAtMost(MusicBrainParams.NOVELTY_MAX)
+    }
+
+    @Test
     fun `surface novelty targets are distinct and appetite flexes discovery only`() {
         val lowQp = MusicBrainRanker.surfaceTargetNovelty(MusicBrainRanker.SURFACE_QUICK_PICKS, 0.9)
         val highQp = MusicBrainRanker.surfaceTargetNovelty(MusicBrainRanker.SURFACE_QUICK_PICKS, 0.1)

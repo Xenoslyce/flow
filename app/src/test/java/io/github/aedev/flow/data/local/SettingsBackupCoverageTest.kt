@@ -41,7 +41,19 @@ class SettingsBackupCoverageTest {
     @Test
     fun `the appearance switches travel in a backup`() {
         assertThat(LocalDataManager.BACKED_UP_NAMES)
-            .containsAtLeast("skeleton_gradient", "loading_animation", "marquee_enabled", "classic_loading_indicator")
+            .containsAtLeast("skeleton_gradient", "loading_animation", "marquee_enabled", "classic_loading_indicator", "flow_next_ui")
+    }
+
+    @Test
+    fun `the flow next switch survives export and restore with its type`() {
+        val backup = settingsBackupOf(mapOf("flow_next_ui" to true))
+
+        assertThat(backup.booleans).containsEntry("flow_next_ui", true)
+
+        val restored = mutablePreferencesOf()
+        restored.putAll(backup)
+
+        assertThat(restored[booleanPreferencesKey("flow_next_ui")]).isTrue()
     }
 
     @Test

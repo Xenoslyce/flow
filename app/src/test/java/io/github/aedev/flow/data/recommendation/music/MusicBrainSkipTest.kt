@@ -107,6 +107,33 @@ class MusicBrainSkipTest {
     }
 
     @Test
+    fun `radio skips build a streak and a real listen clears it`() {
+        val brain = MusicBrain()
+        repeat(3) { i ->
+            MusicBrainSkips.apply(brain, "s$i", "UCnew", 0.08, MusicBrainRanker.SURFACE_RADIO, now)
+        }
+
+        assertThat(brain.radioSkipStreak).isEqualTo(MusicBrainParams.RADIO_SKIP_STREAK_CAP)
+        assertThat(brain.lastSkippedArtistKey).isEqualTo("UCnew")
+
+        play(brain, "landed", "UCother", times = 1)
+
+        assertThat(brain.radioSkipStreak).isEqualTo(0)
+        assertThat(brain.lastSkippedArtistKey).isEmpty()
+    }
+
+    @Test
+    fun `an explicit not interested retires the exact song for a month`() {
+        val brain = MusicBrain()
+
+        MusicBrainSkips.restOnNotInterested(brain, "banned", now)
+
+        assertThat(MusicBrainSkips.isRested(brain, "banned", now + 29 * day)).isTrue()
+        assertThat(MusicBrainSkips.isRested(brain, "banned", now + 31 * day)).isFalse()
+        assertThat(brain.artistAffinity).isEmpty()
+    }
+
+    @Test
     fun `rest expires on its own`() {
         val brain = MusicBrain()
         play(brain, "t1", "UCa", times = 1)

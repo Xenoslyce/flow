@@ -1,6 +1,8 @@
 package io.github.aedev.flow.data.video.downloader.tags
 
 import com.google.common.truth.Truth.assertThat
+import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.video.downloader.request.toDownloadRequest
 import kotlinx.serialization.json.Json
 import org.junit.Test
 
@@ -18,6 +20,8 @@ class DownloadTagsTest {
             albumArtist = "A",
             trackNumber = 3,
             trackTotal = 12,
+            discNumber = 2,
+            genre = "Synthpop",
             playlistId = "PL1",
             releaseDate = "2024-02-29",
             description = "Line one\nLine two",
@@ -43,6 +47,29 @@ class DownloadTagsTest {
     }
 
     @Test
+    fun `a song request carries its year and optional disc and genre`() {
+        val track =
+            MusicTrack(
+                videoId = "song",
+                title = "Title",
+                artist = "Artist",
+                thumbnailUrl = "",
+                duration = 200,
+                album = "Album",
+                year = 1999,
+            )
+
+        val tags =
+            track.toDownloadRequest(discNumber = 2, genre = "Pop", trackNumber = 3, trackTotal = 11).tags
+
+        assertThat(tags.releaseDate).isEqualTo("1999")
+        assertThat(tags.discNumber).isEqualTo(2)
+        assertThat(tags.genre).isEqualTo("Pop")
+        assertThat(tags.trackNumber).isEqualTo(3)
+        assertThat(tags.trackTotal).isEqualTo(11)
+    }
+
+    @Test
     fun `display artist joins distinct credited artists`() {
         val tags = full.copy(artists = listOf(" Alice ", "bob", "Alice", "", "Bob"))
         assertThat(tags.displayArtist()).isEqualTo("Alice, bob")
@@ -54,6 +81,24 @@ class DownloadTagsTest {
         assertThat(tags.displayArtist()).isEqualTo("Queen")
         assertThat(tags.copy(channelName = null).displayArtist()).isNull()
         assertThat(tags.copy(channelName = " - Topic").displayArtist()).isNull()
+    }
+
+    @Test
+    fun `disc and genre survive the field codec`() {
+        val fields = FlowTagFields.encode(full)
+
+        assertThat(fields["discNumber"]).isEqualTo("2")
+        assertThat(fields["genre"]).isEqualTo("Synthpop")
+        assertThat(FlowTagFields.decode(fields)?.discNumber).isEqualTo(2)
+        assertThat(FlowTagFields.decode(fields)?.genre).isEqualTo("Synthpop")
+    }
+
+    @Test
+    fun `older tags without disc or genre still decode`() {
+        val fields = FlowTagFields.encode(full) - "discNumber" - "genre"
+
+        assertThat(FlowTagFields.decode(fields)?.discNumber).isNull()
+        assertThat(FlowTagFields.decode(fields)?.genre).isNull()
     }
 
     @Test

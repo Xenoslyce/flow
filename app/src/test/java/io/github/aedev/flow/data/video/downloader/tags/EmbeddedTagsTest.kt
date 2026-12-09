@@ -24,6 +24,8 @@ class EmbeddedTagsTest {
             albumArtist = "A",
             trackNumber = 3,
             trackTotal = 12,
+            discNumber = 2,
+            genre = "Synthpop",
             playlistId = "PL1",
             releaseDate = "2024-02-29",
             description = "Line one\nLine two",
@@ -52,6 +54,22 @@ class EmbeddedTagsTest {
         assertThat(embedded.album).isEqualTo("Frame album")
         assertThat(embedded.artist).isEqualTo("A, with comma, B")
         assertThat(embedded.cover).isEqualTo(byteArrayOf(1, 2, 3))
+        assertThat(embedded.discNumber).isEqualTo(2)
+        assertThat(embedded.genre).isEqualTo("Synthpop")
+    }
+
+    @Test
+    fun `disc and genre frames fill a file without Flow tags`() {
+        val embedded =
+            EmbeddedTags.fromEntries(
+                listOf(
+                    TextInformationFrame("TPOS", null, listOf("2/3")),
+                    TextInformationFrame("TCON", null, listOf("Pop")),
+                ),
+            )
+
+        assertThat(embedded.discNumber).isEqualTo(2)
+        assertThat(embedded.genre).isEqualTo("Pop")
     }
 
     @Test

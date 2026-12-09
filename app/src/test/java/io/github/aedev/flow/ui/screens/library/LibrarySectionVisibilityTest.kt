@@ -14,6 +14,8 @@ class LibrarySectionVisibilityTest {
                 LibrarySection.WATCH_LATER,
                 LibrarySection.LIKED_VIDEOS,
                 LibrarySection.LIKED_MUSIC,
+                LibrarySection.LOCAL_MEDIA,
+                LibrarySection.LOCAL_MUSIC,
                 LibrarySection.DOWNLOADS,
                 LibrarySection.SAVED_SHORTS,
             ).inOrder()
@@ -43,7 +45,7 @@ class LibrarySectionVisibilityTest {
     @Test
     fun `notes follows the notes switch and every settings row can be hidden`() {
         assertThat(visibleSettingsSections(emptySet(), notesEnabled = false))
-            .containsExactly(LibrarySection.LOCAL_MEDIA, LibrarySection.SETTINGS)
+            .containsExactly(LibrarySection.SETTINGS)
             .inOrder()
         assertThat(visibleSettingsSections(LibrarySection.settingsAndData.toSet(), notesEnabled = true)).isEmpty()
     }

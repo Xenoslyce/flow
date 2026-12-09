@@ -5827,4 +5827,120 @@
     <string name="search_instead_for">Search instead for %1$s</string>
     <string name="search_did_you_mean">Did you mean %1$s</string>
     <string name="search_age_check_music_results">YouTube asks to sign in for this search. Showing results from YouTube Music.</string>
+    <string name="local_repair_section">Download tags</string>
+    <string name="local_repair_action">Repair tags on old downloads</string>
+    <string name="local_repair_action_summary">Fill in missing artist, album, track and genre tags. A tag the file already has is never changed.</string>
+    <string name="local_repair_scan">Check</string>
+    <string name="local_repair_scanning">Checking…</string>
+    <string name="local_repair_running_title">Repairing</string>
+    <string name="local_repair_progress">%1$d of %2$d</string>
+    <string name="local_repair_done_title">Repaired</string>
+    <string name="local_repair_failures_title">Could not repair</string>
+    <string name="local_repair_confirm_title">Repair download tags?</string>
+    <string name="local_repair_start">Repair</string>
+    <string name="local_repair_found_title">Downloads to repair</string>
+    <string name="local_repair_kept_title">Kept from the files</string>
+    <string name="local_repair_intro">Flow reads each download, then fills only the tags that are missing. A value the file already has is never changed. Each file is copied, tagged and checked before it replaces the original.</string>
+    <string name="local_repair_not_checked">Not checked yet</string>
+    <string name="local_repair_progress_title">Progress</string>
+    <string name="local_repair_check_header">Check</string>
+    <string name="local_repair_result_header">Repair</string>
+    <string name="settings_tag_repair_title">Repair download tags</string>
+    <string name="settings_tag_repair_summary">Fill missing artist, album, track and genre tags on downloads from older versions</string>
+    <string name="music_source_youtube">YouTube</string>
+    <string name="library_local_music_label">Local music</string>
+    <string name="local_artist_title">Artist</string>
+    <string name="local_album_title">Album</string>
+    <string name="local_play_artist">Play all songs by this artist</string>
+    <string name="local_play_album">Play album</string>
+    <plurals name="local_repair_found_body">
+        <item quantity="one">%1$d download to repair</item>
+        <item quantity="other">%1$d downloads to repair</item>
+    </plurals>
+    <plurals name="local_repair_confirm_body">
+        <item quantity="one">Flow will check 1 download and rewrite its file to add the missing tags. A file it fails to write is left as it was.</item>
+        <item quantity="other">Flow will check %1$d downloads and rewrite each file to add the missing tags. A file it fails to write is left as it was.</item>
+    </plurals>
+    <plurals name="local_repair_confirm_kept">
+        <item quantity="one">1 file already has some tags; Flow keeps them as they are.</item>
+        <item quantity="other">%1$d files already have some tags; Flow keeps them as they are.</item>
+    </plurals>
+    <plurals name="local_repair_done_body">
+        <item quantity="one">%1$d file now has its missing tags.</item>
+        <item quantity="other">%1$d files now have their missing tags.</item>
+    </plurals>
+    <plurals name="local_repair_failures_body">
+        <item quantity="one">%1$d file could not be written and was left unchanged.</item>
+        <item quantity="other">%1$d files could not be written and were left unchanged.</item>
+    </plurals>
+    <plurals name="local_detail_songs">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
+    <string name="local_view_device">On this device</string>
+    <string name="local_view_downloads">Downloads</string>
+    <string name="local_view_mixed">Device and downloads</string>
+    <string name="local_view_songs">Songs</string>
+    <string name="local_view_artists">Artists</string>
+    <string name="local_view_albums">Albums</string>
+    <string name="local_view_genres">Genres</string>
+    <string name="local_source_downloaded">Downloaded</string>
+    <string name="local_library_no_music">No songs on this device yet</string>
+    <string name="local_library_no_match">No song matches</string>
+    <string name="local_library_songs">Songs</string>
+    <string name="local_library_top_result">Top result</string>
+    <string name="queue_tune">Tune</string>
+    <string name="music_radio_builder_tune">Tune the radio</string>
+    <string name="music_radio_builder_title">Tune your radio</string>
+    <string name="music_radio_builder_subtitle">Pick what the radio plays and how far it goes</string>
+    <string name="music_radio_builder_done">Done</string>
+    <string name="music_radio_builder_selected">Selected</string>
+    <string name="music_radio_builder_error">Could not build the radio</string>
+    <string name="music_radio_builder_open">Open the radio tuner</string>
+    <string name="proxy_type_socks">SOCKS</string>
+    <string name="search_feature_vr">VR</string>
+    <string name="settings_flow_next_title">Flow Next</string>
+    <string name="settings_flow_next_summary">Blend known, fresh and wild picks</string>
+    <string name="settings_flow_next_keywords">Keywords</string>
+    <plurals name="albums_count_template">
+        <item quantity="one">%1$d album</item>
+        <item quantity="other">%1$d albums</item>
+    </plurals>
+    <plurals name="local_more_artists">
+        <item quantity="one">%1$d more artist in Local media</item>
+        <item quantity="other">%1$d more artists in Local media</item>
+    </plurals>
+    <string name="music_source_on_device">On this device</string>
+    <string name="artwork_sheet_title">Artwork</string>
+    <string name="artwork_sheet_menu_summary">Cover shape, cover motion and ring progress</string>
+    <string name="artwork_sheet_shape_section">Cover</string>
+    <string name="artwork_sheet_shape_title">Cover shape</string>
+    <string name="artwork_sheet_shape_summary">How the cover is cut out.</string>
+    <string name="artwork_sheet_shape_subtitle">Pick one shape. The full player and the mini player both use it.</string>
+    <string name="artwork_sheet_motion_section">Motion</string>
+    <string name="artwork_sheet_motion_title">Cover motion</string>
+    <string name="artwork_sheet_motion_summary">When the cover changes shape.</string>
+    <string name="artwork_sheet_motion_subtitle">The morph runs once per play and then holds.</string>
+    <string name="artwork_sheet_ring_title">Ring progress</string>
+    <string name="artwork_sheet_ring_summary">Draw playback progress around the mini player cover.</string>
+    <string name="artwork_motion_on_play">On play</string>
+    <string name="artwork_motion_on_play_summary">Morphs once when playback starts, then holds.</string>
+    <string name="artwork_motion_always">Always</string>
+    <string name="artwork_motion_always_summary">Keeps looping while the song plays. The full player settles after one morph.</string>
+    <string name="artwork_motion_still">Still</string>
+    <string name="artwork_motion_still_summary">Keeps one shape and never morphs.</string>
+    <string name="local_search_placeholder">Search artists, albums and songs</string>
+    <string name="local_library_scanning">Scanning this device</string>
+    <plurals name="local_artists_count">
+        <item quantity="one">%1$d artist</item>
+        <item quantity="other">%1$d artists</item>
+    </plurals>
+    <plurals name="local_genres_count">
+        <item quantity="one">%1$d genre</item>
+        <item quantity="other">%1$d genres</item>
+    </plurals>
+    <plurals name="local_folders_count">
+        <item quantity="one">%1$d folder</item>
+        <item quantity="other">%1$d folders</item>
+    </plurals>
 </resources>

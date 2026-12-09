@@ -22,4 +22,14 @@ class LikedMusicTracksTest {
         assertThat(tracks[0].duration).isEqualTo(180)
         assertThat(tracks[1].album).isEqualTo("Album")
     }
+
+    @Test
+    fun `a favorite with no title does not hide the like's title`() {
+        val liked = listOf(LikedVideoInfo("a", "Song A", "ta", "Artist A", likedAt = 1L, isMusic = true))
+        val favorite = MusicTrack(videoId = "a", title = "", artist = "Artist A", thumbnailUrl = "ta", duration = 200, album = "Album")
+
+        val tracks = likedMusicTracks(liked, listOf(favorite))
+
+        assertThat(tracks.single().title).isEqualTo("Song A")
+    }
 }
