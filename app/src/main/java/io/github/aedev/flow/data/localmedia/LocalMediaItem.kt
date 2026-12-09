@@ -71,11 +71,14 @@ fun LocalMediaItem.toVideo(): Video =
         uploadDate = "",
     )
 
-/** The file as the music player's track, named by the same tag chain the library uses. */
-fun LocalMediaItem.toMusicTrack(): MusicTrack =
+/**
+ * The file as the music player's track, named by the same tag chain the library uses. A caller that
+ * already holds the parsed [title] passes it, so a queue of thousands skips parsing every name again.
+ */
+fun LocalMediaItem.toMusicTrack(title: String = localSongTitle(this).title): MusicTrack =
     MusicTrack(
         videoId = mediaId,
-        title = localSongTitle(this).title,
+        title = title,
         artist = artist.ifBlank { albumArtist },
         thumbnailUrl = artworkUri.orEmpty(),
         duration = (durationMs / MILLIS_PER_SECOND).toInt(),

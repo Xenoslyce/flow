@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.localmedia.LocalMediaItem
+import io.github.aedev.flow.data.localmedia.LocalSong
 import io.github.aedev.flow.data.localmedia.toMusicTrack
 import io.github.aedev.flow.data.localmedia.toVideo
 import io.github.aedev.flow.data.music.model.MusicTrack
@@ -83,7 +84,9 @@ fun LocalMediaScreen(
     onOpenAlbumPage: ((String) -> Unit)? = null,
     viewModel: LocalMediaViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val builtState by viewModel.uiState.collectAsStateWithLifecycle()
+    val chosen by viewModel.chosen.collectAsStateWithLifecycle()
+    val state = remember(builtState, chosen) { builtState.withMusicQuery(chosen) }
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val search by viewModel.searchState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -231,7 +234,7 @@ fun LocalMediaScreen(
             onPlay = { items, index, shuffle -> onPlayVideos(items, index, shuffle) },
             onPlayMusic = { entries, index, shuffle -> onPlayMusic(entries.map { it.track }, index, shuffle) },
             onPlayLocalSongs = { songs, index, shuffle ->
-                onPlayMusic(songs.map { it.item.toMusicTrack() }, index, shuffle)
+                onPlayMusic(songs.map(LocalSong::track), index, shuffle)
             },
             onToggleLike = viewModel::toggleLike,
             onLongClick = { menuItem = it },
@@ -284,7 +287,7 @@ fun LocalMediaScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             Column(Modifier.fillMaxSize()) {
                 LibraryKindHeader(
-                    query = state.selection.filters.query,
+                    query = chosen.filters.query,
                     onQueryChange = { query -> viewModel.updateFilters { it.copy(query = query) } },
                     placeholder = stringResource(R.string.local_search_hint),
                     selectedKind = state.selection.kind,

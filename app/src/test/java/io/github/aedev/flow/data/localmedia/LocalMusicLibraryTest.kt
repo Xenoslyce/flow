@@ -372,6 +372,76 @@ class LocalMusicLibraryTest {
         }
     }
 
+    @Test
+    fun `songs on a tagged album share the album's artwork`() {
+        val library =
+            LocalMusicLibrary.fromSongs(
+                listOf(
+                    song(title = "One", artist = "Abba", album = "Arrival", track = 1, artworkUri = "content://a/1"),
+                    song(title = "Two", artist = "Abba", album = "Arrival", track = 2, artworkUri = "content://a/2"),
+                ),
+            )
+
+        val keys = library.songs.map { it.artwork?.key }.distinct()
+
+        assertThat(keys).hasSize(1)
+        assertThat(library.songs.first().artwork).isEqualTo(library.albums.single().artwork)
+        assertThat(
+            library.albums
+                .single()
+                .artwork
+                ?.uris,
+        ).containsExactly("content://a/1", "content://a/2").inOrder()
+    }
+
+    @Test
+    fun `untagged songs filed under their folder's name keep their own artwork`() {
+        val library =
+            LocalMusicLibrary.fromSongs(
+                listOf(
+                    song(title = "One", album = "Folder", artworkUri = "content://a/1"),
+                    song(title = "Two", album = "Folder", artworkUri = "content://a/2"),
+                ),
+            )
+
+        val artworks = library.songs.map { it.artwork }
+
+        assertThat(artworks.map { it?.key }.distinct()).hasSize(2)
+        assertThat(artworks.map { it?.uris }).containsExactly(listOf("content://a/1"), listOf("content://a/2"))
+    }
+
+    @Test
+    fun `an artist shows its first song's artwork`() {
+        val library =
+            LocalMusicLibrary.fromSongs(
+                listOf(
+                    song(title = "Bare", artist = "Abba", album = "Folder"),
+                    song(title = "Covered", artist = "Abba", album = "Arrival", artworkUri = "content://a/2"),
+                ),
+            )
+
+        val artist = library.artists.single()
+
+        assertThat(artist.artwork).isEqualTo(artist.songs.firstNotNullOf { it.artwork })
+        assertThat(
+            library
+                .artworkOf(
+                    library.songs
+                        .single { it.title == "Covered" }
+                        .item.id,
+                )?.uris,
+        ).containsExactly("content://a/2")
+    }
+
+    @Test
+    fun `a song's track is the one its file maps to, made once`() {
+        val song = LocalMusicLibrary.fromSongs(listOf(song(title = "", fileName = "Abba - Waterloo.flac", artist = "Abba"))).songs.single()
+
+        assertThat(song.track).isEqualTo(song.item.toMusicTrack())
+        assertThat(song.track.title).isEqualTo("Waterloo")
+        assertThat(song.track).isSameInstanceAs(song.track)
+    }
+
     private fun song(
         title: String,
         fileName: String = "song.flac",
@@ -385,6 +455,7 @@ class LocalMusicLibraryTest {
         year: Int? = null,
         credits: List<String> = emptyList(),
         artistSource: LocalArtistSource? = null,
+        artworkUri: String? = null,
     ): LocalSong =
         LocalSong(
             item =
@@ -402,6 +473,7 @@ class LocalMusicLibraryTest {
                     artist = artist,
                     album = album,
                     track = track,
+                    artworkUri = artworkUri,
                 ),
             metadata =
                 LocalSongMetadata(

@@ -1,5 +1,7 @@
 package io.github.aedev.flow.data.localmedia
 
+import androidx.compose.runtime.Immutable
+import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.utils.foldForSearch
 
 /** The audio containers a local song's file extension can name. */
@@ -58,14 +60,20 @@ class LocalNames(
  * One device song with the identities the local library groups by. [item] is kept for playback,
  * sharing, deleting and inspecting, so this layer never replaces the file model.
  */
+@Immutable
 data class LocalSong(
     val item: LocalMediaItem,
     val metadata: LocalSongMetadata = LocalSongMetadata(),
     val names: LocalNames = LocalNames.Raw,
     /** Set by the library when this track lacks the album artist its folder-mates on the same album carry. */
     private val joinedAlbumKey: String? = null,
+    /** Set by the library when this track shares its album's cover. */
+    private val albumArtwork: LocalArtwork? = null,
 ) {
     val title: String by lazy { localSongTitle(item).title }
+
+    /** The player's track, made once per song so building a queue of thousands only collects them. */
+    val track: MusicTrack by lazy { item.toMusicTrack(title) }
 
     /** The identifier hidden from the title, for the file-inspect sheet only. */
     val rawIdentifier: String? by lazy { localSongTitle(item).rawIdentifier }
@@ -123,6 +131,30 @@ data class LocalSong(
     /** This song filed under the album [key], when the library joins it to its folder-mates' album. */
     internal fun joinedTo(key: String): LocalSong = copy(joinedAlbumKey = key)
 
+    /**
+     * Whether this song's album is a real one its tracks can share a cover for: tagged with an album
+     * artist, joined to its folder-mates' album, or tagged with an album that isn't MediaStore's
+     * folder-name stand-in for untagged songs (#807).
+     */
+    internal val sharesAlbumArtwork: Boolean by lazy {
+        val album = item.album.trim()
+        albumArtist.isNotEmpty() || joinedAlbumKey != null ||
+            (album.isNotEmpty() && !album.equals(item.folderName.trim(), ignoreCase = true))
+    }
+
+    /** This song with its album's cover, when it shares one. */
+    internal fun withAlbumArtwork(artwork: LocalArtwork?): LocalSong =
+        if (artwork != null &&
+            sharesAlbumArtwork
+        ) {
+            copy(albumArtwork = artwork)
+        } else {
+            this
+        }
+
+    /** The cover this song's rows load: its album's when it shares one, else its own file's. */
+    val artwork: LocalArtwork? by lazy { albumArtwork ?: LocalArtwork.ofSong(this) }
+
     val genre: String by lazy { metadata.genre.trim().ifEmpty { UNKNOWN_GENRE } }
 
     val genreKey: String by lazy { localIdentityKey(genre) }
@@ -155,6 +187,7 @@ data class LocalSong(
     val sortKey: String by lazy { localSortKey(title) }
 }
 
+@Immutable
 data class LocalArtist(
     val key: String,
     val name: String,
@@ -167,8 +200,12 @@ data class LocalArtist(
 
     val artworkUri: String?
         get() = songs.firstNotNullOfOrNull { it.artworkUri?.takeIf(String::isNotBlank) }
+
+    /** The artist tile's cover: its first song's, which is usually that song's album cover. */
+    val artwork: LocalArtwork? by lazy { songs.firstNotNullOfOrNull(LocalSong::artwork) }
 }
 
+@Immutable
 data class LocalAlbum(
     val key: String,
     val title: String,
@@ -184,12 +221,16 @@ data class LocalAlbum(
     val artworkUri: String?
         get() = songs.firstNotNullOfOrNull { it.artworkUri?.takeIf(String::isNotBlank) }
 
+    /** One cover for the whole album, keyed by the album so every row of it shares the decode. */
+    val artwork: LocalArtwork? by lazy { LocalArtwork.ofAlbum(key, songs) }
+
     val isCompilation: Boolean
         get() = songs.mapTo(LinkedHashSet()) { it.creditKeys.firstOrNull() }.size > 1 && songs.any { it.albumArtist.isNotBlank() }
 
     val sortKey: String by lazy { localSortKey(title) }
 }
 
+@Immutable
 data class LocalGenre(
     val key: String,
     val name: String,
@@ -198,6 +239,7 @@ data class LocalGenre(
     val songCount: Int get() = songs.size
 }
 
+@Immutable
 data class LocalFolder(
     val key: String,
     val name: String,
@@ -239,6 +281,11 @@ data class LocalMusicLibrary(
     /** Every searchable field folded once, built on first search off the main thread. */
     val searchIndex: LocalSearchIndex by lazy { LocalSearchIndex.of(this) }
 
+    private val songsById: Map<Long, LocalSong> by lazy { songs.associateBy { it.item.id } }
+
+    /** The cover a row for the device file [id] loads, shared with its album where it can be. */
+    fun artworkOf(id: Long): LocalArtwork? = songsById[id]?.artwork
+
     fun songsByArtist(key: String): List<LocalSong> = songsByArtistKey[key].orEmpty()
 
     fun albumsByArtist(key: String): List<LocalAlbum> = albumsByArtistKey[key].orEmpty()
@@ -269,7 +316,12 @@ data class LocalMusicLibrary(
             val raw = input.filter { !it.item.isVideo }
             val names = localNames(raw, pinnedNames)
             val joined = albumJoins(raw)
-            val songs = raw.map { song -> song.copy(names = names).let { named -> joined[song.item.id]?.let(named::joinedTo) ?: named } }
+            val named = raw.map { song -> song.copy(names = names).let { named -> joined[song.item.id]?.let(named::joinedTo) ?: named } }
+            val albumArtwork =
+                named
+                    .groupBy(LocalSong::albumKey)
+                    .mapValues { (key, albumSongs) -> LocalArtwork.ofAlbum(key, albumSongs.sortedWith(LocalTrackOrder.localAlbumOrder)) }
+            val songs = named.map { it.withAlbumArtwork(albumArtwork[it.albumKey]) }
             val albums =
                 songs
                     .groupBy(LocalSong::albumKey)

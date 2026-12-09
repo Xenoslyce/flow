@@ -113,6 +113,16 @@ fun ArtworkThumbnail(
     size: Dp = MediaThumbnailDefaults.ArtworkSize,
     shape: Shape = MaterialTheme.shapes.small,
     placeholder: ImageVector? = null,
+) = ArtworkThumbnail(artwork = thumbnailUrl, modifier = modifier, size = size, shape = shape, placeholder = placeholder)
+
+/** [ArtworkThumbnail] for any model the image loader takes, such as a device album's shared artwork. */
+@Composable
+fun ArtworkThumbnail(
+    artwork: Any?,
+    modifier: Modifier = Modifier,
+    size: Dp = MediaThumbnailDefaults.ArtworkSize,
+    shape: Shape = MaterialTheme.shapes.small,
+    placeholder: ImageVector? = null,
 ) {
     Box(
         modifier =
@@ -133,9 +143,9 @@ fun ArtworkThumbnail(
             )
         }
 
-        if (thumbnailUrl != null) {
+        if (artwork != null) {
             AsyncImage(
-                model = thumbnailUrl,
+                model = artwork,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,

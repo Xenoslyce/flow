@@ -29,12 +29,29 @@ object MediaStoreThumbnails {
         sizePx: Int,
     ): Bitmap? =
         runCatching {
-            if (isAudio(uri)) {
-                // Fork: a cover picked in Flow wins over the one in the file.
-                PickedCovers.find(context, uri)?.let { decodeSampled(it, sizePx) }?.let { return@runCatching it }
-                runCatching { embeddedCover(context, uri, sizePx) }.getOrNull()?.let { return@runCatching it }
-                LocalCovers.find(context, uri)?.let { decodeSampled(it, sizePx) }?.let { return@runCatching it }
-            }
+            if (isAudio(uri)) coverBytes(context, uri)?.let { decodeSampled(it, sizePx) }?.let { return@runCatching it }
+            platformThumbnail(context, uri, sizePx)
+        }.getOrNull()
+
+    /**
+     * The picture a song file shows, still encoded: a cover picked in Flow wins (fork), then the one
+     * embedded in the file, then one [LocalCovers] finds. Null when the song has none of them.
+     */
+    internal fun coverBytes(
+        context: Context,
+        uri: Uri,
+    ): ByteArray? =
+        runCatching { PickedCovers.find(context, uri) }.getOrNull()
+            ?: runCatching { embeddedPicture(context, uri) }.getOrNull()
+            ?: runCatching { LocalCovers.find(context, uri) }.getOrNull()
+
+    /** The platform's own thumbnail at [sizePx]; before Android 10 a picture or frame read from the file. */
+    internal fun platformThumbnail(
+        context: Context,
+        uri: Uri,
+        sizePx: Int,
+    ): Bitmap? =
+        runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 context.contentResolver.loadThumbnail(uri, Size(sizePx, sizePx), null)
             } else {
@@ -42,22 +59,19 @@ object MediaStoreThumbnails {
             }
         }.getOrNull()
 
-    private fun isAudio(uri: Uri): Boolean = uri.path?.contains(AUDIO_MEDIA_PATH) == true
+    internal fun isAudio(uri: Uri): Boolean = uri.path?.contains(AUDIO_MEDIA_PATH) == true
 
-    private fun embeddedCover(
+    private fun embeddedPicture(
         context: Context,
         uri: Uri,
-        sizePx: Int,
-    ): Bitmap? {
+    ): ByteArray? {
         val retriever = MediaMetadataRetriever()
-        val picture =
-            try {
-                retriever.setDataSource(context, uri)
-                retriever.embeddedPicture
-            } finally {
-                retriever.release()
-            } ?: return null
-        return decodeSampled(picture, sizePx)
+        return try {
+            retriever.setDataSource(context, uri)
+            retriever.embeddedPicture
+        } finally {
+            retriever.release()
+        }
     }
 
     private fun decodeSampled(

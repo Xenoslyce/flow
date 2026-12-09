@@ -1,6 +1,7 @@
 package io.github.aedev.flow.ui.screens.library
 
 import com.google.common.truth.Truth.assertThat
+import io.github.aedev.flow.data.localmedia.LocalArtwork
 import io.github.aedev.flow.data.localmedia.LocalMediaItem
 import io.github.aedev.flow.data.localmedia.LocalMediaSettings
 import io.github.aedev.flow.data.music.DownloadedTrack
@@ -96,5 +97,42 @@ class LocalMusicEntriesTest {
             )
 
         assertThat(shown.map { it.id }).containsExactly("v1")
+    }
+
+    @Test
+    fun `the row count matches the unfiltered rows for every source`() {
+        val device = listOf(song(1, "Local", fileName = "Device.m4a"), song(2, "Other"), song(3, "Second"))
+        val downloads =
+            listOf(
+                download("v1", "Flow song", "Local.m4a"),
+                download("v1", "Flow song", "Local.m4a"),
+                download("v2", "Second", "Second.m4a"),
+            )
+
+        LocalMusicSource.entries.forEach { source ->
+            val count = musicEntryCount(device, downloads, LocalMediaSettings(minAudioSeconds = 0), source)
+
+            assertThat(count).isEqualTo(entries(source, device, downloads).size)
+        }
+    }
+
+    @Test
+    fun `device rows load the library's artwork and downloads keep their own`() {
+        val art = LocalArtwork("album:album", listOf("content://media/external/audio/media/1"))
+        val built =
+            buildMusicEntries(
+                device = listOf(song(1, "Local", fileName = "Device.m4a")),
+                downloads = listOf(download("v1", "Flow song", "Local.m4a")),
+                settings = LocalMediaSettings(minAudioSeconds = 0),
+                source = LocalMusicSource.MIXED,
+                filters = LocalFilters(),
+                playback = LocalPlayback(),
+                likedIds = emptySet(),
+                nowMs = 100,
+            ) { art }
+
+        assertThat(built.single { it.localItem != null }.artwork).isEqualTo(art)
+        val downloaded = built.single { it.localItem == null }
+        assertThat(downloaded.artwork).isEqualTo(downloaded.artworkUri)
     }
 }

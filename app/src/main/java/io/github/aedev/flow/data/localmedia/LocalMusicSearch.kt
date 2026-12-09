@@ -1,5 +1,6 @@
 package io.github.aedev.flow.data.localmedia
 
+import androidx.compose.runtime.Immutable
 import io.github.aedev.flow.utils.foldForSearch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -31,6 +32,7 @@ enum class LocalSearchGroup(
 }
 
 /** Grouped local results, ranked in full, in the order the search surface renders them. */
+@Immutable
 data class LocalMusicSearchResults(
     val query: String,
     val topResult: LocalSearchTopResult?,
@@ -65,6 +67,7 @@ data class LocalMusicSearchResults(
 enum class LocalSearchPhase { IDLE, LOADING, EMPTY, POPULATED, ERROR }
 
 /** The latest finished search: the query it answered and its results; null results while none has finished. */
+@Immutable
 data class LocalSearchState(
     val query: String = "",
     val results: LocalMusicSearchResults? = null,

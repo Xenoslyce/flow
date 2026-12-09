@@ -42,6 +42,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.localmedia.AUDIO_MEDIA_PATH
+import io.github.aedev.flow.data.localmedia.LOCAL_ARTWORK_KEY_PREFIX
+import io.github.aedev.flow.data.localmedia.LocalArtworkFetcher
 import io.github.aedev.flow.data.localmedia.LocalMediaItem
 import io.github.aedev.flow.data.localmedia.covers.CoverArtClient
 import io.github.aedev.flow.data.localmedia.covers.CoverCandidate
@@ -142,8 +144,13 @@ class LocalCoverSearchViewModel
 
         /** Songs' artwork is drawn from memory once loaded; dropping it makes every song look again. */
         private fun forgetShownArtwork() {
+            LocalArtworkFetcher.forgetMisses()
             val cache = SingletonImageLoader.get(context).memoryCache ?: return
-            cache.keys.filter { it.key.startsWith("content://media/") && AUDIO_MEDIA_PATH in it.key }.forEach(cache::remove)
+            cache.keys
+                .filter {
+                    (it.key.startsWith("content://media/") && AUDIO_MEDIA_PATH in it.key) ||
+                        it.key.startsWith(LOCAL_ARTWORK_KEY_PREFIX)
+                }.forEach(cache::remove)
         }
     }
 

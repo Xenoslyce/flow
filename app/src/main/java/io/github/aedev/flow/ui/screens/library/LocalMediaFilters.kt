@@ -1,6 +1,7 @@
 package io.github.aedev.flow.ui.screens.library
 
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Immutable
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.localmedia.LocalMediaItem
 import io.github.aedev.flow.data.localmedia.LocalTrackOrder
@@ -145,6 +146,7 @@ fun List<LocalMediaItem>.applyLocalFilters(
 }
 
 /** A folder of files, with the newest one as its cover. */
+@Immutable
 data class LocalFolder(
     val id: String,
     val name: String,

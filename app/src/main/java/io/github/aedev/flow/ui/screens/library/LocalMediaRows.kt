@@ -123,7 +123,7 @@ internal fun LocalMusicRow(
             }
         },
     ) {
-        ArtworkThumbnail(thumbnailUrl = entry.artworkUri, placeholder = Icons.Outlined.MusicNote)
+        ArtworkThumbnail(artwork = entry.artwork, placeholder = Icons.Outlined.MusicNote)
     }
 }
 

@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -60,6 +61,20 @@ data class LocalMediaSelection(
     val openAlbumKey: String? = null,
     val openGenreKey: String? = null,
 )
+
+/** This selection as the built state needs it: a music query is searched on its own, so it is left out. */
+internal fun LocalMediaSelection.withoutMusicQuery(): LocalMediaSelection =
+    if (kind == MediaKind.Music && filters.query.isNotEmpty()) copy(filters = filters.copy(query = "")) else this
+
+/**
+ * This state with the music query the viewer typed, which [LocalMediaViewModel.uiState] leaves out.
+ * A search covers every folder, so the folder list steps aside while one is typed.
+ */
+internal fun LocalMediaUiState.withMusicQuery(chosen: LocalMediaSelection): LocalMediaUiState {
+    val query = chosen.filters.query
+    if (selection.kind != MediaKind.Music || chosen.kind != MediaKind.Music || selection.filters.query == query) return this
+    return copy(selection = selection.copy(filters = selection.filters.copy(query = query)), listsFolders = listsFolders && query.isBlank())
+}
 
 data class LocalMediaUiState(
     val isLoading: Boolean = true,
@@ -118,8 +133,11 @@ class LocalMediaViewModel
 
         private val musicLibraries = MusicLibraryMemo()
 
+        /** The selection the state is built from: a music query is searched apart, so typing doesn't rebuild it. */
+        private val builtSelection = selection.map(LocalMediaSelection::withoutMusicQuery).distinctUntilChanged()
+
         val uiState: StateFlow<LocalMediaUiState> =
-            combine(sources, preferences.settings, playback, selection) { (library, tracks, liked), settings, played, chosen ->
+            combine(sources, preferences.settings, playback, builtSelection) { (library, tracks, liked), settings, played, chosen ->
                 buildState(library, settings, played, chosen, stateClockMs(), tracks, liked) { music ->
                     musicLibraries.of(library, tracks, settings) { LocalMusicLibrary.fromItems(music, settings.pinnedArtistNames) }
                 }
@@ -130,10 +148,17 @@ class LocalMediaViewModel
         val searchState: StateFlow<LocalSearchState> =
             localSearchStates(
                 libraries = uiState.map { it.musicLibrary },
-                queries = selection.map { it.filters.query },
+                queries = selection.map { if (it.kind == MediaKind.Music) it.filters.query else "" },
                 debounceMs = SUGGESTION_DEBOUNCE_MS,
             ).flowOn(Dispatchers.Default)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SHARING_TIMEOUT_MS), LocalSearchState())
+
+        /**
+         * What the viewer has chosen, as typed. The music query is left out of [uiState], which the
+         * grouped search answers instead, so typing never rebuilds the whole state; the screen reads
+         * the query from here.
+         */
+        val chosen: StateFlow<LocalMediaSelection> = selection.asStateFlow()
 
         val isRefreshing: StateFlow<Boolean> = repository.refreshing
 
@@ -237,24 +262,21 @@ internal fun buildState(
     val source = openFolder?.items ?: deviceMusic
     val filters = selection.filters.forFolder(musicFolder = openFolder != null && selection.kind == MediaKind.Music)
     val musicDevice = if (selection.musicSource == LocalMusicSource.DEVICE) source else deviceMusic
-    val musicEntries =
-        if (selection.kind == MediaKind.Music) {
-            buildMusicEntries(musicDevice, downloads, settings, selection.musicSource, filters, playback, likedIds, nowMs)
-        } else {
-            emptyList()
-        }
-    val musicTotal =
-        if (selection.kind == MediaKind.Music) {
-            buildMusicEntries(musicDevice, downloads, settings, selection.musicSource, LocalFilters(), playback, likedIds, nowMs).size
-        } else {
-            0
-        }
     val musicLibrary =
         if (selection.kind == MediaKind.Music) {
             musicLibraryOf(deviceMusic)
         } else {
             LocalMusicLibrary.Empty
         }
+    val musicEntries =
+        if (selection.kind == MediaKind.Music) {
+            buildMusicEntries(musicDevice, downloads, settings, selection.musicSource, filters, playback, likedIds, nowMs) { item ->
+                musicLibrary.artworkOf(item.id)
+            }
+        } else {
+            emptyList()
+        }
+    val musicTotal = if (selection.kind == MediaKind.Music) musicEntryCount(musicDevice, downloads, settings, selection.musicSource) else 0
     return LocalMediaUiState(
         isLoading = false,
         failed = library.failed,

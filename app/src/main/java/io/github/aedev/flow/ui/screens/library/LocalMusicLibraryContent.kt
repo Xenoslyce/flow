@@ -240,7 +240,7 @@ private fun LazyGridScope.localSongItems(
             onClick = { actions.onPlaySongs(songs, index, false) },
             onLongClick = { actions.onLongClick(song) },
             modifier = Modifier.padding(horizontal = 16.dp),
-            thumbnail = { ArtworkThumbnail(thumbnailUrl = song.artworkUri, placeholder = Icons.Outlined.MusicNote) },
+            thumbnail = { ArtworkThumbnail(artwork = song.artwork, placeholder = Icons.Outlined.MusicNote) },
         )
     }
 }
@@ -264,7 +264,7 @@ private fun LazyGridScope.albumSongItems(
             onClick = { actions.onPlaySongs(songs, index, false) },
             onLongClick = { actions.onLongClick(song) },
             modifier = Modifier.padding(horizontal = 16.dp),
-            thumbnail = { ArtworkThumbnail(thumbnailUrl = song.artworkUri, placeholder = Icons.Outlined.MusicNote) },
+            thumbnail = { ArtworkThumbnail(artwork = song.artwork, placeholder = Icons.Outlined.MusicNote) },
         )
     }
     fullSpan("album_total") {
@@ -281,7 +281,7 @@ private fun LazyGridScope.albumSongItems(
 private fun ArtistHeader(artist: LocalArtist) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         ArtworkThumbnail(
-            thumbnailUrl = artist.artworkUri,
+            artwork = artist.artwork,
             shape = CircleShape,
             modifier = Modifier.size(72.dp),
             placeholder = Icons.Outlined.MusicNote,
@@ -305,7 +305,7 @@ private fun ArtistHeader(artist: LocalArtist) {
 private fun AlbumHeader(album: LocalAlbum) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         ArtworkThumbnail(
-            thumbnailUrl = album.artworkUri,
+            artwork = album.artwork,
             modifier = Modifier.size(72.dp),
             placeholder = Icons.Outlined.MusicNote,
         )
@@ -348,7 +348,7 @@ private fun ArtistRow(
         modifier = modifier.padding(horizontal = 16.dp),
         thumbnail = {
             ArtworkThumbnail(
-                thumbnailUrl = artist.artworkUri,
+                artwork = artist.artwork,
                 shape = CircleShape,
                 placeholder = Icons.Outlined.MusicNote,
             )
@@ -374,7 +374,7 @@ private fun AlbumRow(
         titleMaxLines = 1,
         onClick = onClick,
         modifier = modifier.padding(horizontal = 16.dp),
-        thumbnail = { ArtworkThumbnail(thumbnailUrl = album.artworkUri, placeholder = Icons.Outlined.MusicNote) },
+        thumbnail = { ArtworkThumbnail(artwork = album.artwork, placeholder = Icons.Outlined.MusicNote) },
     )
 }
 

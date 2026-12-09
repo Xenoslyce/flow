@@ -44,7 +44,6 @@ import io.github.aedev.flow.data.localmedia.LocalSearchPhase
 import io.github.aedev.flow.data.localmedia.LocalSearchState
 import io.github.aedev.flow.data.localmedia.LocalSearchTopResult
 import io.github.aedev.flow.data.localmedia.LocalSong
-import io.github.aedev.flow.data.localmedia.toMusicTrack
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.ui.components.layout.flowBottomContentPadding
 import io.github.aedev.flow.ui.components.shared.ArtworkThumbnail
@@ -308,7 +307,7 @@ private fun LocalArtistRow(
         modifier = Modifier.padding(horizontal = RowPadding),
         thumbnail = {
             ArtworkThumbnail(
-                thumbnailUrl = artist.artworkUri,
+                artwork = artist.artwork,
                 shape = CircleShape,
                 modifier = Modifier.size(ListThumbnailSize),
                 placeholder = Icons.Outlined.Person,
@@ -330,7 +329,7 @@ private fun LocalAlbumRow(
         titleMaxLines = 1,
         onClick = { onOpenAlbum(album.key) },
         modifier = Modifier.padding(horizontal = RowPadding),
-        thumbnail = { ArtworkThumbnail(thumbnailUrl = album.artworkUri, placeholder = Icons.Outlined.Album) },
+        thumbnail = { ArtworkThumbnail(artwork = album.artwork, placeholder = Icons.Outlined.Album) },
     )
 }
 
@@ -383,12 +382,12 @@ private fun LocalSongRow(
         supportingColor = MaterialTheme.colorScheme.onSurfaceVariant,
         titleMaxLines = 1,
         onClick = {
-            val queue = songs.map { it.item.toMusicTrack() }
+            val queue = songs.map(LocalSong::track)
             onTrackPlay(queue[index], queue, sourceName)
         },
-        onLongClick = { onLongPressTrack(song.item.toMusicTrack()) },
+        onLongClick = { onLongPressTrack(song.track) },
         modifier = Modifier.padding(horizontal = RowPadding),
-        thumbnail = { ArtworkThumbnail(thumbnailUrl = song.artworkUri, placeholder = Icons.Outlined.MusicNote) },
+        thumbnail = { ArtworkThumbnail(artwork = song.artwork, placeholder = Icons.Outlined.MusicNote) },
     )
 }
 

@@ -1,5 +1,7 @@
 package io.github.aedev.flow.ui.screens.library
 
+import androidx.compose.runtime.Immutable
+import io.github.aedev.flow.data.localmedia.LocalArtwork
 import io.github.aedev.flow.data.localmedia.LocalMediaItem
 import io.github.aedev.flow.data.localmedia.LocalMediaSettings
 import io.github.aedev.flow.data.localmedia.LocalSong
@@ -18,6 +20,7 @@ enum class LocalMusicSource { DEVICE, DOWNLOADS, MIXED }
  * A song row on the music tab, whichever side it came from. A device file keeps its
  * [LocalMediaItem] for deleting, hiding and sharing; a Flow download has only its stored track.
  */
+@Immutable
 data class LocalMusicEntry(
     val id: String,
     val track: MusicTrack,
@@ -33,6 +36,8 @@ data class LocalMusicEntry(
     val trackNumber: Int,
     val localItem: LocalMediaItem?,
     val liked: Boolean,
+    /** What the row's cover loads: a device song's album artwork where the library knows it, else [artworkUri]. */
+    val artwork: Any? = artworkUri,
 ) {
     val isDownload: Boolean get() = localItem == null
 
@@ -51,8 +56,9 @@ internal fun buildMusicEntries(
     playback: LocalPlayback,
     likedIds: Set<String>,
     nowMs: Long,
+    artworkOf: (LocalMediaItem) -> LocalArtwork? = { null },
 ): List<LocalMusicEntry> {
-    val onDevice = visibleDeviceMusic(device, downloads, settings).map { it.toEntry(it.mediaId in likedIds) }
+    val onDevice = visibleDeviceMusic(device, downloads, settings).map { it.toEntry(it.mediaId in likedIds, artworkOf(it)) }
     val flowDownloads = downloads.distinctBy { it.track.videoId }.map { it.toEntry(it.track.videoId in likedIds) }
     val entries =
         when (source) {
@@ -70,6 +76,18 @@ internal fun buildMusicEntries(
                 entry.localItem?.let { it.watchState(playback, nowMs) in setOf(WatchState.NEW, WatchState.UNWATCHED) } ?: true
         }.sortedWith(entryOrder(filters.sort, playback))
         .toList()
+}
+
+/** How many songs [buildMusicEntries] lists with no filter, counted without building the rows. */
+internal fun musicEntryCount(
+    device: List<LocalMediaItem>,
+    downloads: List<DownloadedTrack>,
+    settings: LocalMediaSettings,
+    source: LocalMusicSource,
+): Int {
+    val onDevice = if (source == LocalMusicSource.DOWNLOADS) 0 else visibleDeviceMusic(device, downloads, settings).size
+    val flowDownloads = if (source == LocalMusicSource.DEVICE) 0 else downloads.distinctBy { it.track.videoId }.size
+    return onDevice + flowDownloads
 }
 
 /** Device songs the viewer can see, with Flow's own downloaded files (and hidden folders) left out. */
@@ -120,7 +138,10 @@ private fun entryOrder(
         }
     }
 
-private fun LocalMediaItem.toEntry(liked: Boolean): LocalMusicEntry {
+private fun LocalMediaItem.toEntry(
+    liked: Boolean,
+    artwork: LocalArtwork?,
+): LocalMusicEntry {
     val song = LocalSong(this, localSongMetadata(this))
     return LocalMusicEntry(
         id = mediaId,
@@ -137,6 +158,7 @@ private fun LocalMediaItem.toEntry(liked: Boolean): LocalMusicEntry {
         trackNumber = song.discNumber * 1_000 + song.trackNumber,
         localItem = this,
         liked = liked,
+        artwork = artwork ?: artworkUri,
     )
 }
 

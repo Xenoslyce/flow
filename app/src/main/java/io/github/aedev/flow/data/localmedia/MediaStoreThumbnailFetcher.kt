@@ -9,11 +9,10 @@ import coil3.fetch.FetchResult
 import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
 import coil3.request.Options
+import coil3.size.pxOrElse
 import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.withContext
 import java.io.IOException
-
-private const val ARTWORK_SIZE_PX = 512
 
 /**
  * Loads a song file's artwork through [MediaStoreThumbnails], so `AsyncImage(model = songUri)` shows
@@ -22,10 +21,14 @@ private const val ARTWORK_SIZE_PX = 512
 class MediaStoreThumbnailFetcher(
     private val context: Context,
     private val uri: android.net.Uri,
+    private val options: Options,
 ) : Fetcher {
     override suspend fun fetch(): FetchResult =
         withContext(PerformanceDispatcher.mediaRetriever) {
-            val bitmap = MediaStoreThumbnails.load(context, uri, ARTWORK_SIZE_PX) ?: throw IOException("No artwork for $uri")
+            // The drawn size, capped at the screen, instead of 512 px for every row and player alike.
+            val cap = artworkCapPx(context)
+            val size = localArtworkTargetPx(options.size.width.pxOrElse { cap }, options.size.height.pxOrElse { cap }, cap)
+            val bitmap = MediaStoreThumbnails.load(context, uri, size) ?: throw IOException("No artwork for $uri")
             ImageFetchResult(image = bitmap.asImage(), isSampled = true, dataSource = DataSource.DISK)
         }
 
@@ -38,7 +41,7 @@ class MediaStoreThumbnailFetcher(
             imageLoader: ImageLoader,
         ): Fetcher? {
             if (data.scheme != "content" || data.authority != "media" || data.path?.contains(AUDIO_MEDIA_PATH) != true) return null
-            return MediaStoreThumbnailFetcher(context.applicationContext, android.net.Uri.parse(data.toString()))
+            return MediaStoreThumbnailFetcher(context.applicationContext, android.net.Uri.parse(data.toString()), options)
         }
     }
 }

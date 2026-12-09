@@ -20,6 +20,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.github.aedev.flow.BuildConfig
 import io.github.aedev.flow.data.images.DrawnSizeImageInterceptor
+import io.github.aedev.flow.data.localmedia.LocalArtworkFetcher
+import io.github.aedev.flow.data.localmedia.LocalArtworkKeyer
 import io.github.aedev.flow.data.localmedia.MediaRetrieverDecoderFactory
 import io.github.aedev.flow.data.localmedia.MediaStoreThumbnailFetcher
 import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
@@ -62,6 +64,9 @@ object AppModule {
                 add(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) AnimatedImageDecoder.Factory() else GifDecoder.Factory())
                 add(MediaRetrieverDecoderFactory(VideoFrameDecoder.Factory()))
                 add(MediaStoreThumbnailFetcher.Factory(context))
+                // Fork: device covers keyed by album, read once and decoded at the drawn size.
+                add(LocalArtworkKeyer())
+                add(LocalArtworkFetcher.Factory(context))
             }.memoryCache {
                 MemoryCache
                     .Builder()

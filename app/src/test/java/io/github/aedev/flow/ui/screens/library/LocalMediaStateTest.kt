@@ -79,4 +79,27 @@ class LocalMediaStateTest {
         assertThat(state.items).isEmpty()
         assertThat(state.totalCount).isEqualTo(0)
     }
+
+    @Test
+    fun `a music query stays out of the built selection and comes back for the screen`() {
+        val typed = LocalMediaSelection(kind = MediaKind.Music, view = LocalView.FOLDERS, filters = LocalFilters(query = "abba"))
+
+        val built = typed.withoutMusicQuery()
+        val state = LocalMediaUiState(selection = built, listsFolders = true)
+        val shown = state.withMusicQuery(typed)
+
+        assertThat(built).isEqualTo(typed.copy(filters = LocalFilters()))
+        assertThat(shown.selection).isEqualTo(typed)
+        assertThat(shown.listsFolders).isFalse()
+        assertThat(state.withMusicQuery(built)).isSameInstanceAs(state)
+    }
+
+    @Test
+    fun `a videos query is still built into the state`() {
+        val typed = LocalMediaSelection(kind = MediaKind.Videos, filters = LocalFilters(query = "beach"))
+        val state = LocalMediaUiState(selection = typed)
+
+        assertThat(typed.withoutMusicQuery()).isSameInstanceAs(typed)
+        assertThat(state.withMusicQuery(typed)).isSameInstanceAs(state)
+    }
 }

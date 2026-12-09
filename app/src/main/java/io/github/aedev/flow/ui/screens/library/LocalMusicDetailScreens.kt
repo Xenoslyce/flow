@@ -20,7 +20,6 @@ import io.github.aedev.flow.data.localmedia.LocalListKeys
 import io.github.aedev.flow.data.localmedia.LocalListSection
 import io.github.aedev.flow.data.localmedia.LocalRowType
 import io.github.aedev.flow.data.localmedia.LocalSong
-import io.github.aedev.flow.data.localmedia.toMusicTrack
 import io.github.aedev.flow.ui.components.layout.flowBottomContentPadding
 import io.github.aedev.flow.ui.components.layout.topbar.FlowTopBar
 import io.github.aedev.flow.ui.components.shared.FlowNavRow
@@ -108,4 +107,4 @@ internal data class LocalPlayRequest(
 )
 
 /** The device tracks of a play request, for the shared music player. */
-internal fun LocalPlayRequest.tracks(): List<io.github.aedev.flow.data.music.model.MusicTrack> = songs.map { it.item.toMusicTrack() }
+internal fun LocalPlayRequest.tracks(): List<io.github.aedev.flow.data.music.model.MusicTrack> = songs.map(LocalSong::track)
