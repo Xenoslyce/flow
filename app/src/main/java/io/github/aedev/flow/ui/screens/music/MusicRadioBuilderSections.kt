@@ -39,7 +39,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,7 +83,7 @@ internal fun SeedContent(
     modifier: Modifier = Modifier,
 ) {
     val look = rememberMiniPlayerLook()
-    val shape = remember(look) { look.gridCoverShape.coverPolygon().toShape() }
+    val shape = look.gridCoverShape.coverPolygon().toShape()
     val full = Modifier.fillMaxWidth()
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
