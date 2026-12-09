@@ -20,6 +20,8 @@ data class DownloadTags(
     val albumArtist: String? = null,
     val trackNumber: Int? = null,
     val trackTotal: Int? = null,
+    val discNumber: Int? = null,
+    val genre: String? = null,
     val playlistId: String? = null,
     val releaseDate: String? = null,
     val description: String? = null,
@@ -31,7 +33,7 @@ data class DownloadTags(
     val chapters: List<DownloadChapter> = emptyList(),
 ) {
     companion object {
-        const val SCHEMA_VERSION = 1
+        const val SCHEMA_VERSION = 2
     }
 }
 

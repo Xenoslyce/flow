@@ -24,6 +24,8 @@ internal object IlstAtoms {
         atoms.writeText(copyrightType("alb"), tags.album)
         atoms.writeText(type("aART"), tags.albumArtist)
         tags.trackNumber?.takeIf { it > 0 }?.let { atoms.write(trackNumberAtom(it, tags.trackTotal ?: 0)) }
+        tags.discNumber?.takeIf { it > 0 }?.let { atoms.write(discNumberAtom(it)) }
+        atoms.writeText(copyrightType("gen"), tags.genre)
         atoms.writeText(copyrightType("day"), tags.releaseDate)
         atoms.writeText(copyrightType("cmt"), tags.sourceUrl)
         atoms.writeText(type("desc"), tags.description?.let { FlowTagFields.truncate(it, FlowTagFields.DESCRIPTION_MAX_CHARS) })
@@ -93,6 +95,18 @@ internal object IlstAtoms {
                 .putShort(0)
                 .array()
         return box(type("trkn"), dataAtom(DATA_TYPE_IMPLICIT, payload))
+    }
+
+    private fun discNumberAtom(number: Int): ByteArray {
+        val payload =
+            ByteBuffer
+                .allocate(8)
+                .putShort(0)
+                .putShort(number.coerceAtMost(0xFFFF).toShort())
+                .putShort(0)
+                .putShort(0)
+                .array()
+        return box(type("disk"), dataAtom(DATA_TYPE_IMPLICIT, payload))
     }
 
     private fun coverAtom(bytes: ByteArray): ByteArray? {

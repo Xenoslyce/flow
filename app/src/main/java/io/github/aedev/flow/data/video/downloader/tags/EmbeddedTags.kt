@@ -21,6 +21,12 @@ class EmbeddedTags(
     val artist: String?,
     val album: String?,
     val cover: ByteArray?,
+    val albumArtist: String? = null,
+    val trackNumber: Int? = null,
+    val trackTotal: Int? = null,
+    val discNumber: Int? = null,
+    val genre: String? = null,
+    val releaseDate: String? = null,
     /** The description Flow wrote, or a Vorbis `DESCRIPTION`; MP4 `desc` needs [Mp4TextAtoms]. */
     val description: String? = null,
     /** `©cmt`, ID3 `COMM` or a Vorbis `COMMENT`; yt-dlp puts the watch URL here by default. */
@@ -40,6 +46,12 @@ class EmbeddedTags(
             artist = this.artist ?: artist,
             album = this.album ?: album,
             cover = this.cover ?: cover,
+            albumArtist = albumArtist,
+            trackNumber = trackNumber,
+            trackTotal = trackTotal,
+            discNumber = discNumber,
+            genre = genre,
+            releaseDate = releaseDate,
             description = description,
             comment = comment,
             lyrics = lyrics,
@@ -47,7 +59,10 @@ class EmbeddedTags(
 
     companion object {
         /** Folds Media3 metadata entries (every track's, in any order) into one result. */
-        fun fromEntries(entries: List<Metadata.Entry>): EmbeddedTags {
+        fun fromEntries(
+            entries: List<Metadata.Entry>,
+            readCover: Boolean = true,
+        ): EmbeddedTags {
             val fields = linkedMapOf<String, String>()
             val frames = linkedMapOf<String, String>()
             var comment: String? = null
@@ -85,12 +100,23 @@ class EmbeddedTags(
             val title = frames[FRAME_TITLE] ?: fields[FlowTagFields.TITLE]
             if (title != null) fields.putIfAbsent(FlowTagFields.TITLE, title)
             val flow = FlowTagFields.decode(fields)?.fillFromFrames(frames, comment)
+            val trackNumbers =
+                frames[FRAME_TRACK]
+                    ?.split('/')
+                    ?.map { part -> part.trim().toIntOrNull()?.takeIf { it > 0 } }
+                    .orEmpty()
             return EmbeddedTags(
                 flow = flow,
                 title = title,
                 artist = frames[FRAME_ARTIST] ?: flow?.displayArtist(),
                 album = frames[FRAME_ALBUM] ?: flow?.album,
-                cover = entries.coverPicture(),
+                cover = if (readCover) entries.coverPicture() else null,
+                albumArtist = flow?.albumArtist ?: frames[FRAME_ALBUM_ARTIST],
+                trackNumber = flow?.trackNumber ?: trackNumbers.firstOrNull(),
+                trackTotal = flow?.trackTotal ?: trackNumbers.getOrNull(1),
+                discNumber = flow?.discNumber ?: frames[FRAME_DISC]?.substringBefore('/')?.trim()?.toIntOrNull(),
+                genre = flow?.genre ?: frames[FRAME_GENRE],
+                releaseDate = flow?.releaseDate ?: frames[FRAME_DATE],
                 description = (flow?.description ?: vorbis[VORBIS_DESCRIPTION])?.takeIf(String::isNotBlank),
                 comment = (comment ?: vorbis[VORBIS_COMMENT])?.takeIf(String::isNotBlank),
                 lyrics =
@@ -110,6 +136,8 @@ class EmbeddedTags(
                 albumArtist = albumArtist ?: frames[FRAME_ALBUM_ARTIST],
                 trackNumber = trackNumber ?: track?.getOrNull(0),
                 trackTotal = trackTotal ?: track?.getOrNull(1),
+                discNumber = discNumber ?: frames[FRAME_DISC]?.substringBefore('/')?.trim()?.toIntOrNull(),
+                genre = genre ?: frames[FRAME_GENRE],
                 releaseDate = releaseDate ?: frames[FRAME_DATE],
                 sourceUrl = sourceUrl ?: comment,
                 lyrics = lyrics ?: frames[FRAME_LYRICS],
@@ -121,6 +149,8 @@ class EmbeddedTags(
         private const val FRAME_ALBUM = "TALB"
         private const val FRAME_ALBUM_ARTIST = "TPE2"
         private const val FRAME_TRACK = "TRCK"
+        private const val FRAME_DISC = "TPOS"
+        private const val FRAME_GENRE = "TCON"
         private const val FRAME_DATE = "TDRC"
         private const val FRAME_LYRICS = "USLT"
         private const val VORBIS_DESCRIPTION = "DESCRIPTION"

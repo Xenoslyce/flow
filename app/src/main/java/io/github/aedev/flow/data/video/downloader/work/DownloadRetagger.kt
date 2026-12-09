@@ -10,6 +10,7 @@ import io.github.aedev.flow.data.local.entity.DownloadItemStatus
 import io.github.aedev.flow.data.local.entity.DownloadWithItems
 import io.github.aedev.flow.data.video.downloader.tags.CoverArtLoader
 import io.github.aedev.flow.data.video.downloader.tags.DownloadKind
+import io.github.aedev.flow.data.video.downloader.tags.DownloadSidecar
 import io.github.aedev.flow.data.video.downloader.tags.DownloadTagReader
 import io.github.aedev.flow.data.video.downloader.tags.DownloadTags
 import io.github.aedev.flow.data.video.downloader.tags.Mp4TagWriter
@@ -102,6 +103,16 @@ class DownloadRetagger
             cover: ByteArray?,
         ): Boolean =
             withContext(Dispatchers.IO) {
+                if (!DownloadSidecar.isEmbeddable(file)) {
+                    try {
+                        DownloadSidecar.write(file, tags, cover)
+                        MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), null, null)
+                        return@withContext true
+                    } catch (e: IOException) {
+                        Log.w(TAG, "${row.download.videoId}: sidecar not written", e)
+                        return@withContext false
+                    }
+                }
                 val copy = File(file.parentFile, ".${file.name}$COPY_SUFFIX")
                 try {
                     if ((file.parentFile?.usableSpace ?: 0L) < file.length() * 2) return@withContext false
@@ -131,16 +142,14 @@ class DownloadRetagger
             const val TAG = "DownloadRetagger"
             private const val COPY_SUFFIX = ".retag"
             private const val RECOVERED_PREFIX = "recovered_"
-            private val TAGGABLE = setOf("mp4", "m4a")
 
-            /** A finished download from before tags, under a real video id, saved as one MP4 or M4A file the app owns. */
+            /** A finished download from before tags, under a real video id, saved as one file the app owns. */
             fun isCandidate(row: DownloadWithItems): Boolean {
                 val item = row.items.singleOrNull() ?: return false
                 return row.overallStatus == DownloadItemStatus.COMPLETED &&
                     row.download.requestJson == null &&
                     !row.download.videoId.startsWith(RECOVERED_PREFIX) &&
-                    !DownloadFiles.isDocument(item.filePath) &&
-                    item.filePath.substringAfterLast('.', "").lowercase() in TAGGABLE
+                    !DownloadFiles.isDocument(item.filePath)
             }
         }
     }

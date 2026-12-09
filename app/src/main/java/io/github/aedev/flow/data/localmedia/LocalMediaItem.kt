@@ -26,6 +26,13 @@ data class LocalMediaItem(
     val path: String = "",
     val artist: String = "",
     val album: String = "",
+    /** Album artist from the file's tags; empty when it has none. */
+    val albumArtist: String = "",
+    val genre: String = "",
+    val year: Int? = null,
+    val trackNumber: Int = 0,
+    val trackTotal: Int = 0,
+    val discNumber: Int = 0,
     val artworkUri: String? = null,
     /** Fork: MediaStore's track number, disc × 1000 + track (1005 is disc 1, track 5); 0 when untagged. */
     val track: Int = 0,
@@ -35,7 +42,9 @@ data class LocalMediaItem(
     val isPortrait: Boolean get() = height > width && width > 0
 
     /** Everything a search looks through, folded once per read rather than on every keystroke. */
-    val searchText: String by lazy { listOf(title, fileName, folderName, artist, album).joinToString("\n").foldForSearch() }
+    val searchText: String by lazy {
+        listOf(title, fileName, folderName, artist, album, albumArtist, genre).joinToString("\n").foldForSearch()
+    }
 }
 
 /** Everything the device holds, or [failed] when MediaStore could not be read. */
@@ -58,12 +67,12 @@ fun LocalMediaItem.toVideo(): Video =
         uploadDate = "",
     )
 
-/** The file as the music player's track; a song without artist tags is credited to its folder. */
+/** The file as the music player's track, named by the same tag chain the library uses. */
 fun LocalMediaItem.toMusicTrack(): MusicTrack =
     MusicTrack(
         videoId = mediaId,
-        title = title,
-        artist = artist.ifBlank { folderName },
+        title = localSongTitle(this).title,
+        artist = artist.ifBlank { albumArtist },
         thumbnailUrl = artworkUri.orEmpty(),
         duration = (durationMs / MILLIS_PER_SECOND).toInt(),
         album = album,

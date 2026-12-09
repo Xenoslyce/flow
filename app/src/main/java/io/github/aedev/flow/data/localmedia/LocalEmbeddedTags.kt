@@ -1,14 +1,16 @@
 package io.github.aedev.flow.data.localmedia
 
+import android.content.ContentResolver
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.OptIn
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.aedev.flow.data.video.downloader.tags.DownloadSidecar
 import io.github.aedev.flow.data.video.downloader.tags.DownloadTagReader
+import io.github.aedev.flow.data.video.downloader.tags.EmbeddedTags
 import io.github.aedev.flow.data.video.downloader.tags.MatroskaTextTags
 import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.CancellationException
@@ -155,10 +157,40 @@ class LocalEmbeddedTags
             return library.copy(videos = library.videos.applied(), music = library.music.applied())
         }
 
+        /**
+         * The tags a download keeps beside a container Flow cannot tag. The sidecar wins when it
+         * carries a value, because it is the tag set Flow wrote and checked; the file fills the rest.
+         */
+        private fun sidecarOf(uri: Uri): EmbeddedText? {
+            val media =
+                when (uri.scheme) {
+                    ContentResolver.SCHEME_FILE -> uri.path?.let(::File)
+                    else -> null
+                } ?: return null
+            val tags = DownloadSidecar.read(media)?.flow ?: return null
+            return EmbeddedText(
+                title = tags.title,
+                artist =
+                    tags.artists
+                        .joinToString(", ")
+                        .ifBlank { tags.albumArtist.orEmpty() }
+                        .takeIf(String::isNotBlank),
+                album = tags.album,
+                albumArtist = tags.albumArtist,
+                trackNumber = tags.trackNumber,
+                trackTotal = tags.trackTotal,
+                discNumber = tags.discNumber,
+                genre = tags.genre,
+                year = tags.releaseDate?.take(4)?.toIntOrNull(),
+                fromSidecar = true,
+            )
+        }
+
         private suspend fun read(uri: Uri): EmbeddedText =
             withContext(PerformanceDispatcher.diskIO) {
                 try {
-                    readMatroska(uri) ?: readWithMedia3(uri)
+                    val embedded = readMatroska(uri) ?: readWithMedia3(uri)
+                    sidecarOf(uri)?.mergedUnder(embedded) ?: embedded
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -176,17 +208,23 @@ class LocalEmbeddedTags
                 title = embeddedField(tags[MatroskaTextTags.TITLE]),
                 artist = embeddedField(tags[MatroskaTextTags.ARTIST]),
                 album = embeddedField(tags[MatroskaTextTags.ALBUM]),
+                albumArtist = embeddedField(tags["ALBUMARTIST"]),
+                genre = embeddedField(tags["GENRE"]),
             )
         }
 
         private suspend fun readWithMedia3(uri: Uri): EmbeddedText {
-            val builder = MediaMetadata.Builder()
-            tagReader.entries(uri).forEach { it.populateMediaMetadata(builder) }
-            val metadata = builder.build()
+            val tags = EmbeddedTags.fromEntries(tagReader.entries(uri), readCover = false)
             return EmbeddedText(
-                title = embeddedField(metadata.title),
-                artist = embeddedField(metadata.artist),
-                album = embeddedField(metadata.albumTitle),
+                title = embeddedField(tags.title),
+                artist = embeddedField(tags.artist),
+                album = embeddedField(tags.album),
+                albumArtist = embeddedField(tags.albumArtist),
+                trackNumber = tags.trackNumber,
+                trackTotal = tags.trackTotal,
+                discNumber = tags.discNumber,
+                genre = embeddedField(tags.genre),
+                year = tags.releaseDate?.take(4)?.toIntOrNull(),
             )
         }
 
@@ -211,3 +249,18 @@ class LocalEmbeddedTags
     }
 
 private fun LocalLibrary.items(): List<LocalMediaItem> = videos + music
+
+/** [other] wins on every value it carries; the sidecar fills the rest. */
+private fun EmbeddedText.mergedUnder(other: EmbeddedText) =
+    EmbeddedText(
+        title = other.title ?: title,
+        artist = other.artist ?: artist,
+        album = other.album ?: album,
+        albumArtist = other.albumArtist ?: albumArtist,
+        trackNumber = other.trackNumber ?: trackNumber,
+        trackTotal = other.trackTotal ?: trackTotal,
+        discNumber = other.discNumber ?: discNumber,
+        genre = other.genre ?: genre,
+        year = other.year ?: year,
+        fromSidecar = true,
+    )

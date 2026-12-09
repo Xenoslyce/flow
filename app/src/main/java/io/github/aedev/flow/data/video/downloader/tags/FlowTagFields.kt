@@ -25,6 +25,8 @@ object FlowTagFields {
     const val ALBUM_ARTIST = "albumArtist"
     const val TRACK_NUMBER = "trackNumber"
     const val TRACK_TOTAL = "trackTotal"
+    const val DISC_NUMBER = "discNumber"
+    const val GENRE = "genre"
     const val PLAYLIST_ID = "playlistId"
     const val RELEASE_DATE = "releaseDate"
     const val DESCRIPTION = "description"
@@ -55,6 +57,8 @@ object FlowTagFields {
             putIfPresent(ALBUM_ARTIST, tags.albumArtist)
             putIfPresent(TRACK_NUMBER, tags.trackNumber?.toString())
             putIfPresent(TRACK_TOTAL, tags.trackTotal?.toString())
+            putIfPresent(DISC_NUMBER, tags.discNumber?.toString())
+            putIfPresent(GENRE, tags.genre)
             putIfPresent(PLAYLIST_ID, tags.playlistId)
             putIfPresent(RELEASE_DATE, tags.releaseDate)
             putIfPresent(DESCRIPTION, tags.description?.let { truncate(it, DESCRIPTION_MAX_CHARS) })
@@ -83,6 +87,8 @@ object FlowTagFields {
             albumArtist = fields[ALBUM_ARTIST],
             trackNumber = fields[TRACK_NUMBER]?.toIntOrNull(),
             trackTotal = fields[TRACK_TOTAL]?.toIntOrNull(),
+            discNumber = fields[DISC_NUMBER]?.toIntOrNull(),
+            genre = fields[GENRE],
             playlistId = fields[PLAYLIST_ID],
             releaseDate = fields[RELEASE_DATE],
             description = fields[DESCRIPTION],
