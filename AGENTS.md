@@ -85,7 +85,7 @@ Before writing any component, effect, animation, formatter, parser, scheduler, o
 | Need | Use | Do not hand-roll |
 | --- | --- | --- |
 | Any UI component | `androidx.compose.material3` 1.5.0-alpha26 (M3 Expressive) | Custom buttons, chips, sheets, FABs, carousels, progress indicators, search fields |
-| Motion | `MaterialTheme.motionScheme` specs | Bespoke `tween`/`spring` constants at call sites |
+| Motion | `MaterialTheme.motionScheme` specs (the player artwork morph is the documented exception, see Local library rule 19) | Bespoke `tween`/`spring` constants at call sites |
 | Shapes | `MaterialTheme.shapes`, `androidx.graphics.shapes` | Hand-drawn paths for standard shapes |
 | Haptics | `HapticFeedbackType` constants | `Vibrator` calls with hardcoded durations |
 | Pull to refresh | M3 `PullToRefreshBox` (already in use on 5 surfaces) | Custom drag-to-refresh |
@@ -230,7 +230,8 @@ hard constraints, not suggestions.
     regressions. Follow the existing player architecture rather than re-inventing player wiring.
 16. The Compose basics still apply everywhere: hoist state, `remember`/`derivedStateOf`/
     `rememberSaveable` used correctly, stable/immutable composable parameters, lazy containers
-    with stable `key`s for any large collection, no blocking I/O or DB/network on the main
+    with stable `key`s for any large collection (keys derived from entity identity, never display
+    text), no blocking I/O or DB/network on the main
     thread, structured concurrency with correct dispatchers and cancellation. When in doubt,
     check the official Compose performance docs and Media3 best practices before shipping.
 
@@ -304,6 +305,85 @@ and playback behavior.
 ## Strings — no hardcoded strings
 
 All user-facing strings MUST be declared in `app/src/main/res/values/strings.xml` and referenced via `stringResource(R.string.xxx)` (or `context.getString(...)` outside Compose) — never inline string literals in UI code. When adding a string, add it to `strings.xml` first, then reference it. Do not touch other locales' `strings.xml` files — only the default (English) resource file.
+
+## Local library — identity, provenance, and record state (fork domain)
+
+This fork adds a first-class local music library on top of Flow. It was built fast by several
+model passes, and every rule below exists because the shipped build broke it. Each rule states the
+prohibition first, then the regression that put it here.
+
+### Identity
+
+1. **Never compute identity inline.** Album key, artist key, credit list and channel class come from
+   pure functions in their own file, unit-tested without Android. A screen, row or ViewModel calls
+   them; it never rebuilds a key from strings. *Regression: 6964 songs resolved to 1079 albums
+   because each surface keyed albums its own way.*
+2. **Never key an album by its title alone, and never display the folder.** Album artist present:
+   (normalized album artist, normalized album). Absent with an album: (normalized album, normalized
+   folder path). No album: normalized folder path, shown as Unknown album. The folder only
+   disambiguates. *Regression: one album split into six rows, one per featured-artist string,
+   because no album-artist anchor existed.*
+3. **Never key a lazy-list row by display text.** A key is entity identity (song id, MediaStore id,
+   album key, artist key, index row id), plus type and position where two rows can share one
+   identity. Never a title, a name, a joined credit or a formatted subtitle, and never a literal
+   prefix bolted on to dodge a clash. *Regression: search crashed with `IllegalArgumentException`
+   on duplicate keys built from joined artist strings.*
+4. **Never fix a duplicate key with `distinctBy` in a composable.** A duplicate is a query bug: fix
+   it with `GROUP BY` or `DISTINCT` on the identity column where the list is built.
+5. **Never derive a position number by looking up display text.** A row's number is its list
+   position. *Regression: the liked list read 111 eleven times, then 112.*
+6. **Never join a multi-artist credit into one identity string.** A credit is an ordered list,
+   joined for display with the existing separator and exposed per name for identity, navigation and
+   tag writing. Split heuristics fire only on channel or record strings, never on a well-formed
+   single tag, a single initial or a numeral.
+7. **Never reorder words or remove a comma when normalizing.** *Regression: "Tyler, The Creator"
+   rendered as "Tyler the Creator" on some surfaces, depending on which pipeline resolved the row.*
+8. **Never treat a channel name as an artist.** Only an auto-generated artist channel may have its
+   `- Topic` suffix stripped, by classification, not string surgery. A fan-upload or lyric channel
+   never supplies an artist, never enters a file tag and never overwrites one.
+9. **Never strip an audio extension from a title that came from a tag.** Strip known extensions only
+   from filename-derived titles, and never a dot that belongs to the name.
+
+### Record state and resolution
+
+10. **Never render a provisional record as final.** Every item's metadata record is UNKNOWN,
+    PARTIAL or COMPLETE, stored explicitly and gated on title, artist and duration; null and empty
+    both count as absent. *Regression: a song screen showed "Yazida - Topic" while the correct
+    "Yazida" was already resolved four seconds later.*
+11. **Never fill a PARTIAL field with a plausible guess.** An absent field renders a skeleton or an
+    em dash in the metadata tier, at the row's final height. Never a channel-derived name in the
+    artist slot, never "Unknown Title" as if it were data.
+12. **Never strip text at display time.** If a surface shows the wrong value, the record is
+    provisional or the surface holds a stale copy; fix that.
+13. **Never keep a private copy of an item's metadata on a surface.** Row, mini player, full
+    player, notification and Details sheet all read one observable per item id. *Regression: the
+    Details sheet showed "Yazida" while the song screen behind it still showed "Yazida - Topic".*
+14. **Never insert rows into a surface after first composition.** A sheet's row set and order are
+    fixed when it opens; values fill in place. *Regression: the Details sheet opened with five rows
+    and grew to ten, pushing four rows in between Artist and Duration.*
+15. **Never persist a failed or empty fetch as valid.** A record with no completion job is a bug:
+    every PARTIAL record is queued, with a timeout, backoff, cancellation and a concurrency cap.
+    Writes are monotonic: a value is replaced only by a higher-confidence one, or by an
+    authoritative one when the existing value is older.
+16. **Never resolve metadata in more than one order.** One function, one order: persisted details
+    record, then embedded file tag, then filename parse (marked derived), then a generic fallback.
+    Higher provenance always wins over lower. *Regression: the repair screen reported "0 downloads
+    to repair" for a file that the library, the browser and the Details sheet all showed, because it
+    read one store and the data lived in another.*
+
+### Writes and settings
+
+17. **Never write a file outside the download root, or without Flow's ownership marker or a matching
+    download or details record.** Tag writes are atomic, and a valid existing tag is never replaced
+    by a worse one. Derived values need per-item confirmation before they are written.
+18. **Never write a MODE setting from defaults work.** Every setting is classified: MODE (how the
+    app is laid out, such as Home Display Mode and cards per row), PRESENTATION (how a surface
+    looks) or PLAYER-ONLY (inside the player). Defaults work may change only PRESENTATION and
+    PLAYER-ONLY defaults, never a stored value, and never a MODE. *Regression: an appearance profile
+    wrote Home Display Mode on launch and reverted the user's Home feed to the grid.*
+19. **Never apply the global motion setting to state motion.** Motion is STATE (it tells the user
+    something changed) or DECORATIVE. Reduced or disabled motion removes DECORATIVE motion only. The
+    player artwork morph is the documented exception: it follows its own Cover motion setting.
 
 ## Code structure and modularization — where every file goes
 
@@ -445,10 +525,11 @@ rows, bespoke empty/error states, bespoke badges, bespoke formatters, or a secon
 
 ## Rules for working on the project
 
-1. Always pull the latest changes from `main` before starting work to minimize merge conflicts.
+1. Always pull the latest changes from `origin/<branch>` before starting work. Never merge upstream
+   `main` into this fork without explicit instruction.
 2. Commit messages should be clear and follow the format: `type(scope): short description` (e.g. `feat(player): add gapless playback`). Scope is optional.
 3. Follow current Kotlin and Android best practices — when unsure, check official docs rather than guessing.
-4. DO NOT edit the app's Room database schema without explicit instruction (schema changes require a version bump and migration, handled deliberately).
+4. DO NOT edit the app's Room database schema without explicit instruction (schema changes require a version bump and migration, handled deliberately), except the local-library migration named in an explicit task.
 5. DO NOT bump the app version in any file — version bumps are done manually by the project owner.
 6. Every PR with a change users can notice adds a nightly note: one new file
    `.github/nightly-notes/YYYY-MM-DD-<branch>.md` (the date the PR is opened, the branch name in

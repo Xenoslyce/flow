@@ -1,0 +1,32 @@
+# Invariants
+
+Read this first. Each line is a rule the local library depends on, the test that enforces it, and
+what the user sees when it breaks. "None yet" names the session that owes the test. The reasoning
+behind each rule is in `AGENTS.md` (Local library section) and `docs/decisions/`.
+
+| Invariant | Enforced by | Symptom when broken |
+| --- | --- | --- |
+| A lazy-list key is entity identity, plus type and position where one identity can repeat | None yet (Session 1) | `IllegalArgumentException` on duplicate keys; the screen crashes on scroll or search |
+| A `LazyListScope` builder is only called from the list's content lambda, never from inside an item's content | None yet (Session 1) | Rows render empty, extra rows pile up at the end, then a duplicate key crash |
+| A row's position number is its list position | None yet (Session 1) | Liked list numbering repeats (111 eleven times) |
+| Duplicates are removed where the list is built, never with `distinctBy` in a composable | None yet (Session 1) | Rows vanish or reorder between recompositions |
+| Album identity: (album artist, album), else (album, folder), else folder as Unknown album | `LocalMusicLibraryTest` (partial, Session 4 replaces) | One album splits into many rows; album count far above reality (1079 for 6964 songs) |
+| The folder is never displayed as an album or artist name | None yet (Session 4) | Folder paths appear as album titles |
+| A credit is an ordered list of names, joined only for display | None yet (Session 4) | Artist pages for "A B C" concatenations; featured artists missing from navigation |
+| Normalization never reorders words or removes a comma | None yet (Session 4) | "Tyler, The Creator" shown as "Tyler the Creator" on some rows |
+| Only an auto-generated artist channel loses its " - Topic" suffix, by classification | None yet (Session 4) | Lyric or fan channels shown as the artist |
+| Audio extensions are stripped only from filename-derived titles | None yet (Session 4) | Titles ending in .mp3, or names with dots cut short |
+| Every record is UNKNOWN, PARTIAL or COMPLETE, gated on title, artist and duration (null and empty are absent) | None yet (Session 2) | "Unknown Title" rows; a channel name shown as the artist |
+| A PARTIAL field renders a skeleton or em dash at final row height | None yet (Session 2) | Rows jump in height; placeholder text read as real data |
+| No display-time string stripping | Code review (absolute rule) | Inconsistent names across surfaces |
+| One observable per item id across row, mini player, full player, notification and sheet | None yet (Session 2) | Two surfaces show different artists for the same song |
+| A surface's row set is fixed at first composition | None yet (Session 2) | The Details sheet grows from five rows to ten while open |
+| Every PARTIAL record has a completion job; failed or empty fetches are never persisted as valid | None yet (Session 2) | Records stay partial forever |
+| Writes are monotonic by confidence | None yet (Session 2) | A good value is overwritten by a worse late arrival |
+| Metadata resolves in one order: details record, embedded tag, filename (derived), fallback | None yet (Session 3) | Repair says 0 items while the library shows data for the same file |
+| File writes stay inside the download root, need an ownership marker or record, and are atomic | `DownloadTagRepairPolicyTest` (partial, Session 3 audits) | User's own rips rewritten; half-written files |
+| A valid tag is never replaced by a worse value | `DownloadTagRepairPolicyTest` (partial) | Correct tags degraded by a repair run |
+| Defaults work never writes a stored value or a MODE setting | None yet (Session 8 classifier test) | Home Display Mode reverts to the grid |
+| Reduced motion removes DECORATIVE motion only; the artwork morph follows Cover motion | None yet (Session 7) | Player state changes become invisible, or the morph ignores the user's choice |
+| Every user-facing string lives in `values/strings.xml`, and none is left orphaned | Android lint `UnusedResources` (not run in CI) | Untranslatable text; dead strings |
+| A settings search entry matches a row key on its page | None yet (Session 7) | Search finds a setting, opens the page and highlights nothing |
