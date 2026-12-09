@@ -29,6 +29,10 @@ on:
         description: Branch to build. Only bandit is published; any other branch is a test build.
         type: string
         default: bandit
+      upstream:
+        description: Merge the newest upstream Flow first. Off builds the branch exactly as pushed and never publishes.
+        type: boolean
+        default: true
 
 concurrency:
   group: fork-sync
@@ -63,14 +67,20 @@ jobs:
         id: merge
         env:
           BRANCH: ${{ inputs.branch }}
+          MERGE: ${{ inputs.upstream }}
         run: |
           set -euo pipefail
+          branch_sha=$(git rev-parse HEAD)
+          echo "branch=$branch_sha" >> "$GITHUB_OUTPUT"
+          if [ "$MERGE" != "true" ]; then
+            echo "upstream=" >> "$GITHUB_OUTPUT"
+            echo "Built $BRANCH ${branch_sha::7} as pushed, without upstream." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           git config user.name "fork-sync"
           git config user.email "fork-sync@users.noreply.github.com"
           git fetch --no-tags "$UPSTREAM_URL" "+refs/heads/$UPSTREAM_BRANCH:refs/remotes/upstream/$UPSTREAM_BRANCH"
-          branch_sha=$(git rev-parse HEAD)
           upstream_sha=$(git rev-parse "upstream/$UPSTREAM_BRANCH")
-          echo "branch=$branch_sha" >> "$GITHUB_OUTPUT"
           echo "upstream=$upstream_sha" >> "$GITHUB_OUTPUT"
           if ! bash .github/fork/merge-upstream.sh "upstream/$UPSTREAM_BRANCH"; then
             conflicts=$(git diff --name-only --diff-filter=U)
@@ -135,6 +145,7 @@ jobs:
           fetch-depth: 0
 
       - name: Merge upstream (runner only)
+        if: inputs.upstream
         env:
           UPSTREAM_SHA: ${{ needs.prepare.outputs.upstream }}
         run: |
@@ -237,7 +248,7 @@ jobs:
   publish:
     name: Publish to the nightly release
     needs: [prepare, build]
-    if: needs.prepare.outputs.build == 'true' && inputs.branch == 'bandit'
+    if: needs.prepare.outputs.build == 'true' && inputs.branch == 'bandit' && inputs.upstream
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
