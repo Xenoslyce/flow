@@ -148,7 +148,10 @@ data class ExtendedColors(
  * have a Flow Next variant; the default keeps every existing call site on today's appearance. */
 val LocalFlowNextUi = staticCompositionLocalOf { false }
 
-/** Utilitarian Flow Next controls use the documented standard motion scheme, not the app's expressive root. */
+/**
+ * Utilitarian Flow Next controls use the documented standard motion scheme. The root is standard too
+ * now (OMEGA 8.6); this keeps them standard under a parent that pins expressive, like the player.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FlowNextStandardMotion(content: @Composable () -> Unit) {
@@ -219,7 +222,9 @@ fun FlowTheme(
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
-            motionScheme = MotionScheme.expressive(),
+            // Fork: chrome moves on the standard scheme (OMEGA 3.8, 8.6). The music player pins expressive
+            // for its own state motion, and the cover morph keeps its own spec (ArtworkMorphSpec).
+            motionScheme = MotionScheme.standard(),
             typography = remember(fontFamily, flowNextUi) { flowTypography(fontFamily, flowNextUi) },
             content = content,
         )

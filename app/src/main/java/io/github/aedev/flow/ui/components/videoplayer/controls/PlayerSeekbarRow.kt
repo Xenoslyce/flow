@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import io.github.aedev.flow.data.local.AppearanceDefaults
 import io.github.aedev.flow.data.local.ScrubPreviewStyle
 import io.github.aedev.flow.data.model.SponsorBlockSegment
 import io.github.aedev.flow.innertube.models.response.VideoChapter
@@ -53,7 +54,7 @@ data class PlayerSeekbarContent(
     val bufferedPercentage: Float = 0f,
     val storyboard: List<StoryboardLevel> = emptyList(),
     val heatmap: VideoHeatmap? = null,
-    val previewStyle: ScrubPreviewStyle = ScrubPreviewStyle.STRIP,
+    val previewStyle: ScrubPreviewStyle = AppearanceDefaults.scrubPreview,
 )
 
 /**

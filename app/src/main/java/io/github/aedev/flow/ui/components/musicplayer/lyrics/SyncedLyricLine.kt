@@ -38,6 +38,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.local.AppearanceDefaults
 import io.github.aedev.flow.data.local.LyricsAnimationStyle
 import io.github.aedev.flow.data.local.LyricsGlow
 import io.github.aedev.flow.data.local.PlayerPreferences
@@ -272,7 +273,7 @@ internal data class LyricsAnimationChoice(
 internal fun rememberLyricsAnimationChoice(): LyricsAnimationChoice {
     val context = LocalContext.current
     val preferences = remember(context) { PlayerPreferences(context) }
-    val style by preferences.lyricsAnimationStyle.collectAsState(initial = LyricsAnimationStyle.CADENCE)
-    val glow by preferences.lyricsGlow.collectAsState(initial = LyricsGlow.NORMAL)
+    val style by preferences.lyricsAnimationStyle.collectAsState(initial = AppearanceDefaults.lyricsAnimation)
+    val glow by preferences.lyricsGlow.collectAsState(initial = AppearanceDefaults.lyricsGlow)
     return remember(style, glow) { LyricsAnimationChoice(style, glow) }
 }

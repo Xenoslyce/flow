@@ -5,7 +5,7 @@ import org.junit.Test
 
 class CoverShapePrefsTest {
     @Test
-    fun `nothing stored gives the default six`() {
+    fun `nothing stored gives the default shapes`() {
         assertThat(parseCoverShapes(null)).isEqualTo(DefaultCoverShapes)
         assertThat(parseCoverShapes("")).isEqualTo(DefaultCoverShapes)
     }

@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import io.github.aedev.flow.data.local.AppearanceDefaults
 import io.github.aedev.flow.data.local.LyricsAnimationStyle
 import io.github.aedev.flow.data.local.LyricsBackgroundStyle
 import io.github.aedev.flow.data.local.LyricsGlow
@@ -126,10 +127,10 @@ internal data class LyricsDisplayOptions(
     val autoRomanize: Boolean = false,
     val romanizationOnly: Boolean = false,
     val keepScreenOn: Boolean = false,
-    val blurOtherLines: Boolean = true,
+    val blurOtherLines: Boolean = AppearanceDefaults.LYRICS_BLUR_OTHER_LINES,
     val background: LyricsBackgroundStyle = LyricsBackgroundStyle.SOLID,
-    val animationStyle: LyricsAnimationStyle = LyricsAnimationStyle.CADENCE,
-    val glow: LyricsGlow = LyricsGlow.NORMAL,
+    val animationStyle: LyricsAnimationStyle = AppearanceDefaults.lyricsAnimation,
+    val glow: LyricsGlow = AppearanceDefaults.lyricsGlow,
 )
 
 /**

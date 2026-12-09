@@ -1,6 +1,6 @@
 package io.github.aedev.flow.ui.screens.music
 
-import io.github.aedev.flow.data.local.LYRICS_ALIGN_CENTER
+import io.github.aedev.flow.data.local.AppearanceDefaults
 import io.github.aedev.flow.data.local.LyricsAnimationStyle
 import io.github.aedev.flow.data.local.LyricsBackgroundStyle
 import io.github.aedev.flow.data.local.LyricsGlow
@@ -36,15 +36,15 @@ data class MusicPlayerUiState(
     val downloadedTrackIds: Set<String> = emptySet(),
     val lyricsProviderName: String = "",
     val lyricsSyncOffsetMs: Long = 0L,
-    val lyricsTextAlign: String = LYRICS_ALIGN_CENTER,
+    val lyricsTextAlign: String = AppearanceDefaults.LYRICS_TEXT_ALIGN,
     val lyricsShowTranslation: Boolean = true,
     val lyricsShowRomanization: Boolean = true,
     val lyricsAutoRomanize: Boolean = false,
     val lyricsRomanizationOnly: Boolean = false,
     val lyricsKeepScreenOn: Boolean = false,
-    val lyricsBlurOtherLines: Boolean = true,
-    val lyricsAnimationStyle: LyricsAnimationStyle = LyricsAnimationStyle.CADENCE,
-    val lyricsGlow: LyricsGlow = LyricsGlow.NORMAL,
+    val lyricsBlurOtherLines: Boolean = AppearanceDefaults.LYRICS_BLUR_OTHER_LINES,
+    val lyricsAnimationStyle: LyricsAnimationStyle = AppearanceDefaults.lyricsAnimation,
+    val lyricsGlow: LyricsGlow = AppearanceDefaults.lyricsGlow,
     val lyricsBackground: LyricsBackgroundStyle = LyricsBackgroundStyle.SOLID,
     val lyricsCandidates: List<LyricsCandidate> = emptyList(),
     val isBrowsingLyrics: Boolean = false,

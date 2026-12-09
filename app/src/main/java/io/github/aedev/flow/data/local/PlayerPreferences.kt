@@ -699,7 +699,7 @@ class PlayerPreferences(
     val gridItemSize: Flow<String> =
         context.playerPreferencesDataStore.data
             .map { preferences ->
-                preferences[Keys.GRID_ITEM_SIZE] ?: "BIG"
+                preferences[Keys.GRID_ITEM_SIZE] ?: AppearanceDefaults.GRID_ITEM_SIZE
             }
 
     suspend fun setGridItemSize(size: String) {
@@ -1141,9 +1141,9 @@ class PlayerPreferences(
                 runCatching {
                     MusicPlayerBackgroundStyle.valueOf(
                         preferences[Keys.MUSIC_PLAYER_BACKGROUND_STYLE]
-                            ?: MusicPlayerBackgroundStyle.BLUR_GRADIENT.name,
+                            ?: AppearanceDefaults.musicPlayerBackground.name,
                     )
-                }.getOrDefault(MusicPlayerBackgroundStyle.BLUR_GRADIENT)
+                }.getOrDefault(AppearanceDefaults.musicPlayerBackground)
             }
 
     suspend fun setMusicPlayerBackgroundStyle(style: MusicPlayerBackgroundStyle) {
@@ -1286,8 +1286,11 @@ class PlayerPreferences(
     val miniBarBackground: Flow<MiniBarBackground> =
         context.playerPreferencesDataStore.data
             .map { preferences ->
-                runCatching { MiniBarBackground.valueOf(preferences[Keys.MINI_BAR_BACKGROUND] ?: MiniBarBackground.TINTED.name) }
-                    .getOrDefault(MiniBarBackground.TINTED)
+                runCatching {
+                    MiniBarBackground.valueOf(
+                        preferences[Keys.MINI_BAR_BACKGROUND] ?: AppearanceDefaults.miniBarBackground.name,
+                    )
+                }.getOrDefault(AppearanceDefaults.miniBarBackground)
             }
 
     suspend fun setMiniBarBackground(background: MiniBarBackground) {
@@ -5480,7 +5483,7 @@ class PlayerPreferences(
     val lyricsTextAlign: Flow<String> =
         context.playerPreferencesDataStore.data
             .map { preferences ->
-                preferences[Keys.LYRICS_TEXT_ALIGN] ?: LYRICS_ALIGN_CENTER
+                preferences[Keys.LYRICS_TEXT_ALIGN] ?: AppearanceDefaults.LYRICS_TEXT_ALIGN
             }
 
     suspend fun setLyricsTextAlign(align: String) {
@@ -5580,7 +5583,7 @@ class PlayerPreferences(
     }
 
     val lyricsBlurOtherLines: Flow<Boolean> =
-        context.playerPreferencesDataStore.data.map { it[Keys.LYRICS_BLUR_OTHER_LINES] ?: true }
+        context.playerPreferencesDataStore.data.map { it[Keys.LYRICS_BLUR_OTHER_LINES] ?: AppearanceDefaults.LYRICS_BLUR_OTHER_LINES }
 
     suspend fun setLyricsBlurOtherLines(enabled: Boolean) {
         context.playerPreferencesDataStore.edit { it[Keys.LYRICS_BLUR_OTHER_LINES] = enabled }
@@ -5588,8 +5591,11 @@ class PlayerPreferences(
 
     val lyricsAnimationStyle: Flow<LyricsAnimationStyle> =
         context.playerPreferencesDataStore.data.map { preferences ->
-            runCatching { LyricsAnimationStyle.valueOf(preferences[Keys.LYRICS_ANIMATION_STYLE] ?: LyricsAnimationStyle.CADENCE.name) }
-                .getOrDefault(LyricsAnimationStyle.CADENCE)
+            runCatching {
+                LyricsAnimationStyle.valueOf(
+                    preferences[Keys.LYRICS_ANIMATION_STYLE] ?: AppearanceDefaults.lyricsAnimation.name,
+                )
+            }.getOrDefault(AppearanceDefaults.lyricsAnimation)
         }
 
     suspend fun setLyricsAnimationStyle(style: LyricsAnimationStyle) {
@@ -5598,7 +5604,8 @@ class PlayerPreferences(
 
     val lyricsGlow: Flow<LyricsGlow> =
         context.playerPreferencesDataStore.data.map { preferences ->
-            runCatching { LyricsGlow.valueOf(preferences[Keys.LYRICS_GLOW] ?: LyricsGlow.NORMAL.name) }.getOrDefault(LyricsGlow.NORMAL)
+            runCatching { LyricsGlow.valueOf(preferences[Keys.LYRICS_GLOW] ?: AppearanceDefaults.lyricsGlow.name) }
+                .getOrDefault(AppearanceDefaults.lyricsGlow)
         }
 
     suspend fun setLyricsGlow(glow: LyricsGlow) {
@@ -6194,9 +6201,11 @@ enum class CoverShape(
     HEART,
 }
 
-/** The shapes a morphing cover uses until the user picks their own. */
-val DefaultCoverShapes =
-    listOf(CoverShape.COOKIE_9, CoverShape.CLOVER_4, CoverShape.COOKIE_6, CoverShape.FLOWER, CoverShape.SUNNY, CoverShape.SOFT_BURST)
+/**
+ * The shapes a morphing cover uses until the user picks their own. Fork: one shape, so every song wears
+ * the same cookie and nothing is picked per track; the circle-to-cookie morph on play stays (OMEGA 8.2, 8.4).
+ */
+val DefaultCoverShapes = listOf(CoverShape.COOKIE_9)
 
 private const val KEEP_TRACK_SHAPE = "TRACK"
 
@@ -6483,7 +6492,8 @@ enum class IdleProgressBar {
 }
 
 internal fun resolveIdleProgressBar(stored: String?): IdleProgressBar =
-    stored?.let { value -> IdleProgressBar.entries.firstOrNull { it.name == value } } ?: IdleProgressBar.ON_VIDEO
+    stored?.let { value -> IdleProgressBar.entries.firstOrNull { it.name == value } }
+        ?: AppearanceDefaults.idleProgressBar
 
 /** What a scrub shows above the bar: a filmstrip around the target, or the single frame under it. */
 enum class ScrubPreviewStyle {
@@ -6493,7 +6503,7 @@ enum class ScrubPreviewStyle {
 
 internal fun resolveScrubPreviewStyle(storedStyle: String?): ScrubPreviewStyle =
     storedStyle?.let { value -> runCatching { ScrubPreviewStyle.valueOf(value) }.getOrNull() }
-        ?: ScrubPreviewStyle.STRIP
+        ?: AppearanceDefaults.scrubPreview
 
 internal fun resolvePortraitSeekbarPaddingMode(storedMode: String?): SeekbarPaddingMode {
     val mode =

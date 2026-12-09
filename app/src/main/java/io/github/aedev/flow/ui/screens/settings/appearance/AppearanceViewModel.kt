@@ -4,6 +4,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.aedev.flow.data.local.AppFontPreferences
 import io.github.aedev.flow.data.local.AppFontSelection
 import io.github.aedev.flow.data.local.AppUiModePreferences
+import io.github.aedev.flow.data.local.AppearanceDefaults
 import io.github.aedev.flow.data.local.DEFAULT_NAV_TAB_ORDER
 import io.github.aedev.flow.data.local.DEFAULT_NEW_SETTINGS_HIGHLIGHT
 import io.github.aedev.flow.data.local.DEFAULT_NEW_SETTINGS_HIGHLIGHT_DAYS
@@ -52,8 +53,9 @@ class AppearanceViewModel
         val homeColumns = preferences.homeFeedColumns.asState(HomeFeedColumns.AUTO)
         val gridItemSize =
             preferences.gridItemSize
-                .map { raw -> GridItemSize.entries.firstOrNull { it.name == raw } ?: GridItemSize.BIG }
-                .asState(GridItemSize.BIG)
+                .map { raw ->
+                    GridItemSize.entries.firstOrNull { it.name == raw } ?: GridItemSize.valueOf(AppearanceDefaults.GRID_ITEM_SIZE)
+                }.asState(GridItemSize.valueOf(AppearanceDefaults.GRID_ITEM_SIZE))
         val libraryPreviews = preferences.libraryShelfPreviewsEnabled.asState(true)
         val separatePlaylists = preferences.separatePlaylistKinds.asState(false)
         val appLogo = preferences.showAppLogoIcon.asState(true)

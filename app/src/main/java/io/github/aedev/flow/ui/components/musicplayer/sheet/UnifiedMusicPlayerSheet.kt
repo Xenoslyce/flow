@@ -283,6 +283,8 @@ internal fun UnifiedMusicPlayerSheet(
     val appScheme = MaterialTheme.colorScheme
     MaterialTheme(
         colorScheme = playerScheme,
+        // Fork: the player keeps expressive motion over the standard root. What moves in here is
+        // playback state (the sheet, play and pause, lyrics following the song), exempt per OMEGA 3.8.
         motionScheme = MotionScheme.expressive(),
     ) {
         val cardColor = MaterialTheme.colorScheme.surfaceContainerHigh

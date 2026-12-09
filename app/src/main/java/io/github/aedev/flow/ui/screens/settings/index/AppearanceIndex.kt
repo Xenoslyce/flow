@@ -234,6 +234,7 @@ internal object AppearanceIndex {
         listOf(
             appIcon,
             interfaceMode,
+            flowNext,
             skeletonGradient,
             loadingAnimation,
             marquee,

@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import io.github.aedev.flow.data.local.AppearanceDefaults
 import io.github.aedev.flow.data.local.MusicPlayerBackgroundStyle
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.ui.components.musicplayer.common.canTurnLight
@@ -44,7 +45,7 @@ internal fun ApplyStatusBarStyle(
     val activity = LocalContext.current as? Activity ?: return
     val view = LocalView.current
     val colorScheme = MaterialTheme.colorScheme
-    val musicBackgroundStyle by preferences.musicPlayerBackgroundStyle.collectAsState(initial = MusicPlayerBackgroundStyle.BLUR_GRADIENT)
+    val musicBackgroundStyle by preferences.musicPlayerBackgroundStyle.collectAsState(initial = AppearanceDefaults.musicPlayerBackground)
     val musicFollowLightTheme by preferences.musicPlayerFollowLightTheme.collectAsState(initial = false)
     val isMusicPlayerImmersive = musicPlayer?.isImmersive == true
     // The lyrics page paints its own dark backdrop over the player, whatever the player's style.

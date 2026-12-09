@@ -8,6 +8,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import io.github.aedev.flow.data.local.AppearanceDefaults
 import io.github.aedev.flow.data.local.MusicPlainControlColors
 import io.github.aedev.flow.data.local.MusicPlayerBackgroundStyle
 import io.github.aedev.flow.data.local.MusicPlayerLayoutStyle
@@ -47,7 +48,7 @@ internal fun rememberMusicPlayerAppearance(
     val context = LocalContext.current
     val playerPreferences = remember { PlayerPreferences(context) }
     val chosenStyle by playerPreferences.musicPlayerBackgroundStyle.collectAsState(
-        initial = MusicPlayerBackgroundStyle.BLUR_GRADIENT,
+        initial = AppearanceDefaults.musicPlayerBackground,
     )
     val backgroundStyle = style ?: chosenStyle
     val titleAlign by playerPreferences.musicPlayerTitleAlign.collectAsState(initial = MusicPlayerTitleAlign.START)

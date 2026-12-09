@@ -37,6 +37,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import io.github.aedev.flow.data.local.AppearanceDefaults
 import io.github.aedev.flow.data.local.LyricsAnimationStyle
 import io.github.aedev.flow.data.local.LyricsGlow
 import io.github.aedev.flow.data.lyrics.WordTimestamp
@@ -146,7 +147,7 @@ internal fun KaraokeLine(
     motionEnabled: Boolean,
     modifier: Modifier = Modifier,
     animationStyle: LyricsAnimationStyle = LyricsAnimationStyle.CLASSIC,
-    glow: LyricsGlow = LyricsGlow.NORMAL,
+    glow: LyricsGlow = AppearanceDefaults.lyricsGlow,
 ) {
     val moving = motionEnabled && animationStyle != LyricsAnimationStyle.CALM
     val cadence = motionEnabled && animationStyle == LyricsAnimationStyle.CADENCE

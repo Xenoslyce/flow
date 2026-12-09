@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.local.AppearanceDefaults
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.ui.theme.Dimensions
 import io.github.aedev.flow.ui.theme.GridItemSize
@@ -40,12 +41,12 @@ import io.github.aedev.flow.ui.theme.GridItemSize
 fun currentGridThumbnailHeight(): Dp {
     val context = LocalContext.current
     val preferences = PlayerPreferences(context)
-    val gridSizeString by preferences.gridItemSize.collectAsState(initial = "BIG")
+    val gridSizeString by preferences.gridItemSize.collectAsState(initial = AppearanceDefaults.GRID_ITEM_SIZE)
     val gridSize =
         try {
             GridItemSize.valueOf(gridSizeString)
         } catch (e: Exception) {
-            GridItemSize.BIG
+            GridItemSize.SMALL
         }
     return gridSize.thumbnailHeight
 }

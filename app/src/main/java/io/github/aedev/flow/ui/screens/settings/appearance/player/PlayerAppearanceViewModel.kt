@@ -1,6 +1,7 @@
 package io.github.aedev.flow.ui.screens.settings.appearance.player
 
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.aedev.flow.data.local.AppearanceDefaults
 import io.github.aedev.flow.data.local.CoverShape
 import io.github.aedev.flow.data.local.DEFAULT_FULLSCREEN_SEEKBAR_PADDING_DP
 import io.github.aedev.flow.data.local.DEFAULT_PORTRAIT_SEEKBAR_PADDING_DP
@@ -9,7 +10,6 @@ import io.github.aedev.flow.data.local.DefaultMiniBarButtons
 import io.github.aedev.flow.data.local.FullscreenSidePanelWidth
 import io.github.aedev.flow.data.local.GestureOverlayStyle
 import io.github.aedev.flow.data.local.IdleProgressBar
-import io.github.aedev.flow.data.local.LYRICS_ALIGN_CENTER
 import io.github.aedev.flow.data.local.LyricsAnimationStyle
 import io.github.aedev.flow.data.local.LyricsBackgroundStyle
 import io.github.aedev.flow.data.local.LyricsGlow
@@ -53,13 +53,13 @@ class PlayerAppearanceViewModel
         val idleProgressBar = preferences.idleProgressBar.asState(overlayDefaults.idleProgressBar)
         val scrubPreview = preferences.scrubPreviewStyle.asState(overlayDefaults.scrubPreviewStyle)
         val frameStepButtons = preferences.frameStepButtonsEnabled.asState(overlayDefaults.frameStepButtonsEnabled)
-        val musicBackground = preferences.musicPlayerBackgroundStyle.asState(MusicPlayerBackgroundStyle.BLUR_GRADIENT)
+        val musicBackground = preferences.musicPlayerBackgroundStyle.asState(AppearanceDefaults.musicPlayerBackground)
         val musicTitleAlign = preferences.musicPlayerTitleAlign.asState(MusicPlayerTitleAlign.START)
         val musicLayoutStyle = preferences.musicPlayerLayoutStyle.asState(MusicPlayerLayoutStyle.DEFAULT)
         val hideMusicArtwork = preferences.hideMusicPlayerArtwork.asState(false)
         val followLightTheme = preferences.musicPlayerFollowLightTheme.asState(false)
         val lyricsOnCover = preferences.immersiveLyricsOnCover.asState(false)
-        val artworkControlColors = preferences.musicArtworkControlColors.asState(true)
+        val artworkControlColors = preferences.musicArtworkControlColors.asState(false)
         val animatedArtwork = preferences.animatedArtwork.asState(false)
         val animatedArtworkWifiOnly = preferences.animatedArtworkWifiOnly.asState(true)
         val animatedArtworkQuality = preferences.animatedArtworkQuality.asState(ArtworkLoopQuality.AUTO)
@@ -75,12 +75,12 @@ class PlayerAppearanceViewModel
         val miniBarButtons = preferences.miniBarButtons.asState(DefaultMiniBarButtons)
         val miniCoverTap = preferences.miniCoverTap.asState(MiniCoverTap.OPEN)
         val miniLongPress = preferences.miniLongPress.asState(MiniLongPress.NOTHING)
-        val miniBarBackground = preferences.miniBarBackground.asState(MiniBarBackground.TINTED)
-        val lyricsAnimationStyle = preferences.lyricsAnimationStyle.asState(LyricsAnimationStyle.CADENCE)
-        val lyricsGlow = preferences.lyricsGlow.asState(LyricsGlow.NORMAL)
-        val lyricsBlurOtherLines = preferences.lyricsBlurOtherLines.asState(true)
+        val miniBarBackground = preferences.miniBarBackground.asState(AppearanceDefaults.miniBarBackground)
+        val lyricsAnimationStyle = preferences.lyricsAnimationStyle.asState(AppearanceDefaults.lyricsAnimation)
+        val lyricsGlow = preferences.lyricsGlow.asState(AppearanceDefaults.lyricsGlow)
+        val lyricsBlurOtherLines = preferences.lyricsBlurOtherLines.asState(AppearanceDefaults.LYRICS_BLUR_OTHER_LINES)
         val lyricsBackground = preferences.lyricsBackground.asState(LyricsBackgroundStyle.SOLID)
-        val lyricsTextAlign = preferences.lyricsTextAlign.asState(LYRICS_ALIGN_CENTER)
+        val lyricsTextAlign = preferences.lyricsTextAlign.asState(AppearanceDefaults.LYRICS_TEXT_ALIGN)
         val splitTransport = preferences.musicSplitTransport.asState(true)
         val adaptivePlayerSize = preferences.adaptivePlayerSizeEnabled.asState(true)
         val playerScrollAway = preferences.playerScrollAwayEnabled.asState(false)
@@ -90,7 +90,7 @@ class PlayerAppearanceViewModel
         val immersiveScrollDim = preferences.videoAmbientImmersiveScrollDim.asState(true)
         val glowInBatterySaver = preferences.videoAmbientGlowInBatterySaver.asState(false)
         val ambientResponsive = preferences.videoAmbientResponsive.asState(false)
-        val videoArtworkColors = preferences.videoArtworkColors.asState(true)
+        val videoArtworkColors = preferences.videoArtworkColors.asState(false)
         val groupedQualitySelector = preferences.groupedQualitySelectorEnabled.asState(false)
         val paidPromotionLabel = preferences.paidPromotionLabel.asState(false)
         val gestureOverlay = preferences.gestureOverlayStyle.asState(GestureOverlayStyle.CIRCULAR)
