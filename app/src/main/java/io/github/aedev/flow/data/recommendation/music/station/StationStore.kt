@@ -1,0 +1,116 @@
+package io.github.aedev.flow.data.recommendation.music.station
+
+import android.util.Log
+import io.github.aedev.flow.data.local.dao.MusicStationDao
+import io.github.aedev.flow.data.local.entity.MusicStationEntity
+import io.github.aedev.flow.data.local.entity.MusicStationFeedbackEntity
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * The station row and its feedback, kept in Room (OMEGA 10.5, 10.6) in the running profile's
+ * database. Writes are serialised by the station engine's lock, so a plain read and write is enough
+ * here; a row that fails to read comes back as no station rather than an error.
+ */
+@Singleton
+class StationStore
+    @Inject
+    constructor(
+        private val dao: MusicStationDao,
+    ) {
+        val state: Flow<StationState>
+            get() = dao.stationFlow().map { it?.toState() ?: StationState() }.catch { emit(StationState()) }
+
+        suspend fun current(): StationState = runCatching { dao.station()?.toState() }.getOrNull() ?: StationState()
+
+        suspend fun update(transform: (StationState) -> StationState): StationState {
+            val next = transform(current())
+            try {
+                dao.upsertStation(next.toEntity())
+            } catch (e: Exception) {
+                Log.w(TAG, "Station row was not saved: ${e.message}")
+            }
+            return next
+        }
+
+        /** Song keys banned from every station. */
+        suspend fun bannedKeys(): Set<String> = runCatching { dao.bannedKeys().toHashSet() }.getOrDefault(emptySet())
+
+        /** The feedback rows for [keys], by song key. */
+        suspend fun feedback(keys: Collection<String>): Map<String, MusicStationFeedbackEntity> =
+            runCatching { dao.feedback(keys).associateBy { it.songKey } }.getOrDefault(emptyMap())
+
+        suspend fun record(
+            songKey: String,
+            videoId: String,
+            skip: Int = 0,
+            like: Int = 0,
+            ban: Boolean = false,
+        ) {
+            try {
+                dao.record(songKey, videoId, skip, like, ban, System.currentTimeMillis())
+            } catch (e: Exception) {
+                Log.w(TAG, "Station feedback was not saved: ${e.message}")
+            }
+        }
+
+        private companion object {
+            const val TAG = "StationStore"
+        }
+    }
+
+internal val StationJson = Json { ignoreUnknownKeys = true }
+
+private val SeedList = ListSerializer(StationSeed.serializer())
+private val TrackList = ListSerializer(StationTrack.serializer())
+private val KeyList = ListSerializer(String.serializer())
+
+/** One column read back; a column that no longer parses reads as its empty value, not as a lost row. */
+private fun <T> decode(
+    serializer: KSerializer<T>,
+    raw: String,
+    empty: T,
+): T =
+    try {
+        StationJson.decodeFromString(serializer, raw)
+    } catch (_: SerializationException) {
+        empty
+    } catch (_: IllegalArgumentException) {
+        empty
+    }
+
+internal fun MusicStationEntity.toState(): StationState =
+    StationState(
+        seeds = decode(SeedList, seeds, emptyList()),
+        depth = depth,
+        weights = decode(StationWeights.serializer(), weights, StationWeights()),
+        filledDepth = filledDepth,
+        pending = decode(TrackList, pending, emptyList()),
+        emitted = decode(KeyList, emitted, emptyList()),
+        recentArtists = decode(KeyList, recentArtists, emptyList()),
+        active = active,
+        startedAt = startedAt,
+        updatedAt = updatedAt,
+    )
+
+internal fun StationState.toEntity(): MusicStationEntity =
+    MusicStationEntity(
+        seeds = StationJson.encodeToString(SeedList, seeds),
+        depth = depth,
+        weights = StationJson.encodeToString(StationWeights.serializer(), weights),
+        filledDepth = filledDepth,
+        pending = StationJson.encodeToString(TrackList, pending),
+        emitted = StationJson.encodeToString(KeyList, emitted),
+        recentArtists = StationJson.encodeToString(KeyList, recentArtists),
+        active = active,
+        startedAt = startedAt,
+        updatedAt = updatedAt,
+    )

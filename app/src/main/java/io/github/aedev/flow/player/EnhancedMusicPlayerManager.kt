@@ -75,6 +75,14 @@ object EnhancedMusicPlayerManager {
     @Volatile
     var pendingRadioPlaylistId: String? = null
 
+    /**
+     * Video id of the first song of a station started from the station sheet. It travels with
+     * [pendingRadioSeedId], so the service claims that queue for the station instead of seeding
+     * YouTube's radio.
+     */
+    @Volatile
+    var pendingStationSeedId: String? = null
+
     private val _radioLoading = MutableStateFlow(false)
 
     /** True while the service is seeding or topping up the station, for the queue sheet's spinner. */
@@ -837,18 +845,25 @@ object EnhancedMusicPlayerManager {
         }
     }
 
-    fun updateAutomixItems(items: List<MusicTrack>) {
+    fun updateAutomixItems(
+        items: List<MusicTrack>,
+        artistCap: Int = MusicRadioPlanner.MAX_TRACKS_PER_ARTIST,
+    ) {
         _automixItems.value =
             MusicRadioPlanner.seedPool(
                 candidates = items,
                 current = _currentTrack.value,
                 queue = _queue.value,
+                artistCap = artistCap,
             )
         triggerQueueSave()
     }
 
     /** Radio top-up path: grows the suggestion pool without disturbing what's already in it. */
-    fun appendAutomixItems(items: List<MusicTrack>) {
+    fun appendAutomixItems(
+        items: List<MusicTrack>,
+        artistCap: Int = MusicRadioPlanner.MAX_TRACKS_PER_ARTIST,
+    ) {
         if (items.isEmpty()) return
         val existing = _automixItems.value
         val grown =
@@ -857,6 +872,7 @@ object EnhancedMusicPlayerManager {
                 incoming = items,
                 current = _currentTrack.value,
                 queue = _queue.value,
+                artistCap = artistCap,
             )
         if (grown === existing) return
         _automixItems.value = grown
@@ -1567,6 +1583,7 @@ object EnhancedMusicPlayerManager {
         playContextGenre = null
         pendingRadioSeedId = null
         pendingRadioPlaylistId = null
+        pendingStationSeedId = null
         _radioFilters.value = emptyList()
         _radioLoading.value = false
         _radioStationActive.value = false

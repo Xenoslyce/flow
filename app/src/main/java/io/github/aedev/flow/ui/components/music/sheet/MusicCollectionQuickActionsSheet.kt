@@ -10,9 +10,13 @@ import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shuffle
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -53,8 +57,24 @@ fun MusicCollectionQuickActionsSheet(
     val isSaved by viewModel.isSaved.collectAsStateWithLifecycle()
     LaunchedEffect(item.id) { viewModel.loadSaved(item.id) }
     val announce: (Int) -> Unit = { quickActions.announce(it) }
+    var stationOpen by rememberSaveable(item.id) { mutableStateOf(false) }
 
-    QuickActionsSheet(onDismiss = onDismiss) { sheet ->
+    QuickActionsSheet(
+        onDismiss = onDismiss,
+        page = stationOpen,
+        onBack = if (stationOpen) ({ stationOpen = false }) else null,
+    ) { sheet ->
+        if (stationOpen) {
+            StationPage(
+                options = rememberAlbumStationSeeds(item.id, item.title),
+                lead = null,
+                viewModel = player,
+                onBack = { stationOpen = false },
+                onClose = sheet::close,
+            )
+            return@QuickActionsSheet
+        }
+
         fun play(mode: CollectionPlayMode) {
             viewModel.play(item, mode, announce) { first, queue, asRadio ->
                 player.loadAndPlayTrack(
@@ -98,7 +118,7 @@ fun MusicCollectionQuickActionsSheet(
         QuickActionsGroup(
             title = null,
             rows =
-                listOf(
+                listOfNotNull(
                     QuickActionRow("library") { shape ->
                         FlowNavRow(
                             title = if (isSaved) savedLabel else stringResource(R.string.add_to_library),
@@ -108,6 +128,20 @@ fun MusicCollectionQuickActionsSheet(
                             stateDescription = if (isSaved) savedLabel else null,
                             shape = shape,
                         )
+                    },
+                    // A station needs songs the album can name, so a playlist keeps only its radio.
+                    if (item.isAlbum) {
+                        QuickActionRow("station") { shape ->
+                            FlowNavRow(
+                                title = stringResource(R.string.start_station),
+                                supportingText = stringResource(R.string.start_station_desc),
+                                leadingIcon = Icons.Outlined.Tune,
+                                onClick = { stationOpen = true },
+                                shape = shape,
+                            )
+                        }
+                    } else {
+                        null
                     },
                     actionRow("share", Icons.Outlined.Share, stringResource(R.string.share)) {
                         shareLink(context, item.shareUrl, item.title, shareLinkOnly)

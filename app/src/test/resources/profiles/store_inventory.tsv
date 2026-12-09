@@ -67,6 +67,8 @@ room_table	music_graph_artist	main:data/local/entity/MusicGraphEntities.kt	CACHE
 room_table	music_graph_album	main:data/local/entity/MusicGraphEntities.kt	CACHE	-	Derived from one profile or cheap to rebuild; one copy per profile database.
 room_table	music_graph_playlist	main:data/local/entity/MusicGraphEntities.kt	CACHE	-	Derived from one profile or cheap to rebuild; one copy per profile database.
 room_table	music_graph_edge	main:data/local/entity/MusicGraphEntities.kt	CACHE	-	Derived from one profile or cheap to rebuild; one copy per profile database.
+room_table	music_station	main:data/local/entity/MusicStationEntities.kt	PROFILE	library	The profile's own station and what it played, read through @ProfileDb.
+room_table	music_station_feedback	main:data/local/entity/MusicStationEntities.kt	PROFILE	library	The profile's own station skips, likes and bans, read through @ProfileDb.
 room_table	downloads	main:data/local/entity/DownloadEntity.kt	DEVICE	-	Shared by every profile, read through @DeviceDb.
 room_table	download_items	main:data/local/entity/DownloadItemEntity.kt	DEVICE	-	Shared by every profile, read through @DeviceDb.
 room_table	download_collections	main:data/local/entity/DownloadCollectionEntity.kt	DEVICE	-	Shared by every profile, read through @DeviceDb.
@@ -87,6 +89,7 @@ room_dao	RecognitionHistoryDao	main:data/local/AppDatabase.kt	PROFILE	library	Pr
 room_dao	SyncLogDao	main:data/local/AppDatabase.kt	DEFAULT_ONLY	-	Provided from @ProfileDb while Default is active.
 room_dao	SyncPeerDao	main:data/local/AppDatabase.kt	DEFAULT_ONLY	-	Provided from @ProfileDb while Default is active.
 room_dao	MusicGraphDao	main:data/local/AppDatabase.kt	CACHE	-	Provided from @ProfileDb; its caches live in each profile database.
+room_dao	MusicStationDao	main:data/local/AppDatabase.kt	PROFILE	library	Provided from @ProfileDb.
 files_dir	downloads/	main:ui/screens/settings/downloads/DownloadSettingsViewModel.kt	DEVICE	-	Shows the internal download folder.
 files_dir	flow_crashes.log	main:utils/FlowCrashHandler.kt	DEVICE	-	Crash log.
 files_dir	cipher_cache/	main:utils/cipher/PlayerJsFetcher.kt	DEVICE	-	Player JS.

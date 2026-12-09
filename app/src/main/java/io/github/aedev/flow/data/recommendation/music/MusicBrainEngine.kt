@@ -350,6 +350,37 @@ class MusicBrainEngine
         }
 
         /**
+         * Fork: what a station reads about [tracks], never written back: counted plays and the
+         * latest one, skips under the skip window by the brain's own artist key in its aversion
+         * window, and songs resting after a skip or a "Not interested". The station scores with
+         * these instead of keeping a second memory of the same listening.
+         */
+        internal suspend fun trackSignals(tracks: List<MusicTrack>): MusicTrackSignals {
+            if (tracks.isEmpty()) return MusicTrackSignals()
+            ensureInitialized()
+            val now = System.currentTimeMillis()
+            return mutex.withLock {
+                val plays = HashMap<String, Int>()
+                val last = HashMap<String, Long>()
+                val skips = HashMap<String, Int>()
+                val rested = HashSet<String>()
+                for (track in tracks) {
+                    brain.trackPlays[track.videoId]?.takeIf { it.isNotEmpty() }?.let {
+                        plays[track.videoId] = it.size
+                        last[track.videoId] = it.max()
+                    }
+                    val artist = track.primaryArtistKey()
+                    brain.artistSkipEvents[artist]
+                        ?.count { now - it <= MusicBrainParams.AVERSION_WINDOW_MS }
+                        ?.takeIf { it > 0 }
+                        ?.let { skips[artist] = it }
+                    if (MusicBrainSkips.isRested(brain, track.videoId, now)) rested += track.videoId
+                }
+                MusicTrackSignals(plays, last, skips, rested)
+            }
+        }
+
+        /**
          * Highest-affinity artists with routable browseIds — the seeds for artist
          * and fans-also-like lanes. Blocked artists never surface.
          */
@@ -821,3 +852,11 @@ internal fun MusicTrack.toMusicSignal(pct: Double): MusicSignal {
         year = year ?: 0,
     )
 }
+
+/** Fork: the brain's read-only answer to [MusicBrainEngine.trackSignals]. */
+internal data class MusicTrackSignals(
+    val plays: Map<String, Int> = emptyMap(),
+    val lastPlayedAt: Map<String, Long> = emptyMap(),
+    val artistSkips: Map<String, Int> = emptyMap(),
+    val restedTracks: Set<String> = emptySet(),
+)

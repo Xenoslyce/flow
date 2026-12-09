@@ -109,4 +109,9 @@ object DatabaseModule {
     fun provideMusicGraphDao(
         @ProfileDb database: AppDatabase,
     ): io.github.aedev.flow.data.local.dao.MusicGraphDao = database.musicGraphDao()
+
+    @Provides
+    fun provideMusicStationDao(
+        @ProfileDb database: AppDatabase,
+    ): io.github.aedev.flow.data.local.dao.MusicStationDao = database.musicStationDao()
 }

@@ -1,0 +1,36 @@
+package io.github.aedev.flow.data.recommendation.music.station
+
+import com.google.common.truth.Truth.assertThat
+import org.junit.Test
+
+class StationStoreTest {
+    private val state =
+        StationState(
+            seeds = listOf(StationSeed.track(song("v1", "Lantern", channelId = "UClantern")), StationSeed.Liked),
+            depth = StationDepth.WIDER.hop,
+            weights = StationWeights(coListen = 4.0),
+            filledDepth = 1,
+            pending = listOf(stationTrack("p1", "Ash").copy(ring = 2)),
+            emitted = listOf("song|lantern"),
+            recentArtists = listOf("lantern"),
+            active = true,
+            startedAt = 10,
+            updatedAt = 20,
+        )
+
+    @Test
+    fun theRowRoundTripsThroughItsColumns() {
+        assertThat(state.toEntity().toState()).isEqualTo(state)
+    }
+
+    @Test
+    fun aColumnThatNoLongerParsesLosesOnlyItself() {
+        val read = state.toEntity().copy(pending = "{oops", weights = "[]").toState()
+
+        assertThat(read.pending).isEmpty()
+        assertThat(read.weights).isEqualTo(StationWeights())
+        assertThat(read.seeds).isEqualTo(state.seeds)
+        assertThat(read.emitted).isEqualTo(state.emitted)
+        assertThat(read.active).isTrue()
+    }
+}

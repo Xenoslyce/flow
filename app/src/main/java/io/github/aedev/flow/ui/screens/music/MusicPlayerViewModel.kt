@@ -31,9 +31,15 @@ import io.github.aedev.flow.data.newmusic.InnertubeMusicService
 import io.github.aedev.flow.data.newmusic.MusicArtistLookup
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
 import io.github.aedev.flow.data.recommendation.music.onRepeatShelf
+import io.github.aedev.flow.data.recommendation.music.station.StationDepth
+import io.github.aedev.flow.data.recommendation.music.station.StationEngine
+import io.github.aedev.flow.data.recommendation.music.station.StationReach
+import io.github.aedev.flow.data.recommendation.music.station.StationSeed
+import io.github.aedev.flow.data.recommendation.music.station.StationStart
 import io.github.aedev.flow.data.scrobble.Scrobbler
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.player.PlaybackTarget
+import io.github.aedev.flow.player.musicvideo.MusicVideoSwitch
 import io.github.aedev.flow.player.orderForBlend
 import io.github.aedev.flow.ui.components.music.sheet.resolveTrackArtists
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueueSwipes
@@ -54,6 +60,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 
 @HiltViewModel
@@ -70,6 +77,8 @@ class MusicPlayerViewModel
         private val scrobbler: Scrobbler,
         private val lyricsHelper: LyricsHelper,
         private val artistLookup: MusicArtistLookup,
+        private val videoSwitch: MusicVideoSwitch,
+        private val stationEngine: StationEngine,
         localLyrics: LocalLyricsReader,
         videoLyricsTiming: MusicVideoLyricsTiming,
     ) : ViewModel() {
@@ -206,7 +215,7 @@ class MusicPlayerViewModel
                     track?.let {
                         checkIfFavorite(it.videoId)
                         lyrics.onSongChanged(it)
-                        if (!isLocalMediaId(it.videoId)) fetchRelatedContent(it.videoId)
+                        fetchRelatedContent(it.videoId)
                     }
                 }
             }
@@ -414,9 +423,6 @@ class MusicPlayerViewModel
                             playStart.recordStart(track)
                         }
 
-                        launch(PerformanceDispatcher.networkIO) {
-                            fetchRelatedContent(track.videoId)
-                        }
                         // Single-track queues need no special automix fill: the service
                         // seeds the radio pool for every new queue context.
                     }
@@ -480,6 +486,39 @@ class MusicPlayerViewModel
 
         /** A local file seeds a station through the matching song YouTube Music knows. */
         fun canStartRadio(track: MusicTrack): Boolean = track.displayTitle.isNotBlank()
+
+        /** Which station depths [seeds] can fill, read from disk and the connection before anything is fetched. */
+        suspend fun stationReach(seeds: List<StationSeed>): StationReach =
+            withContext(PerformanceDispatcher.diskIO) { stationEngine.reach(seeds) }
+
+        /** The genre a song's station can start from, or null when the library has none to offer. */
+        suspend fun stationGenre(track: MusicTrack): String? = withContext(PerformanceDispatcher.diskIO) { stationEngine.genreFor(track) }
+
+        /**
+         * Starts a station without an account (OMEGA Part 14) and plays its first batch through the
+         * ordinary play path; the service then feeds its radio pool from the station. A [lead] that
+         * is the song already loaded keeps playing from where it is.
+         */
+        suspend fun startStation(
+            seeds: List<StationSeed>,
+            depth: StationDepth,
+            lead: MusicTrack?,
+        ): StationStart {
+            val result = withContext(PerformanceDispatcher.networkIO) { stationEngine.start(seeds, depth, lead) }
+            if (result is StationStart.Started) {
+                val first = result.queue.first()
+                val position = if (isLoadedInPlayer(first.videoId)) EnhancedMusicPlayerManager.player?.currentPosition else null
+                EnhancedMusicPlayerManager.pendingStationSeedId = first.videoId
+                loadAndPlayTrack(
+                    track = first,
+                    queue = result.queue,
+                    sourceName = context.getString(R.string.station_playing_from),
+                    asRadio = true,
+                    startPositionMs = position,
+                )
+            }
+            return result
+        }
 
         fun togglePlayPause() {
             EnhancedMusicPlayerManager.togglePlayPause()
@@ -591,21 +630,29 @@ class MusicPlayerViewModel
             EnhancedMusicPlayerManager.playFromQueue(index)
         }
 
-        // Both the currentTrack collector and the (kept-composed) player content request
-        // related tracks for the same id; without this guard every advance fetched twice.
-        private var relatedFetchedForId: String? = null
+        /**
+         * The song whose related list is loaded or loading. The currentTrack collector is the one
+         * caller: the kept-composed player content used to ask again every time it came back into
+         * the tree, and a swapped-in video asked under its own id, so each advance fetched twice and
+         * the two answers raced. Keyed by the song a listen counts toward, swapped or not, and set
+         * atomically because the collector and a retry can run on different threads.
+         */
+        private val relatedKey = AtomicReference<String?>(null)
 
         fun fetchRelatedContent(videoId: String) {
-            if (relatedFetchedForId == videoId) return
-            relatedFetchedForId = videoId
+            val key = videoSwitch.listenId(videoId)
+            if (key.isBlank() || isLocalMediaId(key)) return
+            if (relatedKey.getAndSet(key) == key) return
             viewModelScope.launch(PerformanceDispatcher.networkIO) {
                 _uiState.update { it.copy(isRelatedLoading = true) }
                 try {
                     val related =
                         withTimeoutOrNull(10_000L) {
-                            YouTubeMusicService.getRelatedMusic(videoId, 20)
+                            YouTubeMusicService.getRelatedMusic(key, 20)
                         } ?: emptyList()
-                    if (related.isEmpty()) relatedFetchedForId = null
+                    // A newer song took over while this one loaded: its own read owns the list.
+                    if (relatedKey.get() != key) return@launch
+                    if (related.isEmpty()) relatedKey.compareAndSet(key, null)
 
                     // Related content is display-only here: the radio pool (automix)
                     // is owned by Media3MusicService and must not churn per track.
@@ -616,7 +663,7 @@ class MusicPlayerViewModel
                         )
                     }
                 } catch (e: Exception) {
-                    relatedFetchedForId = null
+                    relatedKey.compareAndSet(key, null)
                     _uiState.update { it.copy(isRelatedLoading = false) }
                 }
             }
@@ -648,9 +695,17 @@ class MusicPlayerViewModel
             EnhancedMusicPlayerManager.toggleRepeat()
         }
 
-        fun toggleLike() = trackActions.toggleLike()
+        fun toggleLike() {
+            val track = _uiState.value.currentTrack
+            val liked = !_uiState.value.isLiked
+            trackActions.toggleLike()
+            if (track != null) viewModelScope.launch(PerformanceDispatcher.diskIO) { stationEngine.recordLike(track, liked) }
+        }
 
-        fun notInterested(track: MusicTrack) = trackActions.notInterested(track)
+        fun notInterested(track: MusicTrack) {
+            trackActions.notInterested(track)
+            viewModelScope.launch(PerformanceDispatcher.diskIO) { stationEngine.banIfStationSong(track) }
+        }
 
         fun dontRecommendArtist(track: MusicTrack) = trackActions.dontRecommendArtist(track)
 

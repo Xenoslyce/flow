@@ -68,6 +68,9 @@ internal object MusicRadioPlanner {
      */
     const val MAX_TRACKS_PER_ARTIST = 2
 
+    /** For a feed that spreads artists itself (a station's own window), so the pool keeps what it was handed. */
+    const val NO_ARTIST_CAP = Int.MAX_VALUE
+
     /**
      * The song a track plays rather than the upload it is: a song's official video, its visualizer
      * and its auto-generated audio upload share one key, so a station never holds two of them.
@@ -96,6 +99,7 @@ internal object MusicRadioPlanner {
         candidates: List<MusicTrack>,
         current: MusicTrack?,
         queue: List<MusicTrack>,
+        artistCap: Int = MAX_TRACKS_PER_ARTIST,
     ): List<MusicTrack> {
         val held = (queue + listOfNotNull(current)).mapTo(HashSet()) { it.songKey() }
         return capArtists(
@@ -103,6 +107,7 @@ internal object MusicRadioPlanner {
                 .distinctBy { it.songKey() }
                 .filterNot { it.songKey() in held },
             emptyMap(),
+            artistCap,
         ).take(MAX_POOL_SIZE)
     }
 
@@ -114,12 +119,13 @@ internal object MusicRadioPlanner {
     private fun capArtists(
         tracks: List<MusicTrack>,
         alreadyHeld: Map<String, Int>,
+        artistCap: Int = MAX_TRACKS_PER_ARTIST,
     ): List<MusicTrack> {
         val counts = HashMap(alreadyHeld)
         return tracks.filter { track ->
             val key = track.primaryArtistKey()
             val held = counts.getOrDefault(key, 0)
-            if (held >= MAX_TRACKS_PER_ARTIST) {
+            if (held >= artistCap) {
                 false
             } else {
                 counts[key] = held + 1
@@ -136,6 +142,7 @@ internal object MusicRadioPlanner {
         incoming: List<MusicTrack>,
         current: MusicTrack?,
         queue: List<MusicTrack>,
+        artistCap: Int = MAX_TRACKS_PER_ARTIST,
     ): List<MusicTrack> {
         val room = MAX_POOL_SIZE - existing.size
         if (room <= 0) return existing
@@ -146,6 +153,7 @@ internal object MusicRadioPlanner {
                     .distinctBy { it.songKey() }
                     .filterNot { it.songKey() in held },
                 artistCounts(existing),
+                artistCap,
             ).take(room)
         return if (fresh.isEmpty()) existing else existing + fresh
     }

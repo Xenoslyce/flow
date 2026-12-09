@@ -10,6 +10,7 @@ import io.github.aedev.flow.data.local.dao.DownloadCollectionDao
 import io.github.aedev.flow.data.local.dao.DownloadDao
 import io.github.aedev.flow.data.local.dao.HomeFeedCacheDao
 import io.github.aedev.flow.data.local.dao.MusicGraphDao
+import io.github.aedev.flow.data.local.dao.MusicStationDao
 import io.github.aedev.flow.data.local.dao.NoteDao
 import io.github.aedev.flow.data.local.dao.NotificationDao
 import io.github.aedev.flow.data.local.dao.PlaylistDao
@@ -31,6 +32,8 @@ import io.github.aedev.flow.data.local.entity.MusicGraphPlaylistEntity
 import io.github.aedev.flow.data.local.entity.MusicGraphTrackEntity
 import io.github.aedev.flow.data.local.entity.MusicHomeCacheEntity
 import io.github.aedev.flow.data.local.entity.MusicHomeChipEntity
+import io.github.aedev.flow.data.local.entity.MusicStationEntity
+import io.github.aedev.flow.data.local.entity.MusicStationFeedbackEntity
 import io.github.aedev.flow.data.local.entity.NoteEntity
 import io.github.aedev.flow.data.local.entity.NotificationEntity
 import io.github.aedev.flow.data.local.entity.PlaylistEntity
@@ -71,6 +74,8 @@ import io.github.aedev.flow.data.profile.ProfileFiles
         NoteEntity::class,
         DownloadCollectionEntity::class,
         DownloadCollectionItemEntity::class,
+        MusicStationEntity::class,
+        MusicStationFeedbackEntity::class,
     ],
     autoMigrations = [
         AutoMigration(from = 24, to = 25, spec = Migration24To25::class),
@@ -83,8 +88,9 @@ import io.github.aedev.flow.data.profile.ProfileFiles
         AutoMigration(from = 31, to = 32),
         AutoMigration(from = 32, to = 33),
         AutoMigration(from = 33, to = 34),
+        AutoMigration(from = 34, to = 35),
     ],
-    version = 34,
+    version = 35,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -115,6 +121,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun syncPeerDao(): SyncPeerDao
 
     abstract fun musicGraphDao(): MusicGraphDao
+
+    abstract fun musicStationDao(): MusicStationDao
 
     companion object {
         const val DEFAULT_NAME = "flow_database"

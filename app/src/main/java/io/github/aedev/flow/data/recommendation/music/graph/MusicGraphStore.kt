@@ -211,6 +211,14 @@ class MusicGraphStore
                 dao.upsertEdges(details.tracks.map { it.videoId }.toEdges(details.id, MusicGraphEdgeType.ALBUM_TRACK, now))
             }
 
+        /** An album's songs as the graph last stored them; empty when it was never read. */
+        suspend fun albumTracks(albumId: String): List<MusicTrack> =
+            withContext(Dispatchers.IO) {
+                ensureTrimmed()
+                if (albumId.isBlank()) return@withContext emptyList()
+                dao.tracksFrom(albumId, MusicGraphEdgeType.ALBUM_TRACK.name).map { it.toTrack() }
+            }
+
         suspend fun recordPlaylist(details: PlaylistDetails) =
             withContext(Dispatchers.IO) {
                 ensureTrimmed()

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -60,7 +61,7 @@ import io.github.aedev.flow.utils.YouTubeLink
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
-private enum class SongMenuPage { Actions, Artists, Details, WriteTags, Save }
+private enum class SongMenuPage { Actions, Artists, Details, WriteTags, Save, Station }
 
 /** The player's "Pause crossfade" row; [paused] while crossfade is off until the app restarts. */
 @Immutable
@@ -141,6 +142,16 @@ fun MusicQuickActionsSheet(
                 MusicArtistsPage(artists = artists, avatars = avatars, onBack = toActions, onClose = close)
             }
 
+            SongMenuPage.Station -> {
+                StationPage(
+                    options = rememberSongStationSeeds(track, viewModel),
+                    lead = track,
+                    viewModel = viewModel,
+                    onBack = toActions,
+                    onClose = close,
+                )
+            }
+
             else -> {
                 QuickActionsHeader(
                     title = facts.shownTitle().orEmpty(),
@@ -165,6 +176,7 @@ fun MusicQuickActionsSheet(
                             quickActions,
                             PlayerRows(onAudioEffectsClick, onSleepTimerClick, crossfadePause, onCastClick),
                             close,
+                            onStation = { page = SongMenuPage.Station },
                         ),
                 )
                 // A file on the device has no artist page, feed or online details to offer.
@@ -279,6 +291,7 @@ private fun playbackRows(
     quickActions: QuickActionsViewModel,
     player: PlayerRows,
     onDismiss: () -> Unit,
+    onStation: () -> Unit,
 ): List<QuickActionRow> {
     val navigator = LocalMediaNavigator.current
     return buildList {
@@ -287,6 +300,17 @@ private fun playbackRows(
                 actionRow("radio", Icons.Outlined.Radio, stringResource(R.string.start_radio), stringResource(R.string.start_radio_desc)) {
                     viewModel.startRadio(track)
                     onDismiss()
+                },
+            )
+            add(
+                QuickActionRow("station") { shape ->
+                    FlowNavRow(
+                        title = stringResource(R.string.start_station),
+                        supportingText = stringResource(R.string.start_station_desc),
+                        leadingIcon = Icons.Outlined.Tune,
+                        onClick = onStation,
+                        shape = shape,
+                    )
                 },
             )
         }

@@ -61,6 +61,8 @@ import io.github.aedev.flow.data.newmusic.InnertubeMusicService
 import io.github.aedev.flow.data.profile.ActiveProfile
 import io.github.aedev.flow.data.profile.ProfileSwitchGate
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
+import io.github.aedev.flow.data.recommendation.music.station.StationEngine
+import io.github.aedev.flow.data.recommendation.music.station.StationParams
 import io.github.aedev.flow.data.scrobble.ScrobbleRules
 import io.github.aedev.flow.extensions.setOffloadEnabled
 import io.github.aedev.flow.innertube.MusicRadioRequest
@@ -264,6 +266,13 @@ class Media3MusicService : MediaLibraryService() {
     @Volatile private var usedRadioAnchors: Set<String> = emptySet()
     private var radioTopUpJob: Job? = null
     private var radioAutoplayEnabled = true
+
+    // ── Station (OMEGA Part 14): the same append-only pool, fed by the station engine instead of YouTube ──
+    private var stationMode = false
+    private var stationClaimJob: Job? = null
+
+    /** The station row's active flag; null until first read, which a relaunch must not mistake for "none". */
+    @Volatile private var stationRowActive: Boolean? = null
     private var pauseWhenMuted = false
     private lateinit var pauseLog: MusicPauseLog
     private var pausedForMute = false
@@ -323,6 +332,9 @@ class Media3MusicService : MediaLibraryService() {
 
     @Inject
     lateinit var videoSwitch: MusicVideoSwitch
+
+    @Inject
+    lateinit var stationEngine: StationEngine
 
     @Inject
     lateinit var crossfadePause: io.github.aedev.flow.player.crossfade.CrossfadeSessionPause
@@ -401,6 +413,7 @@ class Media3MusicService : MediaLibraryService() {
             }
         }
         lifecycleScope.launch { prefs.pauseMusicWhenMuted.collect { pauseWhenMuted = it } }
+        lifecycleScope.launch { stationEngine.state.collect { stationRowActive = it.active } }
         lifecycleScope.launch {
             prefs.musicLoudnessNormalizationEnabled.collect {
                 loudnessNormalizationEnabled = it
@@ -737,7 +750,9 @@ class Media3MusicService : MediaLibraryService() {
 
                     mediaItem?.let { item ->
                         val videoId = item.mediaId
-                        if (!videoId.isNullOrBlank() && !LocalMediaIds.isLocal(videoId)) {
+                        // Local files never seeded a radio; a station started from one is the exception.
+                        val local = LocalMediaIds.isLocal(videoId)
+                        if (!videoId.isNullOrBlank() && (!local || stationMayOwn(videoId))) {
                             // Desktop radio semantics: only a genuinely NEW queue seeds a
                             // fresh radio. Queue taps and skips that had to rebuild also arrive
                             // as PLAYLIST_CHANGED (playTrack rebuilds the playlist), so the
@@ -745,7 +760,7 @@ class Media3MusicService : MediaLibraryService() {
                             // current track.
                             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED && !versionSwap) {
                                 onQueueContextChanged(videoId)
-                            } else {
+                            } else if (!local || stationMode) {
                                 maybeExtendRadio()
                             }
                         }
@@ -1057,6 +1072,7 @@ class Media3MusicService : MediaLibraryService() {
         // Engine-scoped, NOT lifecycleScope: the finalize from onDestroy runs after
         // this service's scope is already cancelled, and the session must still land.
         musicBrain.onListenSessionAsync(track, playedMs.toDouble() / durationMs, pinnedGenre, playedMs)
+        if (stationMode) stationEngine.recordListenAsync(track, playedMs.toDouble() / durationMs)
         if (!alreadyScrobbled) scrobbler.onListened(track, durationMs, playedMs, startedAtMs)
         widgetContentSync.get().run {
             request(io.github.aedev.flow.widget.core.refresh.WidgetContentKey.ON_REPEAT)
@@ -1726,6 +1742,7 @@ class Media3MusicService : MediaLibraryService() {
         val queueIds = manager.queue.value.map { videoSwitch.listenId(it.videoId) }
         val explicitSeedId = manager.pendingRadioSeedId?.let(videoSwitch::listenId)
         val explicitPlaylistId = manager.pendingRadioPlaylistId
+        val stationSeedId = manager.pendingStationSeedId?.let(videoSwitch::listenId)
         manager.pendingRadioSeedId = null
         manager.pendingRadioPlaylistId = null
 
@@ -1738,9 +1755,13 @@ class Media3MusicService : MediaLibraryService() {
             )
         lastQueueIds = context.knownIds
         if (!context.reseed) {
-            maybeExtendRadio()
+            if (!LocalMediaIds.isLocal(currentId) || stationMode) maybeExtendRadio()
             return
         }
+        // Consumed only by a real new queue: an advance during the station's lookup must not eat it.
+        manager.pendingStationSeedId = null
+        stationMode = false
+        stationClaimJob?.cancel()
         radioSeedId = currentId
         radioStreamingSeedId = null
         radioSeedPlaylistId = null
@@ -1757,7 +1778,109 @@ class Media3MusicService : MediaLibraryService() {
             ?.let { rememberRadioServed(listOf(it)) }
         radioResumeWhenAppended = false
         manager.setRadioStationActive(context.explicit)
-        startRadio(currentId, explicitPlaylistId)
+        val local = LocalMediaIds.isLocal(currentId)
+        when {
+            context.explicit && stationSeedId == currentId && explicitPlaylistId == null -> {
+                claimStation(resumed = false)
+            }
+
+            context.explicit -> {
+                endStation()
+                startRadio(currentId, explicitPlaylistId)
+            }
+
+            stationRowActive != false -> {
+                // A restored queue may be the station's (a relaunch): ask its row before seeding.
+                stationClaimJob =
+                    lifecycleScope.launch {
+                        val owns =
+                            runCatching { stationEngine.owns(manager.currentTrack.value, manager.queue.value) }.getOrDefault(false)
+                        if (owns) {
+                            claimStation(resumed = true)
+                        } else {
+                            endStation()
+                            if (!local) startRadio(currentId, explicitPlaylistId)
+                        }
+                    }
+            }
+
+            // Local queues never seeded a radio of their own.
+            !local -> {
+                startRadio(currentId, explicitPlaylistId)
+            }
+        }
+    }
+
+    /** Whether a local file's transitions belong to a station: one running, starting, or possibly restored. */
+    private fun stationMayOwn(videoId: String): Boolean =
+        stationMode ||
+            stationRowActive != false ||
+            io.github.aedev.flow.player.EnhancedMusicPlayerManager.pendingStationSeedId == videoId
+
+    /**
+     * The queue is a station's: no YouTube radio, no tune chips, and the pool is fed from the
+     * station's reserve. A fresh station replaces the previous radio's pool; a restored one keeps
+     * the pool the queue came back with, which the station already emitted.
+     */
+    private fun claimStation(resumed: Boolean) {
+        val manager = io.github.aedev.flow.player.EnhancedMusicPlayerManager
+        automixJob?.cancel()
+        radioTopUpJob?.cancel()
+        radioFilterJob?.cancel()
+        stationMode = true
+        manager.setRadioStationActive(true)
+        manager.setRadioFilters(emptyList())
+        manager.setRadioLoading(true)
+        automixJob =
+            lifecycleScope.launch(Dispatchers.IO) {
+                try {
+                    val picks = stationEngine.refill(StationParams.BATCH)
+                    if (resumed) {
+                        manager.appendAutomixItems(picks, MusicRadioPlanner.NO_ARTIST_CAP)
+                    } else {
+                        manager.updateAutomixItems(picks, MusicRadioPlanner.NO_ARTIST_CAP)
+                    }
+                    Log.d(TAG, "Station claimed the queue (resumed=$resumed): ${picks.size} songs in the pool")
+                    withContext(Dispatchers.Main) { maybeExtendRadio() }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Station refill failed: ${e.message}")
+                } finally {
+                    manager.setRadioLoading(false)
+                }
+            }
+    }
+
+    /** Another queue took over: the station stops refilling and its row says so. */
+    private fun endStation() {
+        stationMode = false
+        if (stationRowActive == false) return
+        lifecycleScope.launch { runCatching { stationEngine.stop() } }
+    }
+
+    /** The station's next batch into the pool; the station's own window already spread the artists. */
+    private fun extendStationPool() {
+        if (radioTopUpJob?.isActive == true) return
+        val manager = io.github.aedev.flow.player.EnhancedMusicPlayerManager
+        manager.setRadioLoading(true)
+        radioTopUpJob =
+            lifecycleScope.launch(Dispatchers.IO) {
+                try {
+                    val picks = stationEngine.refill(StationParams.BATCH)
+                    Log.d(TAG, "Station pool topped up with ${picks.size} songs")
+                    if (picks.isNotEmpty()) {
+                        manager.appendAutomixItems(picks, MusicRadioPlanner.NO_ARTIST_CAP)
+                        withContext(Dispatchers.Main) { maybeExtendRadio() }
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Station top-up failed: ${e.message}")
+                } finally {
+                    manager.setRadioLoading(false)
+                }
+            }
     }
 
     /** Queue entries this station put there itself, so a tune chip can swap its own picks out. */
@@ -2056,6 +2179,7 @@ class Media3MusicService : MediaLibraryService() {
 
     /** Fetch the next radio page and APPEND it to the pool — never replaces. */
     private fun extendRadioPool() {
+        if (stationMode) return extendStationPool()
         if (radioTopUpJob?.isActive == true) return
         io.github.aedev.flow.player.EnhancedMusicPlayerManager
             .setRadioLoading(true)
