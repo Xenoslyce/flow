@@ -188,10 +188,12 @@ data class TrackFacts(
 /**
  * This song as its record knows it, with the song's own values filling only what the record
  * lacks or holds less surely. The song's values count as listed, and stamped at the epoch, so any
- * authoritative answer outranks them.
+ * authoritative answer outranks them. A record for another id says nothing about this song: a
+ * surface can hold the last song's record for a frame after its song changes.
  */
 fun MusicTrack.factsWith(record: TrackRecord?): TrackFacts {
-    val merged = (record ?: TrackRecord(videoId)).merge(toTrackRecord())
+    val own = record?.takeIf { it.videoId == videoId } ?: TrackRecord(videoId)
+    val merged = own.merge(toTrackRecord())
     return TrackFacts(
         title = merged.title?.value,
         artist = merged.showableArtist,

@@ -29,8 +29,10 @@ import io.github.aedev.flow.ui.components.shared.TextLineSkeleton
  */
 @Composable
 fun rememberTrackFacts(track: MusicTrack): TrackFacts {
-    val record by remember(track.videoId) { TrackRecords.observe(track.videoId) }
+    val observed by remember(track.videoId) { TrackRecords.observe(track.videoId) }
         .collectAsState(initial = TrackRecords.current(track.videoId))
+    // collectAsState keeps the last song's record until the new id's flow first emits.
+    val record = observed?.takeIf { it.videoId == track.videoId } ?: TrackRecords.current(track.videoId)
     val facts = remember(track, record) { track.factsWith(record) }
     if (facts.state != TrackRecordState.COMPLETE && !facts.settled) {
         DisposableEffect(track) {

@@ -127,6 +127,17 @@ class TrackRecordTest {
     }
 
     @Test
+    fun `a record left over from the last song is ignored, not merged`() {
+        val last = TrackRecord.of("otherSong01", "Another song", "Someone", 200, AUTHORITATIVE, 100L)
+
+        val facts = track(title = "talk it out", artist = "Yazida", duration = 141).factsWith(last)
+
+        assertThat(facts.title).isEqualTo("talk it out")
+        assertThat(facts.artist).isEqualTo("Yazida")
+        assertThat(facts.durationSeconds).isEqualTo(141)
+    }
+
+    @Test
     fun `a settled record stays settled and shows what it has`() {
         val record = TrackRecord(id, settled = true)
 
