@@ -106,7 +106,17 @@ class DownloadTagRepairStore
         suspend fun inspect(
             row: DownloadWithItems,
             lookUp: Boolean = true,
-            embeddedOf: suspend (File) -> EmbeddedTags? = { readTags(it) },
+        ): DownloadRepairCandidate? = inspect(row, lookUp) { readTags(it) }
+
+        /**
+         * [inspect] with the file's tags read by [embeddedOf], so the check reads each file once. An
+         * overload rather than a default value: a suspend lambda as a default argument crashes the
+         * compiler's coroutine lowering.
+         */
+        suspend fun inspect(
+            row: DownloadWithItems,
+            lookUp: Boolean,
+            embeddedOf: suspend (File) -> EmbeddedTags?,
         ): DownloadRepairCandidate? {
             val item = row.items.singleOrNull() ?: return null
             val file = File(item.filePath)
