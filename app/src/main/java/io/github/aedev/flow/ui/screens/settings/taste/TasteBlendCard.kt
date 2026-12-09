@@ -137,20 +137,23 @@ private fun blendPreview(
     discovery: Float,
     wild: Float,
 ): IntArray {
-    val knownCount = ((1f - discovery) * BLEND_PREVIEW_SONGS).roundToInt().coerceIn(0, BLEND_PREVIEW_SONGS)
+    val knownCount = songsOutOfTen(1f - discovery).coerceIn(0, BLEND_PREVIEW_SONGS)
     // Rounding each share separately can describe eleven songs; wild takes what is
     // left after the known share, and fresh is whatever remains of the ten.
     val wildCount =
-        (discovery * wild * BLEND_PREVIEW_SONGS)
-            .roundToInt()
+        songsOutOfTen(discovery * wild)
             .coerceIn(0, BLEND_PREVIEW_SONGS - knownCount)
     val freshCount = BLEND_PREVIEW_SONGS - knownCount - wildCount
     return intArrayOf(knownCount, freshCount, wildCount)
 }
 
+/** 0.85f is a hair above 0.85, so its 15% share lands just under 1.5; round the shown share. */
+private fun songsOutOfTen(share: Float): Int = (share * BLEND_PREVIEW_SONGS + COUNT_EPSILON).roundToInt()
+
 private fun Float.near(target: Float): Boolean = abs(this - target) < PRESET_TOLERANCE
 
 private const val BLEND_PREVIEW_SONGS = 10
+private const val COUNT_EPSILON = 0.001f
 private const val PRESET_TOLERANCE = 0.02f
 private const val BLEND_AUTO = -1f
 private const val BLEND_COMFORT = 0.15f

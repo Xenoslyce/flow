@@ -33,6 +33,7 @@ data class ThemeSettings(
     val loadingAnimation: LoadingAnimation = LoadingAnimation.PULSE,
     val marqueeEnabled: Boolean = true,
     val classicLoadingIndicator: Boolean = false,
+    val flowNextUi: Boolean = false,
 )
 
 fun LocalDataManager.themeSettings(fonts: AppFontPreferences): Flow<ThemeSettings> =
@@ -44,6 +45,7 @@ fun LocalDataManager.themeSettings(fonts: AppFontPreferences): Flow<ThemeSetting
         .combine(loadingAnimation) { settings, animation -> settings.copy(loadingAnimation = animation) }
         .combine(marqueeEnabled) { settings, marquee -> settings.copy(marqueeEnabled = marquee) }
         .combine(classicLoadingIndicator) { settings, classic -> settings.copy(classicLoadingIndicator = classic) }
+        .combine(flowNextUi) { settings, flowNext -> settings.copy(flowNextUi = flowNext) }
 
 @Composable
 fun FlowTheme(
@@ -57,6 +59,7 @@ fun FlowTheme(
     systemDarkThemeMode = settings.systemDarkThemeMode,
     systemDarkThemeVariant = settings.systemDarkThemeVariant,
     fontFamily = settings.fontFamily,
+    flowNextUi = settings.flowNextUi,
     content = {
         CompositionLocalProvider(
             LocalSkeletonGradientEnabled provides settings.skeletonGradient,

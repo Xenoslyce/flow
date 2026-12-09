@@ -131,8 +131,7 @@ internal class PlaybackRequestController(
         recovery.onPlaybackRequested()
         playerManager.pause()
         playerManager.clearAll()
-        EnhancedMusicPlayerManager.stop()
-        EnhancedMusicPlayerManager.clearCurrentTrack()
+        EnhancedMusicPlayerManager.parkForVideo()
     }
 
     fun clearVideo() {
@@ -207,8 +206,7 @@ internal class PlaybackRequestController(
             }
         }
 
-        EnhancedMusicPlayerManager.stop()
-        EnhancedMusicPlayerManager.clearCurrentTrack()
+        EnhancedMusicPlayerManager.parkForVideo()
 
         playerManager.armStartPaused(null)
         presence.armFullscreenOpen(startVideo.id.takeIf { lifecyclePlayback.settings.openVideosFullscreen })

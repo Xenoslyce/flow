@@ -39,7 +39,10 @@ import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionUndo
 import io.github.aedev.flow.utils.NetworkState
 import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -58,8 +61,7 @@ import kotlinx.coroutines.sync.Semaphore
 import javax.inject.Inject
 
 private const val ENRICHMENT_STUB_LIMIT = 50
-private const val ENRICHMENT_CHUNK_SIZE = 5
-private const val ENRICHMENT_CHUNK_DELAY_MS = 300L
+private const val ENRICHMENT_CHUNK_SIZE = 10
 private const val SHARING_TIMEOUT_MS = 5_000L
 
 @HiltViewModel
@@ -413,11 +415,13 @@ class PlaylistDetailViewModel
             viewModelScope.launch(PerformanceDispatcher.networkIO) {
                 try {
                     sparse.chunked(ENRICHMENT_CHUNK_SIZE).forEach { chunk ->
-                        chunk.forEach { like ->
-                            val video = runCatching { youTubeRepository.getVideo(like.videoId) }.getOrNull() ?: return@forEach
-                            likedVideos.updateDetails(like.withDetailsOf(video))
+                        coroutineScope {
+                            chunk
+                                .map { like ->
+                                    async { like to runCatching { youTubeRepository.getVideo(like.videoId) }.getOrNull() }
+                                }.awaitAll()
+                                .forEach { (like, video) -> if (video != null) likedVideos.updateDetails(like.withDetailsOf(video)) }
                         }
-                        kotlinx.coroutines.delay(ENRICHMENT_CHUNK_DELAY_MS)
                     }
                 } finally {
                     enrichSemaphore.release()
@@ -562,14 +566,19 @@ class PlaylistDetailViewModel
             viewModelScope.launch(PerformanceDispatcher.networkIO) {
                 try {
                     stubs.chunked(ENRICHMENT_CHUNK_SIZE).forEach { chunk ->
-                        chunk.forEach { video ->
-                            try {
-                                val refreshed = youTubeRepository.getVideo(video.id) ?: return@forEach
-                                repository.updateVideoMetadata(refreshed)
-                            } catch (_: Exception) {
-                            }
+                        coroutineScope {
+                            chunk
+                                .map { video ->
+                                    async {
+                                        try {
+                                            youTubeRepository.getVideo(video.id)
+                                        } catch (_: Exception) {
+                                            null
+                                        }
+                                    }
+                                }.awaitAll()
+                                .forEach { refreshed -> if (refreshed != null) repository.updateVideoMetadata(refreshed) }
                         }
-                        kotlinx.coroutines.delay(ENRICHMENT_CHUNK_DELAY_MS)
                     }
                 } finally {
                     enrichSemaphore.release()

@@ -182,7 +182,16 @@ internal fun SettingsDetail(
         }
 
         SettingsDestination.LOCAL_MEDIA -> {
-            LocalMediaSettingsScreen(onBack = onBack, highlight = target.highlight)
+            LocalMediaSettingsScreen(
+                onBack = onBack,
+                highlight = target.highlight,
+                onOpenTagRepair = { onNavigate(SettingsTarget(SettingsDestination.TAG_REPAIR)) },
+            )
+        }
+
+        SettingsDestination.TAG_REPAIR -> {
+            io.github.aedev.flow.ui.screens.settings.localmedia
+                .TagRepairScreen(onBack = onBack, highlight = target.highlight)
         }
 
         SettingsDestination.CHANNEL_AUTO_DOWNLOAD -> {

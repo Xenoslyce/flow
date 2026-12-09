@@ -36,6 +36,21 @@ const val LOCAL_MEDIA_ROUTE = "localMedia"
 /** The Local media tab's own copy of that page, kept apart for the same reason as [DOWNLOADS_TAB_ROUTE]. */
 const val LOCAL_MEDIA_TAB_ROUTE = "localMediaTab"
 
+/** The same page opened on its Music side, from Library's local music row and from the Music tab. */
+const val LOCAL_MUSIC_MEDIA_ROUTE = "localMedia?kind=music"
+
+/** One artist or album of the device library, by its library key. */
+const val LOCAL_ARTIST_ROUTE = "localArtist?key={key}"
+const val LOCAL_ALBUM_ROUTE = "localAlbum?key={key}"
+const val LOCAL_ARTIST_KEY = "localArtist"
+const val LOCAL_ALBUM_KEY = "localAlbum"
+
+/** Opens an artist page; the key comes from [io.github.aedev.flow.data.localmedia.LocalArtist]. */
+fun localArtistRoute(key: String): String = "localArtist?key=${android.net.Uri.encode(key)}"
+
+/** Opens an album page; the key comes from [io.github.aedev.flow.data.localmedia.LocalAlbum]. */
+fun localAlbumRoute(key: String): String = "localAlbum?key=${android.net.Uri.encode(key)}"
+
 /**
  * A root destination of the app's primary navigation.
  *

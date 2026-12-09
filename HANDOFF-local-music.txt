@@ -1,0 +1,44 @@
+Flow local music handoff, 2026-12-09
+Branch: freebuff/ea4f82a78d8367bcb48faa82
+
+DONE IN THIS PASS
+- Search crash: the local search top result and its artist or album group used the same
+  lazy-list key. The top result now uses local_search_top_artist_ / local_search_top_album_.
+  LocalMusicSearchTest passes and compileGithubDebugKotlin passes. Not reproduced on a device.
+- The restrained appearance profile is deleted: launch write, reset row, view model state,
+  strings and tests. FlowApp and Appearance no longer write browsing-mode settings.
+
+NOT DONE (all remaining jobs from the master block)
+- Three-store join, details-first resolution, per-item write-back and repair.
+- Room FTS search, ranking and search path rewrite.
+- Album and artist identity functions and count correction.
+- Single-scroll container audit.
+- Renderer and surface fixes (cover fill, segmented pill colour, app label).
+- Radio picker repair, station engine and hop mapping.
+- Liked-music batch resolver and tiered action.
+- Repair-pass enumeration, ownership rule, screen states and dry-run flag.
+- Keys audit table, contentType coverage, queue and cover-shape report.
+
+DEVICE-ONLY WORK (Parts E, N, V)
+- No emulator or phone is available in this workspace. These need a real device:
+  frame timings, peak heap, cold-open to COMPLETE timing, per-item repair on
+  video id bBmsRbjO22s, third-party player check, fresh-install and upgrade checks,
+  and the 20-file repair test.
+
+VERIFICATION STATE
+- Last checks: spotlessApply, LocalMusicSearchTest and compileGithubDebugKotlin pass.
+- The full unit suite and both flavor builds were not rerun after the profile removal.
+- No APK was built after these last edits. Do not ship the existing artifact.
+
+RULES THAT STILL APPLY
+- Material 3 only, theme tokens only, strings only in values/strings.xml.
+- Flavor-prefixed Gradle tasks. Do not commit, push, bump the version or edit README.
+- No markdown edits.
+
+SUGGESTED ORDER
+1. Three-store join and per-item repair.
+2. Search FTS.
+3. Identity functions and counts.
+4. Single-scroll and renderer fixes.
+5. Radio and liked-music work.
+6. Repair pass, then device checks.

@@ -26,11 +26,12 @@ import io.github.aedev.flow.ui.components.shared.FlowChoiceDialog
 import io.github.aedev.flow.ui.components.shared.FlowNavRow
 import io.github.aedev.flow.ui.screens.settings.index.LocalMediaIndex
 
-/** What Local media leaves out: voice notes and recordings, short audio, and folders the viewer hid. */
+/** What Local media leaves out, which folders the viewer hid, and the way to the tag repair page. */
 @Composable
 internal fun LocalMediaSettingsScreen(
     onBack: (() -> Unit)?,
     highlight: String?,
+    onOpenTagRepair: () -> Unit,
     viewModel: LocalMediaSettingsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -47,6 +48,16 @@ internal fun LocalMediaSettingsScreen(
             switch(LocalMediaIndex.hideAppAudio, settings.hideAppAudio, viewModel::setHideAppAudio, icon = Icons.Outlined.MicOff)
             choice(LocalMediaIndex.minAudio, onClick = { pickingMinimum = true }, icon = Icons.Outlined.Timer) {
                 minimumLabel(settings.minAudioSeconds)
+            }
+        }
+        group(key = "local_media.repair", header = R.string.local_repair_section) {
+            row("local_media.repair_action") { shape ->
+                FlowNavRow(
+                    title = stringResource(R.string.local_repair_action),
+                    supportingText = stringResource(R.string.local_repair_action_summary),
+                    onClick = onOpenTagRepair,
+                    shape = shape,
+                )
             }
         }
         group(key = "local_media.folders", header = R.string.local_setting_hidden_folders) {

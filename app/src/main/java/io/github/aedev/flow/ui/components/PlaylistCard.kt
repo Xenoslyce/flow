@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
@@ -48,6 +49,9 @@ import io.github.aedev.flow.data.model.PlaylistInfo
 import io.github.aedev.flow.ui.components.shared.MediaTextBadge
 import io.github.aedev.flow.ui.components.shared.rememberArtworkAccent
 import io.github.aedev.flow.ui.components.shared.thumbnailUrlOrNull
+import io.github.aedev.flow.ui.theme.FlowNextDimensions
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
+import io.github.aedev.flow.ui.theme.flowNextCardTitle
 import io.github.aedev.flow.utils.ThumbnailUrlResolver
 
 private val RowHorizontalPadding = 12.dp
@@ -281,6 +285,38 @@ private fun StackedPlaylistArtwork(
     modifier: Modifier = Modifier,
 ) {
     val artworkUrl = thumbnailUrlOrNull(thumbnailUrl).orEmpty()
+    if (LocalFlowNextUi.current) {
+        val flowShape = RoundedCornerShape(FlowNextDimensions.CardRadius)
+        Box(modifier = modifier.fillMaxWidth()) {
+            Box(
+                modifier =
+                    coverModifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .clip(flowShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                if (artworkUrl.isNotBlank()) {
+                    PlaylistArtworkImage(url = artworkUrl, modifier = Modifier.fillMaxSize(), onLoaded = {})
+                } else {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.PlaylistPlay,
+                        contentDescription = null,
+                        modifier = Modifier.size(30.dp).align(Alignment.Center),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (videoCount != null) {
+                    MediaTextBadge(
+                        text = videoCount.toString(),
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                        leadingIcon = Icons.AutoMirrored.Filled.PlaylistPlay,
+                    )
+                }
+            }
+        }
+        return
+    }
     val shape = MaterialTheme.shapes.medium
     var coverLoaded by remember(artworkUrl) { mutableStateOf(false) }
     val accent = rememberArtworkAccent(artworkUrl.takeIf { coverLoaded })
@@ -361,14 +397,16 @@ private fun PlaylistCardText(
         Text(
             text = title,
             style =
-                if (compact) {
+                if (LocalFlowNextUi.current) {
+                    MaterialTheme.typography.flowNextCardTitle
+                } else if (compact) {
                     MaterialTheme.typography.bodyMedium
                 } else {
                     MaterialTheme.typography.bodyLarge
                 },
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = if (compact) 1 else 2,
+            maxLines = if (compact && !LocalFlowNextUi.current) 1 else 2,
             overflow = TextOverflow.Ellipsis,
         )
         if (metadata != null) {

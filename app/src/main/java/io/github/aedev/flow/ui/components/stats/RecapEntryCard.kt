@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Insights
@@ -23,6 +25,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.ui.components.shared.flowActionShape
+import io.github.aedev.flow.ui.theme.FlowNextDimensions
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 
 private val CardPadding = 16.dp
 private val CardSpacing = 16.dp
@@ -41,17 +45,26 @@ fun RecapEntryCard(
     modifier: Modifier = Modifier,
 ) {
     val ready = readyLabel != null
+    val flowNext = LocalFlowNextUi.current
     Surface(
         onClick = onOpen,
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = if (flowNext) RoundedCornerShape(FlowNextDimensions.CardRadius) else MaterialTheme.shapes.extraLarge,
         color = if (ready) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(Modifier.padding(CardPadding), verticalArrangement = Arrangement.spacedBy(CardSpacing / 2)) {
             Row(horizontalArrangement = Arrangement.spacedBy(CardSpacing), verticalAlignment = Alignment.CenterVertically) {
-                Surface(modifier = Modifier.size(BadgeSize), shape = flowActionShape(), color = MaterialTheme.colorScheme.primary) {
+                Surface(
+                    modifier = Modifier.size(if (flowNext) 40.dp else BadgeSize),
+                    shape = flowActionShape(),
+                    color = MaterialTheme.colorScheme.primary,
+                ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Insights, contentDescription = null, modifier = Modifier.size(BadgeIcon))
+                        Icon(
+                            Icons.Outlined.Insights,
+                            contentDescription = null,
+                            modifier = Modifier.size(if (flowNext) FlowNextDimensions.SectionGlyphSize else BadgeIcon),
+                        )
                     }
                 }
                 Column(Modifier.weight(1f)) {
@@ -68,9 +81,32 @@ fun RecapEntryCard(
                 if (!ready) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
             }
             if (ready) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(CardSpacing / 2, Alignment.End)) {
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.recap_ready_dismiss)) }
-                    Button(onClick = onOpen) { Text(stringResource(R.string.recap_ready_open)) }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement =
+                        if (flowNext) {
+                            Arrangement.spacedBy(CardSpacing / 2, Alignment.Start)
+                        } else {
+                            Arrangement.spacedBy(CardSpacing / 2, Alignment.End)
+                        },
+                ) {
+                    if (flowNext) {
+                        Button(
+                            onClick = onOpen,
+                            modifier = Modifier.heightIn(min = FlowNextDimensions.PrimaryActionHeight),
+                        ) {
+                            Text(stringResource(R.string.recap_ready_open))
+                        }
+                        TextButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.heightIn(min = FlowNextDimensions.PrimaryActionHeight),
+                        ) {
+                            Text(stringResource(R.string.recap_ready_dismiss))
+                        }
+                    } else {
+                        TextButton(onClick = onDismiss) { Text(stringResource(R.string.recap_ready_dismiss)) }
+                        Button(onClick = onOpen) { Text(stringResource(R.string.recap_ready_open)) }
+                    }
                 }
             }
         }
