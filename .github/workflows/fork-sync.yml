@@ -194,6 +194,17 @@ jobs:
         if: always() && matrix.part == 'test'
         run: cat app/build/reports/music-benchmark/report.txt app/build/reports/neuro-benchmark/report.txt 2>/dev/null || true
 
+      # A schema Room exported in this run but not committed yet, so it can be copied from the log.
+      - name: Print new Room schemas
+        if: always() && matrix.part == 'test'
+        run: |
+          git ls-files --others --exclude-standard app/schemas | while read -r f; do
+            echo "== $f"
+            cat "$f"
+            echo
+            echo "== end $f"
+          done
+
       - name: Upload unit test reports
         if: failure() && matrix.part == 'test'
         uses: actions/upload-artifact@v7
