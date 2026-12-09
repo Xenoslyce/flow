@@ -4,6 +4,13 @@ package io.github.aedev.flow.ui.components.musicplayer.mini
 
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toPath
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
 import io.github.aedev.flow.data.local.CoverShape
 import io.github.aedev.flow.ui.components.shared.fittedToCircle
@@ -52,3 +59,26 @@ private val fitted = HashMap<CoverShape, RoundedPolygon>()
 
 /** The shape fitted to a circle so it can turn and morph inside the cover's slot; made once per shape. */
 internal fun CoverShape.coverPolygon(): RoundedPolygon = fitted.getOrPut(this) { materialShape().fittedToCircle() }
+
+/**
+ * Cuts the cover out in [morph] at [progress], centred in its slot and scaled to the slot's shorter
+ * side, with nothing drawn behind it: no frame, no shadow, no fill (OMEGA 3.7). The progress is read
+ * from draw only, so a morph never recomposes the cover.
+ */
+internal fun Modifier.coverClip(
+    morph: Morph,
+    progress: () -> Float,
+): Modifier =
+    drawWithCache {
+        val path = Path()
+        val matrix = android.graphics.Matrix()
+        val extent = size.minDimension
+        matrix.setScale(extent, extent)
+        matrix.postTranslate((size.width - extent) / 2f, (size.height - extent) / 2f)
+        onDrawWithContent {
+            path.rewind()
+            morph.toPath(progress().coerceIn(0f, 1f), path)
+            path.asAndroidPath().transform(matrix)
+            clipPath(path) { this@onDrawWithContent.drawContent() }
+        }
+    }

@@ -12,7 +12,8 @@ object Dimensions {
     val GridThumbnailHeightSmall: Dp = 104.dp
     val AlbumThumbnailSize: Dp = 144.dp
 
-    val ThumbnailCornerRadius: Dp = 6.dp
+    // Fork: on the 4dp grid and equal to MaterialTheme.shapes.small, the list thumbnail shape (OMEGA 3.6, 7.13).
+    val ThumbnailCornerRadius: Dp = 8.dp
     val CardCornerRadius: Dp = 8.dp
 
     val MoodButtonHeight: Dp = 48.dp
@@ -29,7 +30,6 @@ object Dimensions {
 object FlowNextDimensions {
     val FeedbackButtonHeight: Dp = 40.dp
     val FilterChipHeight: Dp = 32.dp
-    val CompactSortChipHeight: Dp = 34.dp
     val ActionIconSize: Dp = 40.dp
     val ActionGlyphSize: Dp = 20.dp
     val SectionGlyphSize: Dp = 20.dp
@@ -37,9 +37,8 @@ object FlowNextDimensions {
     val ListRowMinHeight: Dp = 56.dp
     val ListRowMaxHeight: Dp = 64.dp
     val MiniPlayerHeight: Dp = 56.dp
-    val MiniPlayerArtworkSize: Dp = 40.dp
     val MiniPlayerTransportSize: Dp = 40.dp
-    val AlbumPrimaryActionHeight: Dp = 42.dp
+    val AlbumPrimaryActionHeight: Dp = 40.dp
     val CardRadius: Dp = 20.dp
     val ThumbnailRadius: Dp = 12.dp
     val PagePadding: Dp = 16.dp

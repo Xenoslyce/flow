@@ -57,6 +57,13 @@ private val ROUTE_KEYS: Map<String, String> =
         LOCAL_ALBUM_ROUTE to LOCAL_ALBUM_KEY,
     )
 
+/** Music surfaces: a restored video's Continue watching card stays off them (fork, OMEGA 7.11). */
+private val MUSIC_ROUTE_KEYS: Set<String> =
+    setOf("music", "moodsAndGenres", "musicSearch", MUSIC_PLAYER_KEY, LOCAL_MUSIC_MEDIA_ROUTE, LOCAL_ARTIST_KEY, LOCAL_ALBUM_KEY)
+
+/** Whether the shell key [key] names a music surface, where only the music mini player shows. */
+internal fun isMusicRouteKey(key: String?): Boolean = key in MUSIC_ROUTE_KEYS
+
 /**
  * The shell's key for the screen at [route], or null for screens that leave the key as it was: an
  * artist, album or player page keeps the key of the page that opened it, as it always has.

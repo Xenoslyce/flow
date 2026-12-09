@@ -19,6 +19,7 @@ import io.github.aedev.flow.data.music.record.TrackFacts
 import io.github.aedev.flow.data.music.record.TrackRecordState
 import io.github.aedev.flow.data.music.record.TrackRecords
 import io.github.aedev.flow.data.music.record.factsWith
+import io.github.aedev.flow.ui.components.shared.MarqueeTitleText
 import io.github.aedev.flow.ui.components.shared.TextLineSkeleton
 
 /**
@@ -61,9 +62,14 @@ fun TrackFactLine(
     fontWeight: FontWeight? = null,
     textAlign: TextAlign? = null,
     skeletonWidth: Float = 0.5f,
+    marquee: Boolean = false,
 ) {
     if (text == null) {
         TextLineSkeleton(style = style, modifier = modifier, widthFraction = skeletonWidth)
+        return
+    }
+    if (marquee) {
+        MarqueeTitleText(text = text, style = style, color = color, fontWeight = fontWeight, textAlign = textAlign, modifier = modifier)
         return
     }
     Text(

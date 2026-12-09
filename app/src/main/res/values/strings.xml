@@ -5954,9 +5954,11 @@
     <string name="queue_tune">Tune</string>
     <string name="music_radio_builder_tune">Tune the radio</string>
     <string name="music_radio_builder_title">Tune your radio</string>
-    <string name="music_radio_builder_subtitle">Pick what the radio plays and how far it goes</string>
+    <string name="music_radio_builder_subtitle">Pick what the radio starts from. Tune sets how far it goes from there.</string>
     <string name="music_radio_builder_done">Done</string>
-    <string name="music_radio_builder_selected">Selected</string>
+    <string name="music_radio_builder_selected">%1$d of %2$d picked</string>
+    <string name="music_radio_builder_search">Search the picks</string>
+    <string name="music_radio_builder_genres">Genres</string>
     <string name="music_radio_builder_error">Could not build the radio</string>
     <string name="music_radio_builder_open">Open the radio tuner</string>
     <string name="proxy_type_socks">SOCKS</string>

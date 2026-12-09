@@ -145,17 +145,6 @@ internal fun QueueTrackRow(
             },
         label = "queueRowCorner",
     )
-    val artCorner by animateDpAsState(
-        targetValue =
-            if (flowNext) {
-                8.dp
-            } else if (isCurrent) {
-                22.dp
-            } else {
-                10.dp
-            },
-        label = "queueArtCorner",
-    )
     val elevation by animateDpAsState(
         targetValue = if (isDragging && !flowNext) 6.dp else 0.dp,
         label = "queueRowElevation",
@@ -232,7 +221,8 @@ internal fun QueueTrackRow(
                     modifier =
                         Modifier
                             .size(44.dp)
-                            .clip(RoundedCornerShape(artCorner)),
+                            // One list thumbnail shape, the current row included (OMEGA 3.7, 7.6).
+                            .clip(MaterialTheme.shapes.small),
                 ) {
                     AsyncImage(
                         model = track.listThumbnailUrl,

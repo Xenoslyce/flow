@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +44,7 @@ internal fun PlayerSidePane(
     upNext: @Composable () -> Unit,
     lyrics: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    controlScheme: ColorScheme = MaterialTheme.colorScheme,
 ) {
     Surface(
         modifier = modifier,
@@ -54,24 +56,29 @@ internal fun PlayerSidePane(
                 modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 12.dp, end = 4.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FlowConnectedToggleGroup(
-                    options =
-                        listOf(
-                            FlowToggleOption(
-                                PlayerSidePaneTab.UP_NEXT,
-                                stringResource(R.string.music_player_tab_up_next),
-                                Icons.AutoMirrored.Rounded.QueueMusic,
-                            ),
-                            FlowToggleOption(
-                                PlayerSidePaneTab.LYRICS,
-                                stringResource(R.string.music_player_tab_lyrics),
-                                Icons.Rounded.Lyrics,
-                            ),
-                        ),
-                    selected = tab,
-                    onSelected = onTabChange,
-                    modifier = Modifier.weight(1f),
-                )
+                // The tabs are controls: they take the transport's colours, like the Song/Video switch.
+                Box(Modifier.weight(1f)) {
+                    MaterialTheme(colorScheme = controlScheme) {
+                        FlowConnectedToggleGroup(
+                            options =
+                                listOf(
+                                    FlowToggleOption(
+                                        PlayerSidePaneTab.UP_NEXT,
+                                        stringResource(R.string.music_player_tab_up_next),
+                                        Icons.AutoMirrored.Rounded.QueueMusic,
+                                    ),
+                                    FlowToggleOption(
+                                        PlayerSidePaneTab.LYRICS,
+                                        stringResource(R.string.music_player_tab_lyrics),
+                                        Icons.Rounded.Lyrics,
+                                    ),
+                                ),
+                            selected = tab,
+                            onSelected = onTabChange,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
                 IconButton(onClick = onOpenFullLyrics) {
                     Icon(
                         imageVector = Icons.Rounded.OpenInFull,

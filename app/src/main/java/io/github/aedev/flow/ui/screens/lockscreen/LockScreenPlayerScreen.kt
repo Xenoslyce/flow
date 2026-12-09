@@ -1,6 +1,5 @@
 package io.github.aedev.flow.ui.screens.lockscreen
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -42,6 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.graphics.shapes.Morph
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -60,9 +59,11 @@ import io.github.aedev.flow.ui.components.musicplayer.controls.PlayerSegmentInne
 import io.github.aedev.flow.ui.components.musicplayer.controls.PlayerSegmentLeadingShape
 import io.github.aedev.flow.ui.components.musicplayer.controls.PlayerSegmentTrailingShape
 import io.github.aedev.flow.ui.components.musicplayer.controls.PlayerToggleButton
-import io.github.aedev.flow.ui.components.musicplayer.full.PlayerArtworkCornerRadius
-import io.github.aedev.flow.ui.components.musicplayer.full.PlayerArtworkFrame
 import io.github.aedev.flow.ui.components.musicplayer.full.PlayerBackground
+import io.github.aedev.flow.ui.components.musicplayer.mini.coverClip
+import io.github.aedev.flow.ui.components.musicplayer.mini.coverPolygon
+import io.github.aedev.flow.ui.components.musicplayer.mini.rememberMiniPlayerLook
+import io.github.aedev.flow.ui.components.musicplayer.mini.trackCoverShape
 import io.github.aedev.flow.ui.components.shared.MediaPlaybackControls
 
 private val UnlockDistance = 96.dp
@@ -119,7 +120,7 @@ internal fun LockScreenPlayerScreen(
                         modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = CoverSpacing),
                         contentAlignment = Alignment.Center,
                     ) {
-                        LockScreenCover(song.highResThumbnailUrl, state.isPlaying, Modifier.aspectRatio(1f))
+                        LockScreenCover(song.highResThumbnailUrl, song.videoId, state.isPlaying, Modifier.aspectRatio(1f))
                     }
                 } else {
                     Spacer(Modifier.weight(1f))
@@ -160,25 +161,27 @@ internal fun LockScreenPlayerScreen(
     }
 }
 
-/** The still cover in the music player's frame; animated artwork stays off over the lock screen. */
+/**
+ * The still cover in the player's own resolved shape, nothing behind it (OMEGA 3.7). It rests in the
+ * paused shape while paused; animated artwork and the morph stay off over the lock screen.
+ */
 @Composable
 private fun LockScreenCover(
     thumbnailUrl: String?,
+    trackId: String,
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    PlayerArtworkFrame(immersive = false, isPlaying = isPlaying, modifier = modifier) {
-        AsyncImage(
-            model = thumbnailUrl,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(PlayerArtworkCornerRadius))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-        )
-    }
+    val look = rememberMiniPlayerLook()
+    val cover = remember(look, trackId) { look.trackCoverShape(trackId) }
+    val shape = (if (isPlaying) cover.playing else cover.paused).coverPolygon()
+    val still = remember(shape) { Morph(shape, shape) }
+    AsyncImage(
+        model = thumbnailUrl,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = modifier.coverClip(still) { 1f },
+    )
 }
 
 @Composable

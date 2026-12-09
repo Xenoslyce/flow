@@ -30,6 +30,7 @@ internal fun NowPlayingArtwork(
     immersive: Boolean,
     isPlaying: Boolean,
     thumbnailUrl: String?,
+    trackId: String,
     previousTrack: MusicTrack?,
     nextTrack: MusicTrack?,
     previewDirection: SkipDirection?,
@@ -44,40 +45,36 @@ internal fun NowPlayingArtwork(
     onArtworkLongPress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    PlayerArtworkFrame(
-        immersive = immersive,
+    // No frame and no shadow: the cover shape clips the art edge to edge (OMEGA 3.7, 7.4).
+    PlayerArtwork(
+        thumbnailUrl = thumbnailUrl,
+        trackId = trackId,
         isPlaying = isPlaying,
+        previousThumbnailUrl = previousTrack?.highResThumbnailUrl,
+        nextThumbnailUrl = nextTrack?.highResThumbnailUrl,
+        previewDirection = previewDirection,
+        isLoading = isLoading,
+        hideArtwork = hideArtwork || immersive || videoShowing,
+        hiddenArtworkColor =
+            if (immersive || videoShowing) Color.Unspecified else MaterialTheme.colorScheme.surfaceContainerHigh,
+        onSkipPrevious = { viewModel.skipToPrevious() },
+        onSkipNext = { viewModel.skipToNext() },
+        onLongPress = onArtworkLongPress,
         modifier = modifier,
-    ) {
-        PlayerArtwork(
-            thumbnailUrl = thumbnailUrl,
-            isPlaying = isPlaying,
-            previousThumbnailUrl = previousTrack?.highResThumbnailUrl,
-            nextThumbnailUrl = nextTrack?.highResThumbnailUrl,
-            previewDirection = previewDirection,
-            isLoading = isLoading,
-            hideArtwork = hideArtwork || immersive || videoShowing,
-            hiddenArtworkColor =
-                if (immersive || videoShowing) Color.Unspecified else MaterialTheme.colorScheme.surfaceContainerHigh,
-            onSkipPrevious = { viewModel.skipToPrevious() },
-            onSkipNext = { viewModel.skipToNext() },
-            onLongPress = onArtworkLongPress,
-            modifier = Modifier.fillMaxSize(),
-            onDragPreviewChange = onDragPreviewChange,
-            underlay =
-                videoPlayer?.let { player ->
-                    {
-                        PlayerVideo(
-                            player = player,
-                            cornerRadius = PlayerArtworkCornerRadius,
-                            onShowingChange = onVideoShowingChange,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                },
-            overlay = animatedArtwork.takeUnless { immersive },
-        )
-    }
+        onDragPreviewChange = onDragPreviewChange,
+        underlay =
+            videoPlayer?.let { player ->
+                {
+                    PlayerVideo(
+                        player = player,
+                        cornerRadius = PlayerArtworkCornerRadius,
+                        onShowingChange = onVideoShowingChange,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            },
+        overlay = animatedArtwork.takeUnless { immersive },
+    )
 }
 
 /** Title and artist with like, download and save; a tap on the artist opens them, or a picker for several. */
@@ -139,8 +136,10 @@ internal fun NowPlayingSidePane(
     queueSwipes: QueueSwipes,
     queueActions: QueueActions,
     modifier: Modifier = Modifier,
+    controlScheme: ColorScheme = MaterialTheme.colorScheme,
 ) {
     PlayerSidePane(
+        controlScheme = controlScheme,
         tab = tab,
         onTabChange = onTabChange,
         onOpenFullLyrics = onOpenFullLyrics,

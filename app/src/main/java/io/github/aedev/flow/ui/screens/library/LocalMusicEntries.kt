@@ -7,6 +7,7 @@ import io.github.aedev.flow.data.localmedia.LocalMediaSettings
 import io.github.aedev.flow.data.localmedia.LocalSong
 import io.github.aedev.flow.data.localmedia.hiddenReason
 import io.github.aedev.flow.data.localmedia.localSongMetadata
+import io.github.aedev.flow.data.localmedia.localSortKey
 import io.github.aedev.flow.data.localmedia.toMusicTrack
 import io.github.aedev.flow.data.music.DownloadedTrack
 import io.github.aedev.flow.data.music.model.MusicTrack
@@ -44,6 +45,9 @@ data class LocalMusicEntry(
     val searchText: String by lazy {
         listOf(title, artist, album, folderName, fileName).joinToString("\n").foldForSearch()
     }
+
+    /** The title as names sort: accents, case, leading punctuation and a leading article ignored (OMEGA 7.12). */
+    val sortKey: String by lazy { localSortKey(title) }
 }
 
 /** Device songs as rows, with Flow's downloads left out so they only show under Downloads or Mixed. */
@@ -115,7 +119,7 @@ private fun entryOrder(
         }
 
         LocalSort.NAME -> {
-            compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+            compareBy<LocalMusicEntry> { it.sortKey }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
         }
 
         LocalSort.LENGTH -> {

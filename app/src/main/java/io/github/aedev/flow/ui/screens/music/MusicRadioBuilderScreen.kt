@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +48,9 @@ fun MusicRadioBuilderScreen(
     val state by viewModel.uiState.collectAsState()
     val selectedSeeds by viewModel.selectedSeeds.collectAsState()
     val selectedChips by viewModel.selectedChips.collectAsState()
+    val visibleSeeds by viewModel.visibleSeeds.collectAsState()
+    val seedKind by viewModel.seedKind.collectAsState()
+    val seedQuery by viewModel.seedQuery.collectAsState()
     var tuning by rememberSaveable { mutableStateOf(false) }
     val builder = state.builder
     BackHandler(enabled = tuning) { tuning = false }
@@ -77,8 +81,8 @@ fun MusicRadioBuilderScreen(
                             Modifier
                                 .fillMaxWidth()
                                 .navigationBarsPadding()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         OutlinedButton(
                             onClick = { tuning = !tuning },
@@ -128,9 +132,15 @@ fun MusicRadioBuilderScreen(
 
             else -> {
                 SeedContent(
-                    builder = builder,
-                    selectedSeeds = selectedSeeds.toSet(),
+                    seeds = visibleSeeds,
+                    kinds = remember(builder) { radioSeedKinds(builder.seeds) },
+                    kind = seedKind,
+                    query = seedQuery,
+                    selectedSeeds = remember(selectedSeeds) { selectedSeeds.toSet() },
+                    onKind = viewModel::showKind,
+                    onQueryChange = viewModel::searchSeeds,
                     onToggle = viewModel::toggleSeed,
+                    onClear = viewModel::clearSeeds,
                     modifier = Modifier.padding(padding),
                 )
             }

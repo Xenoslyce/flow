@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
@@ -55,8 +54,6 @@ import io.github.aedev.flow.data.local.MiniCoverShape
 import io.github.aedev.flow.ui.components.PlayingWaveform
 import io.github.aedev.flow.ui.theme.ArtworkScrimContent
 import io.github.aedev.flow.ui.theme.ArtworkScrimNowPlaying
-import io.github.aedev.flow.ui.theme.FlowNextDimensions
-import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -120,22 +117,6 @@ internal fun MiniPlayerCover(
 ) {
     val ringTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
     val ringFillColor = MaterialTheme.colorScheme.primary
-    if (LocalFlowNextUi.current) {
-        Box(
-            modifier =
-                modifier
-                    .size(FlowNextDimensions.MiniPlayerArtworkSize)
-                    .clip(RoundedCornerShape(8.dp)),
-        ) {
-            AsyncImage(
-                model = thumbnailUrl,
-                contentDescription = stringResource(R.string.album_art),
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
-        }
-        return
-    }
     if (look.coverShape == MiniCoverShape.CIRCLE) {
         CircleCover(thumbnailUrl, isPlaying, animationsEnabled, look.coverRing, ringProgress, ringTrackColor, ringFillColor, modifier)
     } else {
@@ -233,14 +214,6 @@ private class CoverPose {
     var alwaysDegrees by mutableFloatStateOf(0f)
 }
 
-/** The shape a cover that moves on play and pause rests in: the track's own while it plays, a circle otherwise. */
-private fun restingShape(
-    motion: MiniCoverMotion,
-    isPlaying: Boolean,
-    trackShape: RoundedPolygon,
-    pausedShape: RoundedPolygon,
-): RoundedPolygon = if (motion == MiniCoverMotion.ON_PLAY && !isPlaying) pausedShape else trackShape
-
 @Composable
 private fun MorphingCover(
     thumbnailUrl: String?,
@@ -258,8 +231,8 @@ private fun MorphingCover(
     val shapes = remember(look.coverShapes) { look.coverShapes.map { it.coverPolygon() } }
     val cycle = remember(shapes) { shapes.indices.map { Morph(shapes[it], shapes[(it + 1) % shapes.size]) } }
     val shapeIndex = remember(trackId, shapes.size) { miniCoverShapeIndex(trackId, shapes.size) }
-    val trackShape = shapes[shapeIndex]
-    val target = restingShape(motion, isPlaying, trackShape, look.pausedShape?.coverPolygon() ?: trackShape)
+    val cover = remember(look, trackId) { look.trackCoverShape(trackId) }
+    val target = (if (isPlaying) cover.playing else cover.paused).coverPolygon()
     val spatial = ArtworkMorphSpec
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val shown = animationsEnabled && lifecycle.isAtLeast(Lifecycle.State.STARTED)

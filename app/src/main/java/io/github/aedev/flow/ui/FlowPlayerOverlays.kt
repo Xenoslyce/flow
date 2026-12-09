@@ -200,6 +200,7 @@ internal fun FlowPlayerOverlays(
     playerSheetState: PlayerDraggableState,
     activeVideo: Video?,
     isShortsPlayerRoute: Boolean,
+    isMusicRoute: Boolean,
     bottomPadding: Dp,
     startInset: Dp,
     miniDock: MiniPlayerDock?,
@@ -256,7 +257,8 @@ internal fun FlowPlayerOverlays(
     ) {
         VideoPlayerHost(
             video = activeVideo,
-            isVisible = playerVisible && !isShortsPlayerRoute,
+            // Fork: a restored video's Continue watching card never covers a music surface (OMEGA 7.11).
+            isVisible = playerVisible && !isShortsPlayerRoute && !(isMusicRoute && playerUiState.isRestoredSession),
             playerSheetState = playerSheetState,
             bottomPadding = bottomPadding.coerceAtLeast(0.dp),
             startInset = startInset,

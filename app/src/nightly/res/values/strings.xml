@@ -2,4 +2,6 @@
 <resources>
     <!-- Fork: the personal build's own name. -->
     <string name="app_launcher_name" translatable="false">Flow+</string>
+    <!-- Fork: the home header names the build the launcher does. -->
+    <string name="app_name_uppercase">FLOW+</string>
 </resources>

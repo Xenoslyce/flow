@@ -4,10 +4,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,31 +15,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.local.MusicPlayerTitleAlign
 import io.github.aedev.flow.player.RepeatMode
 import io.github.aedev.flow.ui.components.musicplayer.controls.PlayerMainActionButtons
 import io.github.aedev.flow.ui.components.musicplayer.controls.PlayerSecondaryActions
-import io.github.aedev.flow.ui.components.shared.LocalMarqueeEnabled
+import io.github.aedev.flow.ui.components.shared.MarqueeTitleText
 import io.github.aedev.flow.ui.components.shared.TextLineSkeleton
 
 internal val PlayerHorizontalPadding = 28.dp
@@ -59,32 +52,6 @@ internal class NowPlayingSlots(
     val controls: @Composable (Modifier) -> Unit,
     val actions: @Composable (Modifier) -> Unit,
 )
-
-/** The cover with its elevation; under the immersive background the full-bleed art is the cover. */
-@Composable
-internal fun PlayerArtworkFrame(
-    immersive: Boolean,
-    isPlaying: Boolean,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    Box(
-        modifier =
-            modifier
-                .then(
-                    if (immersive) {
-                        Modifier
-                    } else {
-                        Modifier.shadow(
-                            elevation = if (isPlaying) 24.dp else 8.dp,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                    },
-                ).clip(RoundedCornerShape(8.dp)),
-    ) {
-        content()
-    }
-}
 
 @Composable
 internal fun PlayerTrackHeader(
@@ -179,15 +146,16 @@ private fun TrackTitleText(
                 TextLineSkeleton(style = MaterialTheme.typography.titleLarge, widthFraction = TITLE_SKELETON_WIDTH)
                 return@AnimatedContent
             }
-            Text(
+            MarqueeTitleText(
                 text = value,
                 style = MaterialTheme.typography.titleLarge,
                 color = colorScheme.onSurface,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 textAlign = textAlign,
-                modifier = textModifier.trackTextMarquee(animateTrackText),
+                animate = animateTrackText,
+                initialDelayMillis = TRACK_TEXT_START_DELAY_MILLIS,
+                repeatDelayMillis = TRACK_TEXT_REPEAT_DELAY_MILLIS,
+                modifier = textModifier,
             )
         }
         Spacer(modifier = Modifier.height(4.dp))
@@ -200,33 +168,24 @@ private fun TrackTitleText(
                 TextLineSkeleton(style = MaterialTheme.typography.bodyLarge, widthFraction = ARTIST_SKELETON_WIDTH)
                 return@AnimatedContent
             }
-            Text(
+            MarqueeTitleText(
                 text = value,
                 style = MaterialTheme.typography.bodyLarge,
                 color = colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.Normal,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 textAlign = textAlign,
-                modifier = textModifier.clickable(onClick = onArtistClick).trackTextMarquee(animateTrackText),
+                animate = animateTrackText,
+                initialDelayMillis = TRACK_TEXT_START_DELAY_MILLIS,
+                repeatDelayMillis = TRACK_TEXT_REPEAT_DELAY_MILLIS,
+                modifier = textModifier.clickable(onClick = onArtistClick),
             )
         }
     }
 }
 
-/** Keeps looping so a long name can be read in full. The caller stops it whenever nobody can see it. */
-@Composable
-private fun Modifier.trackTextMarquee(enabled: Boolean): Modifier =
-    if (enabled && LocalMarqueeEnabled.current) {
-        basicMarquee(
-            iterations = Int.MAX_VALUE,
-            repeatDelayMillis = 10_000,
-            initialDelayMillis = 3000,
-            velocity = 30.dp,
-        )
-    } else {
-        this
-    }
+/** The player's name lines rest with an ellipsis and scroll a pass every so often while anyone can see them. */
+private const val TRACK_TEXT_START_DELAY_MILLIS = 3000
+private const val TRACK_TEXT_REPEAT_DELAY_MILLIS = 10_000
 
 @Composable
 internal fun PlayerActionRow(

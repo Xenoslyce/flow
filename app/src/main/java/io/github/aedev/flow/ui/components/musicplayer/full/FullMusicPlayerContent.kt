@@ -25,11 +25,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import io.github.aedev.flow.R
 import io.github.aedev.flow.data.local.MusicPlayerBackgroundStyle
 import io.github.aedev.flow.data.local.MusicPlayerLayoutStyle
 import io.github.aedev.flow.data.local.MusicPlayerTitleAlign
@@ -244,7 +242,12 @@ internal fun FullMusicPlayerContent(
                         contentColor = colorScheme.onSurface,
                         modeSwitch =
                             if (videoSwitchEnabled) {
-                                { PlayerModeSwitch(showsVideo = videoMode, onSelect = videoSwitch::select) }
+                                {
+                                    // The switch is a control: it takes the transport's colours, not the artwork's (OMEGA 7.8).
+                                    MaterialTheme(colorScheme = controlScheme) {
+                                        PlayerModeSwitch(showsVideo = videoMode, onSelect = videoSwitch::select)
+                                    }
+                                }
                             } else {
                                 null
                             },
@@ -255,6 +258,7 @@ internal fun FullMusicPlayerContent(
                         immersive = immersiveBackground,
                         isPlaying = uiState.isPlaybackActive,
                         thumbnailUrl = thumbnailUrl,
+                        trackId = uiState.currentTrack?.videoId ?: track.videoId,
                         previousTrack = previousTrack,
                         nextTrack = nextTrack,
                         previewDirection = previewDirection,
@@ -435,6 +439,7 @@ internal fun FullMusicPlayerContent(
                         queueSwipes = queueSwipes,
                         queueActions = queueActions,
                         modifier = modifier,
+                        controlScheme = controlScheme,
                     )
                 }
             }

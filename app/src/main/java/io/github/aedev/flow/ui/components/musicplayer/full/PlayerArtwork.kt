@@ -12,23 +12,15 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.toPath
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asAndroidPath
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.input.pointer.pointerInput
@@ -44,15 +36,13 @@ import coil3.request.allowHardware
 import coil3.request.crossfade
 import coil3.size.Precision
 import io.github.aedev.flow.R
-import io.github.aedev.flow.data.local.CoverShape
 import io.github.aedev.flow.data.local.MiniCoverMotion
-import io.github.aedev.flow.data.local.MiniCoverShape
 import io.github.aedev.flow.ui.components.musicplayer.mini.ArtworkMorphSpec
+import io.github.aedev.flow.ui.components.musicplayer.mini.coverClip
 import io.github.aedev.flow.ui.components.musicplayer.mini.coverPolygon
 import io.github.aedev.flow.ui.components.musicplayer.mini.rememberMiniPlayerLook
-import io.github.aedev.flow.ui.components.musicplayer.mini.trackCoverShapes
+import io.github.aedev.flow.ui.components.musicplayer.mini.trackCoverShape
 import io.github.aedev.flow.ui.components.shared.SkipDirection
-import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 import kotlinx.coroutines.launch
 
 internal val PlayerArtworkCornerRadius = 12.dp
@@ -83,6 +73,7 @@ private fun rememberArtworkRequest(thumbnailUrl: String?): ImageRequest {
 @Composable
 fun PlayerArtwork(
     thumbnailUrl: String?,
+    trackId: String,
     isPlaying: Boolean = false,
     previousThumbnailUrl: String?,
     nextThumbnailUrl: String?,
@@ -102,14 +93,13 @@ fun PlayerArtwork(
     val dragOffsetX = remember { Animatable(0f) }
     val density = LocalDensity.current
     val look = rememberMiniPlayerLook()
-    val flowNext = LocalFlowNextUi.current
-    val shapes = remember(look.coverShapes) { look.coverShapes.map(CoverShape::coverPolygon) }
-    val trackShape = remember(thumbnailUrl, shapes) { trackCoverShapes(thumbnailUrl.orEmpty(), look.coverShapes).first.coverPolygon() }
-    val pausedShape = remember(look.pausedShape, trackShape) { (look.pausedShape ?: CoverShape.CIRCLE).coverPolygon() }
-    val morph = remember(pausedShape, trackShape) { Morph(pausedShape, trackShape) }
+    // The shape resolves once, in the look, and reads the same with Flow Next on or off (OMEGA 7.5).
+    val cover = remember(look, trackId) { look.trackCoverShape(trackId) }
+    val morph = remember(cover) { Morph(cover.paused.coverPolygon(), cover.playing.coverPolygon()) }
     val morphProgress = remember { Animatable(1f) }
-    LaunchedEffect(look.coverMotion, look.coverShape, isPlaying, thumbnailUrl, flowNext) {
-        if (flowNext || look.coverShape != MiniCoverShape.MORPHING || look.coverMotion == MiniCoverMotion.STILL) {
+    // STATE motion: the morph says the track started playing (OMEGA 3.8).
+    LaunchedEffect(look.coverMotion, cover, isPlaying, trackId) {
+        if (look.coverMotion == MiniCoverMotion.STILL || cover.paused == cover.playing) {
             morphProgress.snapTo(1f)
         } else if (isPlaying) {
             morphProgress.snapTo(0f)
@@ -118,36 +108,13 @@ fun PlayerArtwork(
             morphProgress.snapTo(0f)
         }
     }
-    val artworkClip =
-        if (flowNext) {
-            Modifier.clip(RoundedCornerShape(PlayerArtworkCornerRadius))
-        } else {
-            when (look.coverShape) {
-                MiniCoverShape.CIRCLE -> {
-                    Modifier.clip(CoverShape.CIRCLE.coverPolygon().toShape())
-                }
-
-                MiniCoverShape.MORPHING -> {
-                    Modifier.drawWithCache {
-                        val path = Path()
-                        val matrix = android.graphics.Matrix()
-                        onDrawWithContent {
-                            morph.toPath(morphProgress.value.coerceIn(0f, 1f), path)
-                            matrix.setScale(size.minDimension, size.minDimension)
-                            path.asAndroidPath().transform(matrix)
-                            clipPath(path) { this@onDrawWithContent.drawContent() }
-                        }
-                    }
-                }
-            }
-        }
+    val artworkClip = Modifier.coverClip(morph) { morphProgress.value }
 
     val invisibleSlot = hideArtwork && !hiddenArtworkColor.isSpecified
     BoxWithConstraints(
         modifier =
             modifier
-                .then(if (invisibleSlot) Modifier else artworkClip)
-                .then(if (invisibleSlot) Modifier else Modifier.background(Color.Black)),
+                .then(if (invisibleSlot) Modifier else artworkClip),
     ) {
         val widthPx = with(density) { maxWidth.toPx() }
 

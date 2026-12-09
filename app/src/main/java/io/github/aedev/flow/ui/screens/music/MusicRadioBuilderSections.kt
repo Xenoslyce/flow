@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.aedev.flow.ui.screens.music
 
 import androidx.compose.foundation.background
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,22 +24,26 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -52,57 +59,119 @@ import io.github.aedev.flow.innertube.models.RadioSeed
 import io.github.aedev.flow.innertube.models.RadioSeedKind
 import io.github.aedev.flow.innertube.models.RadioTuningSection
 import io.github.aedev.flow.innertube.models.RadioTuningStyle
+import io.github.aedev.flow.ui.components.musicplayer.mini.coverPolygon
+import io.github.aedev.flow.ui.components.musicplayer.mini.gridCoverShape
+import io.github.aedev.flow.ui.components.musicplayer.mini.rememberMiniPlayerLook
+import io.github.aedev.flow.ui.components.shared.FlowConnectedToggleGroup
+import io.github.aedev.flow.ui.components.shared.FlowSearchField
+import io.github.aedev.flow.ui.components.shared.FlowToggleOption
 
+/**
+ * The seed grid: one scroller holding the count, the search field and the kind pill as items, one
+ * kind of tile at a time, every tile in the one shape the cover setting resolves (OMEGA 7.14).
+ */
 @Composable
 internal fun SeedContent(
-    builder: RadioBuilder,
+    seeds: List<RadioSeed>,
+    kinds: List<RadioSeedKind>,
+    kind: RadioSeedKind?,
+    query: String,
     selectedSeeds: Set<String>,
+    onKind: (RadioSeedKind) -> Unit,
+    onQueryChange: (String) -> Unit,
     onToggle: (String) -> Unit,
+    onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val look = rememberMiniPlayerLook()
+    val shape = remember(look) { look.gridCoverShape.coverPolygon().toShape() }
+    val full = Modifier.fillMaxWidth()
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(14.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        item(key = "radio_header", span = { GridItemSpan(maxLineSpan) }, contentType = "radio_header") {
+            Column(full, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = stringResource(R.string.music_radio_builder_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(
-                    text = stringResource(R.string.music_radio_builder_selected, selectedSeeds.size),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                Row(full, verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.music_radio_builder_selected, selectedSeeds.size, MAX_RADIO_SEEDS),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onClear, enabled = selectedSeeds.isNotEmpty()) {
+                        Text(stringResource(R.string.clear_all))
+                    }
+                }
+            }
+        }
+        item(key = "radio_search", span = { GridItemSpan(maxLineSpan) }, contentType = "radio_search") {
+            FlowSearchField(
+                query = query,
+                onQueryChange = onQueryChange,
+                placeholder = stringResource(R.string.music_radio_builder_search),
+                onClear = { onQueryChange("") },
+            )
+        }
+        if (kinds.size > 1) {
+            item(key = "radio_kinds", span = { GridItemSpan(maxLineSpan) }, contentType = "radio_kinds") {
+                FlowConnectedToggleGroup(
+                    options = kinds.map { FlowToggleOption(it, stringResource(it.label())) },
+                    selected = kind ?: kinds.first(),
+                    onSelected = onKind,
                 )
             }
         }
-        items(builder.seeds, key = { it.token }) { seed ->
+        if (seeds.isEmpty()) {
+            item(key = "radio_none", span = { GridItemSpan(maxLineSpan) }, contentType = "radio_none") {
+                Text(
+                    text = stringResource(R.string.no_results_found),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        items(seeds, key = { it.token }, contentType = { "radio_seed" }) { seed ->
+            val selected = seed.token in selectedSeeds
             SeedTile(
                 seed = seed,
-                selected = seed.token in selectedSeeds,
+                shape = shape,
+                selected = selected,
+                enabled = selected || selectedSeeds.size < MAX_RADIO_SEEDS,
                 onClick = { onToggle(seed.token) },
             )
         }
     }
 }
 
+private fun RadioSeedKind.label(): Int =
+    when (this) {
+        RadioSeedKind.ARTIST -> R.string.filter_artists
+        RadioSeedKind.SONG -> R.string.filter_songs
+        RadioSeedKind.GENRE -> R.string.music_radio_builder_genres
+    }
+
 @Composable
 private fun SeedTile(
     seed: RadioSeed,
+    shape: Shape,
     selected: Boolean,
+    enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = if (seed.kind == RadioSeedKind.ARTIST) CircleShape else RoundedCornerShape(12.dp)
     Column(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier.clickable(enabled = enabled, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(modifier = Modifier.fillMaxWidth().aspectRatio(1f)) {
             Box(
@@ -139,7 +208,7 @@ private fun SeedTile(
             }
             if (selected) {
                 Surface(
-                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(24.dp),
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary,
                 ) {
@@ -173,7 +242,7 @@ internal fun TuningContent(
     var groupIndex = 0
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         Text(
             text = builder.tuningTitle?.takeIf { it.isNotBlank() } ?: stringResource(R.string.music_radio_builder_tune),
@@ -200,7 +269,7 @@ private fun TuningSection(
     firstGroupIndex: Int,
     onPick: (Int, String, Boolean) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             text = section.title,
             style = MaterialTheme.typography.titleMedium,
@@ -250,7 +319,7 @@ private fun TuningGroup(
                                 Icon(
                                     imageVector = it,
                                     contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                         },

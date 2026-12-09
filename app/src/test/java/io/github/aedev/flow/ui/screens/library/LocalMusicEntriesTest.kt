@@ -135,4 +135,17 @@ class LocalMusicEntriesTest {
         val downloaded = built.single { it.localItem == null }
         assertThat(downloaded.artwork).isEqualTo(downloaded.artworkUri)
     }
+
+    @Test
+    fun `name sort ignores leading symbols, articles, case and accents`() {
+        val shown =
+            entries(
+                LocalMusicSource.DEVICE,
+                device = listOf(song(1, "zebra"), song(2, "#Rich"), song(3, "The Weeknd Song"), song(4, "Ábaco"), song(5, "Mango")),
+                downloads = emptyList(),
+                filters = LocalFilters(sort = LocalSort.NAME),
+            )
+
+        assertThat(shown.map { it.title }).containsExactly("Ábaco", "Mango", "#Rich", "The Weeknd Song", "zebra").inOrder()
+    }
 }

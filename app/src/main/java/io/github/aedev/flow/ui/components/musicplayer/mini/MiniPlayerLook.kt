@@ -57,3 +57,29 @@ internal fun rememberMiniPlayerLook(): MiniPlayerLook {
         MiniPlayerLook(coverShape, coverMotion, coverShapes, pausedShape, barProgress, coverRing, buttons, coverTap, longPress, background)
     }
 }
+
+/**
+ * The shape a track's cover wears while it plays, and the one it rests in while paused. This is the
+ * one place it resolves: the full player, the mini player and the lock screen all read it, with Flow
+ * Next on or off (OMEGA 3.7, 7.5). The paused shape counts only when the cover morphs on play; with
+ * no paused shape chosen, the cover keeps its own.
+ */
+@Immutable
+internal data class TrackCoverShape(
+    val playing: CoverShape,
+    val paused: CoverShape,
+)
+
+internal fun MiniPlayerLook.trackCoverShape(trackId: String): TrackCoverShape {
+    if (coverShape == MiniCoverShape.CIRCLE) return TrackCoverShape(CoverShape.CIRCLE, CoverShape.CIRCLE)
+    val own = trackCoverShapes(trackId, coverShapes.ifEmpty { DefaultCoverShapes }).first
+    val paused = if (coverMotion == MiniCoverMotion.ON_PLAY) pausedShape ?: own else own
+    return TrackCoverShape(own, paused)
+}
+
+/**
+ * The one shape a grid of covers wears, from the same setting: no tile and no type gets its own
+ * (OMEGA 3.7, 7.14). A morphing look lends the grid the first of the user's shapes.
+ */
+internal val MiniPlayerLook.gridCoverShape: CoverShape
+    get() = if (coverShape == MiniCoverShape.MORPHING) coverShapes.firstOrNull() ?: CoverShape.CIRCLE else CoverShape.CIRCLE

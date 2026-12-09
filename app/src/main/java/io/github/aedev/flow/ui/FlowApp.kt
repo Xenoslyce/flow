@@ -25,7 +25,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import io.github.aedev.flow.MainActivity
-import io.github.aedev.flow.data.local.LocalDataManager
 import io.github.aedev.flow.data.local.NavBarLook
 import io.github.aedev.flow.data.local.NavBarScroll
 import io.github.aedev.flow.data.local.NavBarStyle
@@ -555,6 +554,7 @@ fun FlowApp(
             playerSheetState = playerSheetState,
             activeVideo = activeVideo,
             isShortsPlayerRoute = isShortsPlayerRoute,
+            isMusicRoute = isMusicRouteKey(currentRoute.value),
             bottomPadding = bottomPaddingTarget,
             startInset = if (usesNavigationRail && isNavigationRailVisible) navigationRailWidth else 0.dp,
             miniDock = miniPlayerDock,

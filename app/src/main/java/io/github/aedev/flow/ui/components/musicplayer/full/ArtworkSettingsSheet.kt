@@ -15,7 +15,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.toPath
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,10 +25,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asAndroidPath
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -42,6 +37,7 @@ import io.github.aedev.flow.data.local.CoverShape
 import io.github.aedev.flow.data.local.MiniCoverMotion
 import io.github.aedev.flow.data.local.MiniCoverShape
 import io.github.aedev.flow.ui.components.musicplayer.mini.ArtworkMorphSpec
+import io.github.aedev.flow.ui.components.musicplayer.mini.coverClip
 import io.github.aedev.flow.ui.components.musicplayer.mini.coverPolygon
 import io.github.aedev.flow.ui.components.musicplayer.mini.coverShapeLabel
 import io.github.aedev.flow.ui.components.settings.SettingsPreviewSheet
@@ -190,7 +186,8 @@ private fun ArtworkMotionPreview(
     pausedShape: CoverShape?,
     modifier: Modifier = Modifier,
 ) {
-    val from = remember(pausedShape) { (pausedShape ?: CoverShape.CIRCLE).coverPolygon() }
+    // No paused shape means the cover keeps its own, as the player does (OMEGA 7.5).
+    val from = remember(pausedShape, shape) { (pausedShape ?: shape).coverPolygon() }
     val to = remember(shape) { shape.coverPolygon() }
     val morph = remember(from, to) { Morph(from, to) }
     val progress = remember { Animatable(1f) }
@@ -207,16 +204,7 @@ private fun ArtworkMotionPreview(
         modifier =
             modifier
                 .size(PreviewSize)
-                .drawWithCache {
-                    val path = Path()
-                    val matrix = android.graphics.Matrix()
-                    onDrawWithContent {
-                        morph.toPath(progress.value.coerceIn(0f, 1f), path)
-                        matrix.setScale(size.minDimension, size.minDimension)
-                        path.asAndroidPath().transform(matrix)
-                        clipPath(path) { this@onDrawWithContent.drawContent() }
-                    }
-                },
+                .coverClip(morph) { progress.value },
     ) {
         AsyncImage(
             model = artworkUrl,
