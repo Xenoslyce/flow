@@ -10,12 +10,13 @@ behind each rule is in `AGENTS.md` (Local library section) and `docs/decisions/`
 | A `LazyListScope` builder is only called from the list's content lambda, never from inside an item's content | Review only; Session 1 removed the last case | Rows render empty, extra rows pile up at the end, then a duplicate key crash |
 | A row's position number is its list position, drawn in full | `CollectionNumbersTest`; the number column is measured for the largest number | Liked list numbering repeats (111 eleven times) |
 | Duplicates are removed where the list is built, never with `distinctBy` in a composable | Review only; no fork list does it, upstream shelves still do | Rows vanish or reorder between recompositions |
-| Album identity: (album artist, album), else (album, folder), else folder as Unknown album | `LocalMusicLibraryTest` (partial, Session 4 replaces) | One album splits into many rows; album count far above reality (1079 for 6964 songs) |
-| The folder is never displayed as an album or artist name | None yet (Session 4) | Folder paths appear as album titles |
-| A credit is an ordered list of names, joined only for display | None yet (Session 4) | Artist pages for "A B C" concatenations; featured artists missing from navigation |
-| Normalization never reorders words or removes a comma | None yet (Session 4) | "Tyler, The Creator" shown as "Tyler the Creator" on some rows |
-| Only an auto-generated artist channel loses its " - Topic" suffix, by classification | None yet (Session 4) | Lyric or fan channels shown as the artist |
-| Audio extensions are stripped only from filename-derived titles | None yet (Session 4) | Titles ending in .mp3, or names with dots cut short |
+| Album identity: (album artist, album), else (album, folder), else folder as Unknown album | `LocalIdentityTest`, `LocalMusicLibraryTest` | One album splits into many rows; album count far above reality (1079 for 6964 songs) |
+| The folder is never displayed as an album or artist name | `LocalMusicLibraryTest` (missing tags, untagged folders) | Folder paths appear as album titles |
+| A credit is an ordered list of names, joined only for display; a single tag is never split | `LocalIdentityTest` (credits), `LocalMusicLibraryTest` | Artist pages for "A B C" concatenations; featured artists missing from navigation |
+| Normalization never reorders words or removes a comma | `LocalIdentityTest` (keys keep word order; the fuller spelling wins), `LocalMusicLibraryTest` | "Tyler, The Creator" shown as "Tyler the Creator" on some rows |
+| Only an auto-generated artist channel loses its " - Topic" suffix, by classification | `LocalIdentityTest`, `LocalMusicLibraryTest` | Lyric or fan channels shown as the artist |
+| Audio extensions are stripped only from filename-derived titles | `LocalIdentityTest`, `LocalMusicLibraryTest` | Titles ending in .mp3, or names with dots cut short |
+| An artist shows one spelling everywhere; a pinned name changes display only and never a file | `LocalIdentityTest` (chooseLocalName), `LocalMusicLibraryTest` (pinned spelling) | One artist spelled two ways on different rows; a file renamed from a settings page |
 | Every record is UNKNOWN, PARTIAL or COMPLETE, gated on title, artist and duration (null and empty are absent) | `TrackRecordTest` | "Unknown Title" rows; a channel name shown as the artist |
 | A PARTIAL field renders a skeleton or em dash at final row height | Review only (`TextLineSkeleton`, device check) | Rows jump in height; placeholder text read as real data |
 | No display-time string stripping | Code review (absolute rule) | Inconsistent names across surfaces |
