@@ -355,7 +355,7 @@ class MusicPlayerViewModel
                 EnhancedMusicPlayerManager.pendingRadioPlaylistId = null
                 PlaybackTarget.current?.release()
                 val localUris = (queue + track).mapNotNull { t -> LocalMediaIds.audioUri(t.videoId)?.let { t.videoId to it } }.toMap()
-                // A saved queue keeps its online songs around the device files, and its own name.
+                // A saved queue or a station keeps its online songs around the device files, and its name.
                 val startQueue = if (keepMixedQueue) queue else queue.filter { isLocalMediaId(it.videoId) }
                 playLocalMusic(track, startQueue, localUris, asRadio = asRadio, sourceName = sourceName.takeIf { keepMixedQueue })
                 return
@@ -520,6 +520,8 @@ class MusicPlayerViewModel
                     sourceName = context.getString(R.string.station_playing_from),
                     asRadio = true,
                     startPositionMs = position,
+                    // A station led by a file on the device still plays the streamed songs it picked.
+                    keepMixedQueue = true,
                 )
             }
             return result
