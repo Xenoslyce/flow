@@ -6,6 +6,7 @@ import io.github.aedev.flow.data.shorts.queue.ShortsQueueSource
 import io.github.aedev.flow.ui.components.layout.navigation.DOWNLOADS_ROUTE
 import io.github.aedev.flow.ui.components.layout.navigation.FlowTab
 import io.github.aedev.flow.ui.components.layout.navigation.LOCAL_MEDIA_ROUTE
+import io.github.aedev.flow.ui.components.layout.navigation.LOCAL_MUSIC_MEDIA_ROUTE
 import io.github.aedev.flow.ui.screens.search.SEARCH_ROUTE_PATTERN
 import java.net.URI
 import java.net.URLEncoder
@@ -45,6 +46,9 @@ internal fun NavController.openLocalMedia(
     tabs: List<FlowTab>,
     startRoute: String,
 ) = openTabOrPage(FlowTab.LocalMedia, LOCAL_MEDIA_ROUTE, tabs, startRoute)
+
+/** The local media page on its Music side, over the current screen. */
+internal fun NavController.openLocalMusic() = navigate(LOCAL_MUSIC_MEDIA_ROUTE) { launchSingleTop = true }
 
 private fun NavController.openTabOrPage(
     tab: FlowTab,

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -38,6 +40,7 @@ import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -56,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import io.github.aedev.flow.R
@@ -65,6 +69,8 @@ import io.github.aedev.flow.ui.components.shared.LocalSharedArtworkImages
 import io.github.aedev.flow.ui.components.shared.connectedButtonShapes
 import io.github.aedev.flow.ui.components.shared.flowHeroArtworkSize
 import io.github.aedev.flow.ui.components.shared.sharedArtwork
+import io.github.aedev.flow.ui.theme.FlowNextDimensions
+import io.github.aedev.flow.ui.theme.LocalFlowNextUi
 
 private const val DESCRIPTION_COLLAPSED_LINES = 2
 private val DownloadProgressSize: Dp = 28.dp
@@ -115,6 +121,10 @@ internal fun MusicCollectionHero(
     sortChip: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (LocalFlowNextUi.current) {
+        FlowNextCollectionHero(state, actions, sortChip, modifier)
+        return
+    }
     Column(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -133,6 +143,95 @@ internal fun MusicCollectionHero(
     }
 }
 
+/** Flow Next's left-aligned two-column header: cover, title, owner and one metadata line. */
+@Composable
+private fun FlowNextCollectionHero(
+    state: CollectionHeaderState,
+    actions: CollectionHeaderActions,
+    sortChip: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = FlowNextDimensions.PagePadding, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(FlowNextDimensions.RowSpacing),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(FlowNextDimensions.RowSpacing)) {
+            CollectionArtwork(
+                state.artworkUrl,
+                state.artworkKey,
+                Modifier.size(132.dp).clip(RoundedCornerShape(FlowNextDimensions.ThumbnailRadius)),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = state.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val authorId = state.authorId
+                if (state.author.isNotBlank()) {
+                    Text(
+                        text = state.author,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier =
+                            Modifier
+                                .clip(MaterialTheme.shapes.small)
+                                .then(if (authorId != null) Modifier.clickable { actions.onAuthorClick(authorId) } else Modifier),
+                    )
+                }
+                if (state.metadata.isNotBlank()) {
+                    Text(
+                        text = state.metadata,
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.5.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                        maxLines = 2,
+                    )
+                }
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Button(
+                onClick = actions.onPlay,
+                shapes = ButtonDefaults.shapes(),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                modifier = Modifier.heightIn(min = FlowNextDimensions.AlbumPrimaryActionHeight),
+            ) {
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.play), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            }
+            TextButton(
+                onClick = actions.onShuffle,
+                shape = MaterialTheme.shapes.medium,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.heightIn(min = FlowNextDimensions.AlbumPrimaryActionHeight),
+            ) {
+                Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.shuffle), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            CollectionSecondaryActions(state, actions)
+            Spacer(Modifier.weight(1f))
+            sortChip()
+        }
+    }
+}
+
 /** The same header as a side pane beside the songs, on wide windows. */
 @Composable
 internal fun MusicCollectionHeaderPane(
@@ -141,8 +240,8 @@ internal fun MusicCollectionHeaderPane(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.extraLarge,
+        color = if (LocalFlowNextUi.current) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = if (LocalFlowNextUi.current) MaterialTheme.shapes.large else MaterialTheme.shapes.extraLarge,
         modifier = modifier.fillMaxSize().padding(start = 16.dp, bottom = 16.dp + LocalFlowBottomInsets.current.navigationBottom),
     ) {
         Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -167,7 +266,12 @@ internal fun CollectionArtwork(
     artworkKey: String?,
     modifier: Modifier,
 ) {
-    val shape = MaterialTheme.shapes.extraLarge
+    val shape =
+        if (LocalFlowNextUi.current) {
+            RoundedCornerShape(FlowNextDimensions.ThumbnailRadius)
+        } else {
+            MaterialTheme.shapes.extraLarge
+        }
     val context = LocalContext.current
     val cardImage = LocalSharedArtworkImages.current?.get(artworkKey)
     val data = url.ifBlank { cardImage?.url.orEmpty() }

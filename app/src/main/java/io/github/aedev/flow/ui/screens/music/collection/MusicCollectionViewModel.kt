@@ -10,15 +10,18 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.engagement.LikedMediaUseCase
+import io.github.aedev.flow.data.local.LikedVideoInfo
 import io.github.aedev.flow.data.local.LikedVideosRepository
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.PlaylistRepository
 import io.github.aedev.flow.data.local.SavedPlaylistSyncStore
+import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.model.PlaylistInfo
 import io.github.aedev.flow.data.model.withDetailsOf
 import io.github.aedev.flow.data.music.YouTubeMusicService
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.PlaylistDetails
+import io.github.aedev.flow.data.newmusic.InnertubeMusicService
 import io.github.aedev.flow.data.playlist.PlaylistFileCodec
 import io.github.aedev.flow.data.playlist.PlaylistTransfer
 import io.github.aedev.flow.data.recommendation.music.DailyMixStore
@@ -33,7 +36,6 @@ import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -55,9 +57,10 @@ private const val REMOTE_TIMEOUT_MS = 12_000L
 private const val TAG = "MusicCollectionVM"
 private const val MAX_PAGES = 60
 private const val SHARING_TIMEOUT_MS = 5_000L
-private const val ENRICHMENT_STUB_LIMIT = 50
-private const val ENRICHMENT_CHUNK_SIZE = 5
-private const val ENRICHMENT_CHUNK_DELAY_MS = 300L
+private const val ENRICHMENT_BATCH = 100
+
+/** Watch-page fallbacks per batch when the music queue returns nothing for it. */
+private const val ENRICHMENT_FALLBACKS = 5
 
 /**
  * One album or playlist page. Each page has its own instance, keyed by the route's id, so Back
@@ -409,30 +412,44 @@ class MusicCollectionViewModel
         }
 
         /**
-         * A like saved before it carried a title gets the one YouTube reports, at most
-         * [ENRICHMENT_STUB_LIMIT] per page, each once. A like already filled in is never fetched.
+         * A like saved before it carried a title, artist or length gets what YouTube Music reports.
+         * The queue endpoint answers for a whole batch of ids at once, so a library of old likes
+         * fills in a few requests rather than one watch page each; anything it does not return is
+         * left for the next visit rather than retried in a loop.
          */
         private suspend fun enrichMissingLikes() {
-            val missing =
-                likes
-                    .getLikedMusicFlow()
-                    .first()
-                    .filter { it.title.isBlank() && it.videoId !in attemptedEnrichment }
-                    .take(ENRICHMENT_STUB_LIMIT)
-            if (missing.isEmpty() || !enrichSemaphore.tryAcquire()) return
-            attemptedEnrichment.addAll(missing.map { it.videoId })
+            if (!enrichSemaphore.tryAcquire()) return
             try {
-                missing.chunked(ENRICHMENT_CHUNK_SIZE).forEach { chunk ->
-                    chunk.forEach { like ->
-                        val video = runCatching { youTubeRepository.getVideo(like.videoId) }.getOrNull() ?: return@forEach
-                        likes.updateDetails(like.withDetailsOf(video))
+                while (true) {
+                    val missing =
+                        likes
+                            .getLikedMusicFlow()
+                            .first()
+                            .filter { !LocalMediaIds.isLocal(it.videoId) && it.needsDetails() && it.videoId !in attemptedEnrichment }
+                            .take(ENRICHMENT_BATCH)
+                    if (missing.isEmpty()) return
+                    attemptedEnrichment.addAll(missing.map { it.videoId })
+                    val tracks = InnertubeMusicService.fetchQueue(videoIds = missing.map { it.videoId }).associateBy { it.videoId }
+                    val updates = mutableListOf<LikedVideoInfo>()
+                    missing.forEach { like ->
+                        val track = tracks[like.videoId] ?: return@forEach
+                        val enriched = like.withDetailsOf(track)
+                        if (enriched != like) updates += enriched
                     }
-                    delay(ENRICHMENT_CHUNK_DELAY_MS)
+                    // Music videos do not come back as songs; the watch page fills a few of them per batch.
+                    missing.filter { it.videoId !in tracks }.take(ENRICHMENT_FALLBACKS).forEach { like ->
+                        val video = runCatching { youTubeRepository.getVideo(like.videoId) }.getOrNull() ?: return@forEach
+                        updates += like.withDetailsOf(video)
+                    }
+                    likes.updateDetails(updates)
                 }
             } finally {
                 enrichSemaphore.release()
             }
         }
+
+        private fun LikedVideoInfo.needsDetails(): Boolean =
+            title.isBlank() || title == videoId || channelName.isBlank() || durationSeconds <= 0
 
         /** A playlist saved only to Videos opens from YouTube here, and saving it moves it to Music. */
         private suspend fun loadStoredOrRemote() {

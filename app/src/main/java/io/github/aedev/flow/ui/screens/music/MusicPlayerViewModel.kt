@@ -26,6 +26,7 @@ import io.github.aedev.flow.data.music.YouTubeMusicService
 import io.github.aedev.flow.data.music.model.MUSIC_GENRE_SOURCE_PREFIX
 import io.github.aedev.flow.data.music.model.MusicArtist
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.model.displayTitle
 import io.github.aedev.flow.data.newmusic.InnertubeMusicService
 import io.github.aedev.flow.data.newmusic.MusicArtistLookup
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
@@ -36,6 +37,7 @@ import io.github.aedev.flow.player.PlaybackTarget
 import io.github.aedev.flow.player.orderForBlend
 import io.github.aedev.flow.ui.components.music.sheet.resolveTrackArtists
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueueSwipes
+import io.github.aedev.flow.ui.components.musicplayer.queue.SavedQueueChoice
 import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -74,11 +76,14 @@ class MusicPlayerViewModel
         private val _uiState = MutableStateFlow(MusicPlayerUiState())
         val uiState: StateFlow<MusicPlayerUiState> = _uiState.asStateFlow()
 
-        /** Queue names for the header menu; stable across playback changes so the actions object stays put. */
-        val namedQueueOptions: StateFlow<List<Pair<String, String>>> =
+        /** Saved queues for the header picker; stable across playback changes so the actions object stays put. */
+        val namedQueueOptions: StateFlow<List<SavedQueueChoice>> =
             _uiState
-                .map { state -> state.namedQueues.queues.map { it.id to it.name } }
-                .distinctUntilChanged()
+                .map { state ->
+                    state.namedQueues.queues.map { queue ->
+                        SavedQueueChoice(queue.id, queue.name, queue.tracks.size)
+                    }
+                }.distinctUntilChanged()
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         /**
@@ -199,16 +204,9 @@ class MusicPlayerViewModel
                     }
                     _currentPositionMs.value = 0L
                     track?.let {
-                        if (!isLocalMediaId(it.videoId)) {
-                            checkIfFavorite(it.videoId)
-                            lyrics.onSongChanged(it)
-                            fetchRelatedContent(it.videoId)
-                        } else {
-                            favoriteJob?.cancel()
-                            _uiState.update { state -> state.copy(isLiked = false) }
-                            EnhancedMusicPlayerManager.setLiked(false)
-                            lyrics.onSongChanged(it)
-                        }
+                        checkIfFavorite(it.videoId)
+                        lyrics.onSongChanged(it)
+                        if (!isLocalMediaId(it.videoId)) fetchRelatedContent(it.videoId)
                     }
                 }
             }
@@ -287,6 +285,7 @@ class MusicPlayerViewModel
             track: MusicTrack,
             queue: List<MusicTrack>,
             localUris: Map<String, Uri>,
+            asRadio: Boolean = false,
         ) {
             loadTrackJob?.cancel()
             loadTrackJob =
@@ -301,6 +300,7 @@ class MusicPlayerViewModel
                         )
                     }
                     val startPositionMs = playStart.resumePosition(track)
+                    EnhancedMusicPlayerManager.pendingRadioSeedId = track.videoId.takeIf { asRadio }
                     withContext(kotlinx.coroutines.Dispatchers.Main) {
                         EnhancedMusicPlayerManager.playTrack(
                             track = track,
@@ -330,6 +330,7 @@ class MusicPlayerViewModel
             sourceName: String? = null,
             asRadio: Boolean = false,
             startPositionMs: Long? = null,
+            radioPlaylistId: String? = null,
         ) {
             // Tapping the song that is already loaded, from any list, keeps it going instead of
             // fetching and restarting it; a paused one resumes. The queue is left as it is.
@@ -339,9 +340,10 @@ class MusicPlayerViewModel
             }
             if (isLocalMediaId(track.videoId)) {
                 // A file on this device plays here, which ends driving another device.
+                EnhancedMusicPlayerManager.pendingRadioPlaylistId = null
                 PlaybackTarget.current?.release()
                 val localUris = (queue + track).mapNotNull { t -> LocalMediaIds.audioUri(t.videoId)?.let { t.videoId to it } }.toMap()
-                playLocalMusic(track, queue.filter { isLocalMediaId(it.videoId) }, localUris)
+                playLocalMusic(track, queue.filter { isLocalMediaId(it.videoId) }, localUris, asRadio = asRadio)
                 return
             }
             PlaybackTarget.current?.let { remote ->
@@ -383,6 +385,7 @@ class MusicPlayerViewModel
                     // playlist change, and an unrelated advance during the lookup above would
                     // otherwise eat it.
                     EnhancedMusicPlayerManager.pendingRadioSeedId = track.videoId.takeIf { asRadio }
+                    EnhancedMusicPlayerManager.pendingRadioPlaylistId = radioPlaylistId.takeIf { asRadio }
 
                     withContext(kotlinx.coroutines.Dispatchers.Main) {
                         EnhancedMusicPlayerManager.playTrack(
@@ -441,6 +444,25 @@ class MusicPlayerViewModel
             return true
         }
 
+        /** Opens a radio builder id (`RDAT…`) as an endless station. */
+        fun playRadioStation(playlistId: String) {
+            viewModelScope.launch {
+                val endpoint =
+                    io.github.aedev.flow.innertube.MusicRadioRequest
+                        .playlist(playlistId)
+                val tracks =
+                    withTimeoutOrNull(10_000L) {
+                        InnertubeMusicService.fetchWatchPlaylist(playlistId, endpoint.params)
+                    }.orEmpty()
+                loadAndPlayTrack(
+                    tracks.firstOrNull() ?: return@launch,
+                    tracks,
+                    asRadio = true,
+                    radioPlaylistId = playlistId,
+                )
+            }
+        }
+
         /** Plays the On Repeat shelf in a shuffled order, as the widget's Shuffle asks. */
         suspend fun shuffleOnRepeat(sourceName: String) {
             val tracks = musicBrain.onRepeatShelf().shuffled()
@@ -456,8 +478,8 @@ class MusicPlayerViewModel
             loadAndPlayTrack(track, asRadio = true)
         }
 
-        /** Local files have no InnerTube seed, so no station can be built from one. */
-        fun canStartRadio(track: MusicTrack): Boolean = !isLocalMediaId(track.videoId)
+        /** A local file seeds a station through the matching song YouTube Music knows. */
+        fun canStartRadio(track: MusicTrack): Boolean = track.displayTitle.isNotBlank()
 
         fun togglePlayPause() {
             EnhancedMusicPlayerManager.togglePlayPause()
@@ -539,10 +561,13 @@ class MusicPlayerViewModel
         fun playRadioTrack(track: MusicTrack) {
             addRadioTrackToQueue(track)
             val index = EnhancedMusicPlayerManager.queue.value.indexOfFirst { it.videoId == track.videoId }
-            if (index >= 0) EnhancedMusicPlayerManager.playFromQueue(index) else loadAndPlayTrack(track)
+            if (index >= 0) EnhancedMusicPlayerManager.playQueuedEntry(index) else loadAndPlayTrack(track)
         }
 
         fun setEndlessRadioEnabled(enabled: Boolean) = radioSwitch.set(enabled)
+
+        fun selectRadioFilter(filter: io.github.aedev.flow.innertube.models.MusicQueueFilter) =
+            EnhancedMusicPlayerManager.applyRadioFilter(filter)
 
         fun seekTo(position: Long) {
             val duration =

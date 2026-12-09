@@ -29,6 +29,7 @@ import io.github.aedev.flow.ui.screens.history.HistoryScreen
 import io.github.aedev.flow.ui.screens.home.HomeScreen
 import io.github.aedev.flow.ui.screens.home.HomeViewModel
 import io.github.aedev.flow.ui.screens.library.LibraryScreen
+import io.github.aedev.flow.ui.screens.library.sharedLocalMediaViewModel
 import io.github.aedev.flow.ui.screens.music.sharedMusicPlayerViewModel
 import io.github.aedev.flow.ui.screens.notifications.NotificationScreen
 import io.github.aedev.flow.ui.screens.onboarding.OnboardingScreen
@@ -72,6 +73,7 @@ fun NavGraphBuilder.flowAppGraph(
     onMusicStarted: () -> Unit = {},
     openDownloads: () -> Unit = {},
     openLocalMedia: () -> Unit = {},
+    openLocalMusic: () -> Unit = {},
     searchExitTab: () -> FlowTab = { FlowTab.Home },
     searchIsTab: () -> Boolean = { false },
     showTopBarSearch: () -> Boolean = { true },
@@ -221,6 +223,7 @@ fun NavGraphBuilder.flowAppGraph(
             },
             onNavigateToDownloads = openDownloads,
             onNavigateToLocalMedia = openLocalMedia,
+            onNavigateToLocalMusic = openLocalMusic,
             onNavigateToNotes = {
                 navController.navigate("notes")
             },

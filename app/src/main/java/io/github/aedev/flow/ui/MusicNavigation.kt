@@ -13,7 +13,10 @@ import io.github.aedev.flow.data.music.model.toMusicTrack
 import io.github.aedev.flow.data.music.model.toVideo
 import io.github.aedev.flow.ui.components.layout.navigation.FlowTab
 import io.github.aedev.flow.ui.components.layout.navigation.MediaNavigator
+import io.github.aedev.flow.ui.components.layout.navigation.localAlbumRoute
+import io.github.aedev.flow.ui.components.layout.navigation.localArtistRoute
 import io.github.aedev.flow.ui.screens.music.EnhancedMusicScreen
+import io.github.aedev.flow.ui.screens.music.MusicRadioBuilderScreen
 import io.github.aedev.flow.ui.screens.music.MusicViewModel
 import io.github.aedev.flow.ui.screens.music.sharedMusicPlayerViewModel
 import io.github.aedev.flow.ui.screens.player.VideoPlayerViewModel
@@ -46,11 +49,20 @@ internal fun NavGraphBuilder.musicRoutes(
             onSearchClick = {
                 navController.navigate("musicSearch")
             },
+            onCreateRadioClick = {
+                navController.navigate("musicRadioBuilder")
+            },
             onRecognizeClick = {
                 navController.navigate("musicRecognize")
             },
             onReplayClick = {
                 navController.navigate("musicReplay")
+            },
+            onOpenDeviceAlbum = { key ->
+                if (key.isNotBlank()) navController.navigate(localAlbumRoute(key))
+            },
+            onOpenDeviceArtist = { key ->
+                if (key.isNotBlank()) navController.navigate(localArtistRoute(key))
             },
             onPodcastsClick = {
                 navController.navigate("podcasts")
@@ -370,6 +382,18 @@ internal fun NavGraphBuilder.musicRoutes(
                     onPlayNext = musicPlayerViewModel::playNext,
                     onAddToQueue = musicPlayerViewModel::addToQueue,
                 ),
+        )
+    }
+
+    page("musicRadioBuilder") {
+        val musicPlayerViewModel = sharedMusicPlayerViewModel()
+        MusicRadioBuilderScreen(
+            onBack = { navController.popBackStack() },
+            onCreated = { playlistId ->
+                navController.popBackStack()
+                musicPlayerViewModel.playRadioStation(playlistId)
+                onMusicStarted()
+            },
         )
     }
 }

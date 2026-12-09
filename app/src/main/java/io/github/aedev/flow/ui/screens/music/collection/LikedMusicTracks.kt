@@ -13,5 +13,7 @@ internal fun likedMusicTracks(
     favorites: List<MusicTrack>,
 ): List<MusicTrack> {
     val saved = favorites.associateBy { it.videoId }
-    return liked.map { saved[it.videoId] ?: it.toMusicTrack() }
+    return liked.map { like ->
+        saved[like.videoId]?.takeUnless { it.title.isBlank() || it.title == it.videoId } ?: like.toMusicTrack()
+    }
 }

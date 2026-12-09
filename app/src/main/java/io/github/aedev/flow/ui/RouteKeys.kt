@@ -2,8 +2,13 @@ package io.github.aedev.flow.ui
 
 import io.github.aedev.flow.ui.components.layout.navigation.DOWNLOADS_ROUTE
 import io.github.aedev.flow.ui.components.layout.navigation.DOWNLOADS_TAB_ROUTE
+import io.github.aedev.flow.ui.components.layout.navigation.LOCAL_ALBUM_KEY
+import io.github.aedev.flow.ui.components.layout.navigation.LOCAL_ALBUM_ROUTE
+import io.github.aedev.flow.ui.components.layout.navigation.LOCAL_ARTIST_KEY
+import io.github.aedev.flow.ui.components.layout.navigation.LOCAL_ARTIST_ROUTE
 import io.github.aedev.flow.ui.components.layout.navigation.LOCAL_MEDIA_ROUTE
 import io.github.aedev.flow.ui.components.layout.navigation.LOCAL_MEDIA_TAB_ROUTE
+import io.github.aedev.flow.ui.components.layout.navigation.LOCAL_MUSIC_MEDIA_ROUTE
 import io.github.aedev.flow.ui.screens.recap.RecapRoutes
 import io.github.aedev.flow.ui.screens.search.SEARCH_ROUTE_PATTERN
 import io.github.aedev.flow.ui.screens.settings.wellbeing.TIMES_UP_ROUTE
@@ -47,6 +52,9 @@ private val ROUTE_KEYS: Map<String, String> =
         DOWNLOADS_ROUTE to DOWNLOADS_ROUTE,
         DOWNLOADS_TAB_ROUTE to DOWNLOADS_TAB_ROUTE,
         LOCAL_MEDIA_TAB_ROUTE to LOCAL_MEDIA_TAB_ROUTE,
+        LOCAL_MUSIC_MEDIA_ROUTE to LOCAL_MUSIC_MEDIA_ROUTE,
+        LOCAL_ARTIST_ROUTE to LOCAL_ARTIST_KEY,
+        LOCAL_ALBUM_ROUTE to LOCAL_ALBUM_KEY,
     )
 
 /**

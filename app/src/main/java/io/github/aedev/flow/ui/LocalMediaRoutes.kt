@@ -6,11 +6,20 @@ import androidx.navigation.NavHostController
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.localmedia.toMusicTrack
 import io.github.aedev.flow.data.localmedia.toVideo
+import io.github.aedev.flow.ui.components.layout.navigation.LOCAL_ALBUM_ROUTE
+import io.github.aedev.flow.ui.components.layout.navigation.LOCAL_ARTIST_ROUTE
 import io.github.aedev.flow.ui.components.layout.navigation.LOCAL_MEDIA_ROUTE
 import io.github.aedev.flow.ui.components.layout.navigation.LOCAL_MEDIA_TAB_ROUTE
+import io.github.aedev.flow.ui.components.layout.navigation.LOCAL_MUSIC_MEDIA_ROUTE
+import io.github.aedev.flow.ui.components.layout.navigation.localAlbumRoute
+import io.github.aedev.flow.ui.components.layout.navigation.localArtistRoute
 import io.github.aedev.flow.ui.components.settings.SettingsDestination
 import io.github.aedev.flow.ui.components.settings.SettingsTarget
+import io.github.aedev.flow.ui.screens.library.LocalAlbumScreen
+import io.github.aedev.flow.ui.screens.library.LocalArtistScreen
 import io.github.aedev.flow.ui.screens.library.LocalMediaScreen
+import io.github.aedev.flow.ui.screens.library.LocalMediaViewModel
+import io.github.aedev.flow.ui.screens.library.sharedLocalMediaViewModel
 import io.github.aedev.flow.ui.screens.music.sharedMusicPlayerViewModel
 import io.github.aedev.flow.ui.screens.player.VideoPlayerViewModel
 
@@ -20,25 +29,54 @@ internal fun NavGraphBuilder.localMediaRoutes(
     playerViewModel: VideoPlayerViewModel,
     onMusicStarted: () -> Unit,
 ) {
-    listOf(LOCAL_MEDIA_ROUTE, LOCAL_MEDIA_TAB_ROUTE).forEach { route ->
+    listOf(LOCAL_MEDIA_ROUTE, LOCAL_MEDIA_TAB_ROUTE, LOCAL_MUSIC_MEDIA_ROUTE).forEach { route ->
         page(route) {
             val musicPlayerViewModel = sharedMusicPlayerViewModel()
             val localTitle = stringResource(R.string.local_media_title)
             LocalMediaScreen(
-                onBackClick = if (route == LOCAL_MEDIA_ROUTE) ({ navController.popBackStack() }) else null,
+                viewModel = sharedLocalMediaViewModel(),
+                initialKind =
+                    if (route == LOCAL_MUSIC_MEDIA_ROUTE) {
+                        io.github.aedev.flow.ui.components.shared.MediaKind.Music
+                    } else {
+                        io.github.aedev.flow.ui.components.shared.MediaKind.Videos
+                    },
+                onBackClick = if (route == LOCAL_MEDIA_TAB_ROUTE) null else ({ navController.popBackStack() }),
                 onPlayVideos = { items, index, shuffle ->
                     playerViewModel.playPlaylist(items.map { it.toVideo() }, index, localTitle, shuffle)
                 },
-                onPlayMusic = { items, index, shuffle ->
-                    val tracks = items.map { it.toMusicTrack() }.let { if (shuffle) it.shuffled() else it }
-                    val start = if (shuffle) tracks.first() else tracks[index]
-                    musicPlayerViewModel.loadAndPlayTrack(start, tracks, localTitle)
+                onPlayMusic = { tracks, index, shuffle ->
+                    val queue = if (shuffle) tracks.shuffled() else tracks
+                    val start = if (shuffle) queue.first() else queue[index]
+                    musicPlayerViewModel.loadAndPlayTrack(start, queue, localTitle)
                     onMusicStarted()
                 },
+                onOpenArtistPage = { key -> navController.navigate(localArtistRoute(key)) },
+                onOpenAlbumPage = { key -> navController.navigate(localAlbumRoute(key)) },
                 onOpenSettings = {
                     navController.navigate("settings?target=${SettingsTarget(SettingsDestination.LOCAL_MEDIA).encode()}")
                 },
             )
+        }
+    }
+
+    listOf(LOCAL_ARTIST_ROUTE, LOCAL_ALBUM_ROUTE).forEach { route ->
+        page(route) {
+            val key = it.arguments?.getString("key").orEmpty()
+            val musicPlayerViewModel = sharedMusicPlayerViewModel()
+            val localTitle = stringResource(R.string.local_media_title)
+            val onPlay: (io.github.aedev.flow.ui.screens.library.LocalPlayRequest) -> Unit = { request ->
+                val tracks = request.songs.map { song -> song.item.toMusicTrack() }
+                if (tracks.isNotEmpty()) {
+                    musicPlayerViewModel.loadAndPlayTrack(tracks[request.index.coerceIn(tracks.indices)], tracks, localTitle)
+                    onMusicStarted()
+                }
+            }
+            if (route == LOCAL_ARTIST_ROUTE) {
+                LocalArtistScreen(artistKey = key, onBack = { navController.popBackStack() }, onPlay = onPlay)
+            } else {
+                LocalAlbumScreen(albumKey = key, onBack = { navController.popBackStack() }, onPlay = onPlay)
+            }
         }
     }
 }

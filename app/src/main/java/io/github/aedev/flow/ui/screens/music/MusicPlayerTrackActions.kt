@@ -36,20 +36,20 @@ internal class MusicPlayerTrackActions(
 ) {
     fun toggleLike() {
         val currentTrack = uiState.value.currentTrack ?: return
-        if (LocalMediaIds.isLocal(currentTrack.videoId)) return
+        val local = LocalMediaIds.isLocal(currentTrack.videoId)
 
         // The like state decides, not the favorites list: a song liked on another device or from
         // the video player is liked without being a favorite, and flipping the list missed it.
         val like = !uiState.value.isLiked
         uiState.update { it.copy(isLiked = like) }
-        scrobbler.onLikeChanged(currentTrack, like)
+        if (!local) scrobbler.onLikeChanged(currentTrack, like)
         scope.launch(PerformanceDispatcher.diskIO) {
             if (like) {
                 playlistRepository.addToFavorites(currentTrack)
                 likedVideosRepository.likeVideo(
                     LikedVideoInfo(
                         videoId = currentTrack.videoId,
-                        title = currentTrack.title,
+                        title = currentTrack.title.takeUnless { it == currentTrack.videoId }.orEmpty(),
                         thumbnail = currentTrack.thumbnailUrl,
                         channelName = currentTrack.artist,
                         isMusic = true,
@@ -57,10 +57,12 @@ internal class MusicPlayerTrackActions(
                         durationSeconds = currentTrack.duration,
                     ),
                 )
-                musicBrain.onExplicitLike(currentTrack)
-                // A paused, failed or cancelled download was the listener's own call, so a like never restarts it.
-                if (playerPreferences.autoDownloadLikedMusic.first() && !downloadManager.hasDownload(currentTrack.videoId)) {
-                    downloadManager.downloadTrack(currentTrack)
+                if (!local) {
+                    musicBrain.onExplicitLike(currentTrack)
+                    // A paused, failed or cancelled download was the listener's own call, so a like never restarts it.
+                    if (playerPreferences.autoDownloadLikedMusic.first() && !downloadManager.hasDownload(currentTrack.videoId)) {
+                        downloadManager.downloadTrack(currentTrack)
+                    }
                 }
             } else {
                 playlistRepository.removeFromFavorites(currentTrack.videoId)
@@ -70,17 +72,13 @@ internal class MusicPlayerTrackActions(
     }
 
     /**
-     * "Not interested": soft-suppresses the track's artist for two weeks. A
-     * second one while still suppressed escalates to a permanent block —
-     * mirrored from the desktop two-layer feedback system.
+     * "Not interested": benches this song for a month and soft-suppresses its artist for two
+     * weeks. A second one while still suppressed escalates to a permanent block, mirrored from
+     * the desktop two-layer feedback system.
      */
     fun notInterested(track: MusicTrack) {
-        val primary = track.artists.firstOrNull()
         scope.launch(PerformanceDispatcher.diskIO) {
-            musicBrain.dislikeArtist(
-                primary?.id ?: track.channelId.takeIf { it.isNotBlank() },
-                primary?.name ?: track.artist,
-            )
+            musicBrain.notInterestedInTrack(track)
         }
     }
 
