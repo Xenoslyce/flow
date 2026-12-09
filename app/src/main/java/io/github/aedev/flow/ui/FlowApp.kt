@@ -25,6 +25,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import io.github.aedev.flow.MainActivity
+import io.github.aedev.flow.data.local.LocalDataManager
 import io.github.aedev.flow.data.local.NavBarLook
 import io.github.aedev.flow.data.local.NavBarScroll
 import io.github.aedev.flow.data.local.NavBarStyle
@@ -145,6 +146,7 @@ fun FlowApp(
     val currentStartRoute by rememberUpdatedState(defaultStartRoute)
     val openDownloads = remember(navController) { { navController.openDownloads(currentNavigationTabs, currentStartRoute) } }
     val openLocalMedia = remember(navController) { { navController.openLocalMedia(currentNavigationTabs, currentStartRoute) } }
+    val openLocalMusic = remember(navController) { { navController.openLocalMusic() } }
 
     // Mini Player Customizations
     val miniPlayerScale by preferences.miniPlayerScale.collectAsState(initial = 0.45f)
@@ -521,6 +523,7 @@ fun FlowApp(
                                                 onMusicStarted = onMusicStarted,
                                                 openDownloads = openDownloads,
                                                 openLocalMedia = openLocalMedia,
+                                                openLocalMusic = openLocalMusic,
                                                 searchExitTab = { exitTab(currentNavigationTabs, FlowTab.Search) },
                                                 searchIsTab = { FlowTab.Search in currentNavigationTabs },
                                                 showTopBarSearch = { topBarSearchVisible(currentNavigationTabs, hideTopSearchWithTab) },

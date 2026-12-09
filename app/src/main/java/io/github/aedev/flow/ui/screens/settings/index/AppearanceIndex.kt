@@ -27,6 +27,15 @@ internal object AppearanceIndex {
             section = R.string.settings_section_style,
             destination = page,
         )
+    val flowNext =
+        SettingEntry(
+            key = "appearance.flow_next",
+            title = R.string.settings_flow_next_title,
+            summary = R.string.settings_flow_next_summary,
+            keywords = R.string.settings_flow_next_keywords,
+            section = R.string.settings_section_style,
+            destination = page,
+        )
     val homeViewMode =
         SettingEntry(
             key = "appearance.home_view_mode",

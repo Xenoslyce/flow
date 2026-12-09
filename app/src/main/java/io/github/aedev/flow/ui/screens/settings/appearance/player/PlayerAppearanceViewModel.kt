@@ -161,6 +161,8 @@ class PlayerAppearanceViewModel
 
         fun setMiniCoverPausedShape(shape: CoverShape?) = write { preferences.setMiniCoverPausedShape(shape) }
 
+        fun setMiniCoverShapes(shapes: List<CoverShape>) = write { preferences.setMiniCoverShapes(shapes) }
+
         fun setMiniBarProgress(value: MiniBarProgress) = write { preferences.setMiniBarProgress(value) }
 
         fun setMiniCoverRing(value: Boolean) = write { preferences.setMiniCoverRing(value) }

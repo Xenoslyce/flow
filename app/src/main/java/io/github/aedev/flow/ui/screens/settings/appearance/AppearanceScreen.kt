@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.AppShortcut
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.EdgesensorHigh
 import androidx.compose.material.icons.outlined.FiberNew
@@ -155,6 +156,12 @@ internal fun AppearanceScreen(
                 icon = Icons.Outlined.AppShortcut,
                 showChevron = false,
                 onClick = { showIconDialog = true },
+            )
+            switch(
+                AppearanceIndex.flowNext,
+                viewModel.flowNextUi,
+                viewModel::setFlowNextUi,
+                icon = Icons.Outlined.AutoAwesome,
             )
             nav(
                 AppearanceIndex.interfaceMode,

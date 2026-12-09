@@ -107,6 +107,8 @@ class AppearanceViewModel
                 _appIcon.value = suffix
             }
 
+        val flowNextUi = localDataManager.flowNextUi.asState(false)
+
         val skeletonGradient = localDataManager.skeletonGradient.asState(false)
         val loadingAnimation = localDataManager.loadingAnimation.asState(LoadingAnimation.PULSE)
         val marqueeEnabled = localDataManager.marqueeEnabled.asState(true)
@@ -115,6 +117,8 @@ class AppearanceViewModel
         val hapticsIgnoreSystem = preferences.hapticsIgnoreSystem.asState(false)
         val newSettingsHighlight = preferences.newSettingsHighlight.asState(DEFAULT_NEW_SETTINGS_HIGHLIGHT)
         val newSettingsDays = preferences.newSettingsHighlightDays.asState(DEFAULT_NEW_SETTINGS_HIGHLIGHT_DAYS)
+
+        fun setFlowNextUi(enabled: Boolean) = write { localDataManager.setFlowNextUi(enabled) }
 
         fun setSkeletonGradient(enabled: Boolean) = write { localDataManager.setSkeletonGradient(enabled) }
 

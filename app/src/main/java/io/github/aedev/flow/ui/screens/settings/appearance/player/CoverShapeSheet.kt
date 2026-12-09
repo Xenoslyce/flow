@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -62,6 +63,7 @@ internal fun CoverShapeSheet(
     onPick: (CoverShape?) -> Unit,
     onDismiss: () -> Unit,
     keepTrackShape: Boolean = false,
+    preview: (@Composable (CoverShape) -> Unit)? = null,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -92,7 +94,7 @@ internal fun CoverShapeSheet(
                 }
             }
             items(CoverShape.entries) { shape ->
-                ShapeCell(shape, isSelected = shape in selected, multiple = multiple, onPick = { onPick(shape) })
+                ShapeCell(shape, isSelected = shape in selected, multiple = multiple, preview = preview, onPick = { onPick(shape) })
             }
         }
     }
@@ -103,6 +105,7 @@ private fun ShapeCell(
     shape: CoverShape,
     isSelected: Boolean,
     multiple: Boolean,
+    preview: (@Composable (CoverShape) -> Unit)?,
     onPick: () -> Unit,
 ) {
     val pick =
@@ -127,9 +130,19 @@ private fun ShapeCell(
                     Modifier
                         .size(ShapeSize)
                         .alpha(if (shape.roomy) 1f else NARROW_SHAPE_ALPHA)
-                        .clip(shape.coverPolygon().toShape())
-                        .background(if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
-            )
+                        .clip(shape.coverPolygon().toShape()),
+            ) {
+                if (preview != null) {
+                    preview(shape)
+                } else {
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .background(if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+                    )
+                }
+            }
             if (isSelected) {
                 Icon(
                     imageVector = Icons.Rounded.CheckCircle,
