@@ -61,7 +61,7 @@ import io.github.aedev.flow.ui.components.musicplayer.controls.PlayerSegmentTrai
 import io.github.aedev.flow.ui.components.musicplayer.controls.PlayerToggleButton
 import io.github.aedev.flow.ui.components.musicplayer.full.PlayerBackground
 import io.github.aedev.flow.ui.components.musicplayer.mini.coverClip
-import io.github.aedev.flow.ui.components.musicplayer.mini.coverPolygon
+import io.github.aedev.flow.ui.components.musicplayer.mini.filledPolygon
 import io.github.aedev.flow.ui.components.musicplayer.mini.rememberMiniPlayerLook
 import io.github.aedev.flow.ui.components.musicplayer.mini.trackCoverShape
 import io.github.aedev.flow.ui.components.shared.MediaPlaybackControls
@@ -174,7 +174,7 @@ private fun LockScreenCover(
 ) {
     val look = rememberMiniPlayerLook()
     val cover = remember(look, trackId) { look.trackCoverShape(trackId) }
-    val shape = (if (isPlaying) cover.playing else cover.paused).coverPolygon()
+    val shape = (if (isPlaying) cover.playing else cover.paused).filledPolygon()
     val still = remember(shape) { Morph(shape, shape) }
     AsyncImage(
         model = thumbnailUrl,

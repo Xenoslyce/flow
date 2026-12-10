@@ -38,8 +38,8 @@ import io.github.aedev.flow.data.local.MiniCoverMotion
 import io.github.aedev.flow.data.local.MiniCoverShape
 import io.github.aedev.flow.ui.components.musicplayer.mini.ArtworkMorphSpec
 import io.github.aedev.flow.ui.components.musicplayer.mini.coverClip
-import io.github.aedev.flow.ui.components.musicplayer.mini.coverPolygon
 import io.github.aedev.flow.ui.components.musicplayer.mini.coverShapeLabel
+import io.github.aedev.flow.ui.components.musicplayer.mini.filledPolygon
 import io.github.aedev.flow.ui.components.settings.SettingsPreviewSheet
 import io.github.aedev.flow.ui.components.shared.FlowNavRow
 import io.github.aedev.flow.ui.components.shared.FlowRowGroup
@@ -179,7 +179,7 @@ private fun ArtworkShapePreview(
     modifier: Modifier = Modifier,
     size: androidx.compose.ui.unit.Dp? = PreviewSize,
 ) {
-    val clip = shape.coverPolygon().toShape()
+    val clip = shape.filledPolygon().toShape()
     Box(
         modifier =
             modifier
@@ -205,8 +205,8 @@ private fun ArtworkMotionPreview(
     modifier: Modifier = Modifier,
 ) {
     // No paused shape means the cover keeps its own, as the player does (OMEGA 7.5).
-    val from = remember(pausedShape, shape) { (pausedShape ?: shape).coverPolygon() }
-    val to = remember(shape) { shape.coverPolygon() }
+    val from = remember(pausedShape, shape) { (pausedShape ?: shape).filledPolygon() }
+    val to = remember(shape) { shape.filledPolygon() }
     val morph = remember(from, to) { Morph(from, to) }
     val progress = remember { Animatable(1f) }
     LaunchedEffect(motion) {

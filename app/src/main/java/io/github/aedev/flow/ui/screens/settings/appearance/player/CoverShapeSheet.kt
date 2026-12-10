@@ -41,8 +41,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.local.CoverShape
-import io.github.aedev.flow.ui.components.musicplayer.mini.coverPolygon
 import io.github.aedev.flow.ui.components.musicplayer.mini.coverShapeLabel
+import io.github.aedev.flow.ui.components.musicplayer.mini.filledPolygon
 import io.github.aedev.flow.ui.components.shared.FlowSheetHeader
 import io.github.aedev.flow.ui.components.shared.rememberFlowSheetState
 
@@ -131,7 +131,7 @@ private fun ShapeCell(
                     Modifier
                         .size(ShapeSize)
                         .alpha(if (shape.roomy) 1f else NARROW_SHAPE_ALPHA)
-                        .clip(shape.coverPolygon().toShape()),
+                        .clip(shape.filledPolygon().toShape()),
             ) {
                 if (preview != null) {
                     preview(shape)

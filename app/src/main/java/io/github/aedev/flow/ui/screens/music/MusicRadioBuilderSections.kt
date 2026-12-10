@@ -58,7 +58,7 @@ import io.github.aedev.flow.innertube.models.RadioSeed
 import io.github.aedev.flow.innertube.models.RadioSeedKind
 import io.github.aedev.flow.innertube.models.RadioTuningSection
 import io.github.aedev.flow.innertube.models.RadioTuningStyle
-import io.github.aedev.flow.ui.components.musicplayer.mini.coverPolygon
+import io.github.aedev.flow.ui.components.musicplayer.mini.filledPolygon
 import io.github.aedev.flow.ui.components.musicplayer.mini.gridCoverShape
 import io.github.aedev.flow.ui.components.musicplayer.mini.rememberMiniPlayerLook
 import io.github.aedev.flow.ui.components.shared.FlowConnectedToggleGroup
@@ -83,7 +83,7 @@ internal fun SeedContent(
     modifier: Modifier = Modifier,
 ) {
     val look = rememberMiniPlayerLook()
-    val shape = look.gridCoverShape.coverPolygon().toShape()
+    val shape = look.gridCoverShape.filledPolygon().toShape()
     val full = Modifier.fillMaxWidth()
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),

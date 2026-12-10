@@ -39,7 +39,7 @@ import io.github.aedev.flow.R
 import io.github.aedev.flow.data.local.MiniCoverMotion
 import io.github.aedev.flow.ui.components.musicplayer.mini.ArtworkMorphSpec
 import io.github.aedev.flow.ui.components.musicplayer.mini.coverClip
-import io.github.aedev.flow.ui.components.musicplayer.mini.coverPolygon
+import io.github.aedev.flow.ui.components.musicplayer.mini.filledPolygon
 import io.github.aedev.flow.ui.components.musicplayer.mini.rememberMiniPlayerLook
 import io.github.aedev.flow.ui.components.musicplayer.mini.trackCoverShape
 import io.github.aedev.flow.ui.components.shared.SkipDirection
@@ -95,7 +95,8 @@ fun PlayerArtwork(
     val look = rememberMiniPlayerLook()
     // The shape resolves once, in the look, and reads the same with Flow Next on or off (OMEGA 7.5).
     val cover = remember(look, trackId) { look.trackCoverShape(trackId) }
-    val morph = remember(cover) { Morph(cover.paused.coverPolygon(), cover.playing.coverPolygon()) }
+    // The full player's cover never turns, so its shape fills the slot edge to edge.
+    val morph = remember(cover) { Morph(cover.paused.filledPolygon(), cover.playing.filledPolygon()) }
     val morphProgress = remember { Animatable(1f) }
     // STATE motion: the morph says the track started playing (OMEGA 3.8).
     LaunchedEffect(look.coverMotion, cover, isPlaying, trackId) {

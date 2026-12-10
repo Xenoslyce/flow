@@ -232,7 +232,11 @@ private fun MorphingCover(
     val cycle = remember(shapes) { shapes.indices.map { Morph(shapes[it], shapes[(it + 1) % shapes.size]) } }
     val shapeIndex = remember(trackId, shapes.size) { miniCoverShapeIndex(trackId, shapes.size) }
     val cover = remember(look, trackId) { look.trackCoverShape(trackId) }
-    val target = (if (isPlaying) cover.playing else cover.paused).coverPolygon()
+    // A classic cover never turns, so it fills its slot instead of fitting a circle.
+    val target =
+        (if (isPlaying) cover.playing else cover.paused).let {
+            if (look.coverShape == MiniCoverShape.CLASSIC) it.filledPolygon() else it.coverPolygon()
+        }
     val spatial = ArtworkMorphSpec
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val shown = animationsEnabled && lifecycle.isAtLeast(Lifecycle.State.STARTED)

@@ -66,8 +66,20 @@ internal fun CoverShape.materialShape(): RoundedPolygon =
 
 private val fitted = HashMap<CoverShape, RoundedPolygon>()
 
-/** The shape fitted to a circle so it can turn and morph inside the cover's slot; made once per shape. */
+/**
+ * The shape fitted to a circle so it can turn and morph inside the cover's slot; made once per shape.
+ * Every angle of it fits, so a shape with corners comes out smaller than the slot: only a cover that
+ * turns wants this one.
+ */
 internal fun CoverShape.coverPolygon(): RoundedPolygon = fitted.getOrPut(this) { materialShape().fittedToCircle() }
+
+private val filled = HashMap<CoverShape, RoundedPolygon>()
+
+/**
+ * The shape filling the cover's slot edge to edge, for a cover that never turns: the full player, the
+ * lock screen, grids and previews. A square fitted to a circle loses about a third of its width.
+ */
+internal fun CoverShape.filledPolygon(): RoundedPolygon = filled.getOrPut(this) { materialShape().normalized() }
 
 /**
  * Cuts the cover out in [morph] at [progress], centred in its slot and scaled to the slot's shorter
