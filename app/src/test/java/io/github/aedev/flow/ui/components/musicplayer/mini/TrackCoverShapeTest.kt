@@ -45,6 +45,22 @@ class TrackCoverShapeTest {
     }
 
     @Test
+    fun `a classic look is the plain square everywhere and never moves`() {
+        val look =
+            MiniPlayerLook(
+                coverShape = MiniCoverShape.CLASSIC,
+                coverMotion = MiniCoverMotion.ALWAYS,
+                coverShapes = shapes,
+                pausedShape = CoverShape.HEART,
+            )
+
+        assertThat(look.trackCoverShape("anything")).isEqualTo(TrackCoverShape(CoverShape.CLASSIC, CoverShape.CLASSIC))
+        assertThat(look.gridCoverShape).isEqualTo(CoverShape.CLASSIC)
+        assertThat(look.drawnCoverMotion).isEqualTo(MiniCoverMotion.STILL)
+        assertThat(look.copy(coverShape = MiniCoverShape.MORPHING).drawnCoverMotion).isEqualTo(MiniCoverMotion.ALWAYS)
+    }
+
+    @Test
     fun `an empty shape list falls back to the defaults instead of failing`() {
         val look = MiniPlayerLook(coverShape = MiniCoverShape.MORPHING, coverShapes = emptyList(), pausedShape = null)
 

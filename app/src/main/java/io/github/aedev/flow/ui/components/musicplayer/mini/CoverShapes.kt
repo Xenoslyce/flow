@@ -10,16 +10,25 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.graphics.shapes.CornerRounding
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
+import androidx.graphics.shapes.rectangle
 import io.github.aedev.flow.data.local.CoverShape
 import io.github.aedev.flow.ui.components.shared.fittedToCircle
+
+/**
+ * The classic cover's corner as a share of its side: about 12dp on a phone's full player cover, the
+ * corner the full player clipped its cover to before shapes.
+ */
+private const val CLASSIC_CORNER_FRACTION = 0.035f
 
 /** The library shape behind each [CoverShape]. */
 internal fun CoverShape.materialShape(): RoundedPolygon =
     when (this) {
         CoverShape.CIRCLE -> MaterialShapes.Circle
         CoverShape.SQUARE -> MaterialShapes.Square
+        CoverShape.CLASSIC -> RoundedPolygon.rectangle(width = 1f, height = 1f, rounding = CornerRounding(CLASSIC_CORNER_FRACTION))
         CoverShape.SLANTED -> MaterialShapes.Slanted
         CoverShape.ARCH -> MaterialShapes.Arch
         CoverShape.FAN -> MaterialShapes.Fan

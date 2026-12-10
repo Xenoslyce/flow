@@ -79,6 +79,7 @@ internal fun rememberMusicMiniSettings(viewModel: PlayerAppearanceViewModel): Mu
         listOf(
             FlowToggleOption(MiniCoverShape.MORPHING, stringResource(R.string.player_appearance_mini_cover_morphing)),
             FlowToggleOption(MiniCoverShape.CIRCLE, stringResource(R.string.player_appearance_mini_cover_circle)),
+            FlowToggleOption(MiniCoverShape.CLASSIC, stringResource(R.string.cover_shape_classic)),
         )
     settings.coverMotionOptions =
         listOf(
@@ -159,6 +160,7 @@ internal fun MusicMiniSheets(
                 multiple = true,
                 onPick = { it?.let(viewModel::toggleMiniCoverShape) },
                 onDismiss = { settings.sheet = null },
+                shapes = MorphCoverShapes,
             )
         }
 
@@ -171,6 +173,7 @@ internal fun MusicMiniSheets(
                 onPick = viewModel::setMiniCoverPausedShape,
                 onDismiss = { settings.sheet = null },
                 keepTrackShape = true,
+                shapes = MorphCoverShapes,
             )
         }
 

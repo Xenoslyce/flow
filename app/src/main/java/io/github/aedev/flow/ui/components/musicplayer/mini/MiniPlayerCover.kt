@@ -227,7 +227,7 @@ private fun MorphingCover(
     modifier: Modifier,
 ) {
     val pose = remember { CoverPose() }
-    val motion = look.coverMotion
+    val motion = look.drawnCoverMotion
     val shapes = remember(look.coverShapes) { look.coverShapes.map { it.coverPolygon() } }
     val cycle = remember(shapes) { shapes.indices.map { Morph(shapes[it], shapes[(it + 1) % shapes.size]) } }
     val shapeIndex = remember(trackId, shapes.size) { miniCoverShapeIndex(trackId, shapes.size) }

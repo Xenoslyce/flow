@@ -6151,10 +6151,15 @@ enum class MusicPlainControlColors {
     APP_THEME,
 }
 
-/** The music mini player's cover: cut out with a shape that changes with the music, or a plain circle. Stored by name. */
+/**
+ * The music cover's shape on every surface: cut out with a shape that changes with the music, a plain
+ * circle, or [CLASSIC], the plain, barely rounded square covers had before shapes, which never moves.
+ * Stored by name.
+ */
 enum class MiniCoverShape {
     MORPHING,
     CIRCLE,
+    CLASSIC,
 }
 
 /**
@@ -6166,6 +6171,9 @@ enum class CoverShape(
 ) {
     CIRCLE,
     SQUARE,
+
+    /** A plain square with barely rounded corners, as covers were before shapes. Not one of MaterialShapes. */
+    CLASSIC,
     SLANTED(roomy = false),
     ARCH(roomy = false),
     FAN(roomy = false),

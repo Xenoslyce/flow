@@ -73,6 +73,7 @@ internal data class TrackCoverShape(
 
 internal fun MiniPlayerLook.trackCoverShape(trackId: String): TrackCoverShape {
     if (coverShape == MiniCoverShape.CIRCLE) return TrackCoverShape(CoverShape.CIRCLE, CoverShape.CIRCLE)
+    if (coverShape == MiniCoverShape.CLASSIC) return TrackCoverShape(CoverShape.CLASSIC, CoverShape.CLASSIC)
     val own = trackCoverShapes(trackId, coverShapes.ifEmpty { DefaultCoverShapes }).first
     val paused = if (coverMotion == MiniCoverMotion.ON_PLAY) pausedShape ?: own else own
     return TrackCoverShape(own, paused)
@@ -83,4 +84,13 @@ internal fun MiniPlayerLook.trackCoverShape(trackId: String): TrackCoverShape {
  * (OMEGA 3.7, 7.14). A morphing look lends the grid the first of the user's shapes.
  */
 internal val MiniPlayerLook.gridCoverShape: CoverShape
-    get() = if (coverShape == MiniCoverShape.MORPHING) coverShapes.firstOrNull() ?: CoverShape.CIRCLE else CoverShape.CIRCLE
+    get() =
+        when (coverShape) {
+            MiniCoverShape.MORPHING -> coverShapes.firstOrNull() ?: CoverShape.CIRCLE
+            MiniCoverShape.CIRCLE -> CoverShape.CIRCLE
+            MiniCoverShape.CLASSIC -> CoverShape.CLASSIC
+        }
+
+/** The cover's motion as drawn: a classic cover never turns or morphs, whatever motion is stored. */
+internal val MiniPlayerLook.drawnCoverMotion: MiniCoverMotion
+    get() = if (coverShape == MiniCoverShape.CLASSIC) MiniCoverMotion.STILL else coverMotion

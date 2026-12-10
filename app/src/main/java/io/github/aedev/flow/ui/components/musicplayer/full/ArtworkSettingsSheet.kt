@@ -75,7 +75,13 @@ internal fun ArtworkSettingsSheet(
     var pickShape by rememberSaveable { mutableStateOf(false) }
     var pickMotion by rememberSaveable { mutableStateOf(false) }
 
-    val activeShape = if (coverShape == MiniCoverShape.MORPHING) coverShapes.firstOrNull() ?: CoverShape.CIRCLE else CoverShape.CIRCLE
+    val activeShape =
+        when (coverShape) {
+            MiniCoverShape.MORPHING -> coverShapes.firstOrNull() ?: CoverShape.CIRCLE
+            MiniCoverShape.CIRCLE -> CoverShape.CIRCLE
+            MiniCoverShape.CLASSIC -> CoverShape.CLASSIC
+        }
+    val classic = coverShape == MiniCoverShape.CLASSIC
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberFlowSheetState(),
@@ -99,19 +105,23 @@ internal fun ArtworkSettingsSheet(
             }
             FlowSectionHeader(stringResource(R.string.artwork_sheet_motion_section))
             FlowRowGroup {
-                FlowNavRow(
-                    title = stringResource(R.string.artwork_sheet_motion_title),
-                    supportingText = stringResource(artworkMotionDescription(coverMotion)),
-                    trailingText = stringResource(artworkMotionLabel(coverMotion)),
-                    onClick = { pickMotion = true },
-                    shape = flowRowGroupShape(index = 0, count = 2),
-                )
+                // A classic cover never moves, so its motion row would change nothing.
+                val rows = if (classic) 1 else 2
+                if (!classic) {
+                    FlowNavRow(
+                        title = stringResource(R.string.artwork_sheet_motion_title),
+                        supportingText = stringResource(artworkMotionDescription(coverMotion)),
+                        trailingText = stringResource(artworkMotionLabel(coverMotion)),
+                        onClick = { pickMotion = true },
+                        shape = flowRowGroupShape(index = 0, count = rows),
+                    )
+                }
                 FlowSwitchRow(
                     title = stringResource(R.string.artwork_sheet_ring_title),
                     supportingText = stringResource(R.string.artwork_sheet_ring_summary),
                     checked = coverRing,
                     onCheckedChange = viewModel::setMiniCoverRing,
-                    shape = flowRowGroupShape(index = 1, count = 2),
+                    shape = flowRowGroupShape(index = rows - 1, count = rows),
                 )
             }
         }
@@ -124,10 +134,18 @@ internal fun ArtworkSettingsSheet(
             selected = setOf(activeShape),
             multiple = false,
             onPick = { picked ->
-                if (picked != null) {
-                    if (picked == CoverShape.CIRCLE) {
+                when (picked) {
+                    null -> {}
+
+                    CoverShape.CIRCLE -> {
                         viewModel.setMiniCoverShape(MiniCoverShape.CIRCLE)
-                    } else {
+                    }
+
+                    CoverShape.CLASSIC -> {
+                        viewModel.setMiniCoverShape(MiniCoverShape.CLASSIC)
+                    }
+
+                    else -> {
                         viewModel.setMiniCoverShapes(listOf(picked))
                         viewModel.setMiniCoverShape(MiniCoverShape.MORPHING)
                     }

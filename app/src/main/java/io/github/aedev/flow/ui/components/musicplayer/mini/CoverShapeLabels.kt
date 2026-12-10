@@ -9,6 +9,7 @@ internal fun coverShapeLabel(shape: CoverShape): Int =
     when (shape) {
         CoverShape.CIRCLE -> R.string.cover_shape_circle
         CoverShape.SQUARE -> R.string.cover_shape_square
+        CoverShape.CLASSIC -> R.string.cover_shape_classic
         CoverShape.SLANTED -> R.string.cover_shape_slanted
         CoverShape.ARCH -> R.string.cover_shape_arch
         CoverShape.FAN -> R.string.cover_shape_fan

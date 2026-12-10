@@ -206,7 +206,7 @@
     <string name="player_appearance_sleep_timer_button_subtitle">Show it next to the queue button</string>
     <string name="settings_section_music_mini_player">Music mini player</string>
     <string name="player_appearance_mini_cover_title">Mini player cover</string>
-    <string name="player_appearance_mini_cover_subtitle">Shape of the cover in the mini player</string>
+    <string name="player_appearance_mini_cover_subtitle">Morphing shapes, a circle or the classic square, on every player cover</string>
     <string name="player_appearance_mini_cover_morphing">Morphing</string>
     <string name="player_appearance_mini_cover_circle">Circle</string>
     <string name="player_appearance_mini_cover_motion_title">Cover motion</string>
@@ -215,6 +215,7 @@
     <string name="player_appearance_mini_cover_motion_still">Still</string>
     <string name="cover_shape_circle">Circle</string>
     <string name="cover_shape_square">Square</string>
+    <string name="cover_shape_classic">Classic</string>
     <string name="cover_shape_slanted">Slanted</string>
     <string name="cover_shape_arch">Arch</string>
     <string name="cover_shape_fan">Fan</string>

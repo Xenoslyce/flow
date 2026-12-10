@@ -63,6 +63,7 @@ internal fun CoverShapeSheet(
     onPick: (CoverShape?) -> Unit,
     onDismiss: () -> Unit,
     keepTrackShape: Boolean = false,
+    shapes: List<CoverShape> = CoverShape.entries,
     preview: (@Composable (CoverShape) -> Unit)? = null,
 ) {
     ModalBottomSheet(
@@ -93,7 +94,7 @@ internal fun CoverShapeSheet(
                     }
                 }
             }
-            items(CoverShape.entries) { shape ->
+            items(shapes) { shape ->
                 ShapeCell(shape, isSelected = shape in selected, multiple = multiple, preview = preview, onPick = { onPick(shape) })
             }
         }
@@ -161,3 +162,6 @@ private fun ShapeCell(
         )
     }
 }
+
+/** The shapes a morphing cover can cycle through or rest in: every shape but the classic square, which is a look of its own. */
+internal val MorphCoverShapes: List<CoverShape> = CoverShape.entries - CoverShape.CLASSIC
