@@ -1,5 +1,9 @@
 package io.github.aedev.flow.ui
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.navigation.NavController
 import io.github.aedev.flow.ui.components.layout.navigation.DOWNLOADS_ROUTE
 import io.github.aedev.flow.ui.components.layout.navigation.DOWNLOADS_TAB_ROUTE
 import io.github.aedev.flow.ui.components.layout.navigation.LOCAL_ALBUM_KEY
@@ -13,6 +17,7 @@ import io.github.aedev.flow.ui.screens.recap.RecapRoutes
 import io.github.aedev.flow.ui.screens.search.SEARCH_ROUTE_PATTERN
 import io.github.aedev.flow.ui.screens.settings.wellbeing.TIMES_UP_ROUTE
 import io.github.aedev.flow.ui.screens.update.UPDATE_ROUTE
+import io.github.aedev.flow.utils.FlowCrashHandler
 
 private const val MUSIC_PLAYER_KEY = "musicPlayer"
 
@@ -69,3 +74,23 @@ internal fun isMusicRouteKey(key: String?): Boolean = key in MUSIC_ROUTE_KEYS
  * artist, album or player page keeps the key of the page that opened it, as it always has.
  */
 internal fun routeKeyFor(route: String?): String? = route?.let(ROUTE_KEYS::get)
+
+/**
+ * Keeps [currentRoute] on the page the back stack shows, and notes each page in the crash log so a
+ * report says where it happened. Set from the back stack, never by a page while it composes: a page
+ * leaving during a transition would write its own key back over the one arriving.
+ */
+@Composable
+internal fun TrackCurrentRoute(
+    navController: NavController,
+    currentRoute: MutableState<String>,
+) {
+    LaunchedEffect(navController) {
+        navController.currentBackStackEntryFlow.collect { entry ->
+            routeKeyFor(entry.destination.route)?.let { key ->
+                currentRoute.value = key
+                FlowCrashHandler.recordPhase("screen", key)
+            }
+        }
+    }
+}

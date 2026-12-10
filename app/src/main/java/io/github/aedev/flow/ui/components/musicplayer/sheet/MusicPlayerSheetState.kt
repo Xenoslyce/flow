@@ -12,10 +12,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import io.github.aedev.flow.utils.FlowCrashHandler
 
 private const val ANCHOR_DISMISSED = 0
 private const val ANCHOR_COLLAPSED = 1
 private const val ANCHOR_EXPANDED = 2
+
+private fun anchorName(anchor: Int): String =
+    when (anchor) {
+        ANCHOR_EXPANDED -> "expanded"
+        ANCHOR_COLLAPSED -> "mini"
+        else -> "closed"
+    }
 
 /**
  * Logical state for the unified music player sheet. Position ([translationY], px from container
@@ -101,6 +109,7 @@ class MusicPlayerSheetState internal constructor(
         if (anchor != target) {
             anchor = target
             onAnchorPersist(target)
+            FlowCrashHandler.recordPhase("music-player", anchorName(target))
         }
         settleRequestId++
     }

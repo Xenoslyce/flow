@@ -154,14 +154,8 @@ fun FlowApp(
         preferences.showRestoredMusicMiniPlayer.collect { value = it }
     }
 
-    // Set from the back stack, never by a page while it composes: a page leaving during a
-    // transition would write its own key back over the one arriving.
     val currentRoute = remember { mutableStateOf(defaultStartRoute) }
-    LaunchedEffect(navController) {
-        navController.currentBackStackEntryFlow.collect { entry ->
-            routeKeyFor(entry.destination.route)?.let { currentRoute.value = it }
-        }
-    }
+    TrackCurrentRoute(navController, currentRoute)
 
     var needsOnboarding by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(Unit) {
