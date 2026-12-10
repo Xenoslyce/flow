@@ -300,6 +300,41 @@ class MusicRadioPlannerTest {
     }
 
     @Test
+    fun `one upload under two titles enters the pool once`() {
+        val plain = track("same", artist = "Kanye West")
+        val retitled =
+            MusicTrack(
+                videoId = "same",
+                title = "HOLD TIGHT (Official Audio)",
+                artist = "Kanye West - Topic",
+                thumbnailUrl = "",
+                duration = 100,
+            )
+
+        val seeded = MusicRadioPlanner.seedPool(listOf(plain, retitled), current = null, queue = emptyList())
+        val grown = MusicRadioPlanner.growPool(listOf(plain), listOf(retitled), current = null, queue = emptyList())
+
+        assertThat(seeded.map { it.videoId }).containsExactly("same")
+        assertThat(grown.map { it.videoId }).containsExactly("same")
+    }
+
+    @Test
+    fun `an upload already queued under another title is not queued again`() {
+        val queued = track("same", artist = "A")
+        val retitled = MusicTrack(videoId = "same", title = "Other spelling", artist = "B", thumbnailUrl = "", duration = 100)
+
+        assertThat(MusicRadioPlanner.nextBatch(listOf(retitled, track("next")), listOf(queued), limit = 5).map { it.videoId })
+            .containsExactly("next")
+    }
+
+    @Test
+    fun `a saved pool that repeats an upload comes back with it once`() {
+        val pool = listOf(track("a"), track("b"), track("a"))
+
+        assertThat(MusicRadioPlanner.cleanPool(pool).map { it.videoId }).containsExactly("a", "b").inOrder()
+    }
+
+    @Test
     fun `anchors stop at the cap`() {
         val page = (1..20).map { track("t$it") }
 

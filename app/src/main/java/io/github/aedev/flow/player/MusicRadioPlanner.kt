@@ -86,6 +86,35 @@ internal object MusicRadioPlanner {
         return musicTitleKey(title, names) + "|" + musicArtistKey(names.first())
     }
 
+    /**
+     * The songs and uploads already taken. A track is new only when neither its upload id nor its
+     * song is here: the same upload can arrive under two spellings of its title or artist, and the
+     * queue's list keys rows by upload id, so a repeated id crashes it.
+     */
+    private class Taken(
+        tracks: Iterable<MusicTrack>,
+    ) {
+        private val ids = HashSet<String>()
+        private val songs = HashSet<String>()
+
+        init {
+            tracks.forEach {
+                ids += it.videoId
+                songs += it.songKey()
+            }
+        }
+
+        operator fun contains(track: MusicTrack): Boolean = track.videoId in ids || track.songKey() in songs
+
+        /** Takes [track] if it is new, and says whether it was. */
+        fun claim(track: MusicTrack): Boolean {
+            if (track in this) return false
+            ids += track.videoId
+            songs += track.songKey()
+            return true
+        }
+    }
+
     /** Identity a station uses for its no-repeat window. */
     fun keyOf(track: MusicTrack): String = track.songKey()
 
@@ -107,11 +136,9 @@ internal object MusicRadioPlanner {
         queue: List<MusicTrack>,
         artistCap: Int = MAX_TRACKS_PER_ARTIST,
     ): List<MusicTrack> {
-        val held = (queue + listOfNotNull(current)).mapTo(HashSet()) { it.songKey() }
+        val taken = Taken(queue + listOfNotNull(current))
         return capArtists(
-            candidates
-                .distinctBy { it.songKey() }
-                .filterNot { it.songKey() in held },
+            candidates.filter(taken::claim),
             emptyMap(),
             artistCap,
         ).take(MAX_POOL_SIZE)
@@ -152,12 +179,10 @@ internal object MusicRadioPlanner {
     ): List<MusicTrack> {
         val room = MAX_POOL_SIZE - existing.size
         if (room <= 0) return existing
-        val held = (existing + queue + listOfNotNull(current)).mapTo(HashSet()) { it.songKey() }
+        val taken = Taken(existing + queue + listOfNotNull(current))
         val fresh =
             capArtists(
-                incoming
-                    .distinctBy { it.songKey() }
-                    .filterNot { it.songKey() in held },
+                incoming.filter(taken::claim),
                 artistCounts(existing),
                 artistCap,
             ).take(room)
@@ -185,13 +210,19 @@ internal object MusicRadioPlanner {
         used: Set<String>,
     ): String? = anchors.firstOrNull { it !in used }
 
+    /** A saved pool as the planner would have built it: one entry per upload and per song. */
+    fun cleanPool(pool: List<MusicTrack>): List<MusicTrack> {
+        val taken = Taken(emptyList())
+        return pool.filter(taken::claim)
+    }
+
     /** What the queue takes next: the head of the list the user is looking at, in that order. */
     fun nextBatch(
         pool: List<MusicTrack>,
         queue: List<MusicTrack>,
         limit: Int,
     ): List<MusicTrack> {
-        val queued = queue.mapTo(HashSet()) { it.songKey() }
-        return pool.filterNot { it.songKey() in queued }.take(limit)
+        val queued = Taken(queue)
+        return pool.filterNot { it in queued }.take(limit)
     }
 }

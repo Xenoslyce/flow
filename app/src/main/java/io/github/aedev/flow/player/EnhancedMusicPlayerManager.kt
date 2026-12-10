@@ -945,7 +945,8 @@ object EnhancedMusicPlayerManager {
                     ?.let { order -> PlaylistQueueOrder.alignTo(restored.queue, order) { it.videoId } }
                     ?: restored.queue
             _currentQueueIndex.value = restored.index
-            _automixItems.value = restored.automix
+            // A pool saved by an older build can repeat an upload, which the queue list cannot draw.
+            _automixItems.value = MusicRadioPlanner.cleanPool(restored.automix)
             // A queue the service resumed already carries its shuffle; otherwise it comes back with it.
             if (!resumedBySystem) applySavedShuffle(controller, restored.shuffleEnabled)
 
