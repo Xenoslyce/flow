@@ -64,18 +64,7 @@ fun MusicCollectionQuickActionsSheet(
         page = stationOpen,
         onBack = if (stationOpen) ({ stationOpen = false }) else null,
     ) { sheet ->
-        if (stationOpen) {
-            StationPage(
-                options = rememberAlbumStationSeeds(item.id, item.title),
-                lead = null,
-                viewModel = player,
-                onBack = { stationOpen = false },
-                onClose = sheet::close,
-            )
-            return@QuickActionsSheet
-        }
-
-        fun play(mode: CollectionPlayMode) {
+        fun start(mode: CollectionPlayMode) {
             viewModel.play(item, mode, announce) { first, queue, asRadio ->
                 player.loadAndPlayTrack(
                     first,
@@ -85,7 +74,23 @@ fun MusicCollectionQuickActionsSheet(
                     radioPlaylistId = item.id.takeIf { asRadio && !item.isAlbum },
                 )
             }
+        }
+
+        fun play(mode: CollectionPlayMode) {
+            start(mode)
             sheet.close()
+        }
+
+        if (stationOpen) {
+            StationPage(
+                options = rememberAlbumStationSeeds(item.id, item.title),
+                lead = null,
+                viewModel = player,
+                onBack = { stationOpen = false },
+                onClose = sheet::close,
+                mixRadio = { start(CollectionPlayMode.Radio) },
+            )
+            return@QuickActionsSheet
         }
 
         QuickActionsHeader(title = item.title, subtitle = item.subtitle) {
@@ -130,11 +135,12 @@ fun MusicCollectionQuickActionsSheet(
                         )
                     },
                     // A station needs songs the album can name, so a playlist keeps only its radio.
+                    // Fork: the album's radio and its station are one Start radio, picked here.
                     if (item.isAlbum) {
                         QuickActionRow("station") { shape ->
                             FlowNavRow(
-                                title = stringResource(R.string.start_station),
-                                supportingText = stringResource(R.string.start_station_desc),
+                                title = stringResource(R.string.radio_options),
+                                supportingText = stringResource(R.string.radio_options_desc),
                                 leadingIcon = Icons.Outlined.Tune,
                                 onClick = { stationOpen = true },
                                 shape = shape,
