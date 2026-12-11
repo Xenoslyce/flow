@@ -5,11 +5,14 @@ import java.text.Normalizer
 private val DiacriticsRegex = Regex("\\p{Mn}+")
 
 /** Case- and accent-insensitive form of [this], so "resolucion" finds "Resolución". */
-fun String.foldForSearch(): String =
-    Normalizer
+fun String.foldForSearch(): String {
+    // ASCII has no accents to strip, so only the case changes; skips the normalizer and the regex.
+    if (all { it.code < 0x80 }) return if (any { it in 'A'..'Z' }) lowercase() else this
+    return Normalizer
         .normalize(this, Normalizer.Form.NFD)
         .replace(DiacriticsRegex, "")
         .lowercase()
+}
 
 private val SearchWords = Regex("""\s+""")
 

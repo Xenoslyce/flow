@@ -18,4 +18,18 @@ upstream files touched, the upstream PR and its status, and how to re-apply or d
 
 ## Entries
 
-None yet.
+### 1. Fold plain ASCII text without the Unicode normalizer
+
+- **Change:** `String.foldForSearch()` returns ASCII text lowercased (or as is) without running
+  `Normalizer.normalize` and the diacritics regex. ASCII has nothing to decompose or strip, so the
+  result is the same string; text with any other character takes the old path unchanged.
+- **Why:** every search, sort key and song identity folds text, and most titles and names are
+  ASCII. It is the hottest call in the library build and in song matching.
+- **Gain (JVM, local):** one folded short title 0.56 to 0.11 µs. On the 10,000-song benchmark
+  library, with nothing else changed: building the library 201 to 164 ms and folding it for
+  search 44 to 26 ms. CI numbers: see `docs/ultra/benchmarks.md`.
+- **Upstream file:** `app/src/main/java/io/github/aedev/flow/utils/SearchFolding.kt`.
+- **Upstream PR:** drafted, not opened (waits for Bandit's look).
+- **Re-apply or drop:** the whole change is the first line of `foldForSearch()`. If upstream
+  rewrites the function, drop ours and keep theirs; `SongIdentityKeysTest` and
+  `FilterBySearchTest` say whether results still match.
