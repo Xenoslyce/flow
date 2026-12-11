@@ -140,9 +140,16 @@ Each change is recorded with its before and after numbers.
 
 - Each upstream PR is shown to Bandit before it is opened.
 - Screenshots of the player, library and settings in both themes (Flow Next and Cassette) come
-  before the theme rolls out to every screen.
+  before the theme rolls out to every screen. Cassette is dropped for now, see below.
 - The divergence log lives at `docs/ultra/divergence-log.md` once work starts.
 - 3 or 4 icon directions are shown before one is applied.
 - An in-place upgrade over the current install (same application ID and signing key, data kept)
   is verified before a Flow Ultra build is handed over.
 - Any Room schema change (backups may need one) is asked about first.
+
+## Decisions since the brief
+
+- 2026-12-11: Cassette is dropped for now. Bandit saw drawn mockups of the player, library and
+  settings next to Flow Next and said to drop it. Flow Next is the only look. Until Bandit brings
+  it back, read "MD3E with Cassette as a switch" in the AGENTS.md goals and "at home in both
+  themes" in the icon brief as Flow Next only. The mockup sources stay outside the repo.
