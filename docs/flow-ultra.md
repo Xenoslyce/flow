@@ -76,9 +76,57 @@ When the gate is met:
 > either theme. First show me the player, library, and settings in both themes as screenshots,
 > then roll out and list any screen that still doesn't match.
 
+## Bandit's additions (verbatim, 2026-12-11 06:50Z)
+
+> Keep the current application ID and signing key so Flow Ultra installs over my existing Flow+
+> with all data intact. Verify an in-place upgrade before handing it to me.
+>
+> Backups: one-tap and scheduled full backup and restore of everything: settings, library data,
+> playlists, likes, history, play counts, recommendation data, EQ profiles, theme, and service
+> sign-ins (Last.fm, Libre.fm, ListenBrainz, and any others the app actually has). The app never
+> logs into YouTube directly, so don't add a YouTube sign-in. Encrypt the whole file with a
+> passphrase using standard, well-reviewed crypto (authenticated encryption plus a strong key
+> derivation function), never homemade. It must restore on a different phone. Store tokens or
+> session keys, not passwords, wherever the service allows. Keep on-device secrets protected by
+> Android Keystore, never log or commit them. Version the format, restore older backups, fail
+> safely without wiping existing data, and test a full round trip on a clean install.
+>
+> Identity and docs (do this last, once the numbers and features are real):
+>
+> AGENTS.md: audit it and any other agent or contributor instruction files against the actual
+> code. You have permission to rewrite, override, or restructure the fork's guidance where it's
+> stale or conflicts with these goals. Record the Flow Ultra goals permanently there: performance
+> with proven floors, no feature regressions, upstream mergeability with a divergence log,
+> upstreaming measurable wins, MD3E (Flow Next) by default with Cassette as a switch, and a
+> mature, non-childish feel. Keep upstream's still-useful conventions, especially for PRs sent
+> back to them.
+>
+> README: overhaul it for Flow Ultra. Say what it is, how it differs from upstream, features and
+> where to find them, screenshots, measured benchmarks with method, install and build steps, how
+> we sync upstream, and known limits. State clearly that this is a personal, unofficial fork, and
+> credit Flow and every borrowed component. No unverified claims, no hype, no personal info.
+>
+> Branding: name it Flow Ultra and make an original app icon, including adaptive and themed
+> (monochrome) versions. It should be recognizably distinct from upstream, mature, readable at
+> small sizes, and at home in both themes. No third-party logos. Check the license and any name
+> or asset restrictions before reusing upstream art. Show me 3 or 4 icon directions before
+> applying one.
+>
+> Also, once the mobile version is in a good state, the big task of cloning this to our Flow
+> Desktop for Flow Ultra Desktop will be later.
+
+Order inside Flow Ultra: performance and theme work first, backups alongside, then identity and
+docs (AGENTS.md, README, name and icon) last, once the numbers and features are real. Flow Ultra
+Desktop (porting to the private flow-desktop repo) starts only after mobile is in good shape, and
+only when Bandit says so.
+
 ## Checkpoints that wait on Bandit
 
 - Each upstream PR is shown to Bandit before it is opened.
 - Screenshots of the player, library and settings in both themes (Flow Next and Cassette) come
   before the theme rolls out to every screen.
 - The divergence log lives at `docs/ultra/divergence-log.md` once work starts.
+- 3 or 4 icon directions are shown before one is applied.
+- An in-place upgrade over the current install (same application ID and signing key, data kept)
+  is verified before a Flow Ultra build is handed over.
+- Any Room schema change (backups may need one) is asked about first.
