@@ -59,12 +59,22 @@ class UltraPlaybackBenchmark {
         }
     }
 
-    /** The lowest media store id among songs, read through the shell so the test needs no access of its own. */
+    /**
+     * The lowest media store id among songs, read through the shell so the test needs no access of its own.
+     * No --sort: the shell call passes no quotes, so a quoted sort order reached `content` as two broken
+     * arguments, the query failed and the test was skipped as if the device had no song.
+     */
     private fun firstSong(device: UiDevice): Uri? =
         device
-            .executeShellCommand("content query --uri $AUDIO_URI --projection _id --sort \"_id ASC\"")
+            .executeShellCommand("content query --uri $AUDIO_URI --projection _id")
             .lineSequence()
-            .firstNotNullOfOrNull { ID.find(it)?.groupValues?.get(1) }
+            .mapNotNull {
+                ID
+                    .find(it)
+                    ?.groupValues
+                    ?.get(1)
+                    ?.toLongOrNull()
+            }.minOrNull()
             ?.let { Uri.parse("$AUDIO_URI/$it") }
 
     private companion object {
