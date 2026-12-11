@@ -25,9 +25,13 @@ internal object FileRadio {
         val seedFile = files.firstOrNull { it.mediaId == seed.videoId }
         val artist = seedFile?.let { it.artist.ifBlank { it.albumArtist } } ?: seed.artist
         val album = (seedFile?.album ?: seed.album).fold()
-        val byArtist = files.filter { it.mediaId != seed.videoId && artist.isNotBlank() && sharesArtist(it, artist) }
+        // Files repeat their artists and genres, so each is read once per batch.
+        val credits = SongIdentity.Batch()
+        val seedCredit = credits.credit(artist)
+        val genresOf = Genres()
+        val byArtist = files.filter { it.mediaId != seed.videoId && artist.isNotBlank() && sharesArtist(it, seedCredit, credits) }
         val genres =
-            (seedFile?.let(::genresOf) ?: byArtist.flatMap(::genresOf))
+            (seedFile?.let(genresOf::of) ?: byArtist.flatMap(genresOf::of))
                 .groupingBy { it }
                 .eachCount()
                 .entries
@@ -41,13 +45,13 @@ internal object FileRadio {
             if (genres.isEmpty()) {
                 emptyList()
             } else {
-                files.filter { it.mediaId != seed.videoId && it.id !in artistIds && genresOf(it).any(genres::contains) }
+                files.filter { it.mediaId != seed.videoId && it.id !in artistIds && genresOf.of(it).any(genres::contains) }
             }
-        val near =
-            sameAlbum.shuffled(random).map { pick(it, RadioSignal.SAME_ALBUM, it.album) } +
-                sameArtist.shuffled(random).map { pick(it, RadioSignal.SAME_ARTIST, artist) }
+        // Each group is shuffled whole, but no more than [limit] of a group can reach the batch.
+        val albumPicks = sameAlbum.shuffled(random).take(limit).map { pick(it, RadioSignal.SAME_ALBUM, it.album) }
+        val near = albumPicks + sameArtist.shuffled(random).take(limit).map { pick(it, RadioSignal.SAME_ARTIST, artist) }
         val wide =
-            sameGenre.shuffled(random).map { file ->
+            sameGenre.shuffled(random).take(limit).map { file ->
                 pick(
                     file,
                     RadioSignal.SAME_GENRE,
@@ -58,7 +62,7 @@ internal object FileRadio {
                 )
             }
         // The album and the artist share their turns, so the album leads but does not take over.
-        val nearMixed = interleave(sameAlbum.size, near, ratio = 1)
+        val nearMixed = interleave(albumPicks.size, near, ratio = 1)
         return interleave(nearMixed.size, nearMixed + wide, ratio = NEAR_PER_WIDE).take(limit)
     }
 
@@ -86,17 +90,25 @@ internal object FileRadio {
 
     private fun sharesArtist(
         file: LocalMediaItem,
-        artist: String,
+        artist: SongIdentity.Credit,
+        credits: SongIdentity.Batch,
     ): Boolean =
-        SongIdentity.sameArtist(file.artist, artist) ||
-            SongIdentity.sameArtist(file.albumArtist, artist) ||
-            file.credits.any { SongIdentity.sameArtist(it, artist) }
+        SongIdentity.sameArtist(credits.credit(file.artist), artist) ||
+            SongIdentity.sameArtist(credits.credit(file.albumArtist), artist) ||
+            file.credits.any { SongIdentity.sameArtist(credits.credit(it), artist) }
 
-    private fun genresOf(file: LocalMediaItem): List<String> =
-        file.genre
-            .split(*GENRE_SPLIT)
-            .map { it.fold() }
-            .filter { it.isNotEmpty() }
+    /** A file's genres as tagged, folded; one tag line is split once however many files carry it. */
+    private class Genres {
+        private val byTag = HashMap<String, List<String>>()
+
+        fun of(file: LocalMediaItem): List<String> =
+            byTag.getOrPut(file.genre) {
+                file.genre
+                    .split(*GENRE_SPLIT)
+                    .map { it.fold() }
+                    .filter { it.isNotEmpty() }
+            }
+    }
 
     private fun String.fold(): String = foldForSearch().trim()
 

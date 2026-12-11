@@ -2,6 +2,7 @@ package io.github.aedev.flow.player.radio
 
 import io.github.aedev.flow.data.music.identity.SongIdentity
 import io.github.aedev.flow.data.music.model.MusicTrack
+import java.util.IdentityHashMap
 
 /**
  * Where radio finds songs. Each lane is one source's own idea of what comes next; [copyRank] says
@@ -146,12 +147,13 @@ internal object RadioBlend {
     ): Mixed {
         val queues = lanes.filterKeys { shares.of(it) > 0 }.mapValues { (_, picks) -> ArrayDeque(picks) }
         if (queues.isEmpty() || limit <= 0) return Mixed(emptyList(), lanes)
-        val songs = SongIndex()
+        val readings = Readings()
+        val songs = SongIndex(readings)
         // Every lane's copies first, so a pick can play the best copy any lane holds.
         queues.forEach { (lane, picks) -> picks.forEach { songs.offer(it.track, lane) } }
         val credit = HashMap<RadioLane, Int>()
         val out = ArrayList<RadioPick>(limit)
-        val taken = SongIndex()
+        val taken = SongIndex(readings)
         while (out.size < limit) {
             val open = queues.filterValues { it.isNotEmpty() }.keys
             if (open.isEmpty()) break
@@ -177,46 +179,72 @@ internal object RadioBlend {
      * one song when their credits share an artist. Each copy is filed under every reading of it,
      * so a SoundCloud "Artist - Song" upload meets the song YouTube Music credits properly.
      */
-    private class SongIndex {
-        private val byTitle = HashMap<String, MutableList<Triple<MusicTrack, RadioLane, String>>>()
+    private class SongIndex(
+        private val readings: Readings,
+    ) {
+        private class Copy(
+            val track: MusicTrack,
+            val lane: RadioLane,
+            val credit: SongIdentity.Credit,
+        )
+
+        private val byTitle = HashMap<String, MutableList<Copy>>()
 
         /** Files [track]; false when the same song is already filed. */
         fun offer(
             track: MusicTrack,
             lane: RadioLane,
         ): Boolean {
-            if (find(track) != null) {
-                keepBetter(track, lane)
+            val read = readings.of(track)
+            if (find(read) != null) {
+                keepBetter(track, lane, read)
                 return false
             }
-            readings(track).forEach { (key, artist) -> byTitle.getOrPut(key) { ArrayList(2) }.add(Triple(track, lane, artist)) }
+            read.forEach { byTitle.getOrPut(it.key) { ArrayList(2) }.add(Copy(track, lane, it.credit)) }
             return true
         }
 
         /** The best copy filed under any reading of [track]: an upload's own title may only meet a better copy through its other reading. */
         fun best(track: MusicTrack): Pair<MusicTrack, RadioLane>? =
-            readings(track)
-                .mapNotNull { (key, artist) -> byTitle[key]?.firstOrNull { SongIdentity.sameArtist(it.third, artist) } }
-                .minByOrNull { it.second.copyRank }
-                ?.let { it.first to it.second }
+            readings
+                .of(track)
+                .mapNotNull { reading -> byTitle[reading.key]?.firstOrNull { SongIdentity.sameArtist(it.credit, reading.credit) } }
+                .minByOrNull { it.lane.copyRank }
+                ?.let { it.track to it.lane }
 
         private fun keepBetter(
             track: MusicTrack,
             lane: RadioLane,
+            read: List<Reading>,
         ) {
-            readings(track).forEach { (key, artist) ->
-                val copies = byTitle[key] ?: return@forEach
-                val index = copies.indexOfFirst { SongIdentity.sameArtist(it.third, artist) }
-                if (index >= 0 && lane.copyRank < copies[index].second.copyRank) copies[index] = Triple(track, lane, artist)
+            read.forEach { reading ->
+                val copies = byTitle[reading.key] ?: return@forEach
+                val index = copies.indexOfFirst { SongIdentity.sameArtist(it.credit, reading.credit) }
+                if (index >= 0 && lane.copyRank < copies[index].lane.copyRank) copies[index] = Copy(track, lane, reading.credit)
             }
         }
 
-        private fun find(track: MusicTrack): Triple<MusicTrack, RadioLane, String>? =
-            readings(track).firstNotNullOfOrNull { (key, artist) ->
-                byTitle[key]?.firstOrNull { SongIdentity.sameArtist(it.third, artist) }
+        private fun find(read: List<Reading>): Copy? =
+            read.firstNotNullOfOrNull { reading ->
+                byTitle[reading.key]?.firstOrNull { SongIdentity.sameArtist(it.credit, reading.credit) }
             }
+    }
 
-        private fun readings(track: MusicTrack): List<Pair<String, String>> =
-            SongIdentity.readings(track.title, track.artist).map { (title, artist) -> SongIdentity.titleKey(title, artist) to artist }
+    private class Reading(
+        val key: String,
+        val credit: SongIdentity.Credit,
+    )
+
+    /** Each track's readings, worked out once per mix: both indexes and every lookup share them. */
+    private class Readings {
+        private val byTrack = IdentityHashMap<MusicTrack, List<Reading>>()
+        private val batch = SongIdentity.Batch()
+
+        fun of(track: MusicTrack): List<Reading> =
+            byTrack.getOrPut(track) {
+                batch.readings(track.title, track.artist).map { (title, artist) ->
+                    Reading(batch.titleKey(title, artist), batch.credit(artist))
+                }
+            }
     }
 }
