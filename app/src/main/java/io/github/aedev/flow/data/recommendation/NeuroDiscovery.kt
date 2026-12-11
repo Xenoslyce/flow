@@ -302,6 +302,8 @@ internal class NeuroDiscovery(
         val evidence =
             brain.topicEvidence[base] ?: brain.topicEvidence[topic]
                 ?: return false
+        // One video, however well watched, is no reason to search for each word of its title (#2735).
+        if (NeuroScoring.isOneVideoHunch(topic, brain, NeuroScoring.topicScore(brain, topic, null))) return false
 
         return evidence.explicitSignals > 0 ||
             evidence.watchSignals >= 2 ||

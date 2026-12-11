@@ -2310,7 +2310,7 @@ class FlowNeuroEngine internal constructor(
 
             // Apply diversity reranking
             val extraExploration = if (brain.consecutiveSkips >= NeuroScoring.BOREDOM_SKIPS) 1 else 0
-            val viewer = NeuroVectorMath.PreparedVector(brain.interests)
+            val viewer = NeuroVectorMath.PreparedVector(NeuroScoring.relatedInterests(brain, lemmatizedPreferred))
             // Every diversity phase asks, so each candidate is judged once.
             val unrelated = HashMap<String, Boolean>()
             val isUnrelated = { candidate: ScoredVideo ->

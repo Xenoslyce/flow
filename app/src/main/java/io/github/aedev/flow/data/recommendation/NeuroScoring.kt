@@ -140,6 +140,9 @@ internal object NeuroScoring {
     // Below this specificity-weighted overlap a video shares nothing but common words with the viewer (#907).
     const val UNRELATED_SIMILARITY = 0.002
 
+    // The top of the probation band: a topic learned this strongly came from more than one video (#2735).
+    const val HUNCH_MAX_SCORE = 0.20
+
     // A channel the viewer has taken to more than once; one click on a padded card moves it to only 0.525 (#907).
     const val KNOWN_CHANNEL_SCORE = 0.6
 
@@ -1159,7 +1162,7 @@ internal object NeuroScoring {
 
     // ── Topic probation (damp brand-new, unconfirmed topics on mature brains) ──
 
-    private fun topicScore(
+    internal fun topicScore(
         brain: UserBrain,
         topic: String,
         topicsByBase: Map<String, Double>?,
@@ -1171,13 +1174,46 @@ internal object NeuroScoring {
             ?.value ?: 0.0
     }
 
+    /**
+     * A weak topic whose only evidence is one video watched, with nothing said about it. Watching a video
+     * through, even twice, confirms that video and not each word of its title: one Minecraft video called
+     * "DOMINATING THIS TOURNAMENT" made "tournament" an interest, so chess, football and esports
+     * tournaments counted as related and went out as searches (#2735). Every topic of a new viewer starts
+     * from one video, so they keep the old reading.
+     */
+    fun isOneVideoHunch(
+        topic: String,
+        brain: UserBrain,
+        score: Double,
+    ): Boolean {
+        if (brain.totalInteractions < COLD_START_THRESHOLD || score >= HUNCH_MAX_SCORE) return false
+        val evidence = brain.topicEvidence[stripDomainTag(topic)] ?: brain.topicEvidence[topic] ?: return false
+        return evidence.explicitSignals == 0 && evidence.videoIds.size == 1
+    }
+
+    /** The [UserBrain.interests] that make a candidate related: picked topics, and every topic but a one-video hunch. */
+    fun relatedInterests(
+        brain: UserBrain,
+        lemmatizedPreferred: Set<String>,
+    ): ContentVector {
+        val interests = brain.interests
+        if (brain.totalInteractions < COLD_START_THRESHOLD) return interests
+        val kept =
+            interests.topics.filter { (topic, score) ->
+                stripDomainTag(topic) in lemmatizedPreferred || !isOneVideoHunch(topic, brain, score)
+            }
+        return if (kept.size == interests.topics.size) interests else interests.copy(topics = kept)
+    }
+
     private fun hasConfirmedTopicEvidence(
         topic: String,
         brain: UserBrain,
         lemmatizedPreferred: Set<String>,
+        score: Double,
     ): Boolean {
         val base = stripDomainTag(topic)
         if (lemmatizedPreferred.any { it.equals(base, ignoreCase = true) }) return true
+        if (isOneVideoHunch(topic, brain, score)) return false
 
         val evidence = brain.topicEvidence[base] ?: brain.topicEvidence[topic]
         return evidence != null &&
@@ -1210,7 +1246,7 @@ internal object NeuroScoring {
         val probationaryCount =
             topTopics.count { topic ->
                 val score = topicScore(brain, topic, topicsByBase)
-                score in 0.015..0.20 && !hasConfirmedTopicEvidence(topic, brain, lemmatizedPreferred)
+                score in 0.015..0.20 && !hasConfirmedTopicEvidence(topic, brain, lemmatizedPreferred, score)
             }
 
         if (probationaryCount == 0) return 1.0
