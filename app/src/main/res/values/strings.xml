@@ -6257,4 +6257,6 @@
     <string name="replaygain_desc_measured">Levels your own files to the loudness of streamed songs, by the ReplayGain tags they carry or, for a file with none, by Flow\'s own measure of it the first time it plays.</string>
     <string name="replaygain_preamp_lift_desc">0 dB plays files a touch louder than streamed songs. A quiet file is lifted by up to %1$d dB.</string>
     <string name="replaygain_untagged_unmeasured_desc">For a file with no ReplayGain tags, until Flow has measured it</string>
+    <string name="radio_why_you_added">%1$s: because you added %2$s</string>
+    <string name="radio_why_you_replayed">%1$s: because you played %2$s again</string>
 </resources>

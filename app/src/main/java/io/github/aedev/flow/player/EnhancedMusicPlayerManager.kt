@@ -31,6 +31,8 @@ import io.github.aedev.flow.innertube.models.MusicQueueFilter
 import io.github.aedev.flow.player.error.PlayerDiagnostics
 import io.github.aedev.flow.player.musicvideo.MusicVideoItems
 import io.github.aedev.flow.player.musicvideo.MusicVideoPlanner
+import io.github.aedev.flow.player.radio.RadioLean
+import io.github.aedev.flow.player.radio.RadioLeanKind
 import io.github.aedev.flow.player.radio.RadioWhy
 import io.github.aedev.flow.service.Media3MusicService
 import io.github.aedev.flow.utils.MusicPlayerUtils
@@ -262,6 +264,19 @@ object EnhancedMusicPlayerManager {
      */
     private val _newQueueAroundCurrent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val newQueueAroundCurrent: SharedFlow<Unit> = _newQueueAroundCurrent.asSharedFlow()
+
+    private val _radioLeans = MutableSharedFlow<RadioLean>(extraBufferCapacity = 4)
+
+    /** Fork: songs the listener queued or played again themself, which radio's next picks lean toward. */
+    val radioLeans: SharedFlow<RadioLean> = _radioLeans.asSharedFlow()
+
+    /** Fork: the listener chose [track] themself, as [kind] says; radio follows it with a few songs like it. */
+    fun leanRadio(
+        track: MusicTrack,
+        kind: RadioLeanKind,
+    ) {
+        _radioLeans.tryEmit(RadioLean(track, kind))
+    }
 
     /** Emitted after every seek, however it was asked for, so other devices hear the new position at once. */
     private val _seekEvent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -952,6 +967,14 @@ object EnhancedMusicPlayerManager {
         _automixItems.value = pool.toMutableList().also { it[index] = track }
         triggerQueueSave()
         return true
+    }
+
+    /** Fork: puts [items] at the head of the radio pool, ahead of its other songs; one already in the pool moves up. */
+    fun leadAutomixItems(items: List<MusicTrack>) {
+        if (items.isEmpty()) return
+        val keys = items.mapTo(HashSet(), MusicRadioPlanner::keyOf)
+        _automixItems.value = items + _automixItems.value.filterNot { MusicRadioPlanner.keyOf(it) in keys }
+        triggerQueueSave()
     }
 
     fun removeAutomixItem(videoId: String) {

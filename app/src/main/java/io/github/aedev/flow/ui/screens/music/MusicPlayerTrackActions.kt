@@ -14,6 +14,7 @@ import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
 import io.github.aedev.flow.data.scrobble.Scrobbler
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
+import io.github.aedev.flow.player.radio.RadioLeanKind
 import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -97,12 +98,14 @@ internal class MusicPlayerTrackActions(
     fun playNext(track: MusicTrack) {
         EnhancedMusicPlayerManager.playNext(track)
         EnhancedMusicPlayerManager.removeAutomixItem(track.videoId)
+        EnhancedMusicPlayerManager.leanRadio(track, RadioLeanKind.ADDED)
         Toast.makeText(context, context.getString(R.string.play_next_toast), Toast.LENGTH_SHORT).show()
     }
 
     fun addToQueue(track: MusicTrack) {
         EnhancedMusicPlayerManager.addToQueue(track)
         EnhancedMusicPlayerManager.removeAutomixItem(track.videoId)
+        EnhancedMusicPlayerManager.leanRadio(track, RadioLeanKind.ADDED)
         Toast.makeText(context, context.getString(R.string.added_to_queue_toast), Toast.LENGTH_SHORT).show()
     }
 
@@ -113,6 +116,8 @@ internal class MusicPlayerTrackActions(
             EnhancedMusicPlayerManager.playNext(track)
             EnhancedMusicPlayerManager.removeAutomixItem(track.videoId)
         }
+        // The radio carries on after the last of them.
+        EnhancedMusicPlayerManager.leanRadio(tracks.last(), RadioLeanKind.ADDED)
         Toast.makeText(context, context.getString(R.string.play_next_toast), Toast.LENGTH_SHORT).show()
     }
 
@@ -122,6 +127,7 @@ internal class MusicPlayerTrackActions(
             EnhancedMusicPlayerManager.addToQueue(track)
             EnhancedMusicPlayerManager.removeAutomixItem(track.videoId)
         }
+        EnhancedMusicPlayerManager.leanRadio(tracks.last(), RadioLeanKind.ADDED)
         Toast.makeText(context, context.getString(R.string.added_to_queue_toast), Toast.LENGTH_SHORT).show()
     }
 

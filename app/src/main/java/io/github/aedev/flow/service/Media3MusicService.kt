@@ -102,6 +102,7 @@ import io.github.aedev.flow.player.musicvideo.MusicMediaSourceFactory
 import io.github.aedev.flow.player.musicvideo.MusicVideoFormats
 import io.github.aedev.flow.player.musicvideo.MusicVideoSwitch
 import io.github.aedev.flow.player.radio.MusicRadioSession
+import io.github.aedev.flow.player.radio.RadioLeaning
 import io.github.aedev.flow.player.radio.YouTubeRadioFeed
 import io.github.aedev.flow.player.refreshSessionArtwork
 import io.github.aedev.flow.player.reorderAround
@@ -801,6 +802,23 @@ class Media3MusicService : MediaLibraryService() {
                     // started the service), this order is the only one, so rearrange it here.
                     val appConnected = io.github.aedev.flow.player.EnhancedMusicPlayerManager.playerInstance.value != null
                     if (shuffleModeEnabled && !applyingSavedShuffle && !appConnected) shuffleFromCurrentItem()
+                }
+
+                override fun onPositionDiscontinuity(
+                    oldPosition: Player.PositionInfo,
+                    newPosition: Player.PositionInfo,
+                    reason: Int,
+                ) {
+                    // Fork: playing a song again leans the radio toward it. A recovery restarts a song on an idle, failed player.
+                    if (reason != Player.DISCONTINUITY_REASON_SEEK || player.playbackState == Player.STATE_IDLE) return
+                    val replayed =
+                        RadioLeaning.isReplay(
+                            oldPosition.mediaItemIndex,
+                            oldPosition.positionMs,
+                            newPosition.mediaItemIndex,
+                            newPosition.positionMs,
+                        )
+                    if (replayed) newPosition.mediaItem?.mediaId?.let(radio::onReplay)
                 }
 
                 override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {

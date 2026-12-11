@@ -84,6 +84,8 @@ data class RadioWhy(
      * the song menu can switch to it. A song switched to it keeps the copy it replaced here, to switch back.
      */
     val original: MusicTrack? = null,
+    /** Fork: the song follows one the listener chose themself ([about] names it), queued or played again ([RadioLeans]). */
+    val leanedOn: RadioLeanKind? = null,
 )
 
 /** A radio song, why it plays, and [tags]: its genre and tags where the source gave them, for tune chips. */

@@ -182,6 +182,23 @@ class YouTubeRadioFeed
                 .let { MusicRadioPlanner.unserved(it, served) }
         }
 
+        /**
+         * Fork: one page of YouTube Music's radio for [track], apart from the radio playing, which it
+         * leaves as it is: the songs a song the listener chose leans the radio toward ([RadioLeans]).
+         */
+        suspend fun around(
+            track: MusicTrack,
+            served: Set<String>,
+        ): List<MusicTrack> {
+            val id = streamingSeedFor(track.videoId, track) ?: return emptyList()
+            val page = YouTube.next(MusicRadioRequest.song(id)).getOrNull() ?: return emptyList()
+            return page.items
+                .mapNotNull { InnertubeMusicService.convertToMusicTrack(it) }
+                .filterNot { it.videoId == id || it.videoId == track.videoId }
+                .distinctBy { it.videoId }
+                .let { MusicRadioPlanner.unserved(it, served) }
+        }
+
         /** Whether the next page continues the mix rather than starting another. */
         val continues: Boolean get() = continuation != null
 

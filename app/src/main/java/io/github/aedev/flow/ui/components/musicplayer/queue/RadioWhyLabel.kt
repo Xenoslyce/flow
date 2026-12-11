@@ -6,6 +6,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import io.github.aedev.flow.R
 import io.github.aedev.flow.player.radio.RadioLane
+import io.github.aedev.flow.player.radio.RadioLeanKind
 import io.github.aedev.flow.player.radio.RadioNote
 import io.github.aedev.flow.player.radio.RadioSignal
 import io.github.aedev.flow.player.radio.RadioWhy
@@ -19,6 +20,7 @@ internal fun radioWhyLabel(why: RadioWhy): String {
     val lane = stringResource(if (why.fromDownload) R.string.radio_lane_downloads else why.lane.labelRes)
     val picked =
         when {
+            why.leanedOn != null && why.about.isNotBlank() -> stringResource(why.leanedOn.phrase, lane, why.about)
             why.signal == RadioSignal.STATION && why.about.isNotBlank() -> stringResource(R.string.radio_why_station_from, why.about)
             why.signal == RadioSignal.STATION -> stringResource(R.string.radio_why_station)
             why.signal == RadioSignal.THIS_HOUR -> stringResource(R.string.radio_why_this_hour, lane)
@@ -68,6 +70,15 @@ private val RadioLane.copyLabel: Int
             RadioLane.SOUNDCLOUD -> R.string.radio_copy_soundcloud
             RadioLane.BANDCAMP -> R.string.radio_copy_bandcamp
             RadioLane.LISTENING -> R.string.radio_copy_listening
+        }
+
+/** Fork: the reason for a song that follows one the listener chose themself. */
+@get:StringRes
+private val RadioLeanKind.phrase: Int
+    get() =
+        when (this) {
+            RadioLeanKind.ADDED -> R.string.radio_why_you_added
+            RadioLeanKind.REPLAYED -> R.string.radio_why_you_replayed
         }
 
 @get:StringRes
