@@ -32,6 +32,12 @@ interface StationSources {
     suspend fun search(query: String): List<MusicTrack>
 
     fun online(): Boolean
+
+    /**
+     * The YouTube song a device file or a SoundCloud or Bandcamp song is a copy of, for its related
+     * graph: the one a download's tags name, else one the app has seen. Null when none is known.
+     */
+    suspend fun youTubeTwin(seed: StationSeed): String? = null
 }
 
 /** A step a station could not fill, and why: what the UI names as needing something extra. */
@@ -265,6 +271,12 @@ internal class StationPoolBuilder(
                     if (seed.id.isNotBlank() && !MusicIds.isOffYouTube(seed.id)) {
                         anchors += seed.id
                         anyStreaming = true
+                    } else if (seed.id.isNotBlank()) {
+                        // A download or a web song follows the YouTube song it is a copy of.
+                        runCatching { sources.youTubeTwin(seed) }.getOrNull()?.let { twin ->
+                            anchors += twin
+                            anyStreaming = true
+                        }
                     }
                     if (seed.id.isNotBlank()) {
                         seedTracks +=

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Link
@@ -82,6 +83,8 @@ internal fun ArtistPage(
     onShowAiArtist: () -> Unit = {},
     topSongsProgress: Float? = null,
     onDownloadTopSongs: (() -> Unit)? = null,
+    // Fork: the artist on the device, SoundCloud and Bandcamp, right after their streaming albums.
+    otherSources: (LazyListScope.() -> Unit)? = null,
 ) {
     val scrollState = rememberLazyListState()
     val contentFocus = remember { FocusRequester() }
@@ -289,6 +292,8 @@ internal fun ArtistPage(
                         )
                     }
                 }
+
+                otherSources?.invoke(this)
 
                 if (artistDetails.videos.isNotEmpty()) {
                     item(key = "videos") {

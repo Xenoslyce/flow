@@ -8,7 +8,8 @@ import java.util.IdentityHashMap
  * Where radio finds songs. Each lane is one source's own idea of what comes next; [copyRank] says
  * which copy plays when two lanes find the same song (lower plays): a file needs no network,
  * YouTube Music's song is the clean audio, a video upload may carry an intro, and Bandcamp and
- * SoundCloud depend on clients Flow keeps for sites that change without notice.
+ * SoundCloud depend on clients Flow keeps for sites that change without notice. [LISTENING] is the
+ * listener's own history (see [WildRadio]): the copy they played, unless another lane found one too.
  */
 enum class RadioLane(
     val copyRank: Int,
@@ -18,6 +19,7 @@ enum class RadioLane(
     FILES(0),
     SOUNDCLOUD(4),
     BANDCAMP(3),
+    LISTENING(5),
 }
 
 /** What made a lane pick a song, shown as the song's "why is this playing" line. */
@@ -42,6 +44,24 @@ enum class RadioSignal {
 
     /** A search for the artist, where a source had no list of its own for the song. */
     ARTIST,
+
+    /** Your listening: a song you often play right after this one. */
+    PLAYED_AFTER,
+
+    /** Your listening: a song you play in the same sittings as this one. */
+    PLAYED_WITH,
+
+    /** Your listening: another artist's song from the same year ([RadioWhy.about] is the year). */
+    SAME_YEAR,
+
+    /** Your listening: a song whose name or album shares a word with this one's ([RadioWhy.about] is the word). */
+    TITLE_ECHO,
+
+    /** Your listening: a song whose cover is in this one's colours. */
+    COVER_COLOUR,
+
+    /** Your listening: a song you keep playing at this time of day. */
+    THIS_HOUR,
 }
 
 /**
@@ -56,9 +76,11 @@ data class RadioWhy(
     val playedFrom: RadioLane? = null,
 )
 
+/** A radio song, why it plays, and [tags]: its genre and tags where the source gave them, for tune chips. */
 data class RadioPick(
     val track: MusicTrack,
     val why: RadioWhy,
+    val tags: String = "",
 )
 
 /**
@@ -72,6 +94,7 @@ data class RadioShares(
     val files: Int = 2,
     val soundCloud: Int = 1,
     val bandcamp: Int = 1,
+    val listening: Int = 1,
 ) {
     fun of(lane: RadioLane): Int =
         when (lane) {
@@ -80,6 +103,7 @@ data class RadioShares(
             RadioLane.FILES -> files
             RadioLane.SOUNDCLOUD -> soundCloud
             RadioLane.BANDCAMP -> bandcamp
+            RadioLane.LISTENING -> listening
         }
 
     fun with(
@@ -93,18 +117,22 @@ data class RadioShares(
             RadioLane.FILES -> copy(files = value)
             RadioLane.SOUNDCLOUD -> copy(soundCloud = value)
             RadioLane.BANDCAMP -> copy(bandcamp = value)
+            RadioLane.LISTENING -> copy(listening = value)
         }
     }
 
     /** The lanes that are on. */
     val active: List<RadioLane> get() = RadioLane.entries.filter { of(it) > 0 }
 
-    /** How many of [batch] songs [lane] should bring, at least one when it is on. */
+    /**
+     * How many of [batch] songs [lane] should bring, at least one when it is on. The sources split
+     * the batch; your listening reads only the phone, so it takes its share on top of theirs.
+     */
     fun quota(
         lane: RadioLane,
         batch: Int,
     ): Int {
-        val total = RadioLane.entries.sumOf(::of)
+        val total = RadioLane.entries.filter { it == lane || it != RadioLane.LISTENING }.sumOf(::of)
         if (total == 0 || of(lane) == 0) return 0
         return ((batch * of(lane) + total - 1) / total).coerceAtLeast(1)
     }

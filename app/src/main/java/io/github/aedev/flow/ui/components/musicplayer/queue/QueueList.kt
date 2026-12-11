@@ -87,6 +87,8 @@ internal class QueueActions(
     val onRadioTrackClick: (MusicTrack) -> Unit,
     val onPlayNextRadio: (MusicTrack) -> Unit,
     val onAddRadioToQueue: (MusicTrack) -> Unit,
+    /** Fork: "Not this" on a radio pick, with its queue index or -1 for a suggestion. */
+    val onNotThis: (MusicTrack, Int) -> Unit,
     val onToggleEndlessRadio: (Boolean) -> Unit,
     val radioFilters: List<MusicQueueFilter>,
     val onSelectRadioFilter: (MusicQueueFilter) -> Unit,
@@ -218,6 +220,10 @@ internal fun QueueList(
             QueueRowMenuAction.SELECT -> {
                 selection.start(localKeys.getOrNull(index))
             }
+
+            QueueRowMenuAction.NOT_THIS -> {
+                actions.onNotThis(target.track, index)
+            }
         }
     }
 
@@ -285,6 +291,14 @@ internal fun QueueList(
                             onClick = { if (selecting) selection.toggle(key) else actions.onTrackClick(index) },
                             onSwipe = { swipe -> onQueueSwipe(swipe, index) },
                             onMenu = if (isCurrent || selecting) null else ({ menuTarget = QueueMenuTarget(track, index, false) }),
+                            onNotThis =
+                                if (isCurrent || selecting ||
+                                    track.videoId !in radioReasons
+                                ) {
+                                    null
+                                } else {
+                                    ({ actions.onNotThis(track, index) })
+                                },
                             selected = if (selecting) key in picked else null,
                             modifier =
                                 Modifier
@@ -375,6 +389,7 @@ internal fun QueueList(
                                         }
                                     },
                                     onMenu = { menuTarget = QueueMenuTarget(track, index = -1, isRadioItem = true) },
+                                    onNotThis = { actions.onNotThis(track, -1) },
                                 )
                             }
                         }
@@ -432,7 +447,10 @@ internal fun QueueList(
     menuTarget?.let { target ->
         QueueRowMenuSheet(
             track = target.track,
-            actions = queueRowMenuActions(target.isRadioItem, target.index, localQueue.lastIndex),
+            actions =
+                queueRowMenuActions(target.isRadioItem, target.index, localQueue.lastIndex).let { base ->
+                    if (target.isRadioItem || target.track.videoId in radioReasons) withNotThis(base) else base
+                },
             onAction = { action -> onMenuAction(target, action) },
             onDismiss = { menuTarget = null },
         )

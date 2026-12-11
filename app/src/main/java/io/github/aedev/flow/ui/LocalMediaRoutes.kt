@@ -76,9 +76,25 @@ internal fun NavGraphBuilder.localMediaRoutes(
                 }
             }
             if (route == LOCAL_ARTIST_ROUTE) {
-                LocalArtistScreen(artistKey = key, onBack = { navController.popBackStack() }, onPlay = onPlay)
+                LocalArtistScreen(
+                    artistKey = key,
+                    onBack = { navController.popBackStack() },
+                    onPlay = onPlay,
+                    onOpenAlbum = { albumKey -> navController.navigate(localAlbumRoute(albumKey)) },
+                    onOpenYouTubeArtist = { channelId -> musicArtistRoute(channelId)?.let { navController.navigate(it) } },
+                    onPlayTracks = { track, queue ->
+                        musicPlayerViewModel.loadAndPlayTrack(track, queue)
+                        onMusicStarted()
+                    },
+                )
             } else {
-                LocalAlbumScreen(albumKey = key, onBack = { navController.popBackStack() }, onPlay = onPlay)
+                LocalAlbumScreen(
+                    albumKey = key,
+                    onBack = { navController.popBackStack() },
+                    onPlay = onPlay,
+                    onOpenArtist = { artistKey -> navController.navigate(localArtistRoute(artistKey)) },
+                    onOpenYouTubeAlbum = { albumId -> musicCollectionRoute(albumId)?.let { navController.navigate(it) } },
+                )
             }
         }
     }

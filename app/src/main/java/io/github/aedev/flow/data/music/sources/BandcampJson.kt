@@ -19,6 +19,8 @@ internal object BandcampJson {
     private val TRALBUM = Regex("""data-tralbum="([^"]*)"""")
     private val BAND = Regex("""data-band="([^"]*)"""")
     private val RECOMMENDATIONS = Regex("""recommended-album|recommendations[-_]container|id="recommendations""", RegexOption.IGNORE_CASE)
+    private val SUBDOMAIN = Regex("""[a-z0-9][a-z0-9-]*""")
+    private val SLUG = Regex("""[A-Za-z0-9][A-Za-z0-9_-]*""")
     private val RELEASE_LINK = Regex("""href="(https://[a-z0-9-]+\.bandcamp\.com/(?:album|track)/[^"?#]+)""")
 
     /** The track rows of a search answer. */
@@ -40,7 +42,8 @@ internal object BandcampJson {
                 id = ExternalMusicIds.bandcamp(bandId, trackId),
                 title = title,
                 artist = item.string("band_name").orEmpty(),
-                artworkUrl = item.string("img")?.takeIf { it.startsWith("https://") } ?: artUrl(item.long("art_id")),
+                // The answer's own "img" address no longer opens, so the cover comes from its art id.
+                artworkUrl = artUrl(item.long("art_id")).ifEmpty { item.string("img")?.takeIf { it.startsWith("https://") }.orEmpty() },
                 durationSeconds = 0,
                 pageUrl = pageUrl(item),
                 album = item.string("album_name").orEmpty(),
@@ -64,6 +67,16 @@ internal object BandcampJson {
         val root = parse(body) as? JsonObject ?: return null
         val track = (root["tracks"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return null
         return track.obj("streaming_url")?.string(MP3_128)?.takeIf { it.startsWith("http") }
+    }
+
+    /**
+     * The MP3 a track page's own player plays, the way the site streams it: the first track's
+     * `file` in its `data-tralbum` block. Null for a page without one, such as a paid-only track.
+     */
+    fun pageStream(html: String): String? {
+        val tralbum = tralbumOf(html) ?: return null
+        val info = (tralbum["trackinfo"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return null
+        return info.obj("file")?.string(MP3_128)?.takeIf { it.startsWith("http") }
     }
 
     /** A track's details as a song, for the length search does not give. */
@@ -133,6 +146,30 @@ internal object BandcampJson {
     }
 
     /**
+     * The release pages Bandcamp's discover list names, in its order: each row's `url_hints` give
+     * the artist's subdomain, the release's slug and whether it is an album or a track, as Camper
+     * reads them. Rows on a custom domain or without hints are skipped.
+     */
+    fun discoverLinks(body: String): List<String> {
+        val items = (parse(body) as? JsonObject)?.get("items") as? JsonArray ?: return emptyList()
+        return items
+            .mapNotNull { row ->
+                val hints = (row as? JsonObject)?.obj("url_hints") ?: return@mapNotNull null
+                val subdomain = hints.string("subdomain")?.takeIf { SUBDOMAIN.matches(it) } ?: return@mapNotNull null
+                val slug = hints.string("slug")?.takeIf { SLUG.matches(it) } ?: return@mapNotNull null
+                val kind = if (hints.string("item_type") == "t") "track" else "album"
+                "https://$subdomain.bandcamp.com/$kind/$slug"
+            }.distinct()
+    }
+
+    /** Bandcamp's discover list address; [sort] is "top" (best selling), "new" or "rec" (staff picks). */
+    fun discoverUrl(
+        sort: String,
+        genre: String = "all",
+        page: Int = 0,
+    ): String = "https://bandcamp.com/api/discover/2/get?g=$genre&s=$sort&p=$page&f=all&w=0"
+
+    /**
      * The track a release page offers first: a track page's own song, or an album's featured
      * track, else its first track with a free stream. Null when the page lets nothing play.
      */
@@ -172,11 +209,37 @@ internal object BandcampJson {
         )
     }
 
-    /** The details API address of a track. */
+    /** The details API address of a track, in the app API's [version]; 24 first, then 22, which NewPipe uses. */
     fun detailsUrl(
         bandId: Long,
         trackId: Long,
-    ): String = "https://bandcamp.com/api/mobile/24/tralbum_details?band_id=$bandId&tralbum_type=t&tralbum_id=$trackId"
+        version: Int = DETAILS_VERSIONS.first(),
+    ): String = "https://bandcamp.com/api/mobile/$version/tralbum_details?band_id=$bandId&tralbum_type=t&tralbum_id=$trackId"
+
+    /** The app API versions tried for a track's details, newest first. */
+    val DETAILS_VERSIONS = listOf(24, 22)
+
+    /** The details API address a details request posts to, as Camper asks it. */
+    const val DETAILS_POST_URL = "https://bandcamp.com/api/mobile/24/tralbum_details"
+
+    /** The body of a posted details request for one track. */
+    fun detailsRequest(
+        bandId: Long,
+        trackId: Long,
+    ): String =
+        JsonObject(
+            mapOf(
+                "band_id" to JsonPrimitive(bandId),
+                "tralbum_type" to JsonPrimitive("t"),
+                "tralbum_id" to JsonPrimitive(trackId),
+            ),
+        ).toString()
+
+    /**
+     * Whether [url] is Bandcamp's own stream redirect, which the details give in place of the file:
+     * it answers with the file server's address, which the player then opens itself.
+     */
+    fun isStreamRedirect(url: String): Boolean = "/stream_redirect" in url.substringBefore('?')
 
     /** Bandcamp's cover at 700 pixels square. */
     fun artUrl(artId: Long?): String = artId?.takeIf { it > 0 }?.let { "https://f4.bcbits.com/img/a${it}_16.jpg" }.orEmpty()

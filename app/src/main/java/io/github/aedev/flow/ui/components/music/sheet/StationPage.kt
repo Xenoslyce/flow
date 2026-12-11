@@ -35,11 +35,8 @@ import io.github.aedev.flow.data.recommendation.music.station.StationReach
 import io.github.aedev.flow.data.recommendation.music.station.StationSeed
 import io.github.aedev.flow.data.recommendation.music.station.StationSeedKind
 import io.github.aedev.flow.data.recommendation.music.station.StationStart
-import io.github.aedev.flow.ui.components.shared.FlowConnectedToggleGroup
 import io.github.aedev.flow.ui.components.shared.FlowNavRow
-import io.github.aedev.flow.ui.components.shared.FlowSectionHeader
 import io.github.aedev.flow.ui.components.shared.FlowSelectionRow
-import io.github.aedev.flow.ui.components.shared.FlowToggleOption
 import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionRow
 import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionsGroup
 import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionsPageHeader
@@ -111,10 +108,30 @@ internal fun rememberAlbumStationSeeds(
 }
 
 /**
- * Starts a station without an account: what it starts from, then how far it goes as labelled steps
- * on the segmented pill, with a line under the pill naming the steps that need nothing extra and
- * why any other cannot be filled (OMEGA 10.7, 10.8). [lead] plays first: the song the page was
- * opened on, kept where it is when it is already playing.
+ * How far a radio goes: [MIX] is the first seed's own radio (YouTube Music's, with the other sources
+ * mixed in by the radio dials), the one-tap Start radio; the rest are the station's steps out from the seed.
+ */
+private enum class RadioRange(
+    val depth: StationDepth?,
+) {
+    MIX(null),
+    THIS_ARTIST(StationDepth.THIS_ARTIST),
+    RELATED(StationDepth.RELATED),
+    WIDER(StationDepth.WIDER),
+    EXPLORE(StationDepth.EXPLORE),
+    ;
+
+    companion object {
+        fun of(depth: StationDepth): RadioRange = entries.first { it.depth == depth }
+    }
+}
+
+/**
+ * Starts a radio (Fork: one flow for Start radio and the station): what it starts from, then how far
+ * it goes, each range with a line saying what it plays, and under them the steps that need nothing
+ * extra and why any other cannot be filled (OMEGA 10.7, 10.8). [mixRadio] is the first seed's own
+ * radio, offered as the first range while that seed is picked. [lead] plays first: the song the page
+ * was opened on, kept where it is when it is already playing.
  */
 @Composable
 internal fun StationPage(
@@ -123,16 +140,22 @@ internal fun StationPage(
     viewModel: MusicPlayerViewModel,
     onBack: (() -> Unit)?,
     onClose: () -> Unit,
+    mixRadio: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var seedKey by rememberSaveable { mutableStateOf(options.first().key) }
-    var depth by rememberSaveable { mutableStateOf(StationDepth.DEFAULT) }
+    var picked by rememberSaveable { mutableStateOf(if (mixRadio != null) RadioRange.MIX else RadioRange.of(StationDepth.DEFAULT)) }
     var starting by remember { mutableStateOf(false) }
     var tooSmall by remember { mutableStateOf<Int?>(null) }
     val option = options.firstOrNull { it.key == seedKey } ?: options.first()
+    val mixes = mixRadio != null && option.key == options.first().key
+    val range = if (picked == RadioRange.MIX && !mixes) RadioRange.of(StationDepth.DEFAULT) else picked
     val reach by produceState<StationReach?>(null, option.seed) { value = viewModel.stationReach(listOf(option.seed)) }
     val labels = StationDepth.entries.associateWith { stringResource(it.labelRes()) }
+    val ranges = RadioRange.entries.filter { it != RadioRange.MIX || mixes }
+    val rangeLines = RadioRange.entries.associateWith { stringResource(it.lineRes()) }
+    val mixLabel = stringResource(R.string.radio_range_mix)
 
     QuickActionsPageHeader(title = stringResource(R.string.station_title), onBack = onBack, onClose = onClose)
     QuickActionsGroup(
@@ -154,18 +177,29 @@ internal fun StationPage(
                 }
             },
     )
-    FlowSectionHeader(text = stringResource(R.string.station_depth_header))
-    FlowConnectedToggleGroup(
-        options = StationDepth.entries.map { FlowToggleOption(it, labels.getValue(it)) },
-        selected = depth,
-        onSelected = {
-            depth = it
-            tooSmall = null
-        },
-        enabled = !starting,
-        modifier = Modifier.padding(horizontal = PagePadding),
+    QuickActionsGroup(
+        title = stringResource(R.string.station_depth_header),
+        rows =
+            ranges.map { item ->
+                QuickActionRow(item.name) { shape ->
+                    FlowSelectionRow(
+                        title = item.depth?.let(labels::getValue) ?: mixLabel,
+                        selected = item == range,
+                        onClick = {
+                            if (!starting) {
+                                picked = item
+                                tooSmall = null
+                            }
+                        },
+                        supportingText = rangeLines.getValue(item),
+                        shape = shape,
+                    )
+                }
+            },
     )
-    reach?.let { known ->
+    val depth = range.depth
+    val known = reach
+    if (depth != null && known != null) {
         Text(
             text = reachLine(known, depth, labels),
             style = MaterialTheme.typography.bodyMedium,
@@ -193,7 +227,12 @@ internal fun StationPage(
                         showChevron = false,
                         enabled = !starting,
                         shape = shape,
-                        onClick = {
+                        onClick = onClick@{
+                            if (depth == null) {
+                                mixRadio?.invoke()
+                                onClose()
+                                return@onClick
+                            }
                             starting = true
                             tooSmall = null
                             scope.launch {
@@ -245,6 +284,15 @@ private fun reachLine(
     return parts.joinToString(" ")
 }
 
+private fun RadioRange.lineRes(): Int =
+    when (this) {
+        RadioRange.MIX -> R.string.radio_range_mix_desc
+        RadioRange.THIS_ARTIST -> R.string.radio_range_this_artist_desc
+        RadioRange.RELATED -> R.string.radio_range_related_desc
+        RadioRange.WIDER -> R.string.radio_range_wider_desc
+        RadioRange.EXPLORE -> R.string.radio_range_explore_desc
+    }
+
 private fun StationDepth.labelRes(): Int =
     when (this) {
         StationDepth.THIS_ARTIST -> R.string.station_depth_this_artist
@@ -261,5 +309,4 @@ private fun StationGap.labelRes(): Int =
         StationGap.NO_GENRE -> R.string.station_gap_no_genre
     }
 
-private val PagePadding = 16.dp
 private val TextPadding = 20.dp

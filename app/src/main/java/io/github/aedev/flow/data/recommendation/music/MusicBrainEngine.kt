@@ -549,6 +549,30 @@ class MusicBrainEngine
             return mutex.withLock { trackIds.mapNotNull { trackFromMeta(it) } }
         }
 
+        /**
+         * Fork: the brain's memory around [seed] for the radio's "your listening" lane, no network.
+         * Null when the brain has nothing to draw on.
+         */
+        suspend fun wildPool(
+            seed: MusicTrack,
+            limit: Int,
+        ): MusicWildPool? {
+            if (seed.videoId.isBlank()) return null
+            ensureInitialized()
+            val known = sameSong(seed)
+            return mutex.withLock {
+                val ids = MusicBrainWild.ids(brain, known.videoId, System.currentTimeMillis(), limit)
+                if (ids.songs.isEmpty()) return@withLock null
+                val remembered = trackFromMeta(known.videoId)
+                val filled =
+                    seed.copy(
+                        album = seed.album.ifBlank { remembered?.album.orEmpty() },
+                        year = seed.year ?: remembered?.year,
+                    )
+                MusicWildPool(filled, ids.songs.mapNotNull(::trackFromMeta), ids.after, ids.with, ids.thisHour)
+            }
+        }
+
         /** Must run with the mutex held. */
         private fun trackFromMeta(trackId: String): MusicTrack? {
             val meta = brain.trackMeta[trackId] ?: return null
@@ -593,6 +617,20 @@ class MusicBrainEngine
                 MusicStatsLedgerOps.recordSaidNo(ledger, now, key, artistName.trim(), blocked = false)
                 refreshHiddenArtistsLocked()
             }
+            scheduleDebouncedSave()
+        }
+
+        /**
+         * Fork: "Not this" on a radio pick. The song rests for a month wherever Flow ranks songs,
+         * the radio's other sources included, and its artist is left alone: a wrong pick says
+         * nothing about the artist. A file or web song rests under its own id and its YouTube copy's.
+         */
+        suspend fun restRadioPick(rejected: MusicTrack) {
+            if (rejected.videoId.isBlank()) return
+            ensureInitialized()
+            val ids = listOf(rejected.videoId, sameSong(rejected).videoId).distinct()
+            val now = System.currentTimeMillis()
+            mutex.withLock { ids.forEach { MusicBrainSkips.restOnNotInterested(brain, it, now) } }
             scheduleDebouncedSave()
         }
 

@@ -7,6 +7,7 @@ import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
 import io.github.aedev.flow.data.recommendation.music.MusicBrainRanker
 import io.github.aedev.flow.data.recommendation.music.station.StationEngine
 import io.github.aedev.flow.data.recommendation.music.station.StationParams
+import io.github.aedev.flow.innertube.models.MusicQueueFilter
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.player.MusicRadioPlanner
 import kotlinx.coroutines.CancellationException
@@ -77,6 +78,9 @@ internal class MusicRadioSession(
     // Guarded by [backlog]: the lane fetches in flight, and which radio they are for.
     private val laneJobs = HashMap<RadioLane, Job>()
     private var laneGeneration = 0
+
+    /** The tune chip the listener picked, which the radio's other sources follow too. */
+    @Volatile private var tuning = RadioTune.ALL
 
     /** The song the radio started from, named in its songs' reasons. */
     @Volatile private var seedTitle = ""
@@ -176,6 +180,7 @@ internal class MusicRadioSession(
         stationMode = false
         stationClaimJob?.cancel()
         feed.reset(currentId)
+        tuning = RadioTune.ALL
         manager.setRadioFilters(emptyList())
         addedIds.clear()
         served.clear()
@@ -274,29 +279,42 @@ internal class MusicRadioSession(
 
     /**
      * Retunes the radio from a tune chip. The songs the radio queued are swapped for the tuned
-     * ones, so the change shows in Up Next; everything else in the queue stays.
+     * ones, so the change shows in Up Next; everything else in the queue stays. YouTube Music
+     * tunes its own songs; the other sources follow the chip's idea ([RadioTune], read from
+     * [title]) and are mixed in by the dials, the same on every tap as on the radio's first load.
      */
     fun tune(
         playlistId: String,
         params: String?,
+        title: String? = null,
     ) {
         tuneJob?.cancel()
         topUpJob?.cancel()
+        tuning = RadioTune.of(title)
         manager.setRadioLoading(true)
         tuneJob =
             scope.launch(Dispatchers.IO) {
                 try {
                     val current = manager.currentTrack.value
                     val queueIds = manager.queue.value.mapTo(HashSet()) { it.videoId }
-                    val page = feed.tune(playlistId, params, current?.videoId, queueIds, served) ?: return@launch
-                    val picks = spread(youTubeMusic(page.tracks), current)
-                    val filters =
-                        page.filters
-                            .ifEmpty { manager.radioFilters.value }
-                            .map { it.copy(selected = it.playlistId == playlistId) }
-                    manager.setRadioFilters(filters)
-                    manager.setRadioStationActive(true)
+                    var answered = false
+                    var filters: List<MusicQueueFilter> = emptyList()
                     synchronized(backlog) { backlog.remove(RadioLane.YOUTUBE_MUSIC) }
+                    val mixed =
+                        gather(current, START_BATCH) {
+                            val page = feed.tune(playlistId, params, current?.videoId, queueIds, served)
+                            answered = page != null
+                            filters = page?.filters.orEmpty()
+                            youTubeMusic(page?.tracks.orEmpty())
+                        }
+                    if (!answered && mixed.isEmpty()) return@launch
+                    val picks = spread(mixed, current)
+                    manager.setRadioFilters(
+                        filters
+                            .ifEmpty { manager.radioFilters.value }
+                            .map { it.copy(selected = it.playlistId == playlistId) },
+                    )
+                    manager.setRadioStationActive(true)
                     if (picks.isNotEmpty()) {
                         manager.updateAutomixItems(picks.map { it.track })
                         manager.addRadioReasons(picks.associate { it.track.videoId to it.why })
@@ -432,9 +450,22 @@ internal class MusicRadioSession(
         val wantsPrimary = RadioLane.YOUTUBE_MUSIC in short
         if (wantsPrimary) stash(RadioLane.YOUTUBE_MUSIC, primary(dials.quota(RadioLane.YOUTUBE_MUSIC, batch)), generation)
         withTimeoutOrNull(LANE_WAIT_MS) { others.joinAll() }
+        val tune = tuning
+        val taste = if (tune == RadioTune.ALL) RadioTaste() else taste(synchronized(backlog) { backlog.values.flatten() })
         return synchronized(backlog) {
             if (generation != laneGeneration) return emptyList()
-            val mixed = RadioBlend.mix(backlog.toMap(), dials, batch, skip = { MusicRadioPlanner.keyOf(it) in served })
+            // YouTube Music tuned its own songs already; the other sources follow the same chip here.
+            val tuned =
+                backlog.mapValues { (lane, picks) ->
+                    if (lane ==
+                        RadioLane.YOUTUBE_MUSIC
+                    ) {
+                        picks
+                    } else {
+                        RadioTuning.order(tune, picks, taste)
+                    }
+                }
+            val mixed = RadioBlend.mix(tuned, dials, batch, skip = { MusicRadioPlanner.keyOf(it) in served })
             backlog.clear()
             backlog.putAll(mixed.rest)
             mixed.picks
@@ -453,7 +484,9 @@ internal class MusicRadioSession(
             val job =
                 scope.launch(Dispatchers.IO) {
                     try {
-                        stash(lane, tasteOrder(lanes.fetch(lane, seed, feed.youTubeSeedId, count)), generation)
+                        val picks = lanes.fetch(lane, seed, feed.youTubeSeedId, count)
+                        // Your listening's order is its reasons taking turns; the brain only leaves out what it hides.
+                        stash(lane, if (lane == RadioLane.LISTENING) unhidden(picks) else tasteOrder(picks), generation)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -491,6 +524,10 @@ internal class MusicRadioSession(
         return if (stationMode && dials.youTubeMusic == 0) dials.with(RadioLane.YOUTUBE_MUSIC, 1) else dials
     }
 
+    /** What a tune reads about the listener for [picks]: their plays and the artists they play. */
+    private suspend fun taste(picks: List<RadioPick>): RadioTaste =
+        RadioTaste(brain.trackSignals(picks.map { it.track }).plays, brain.listenedArtistKeys())
+
     /** A YouTube Music radio page in Flow's taste order. */
     private suspend fun youTubeMusic(tracks: List<MusicTrack>): List<RadioPick> =
         tasteOrder(tracks.map { RadioPick(it, RadioWhy(RadioLane.YOUTUBE_MUSIC, RadioSignal.RADIO, seedTitle)) })
@@ -503,6 +540,13 @@ internal class MusicRadioSession(
         if (picks.isEmpty()) return picks
         val byId = picks.associateBy { it.track.videoId }
         return brain.rankTracks(picks.map { it.track }, MusicBrainRanker.SURFACE_RADIO).mapNotNull { byId[it.videoId] }
+    }
+
+    /** [picks] in their own order, less the ones the music brain hides from radio. */
+    private suspend fun unhidden(picks: List<RadioPick>): List<RadioPick> {
+        if (picks.isEmpty()) return picks
+        val shown = brain.rankTracks(picks.map { it.track }, MusicBrainRanker.SURFACE_RADIO).mapTo(HashSet()) { it.videoId }
+        return picks.filter { it.track.videoId in shown }
     }
 
     /** The mixed batch spread so no artist bunches up after [after]. */
@@ -538,6 +582,7 @@ internal class MusicRadioSession(
         topUpJob?.cancel()
         tuneJob?.cancel()
         stationMode = true
+        tuning = RadioTune.ALL
         manager.setRadioStationActive(true)
         manager.setRadioFilters(emptyList())
         manager.setRadioLoading(true)
@@ -595,6 +640,6 @@ internal class MusicRadioSession(
         const val REFILL_BATCH = 25
         const val LANE_SLACK = 4
         const val LANE_WAIT_MS = 1_500L
-        val YOUTUBE_MUSIC_ONLY = RadioShares(youTubeMusic = 1, youTubeVideo = 0, files = 0, soundCloud = 0, bandcamp = 0)
+        val YOUTUBE_MUSIC_ONLY = RadioShares(youTubeMusic = 1, youTubeVideo = 0, files = 0, soundCloud = 0, bandcamp = 0, listening = 0)
     }
 }

@@ -24,6 +24,9 @@ internal fun FlowMusicSheetEffects(
     openMusicPlayerRequest: Int,
     playerVisible: () -> Boolean,
     collapseVideoPlayer: () -> Unit,
+    // Fork: a Continue watching card restored before the music queue came back gives way to it.
+    restoredVideoWaiting: Boolean = false,
+    dropRestoredVideo: () -> Unit = {},
 ) {
     var handledMusicPlayerRequest by remember { mutableIntStateOf(0) }
 
@@ -51,6 +54,20 @@ internal fun FlowMusicSheetEffects(
     LaunchedEffect(hidesRestoredMusic) {
         if (hidesRestoredMusic && !musicPlayerSheetState.isExpanded) {
             musicPlayerSheetState.dismiss()
+        }
+    }
+
+    // Fork: the song from last time keeps its mini player over a video card restored a moment sooner.
+    val hasMusic = currentMusicTrack != null
+    LaunchedEffect(hasMusic, restoredVideoWaiting, showRestoredMusicMiniPlayer, hidesRestoredMusic) {
+        if (restoredVideoYieldsToMusic(
+                videoRestored = restoredVideoWaiting,
+                hasMusic = hasMusic,
+                musicSettingRead = showRestoredMusicMiniPlayer != null,
+                musicHidden = hidesRestoredMusic,
+            )
+        ) {
+            dropRestoredVideo()
         }
     }
 

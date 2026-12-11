@@ -66,6 +66,8 @@ class MusicCollectionCallbacks(
     val onCollectionClick: (String) -> Unit,
     val onPlayNext: (List<MusicTrack>) -> Unit,
     val onAddToQueue: (List<MusicTrack>) -> Unit,
+    // Fork: opens one of the album's copies in the device library; null plays it in place.
+    val onOpenDeviceAlbum: ((String) -> Unit)? = null,
 )
 
 /** An album or playlist page: loading, the page itself, or an error with Retry and a way back. */
@@ -298,6 +300,7 @@ private fun CollectionContent(
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
                 val toggle: (String) -> Unit = { key -> selectedKeys = selected.orEmpty().let { if (key in it) it - key else it + key } }
+                val deviceRows = rememberDeviceCopiesRows(details, state.kind, isSearching, callbacks)
                 val list: @Composable (header: (@Composable () -> Unit)?) -> Unit = { header ->
                     MusicCollectionList(
                         tracks = shown,
@@ -335,6 +338,7 @@ private fun CollectionContent(
                                 onAdd = if (state.isOwn) viewModel::addTrack else null,
                             ).takeIf { state.showsSuggestions && !isSearching && selected == null },
                         onReachedEnd = { if (state.showsSuggestions && !isSearching) viewModel.requestSuggestions() },
+                        deviceRows = deviceRows,
                     )
                 }
                 FlowSidePanes(

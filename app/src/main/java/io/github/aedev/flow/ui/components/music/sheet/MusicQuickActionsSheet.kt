@@ -20,6 +20,8 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -113,6 +115,11 @@ fun MusicQuickActionsSheet(
         when (page) {
             SongMenuPage.Details -> {
                 QuickActionsPageHeader(title = stringResource(R.string.details_metadata), onBack = toActions, onClose = close)
+                // Fork: a file or a SoundCloud or Bandcamp song has no YouTube media info; its own page says where it really is.
+                if (MusicIds.isOffYouTube(track.videoId)) {
+                    SongSourceDetailsPage(track)
+                    return@QuickActionsSheet
+                }
                 MediaDetailsPage(
                     subject =
                         MediaDetailsSubject(
@@ -149,6 +156,7 @@ fun MusicQuickActionsSheet(
                     viewModel = viewModel,
                     onBack = toActions,
                     onClose = close,
+                    mixRadio = { viewModel.startRadio(track) }.takeIf { viewModel.canStartRadio(track) },
                 )
             }
 
@@ -179,23 +187,24 @@ fun MusicQuickActionsSheet(
                             onStation = { page = SongMenuPage.Station },
                         ),
                 )
-                // A file on the device has no artist page, feed or online details to offer.
-                if (isDeviceFile) return@QuickActionsSheet
-                QuickActionsGroup(
-                    title = stringResource(R.string.quick_action_go_to),
-                    rows =
-                        goToRows(
-                            track = track,
-                            artists = artists,
-                            avatars = artists.mapNotNull { avatars[it.id] },
-                            onOpenArtists = { page = SongMenuPage.Artists },
-                            onDismiss = close,
-                        ),
-                )
-                QuickActionsGroup(
-                    title = stringResource(R.string.recommendations_header),
-                    rows = feedbackRows(track, viewModel, quickActions, close),
-                )
+                // A file or a web song has no YouTube artist page or feed; it keeps Artwork and Details.
+                if (!isDeviceFile) {
+                    QuickActionsGroup(
+                        title = stringResource(R.string.quick_action_go_to),
+                        rows =
+                            goToRows(
+                                track = track,
+                                artists = artists,
+                                avatars = artists.mapNotNull { avatars[it.id] },
+                                onOpenArtists = { page = SongMenuPage.Artists },
+                                onDismiss = close,
+                            ),
+                    )
+                    QuickActionsGroup(
+                        title = stringResource(R.string.recommendations_header),
+                        rows = feedbackRows(track, viewModel, quickActions, close),
+                    )
+                }
                 QuickActionsGroup(
                     title = stringResource(R.string.more_header),
                     rows =
@@ -296,19 +305,22 @@ private fun playbackRows(
     val navigator = LocalMediaNavigator.current
     return buildList {
         if (viewModel.canStartRadio(track)) {
+            // Fork: one Start radio. A tap plays this song's radio now; the dial picks what it starts from and how far it goes.
             add(
-                actionRow("radio", Icons.Outlined.Radio, stringResource(R.string.start_radio), stringResource(R.string.start_radio_desc)) {
-                    viewModel.startRadio(track)
-                    onDismiss()
-                },
-            )
-            add(
-                QuickActionRow("station") { shape ->
+                QuickActionRow("radio") { shape ->
                     FlowNavRow(
-                        title = stringResource(R.string.start_station),
-                        supportingText = stringResource(R.string.start_station_desc),
-                        leadingIcon = Icons.Outlined.Tune,
-                        onClick = onStation,
+                        title = stringResource(R.string.start_radio),
+                        supportingText = stringResource(R.string.start_radio_desc),
+                        leadingIcon = Icons.Outlined.Radio,
+                        onClick = {
+                            viewModel.startRadio(track)
+                            onDismiss()
+                        },
+                        trailingContent = {
+                            IconButton(onClick = onStation) {
+                                Icon(Icons.Outlined.Tune, contentDescription = stringResource(R.string.radio_options))
+                            }
+                        },
                         shape = shape,
                     )
                 },

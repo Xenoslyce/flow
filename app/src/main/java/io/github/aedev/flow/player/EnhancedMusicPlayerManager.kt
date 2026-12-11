@@ -48,7 +48,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -201,12 +200,9 @@ object EnhancedMusicPlayerManager {
 
     private val abLoopRunner =
         MusicAbLoop(
-            scope = scope,
             positionMs = { player?.takeIf { PlaybackTarget.current == null && it.mediaItemCount > 0 }?.currentPosition },
             currentId = { _currentTrack.value?.videoId },
-            playing = _playerState.map { it.isPlaying },
-            speed = { _playbackSpeed.value },
-            seekTo = ::seekTo,
+            send = { loop -> (player as? MediaController)?.let { Media3MusicService.setAbLoop(it, loop) } },
         )
 
     /** The playing song's A-B loop, if one is set; see [advanceAbLoop]. */
@@ -478,13 +474,23 @@ object EnhancedMusicPlayerManager {
                     }
 
                     syncCurrentTrackFromMediaItem(controller, mediaItem)
+                    abLoopRunner.songChanged(_currentTrack.value?.videoId)
+                    if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+                        // Fork: a new song shows its own length, never the last song's while the player reads it.
+                        _playerState.value = _playerState.value.copy(duration = knownDurationMs(controller))
+                    }
                     if (
                         isAutomaticTransition ||
                         reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
                     ) {
                         _currentPosition.value = 0L
                         _playerState.value = _playerState.value.copy(position = 0L)
+                    } else {
+                        _currentPosition.value = controller.currentPosition
                     }
+                    // Fork: a song change is saved at once, so an app closed right after it comes back to this song.
+                    lastPlayingSaveAt = SystemClock.elapsedRealtime()
+                    saveQueueNow()
                     prefetchNextTrack()
                 }
 
@@ -506,6 +512,10 @@ object EnhancedMusicPlayerManager {
             },
         )
     }
+
+    /** The playing song's length as far as it is known: the player's, else its listing's, else 0. */
+    private fun knownDurationMs(controller: Player): Long =
+        controller.duration.takeIf { it > 0 } ?: ((_currentTrack.value?.duration ?: 0) * 1000L)
 
     private fun syncCurrentTrackFromMediaItem(
         controller: Player,
@@ -813,13 +823,16 @@ object EnhancedMusicPlayerManager {
         clearPendingPlayNext()
         // A new queue ends a named station even when it shares tracks with it, which the service
         // would read as the same session. Start radio re-marks it from its pending seed.
-        _radioStationActive.value = false
+        // Fork: the same queue rebuilt around another of its songs (a queue tap, a skip) keeps it.
+        if (queue.map { it.videoId } != _queue.value.map { it.videoId }) _radioStationActive.value = false
 
         _playerState.value = _playerState.value.copy(isPreparing = false)
 
         val activeQueue = if (queue.isNotEmpty()) queue else listOf(track)
         _queue.value = activeQueue
         _currentTrack.value = track
+        // Fork: the new song's own length (0 while unknown), not the one it replaces.
+        _playerState.value = _playerState.value.copy(duration = track.duration * 1000L)
         sourceName?.let { _playingFrom.value = it }
 
         val mediaItems =

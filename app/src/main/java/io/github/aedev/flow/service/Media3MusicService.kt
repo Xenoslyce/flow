@@ -53,6 +53,7 @@ import io.github.aedev.flow.data.local.QueuePersistence
 import io.github.aedev.flow.data.localmedia.LocalLyricsReader
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.sources.ExternalMusicIds
 import io.github.aedev.flow.data.profile.ActiveProfile
 import io.github.aedev.flow.data.profile.ProfileSwitchGate
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
@@ -60,6 +61,8 @@ import io.github.aedev.flow.data.recommendation.music.station.StationEngine
 import io.github.aedev.flow.data.scrobble.ScrobbleRules
 import io.github.aedev.flow.extensions.setOffloadEnabled
 import io.github.aedev.flow.platform.memory.DeviceTier
+import io.github.aedev.flow.player.AbLoop
+import io.github.aedev.flow.player.AbLoopPlayer
 import io.github.aedev.flow.player.LifecyclePlaybackPreferences
 import io.github.aedev.flow.player.MusicFailureStreak
 import io.github.aedev.flow.player.MusicLoadErrorPolicy
@@ -105,6 +108,7 @@ import io.github.aedev.flow.player.sessionArtworkBitmapLoader
 import io.github.aedev.flow.player.stream.ClientGateTracker
 import io.github.aedev.flow.player.stream.PlaybackBlock
 import io.github.aedev.flow.player.webmusic.WebMusicStreams
+import io.github.aedev.flow.player.webmusic.playbackProblem
 import io.github.aedev.flow.service.auto.AutoBrowseTree
 import io.github.aedev.flow.service.auto.AutoLibrary
 import io.github.aedev.flow.service.auto.AutoLibraryBrowser
@@ -144,6 +148,12 @@ class Media3MusicService : MediaLibraryService() {
         private const val ACTION_HOLD_FOR_NEW_QUEUE = "ACTION_HOLD_FOR_NEW_QUEUE"
         private const val EXTRA_QUEUE_HELD = "held"
 
+        // Fork: the A-B loop plays next to the player, see AbLoopPlayer.
+        private const val ACTION_SET_AB_LOOP = "ACTION_SET_AB_LOOP"
+        private const val EXTRA_AB_LOOP_ID = "abLoopId"
+        private const val EXTRA_AB_LOOP_START = "abLoopStart"
+        private const val EXTRA_AB_LOOP_END = "abLoopEnd"
+
         private const val MAX_RETRY_PER_SONG = 5
         private const val BASE_RETRY_DELAY_MS = 3000L
         private const val MAX_RETRY_DELAY_MS = 30000L
@@ -159,6 +169,7 @@ class Media3MusicService : MediaLibraryService() {
         private val CommandStop = SessionCommand(ACTION_STOP, Bundle.EMPTY)
         private val CommandSkipTo = SessionCommand(ACTION_SKIP_TO, Bundle.EMPTY)
         private val CommandHoldForNewQueue = SessionCommand(ACTION_HOLD_FOR_NEW_QUEUE, Bundle.EMPTY)
+        private val CommandSetAbLoop = SessionCommand(ACTION_SET_AB_LOOP, Bundle.EMPTY)
 
         const val ACTION_TOGGLE_LIKE = "ACTION_TOGGLE_LIKE"
         private val CommandToggleLike = SessionCommand(ACTION_TOGGLE_LIKE, Bundle.EMPTY)
@@ -205,12 +216,34 @@ class Media3MusicService : MediaLibraryService() {
             controller.sendCustomCommand(CommandHoldForNewQueue, Bundle.EMPTY)
 
         fun queueHeld(result: SessionResult): Boolean = result.extras.getBoolean(EXTRA_QUEUE_HELD)
+
+        /** Starts [loop] on the playing song, or stops the loop when it is null or has no B yet. */
+        fun setAbLoop(
+            controller: MediaController,
+            loop: AbLoop?,
+        ) {
+            controller.sendCustomCommand(
+                CommandSetAbLoop,
+                Bundle().apply {
+                    val end = loop?.endMs ?: return@apply
+                    putString(EXTRA_AB_LOOP_ID, loop.videoId)
+                    putLong(EXTRA_AB_LOOP_START, loop.startMs)
+                    putLong(EXTRA_AB_LOOP_END, end)
+                },
+            )
+        }
+
+        private fun abLoopOf(args: Bundle): AbLoop? {
+            val id = args.getString(EXTRA_AB_LOOP_ID) ?: return null
+            return AbLoop(id, args.getLong(EXTRA_AB_LOOP_START), args.getLong(EXTRA_AB_LOOP_END))
+        }
     }
 
     private lateinit var mediaLibrarySession: MediaLibrarySession
     private lateinit var player: ExoPlayer
     private lateinit var musicSourceFactory: MusicMediaSourceFactory
     private var crossfader: MusicCrossfader? = null
+    private var abLoop: AbLoopPlayer? = null
     private var pauseFade: PauseFade? = null
     private var trackGap: TrackGap? = null
     private val equalizer = EqualizerAudioProcessor()
@@ -259,6 +292,9 @@ class Media3MusicService : MediaLibraryService() {
     private var pendingRetryJob: Job? = null
 
     private var waitingForNetwork = false
+
+    /** Fork: the song a retry is pending for; moving to any other song drops that retry. */
+    private var failedMediaId: String? = null
 
     @Inject
     lateinit var playbackErrorLog: PlaybackErrorLog
@@ -692,6 +728,7 @@ class Media3MusicService : MediaLibraryService() {
         MusicPreload(this, player) { loadControl.savesData = it }.attach(lifecycleScope, prefs.bufferProfile)
         NextSongWarmup(downloadUtil.getPlayerDataSourceFactory(), lifecycleScope, savesData = { loadControl.savesData }).attach(player)
         crossfader = MusicCrossfader(player, ::buildCrossfadeTail, ::crossfadeMoment, ::applyLoudnessGain).also { it.attach() }
+        abLoop = AbLoopPlayer(player, { buildCrossfadeTail(null) }, { !isOffloaded }).also { it.attach() }
         pauseFade = PauseFade(player, { hold -> crossfader?.holdForPause(hold) ?: true }, ::applyLoudnessGain).also { it.attach() }
         trackGap = TrackGap(player, ::trackGapMoment) { onPlaybackActivityChanged(isPlaybackActive()) }.also { it.attach() }
         lifecycleScope.launch {
@@ -763,6 +800,7 @@ class Media3MusicService : MediaLibraryService() {
                         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) failureStreak.reset()
                     }
                     applyLoudnessGain()
+                    mediaItem?.mediaId?.let(::leaveFailedSongFor)
 
                     mediaItem?.let { item ->
                         radio.onTransition(
@@ -1096,8 +1134,11 @@ class Media3MusicService : MediaLibraryService() {
         }
         val mediaId = failed.mediaId
         recoveringListenId = videoSwitch.listenId(mediaId)
+        failedMediaId = mediaId
 
         Log.e(TAG, "Playback error for $mediaId: ${error.errorCodeName} (code=${error.errorCode})", error)
+        // Fork: a SoundCloud or Bandcamp song shows what stopped it on its Details page.
+        if (ExternalMusicIds.isExternal(mediaId)) webMusicStreams.noteProblem(mediaId, playbackProblem(error))
         lastPlaybackErrorAtMap[mediaId] = System.currentTimeMillis()
         lifecycleScope.launch {
             playbackErrorLog.add(mediaId, error.errorCodeName, retryCountMap.getOrDefault(mediaId, 0))
@@ -1232,6 +1273,8 @@ class Media3MusicService : MediaLibraryService() {
 
     private fun performAggressiveCacheClear(mediaId: String) {
         Log.d(TAG, "Performing aggressive cache clear for $mediaId")
+        // Fork: a SoundCloud or Bandcamp song asks its site for a fresh stream on the retry.
+        if (ExternalMusicIds.isExternal(mediaId)) webMusicStreams.forget(mediaId)
         try {
             downloadUtil.performAggressiveCacheClear(mediaId)
         } catch (e: Exception) {
@@ -1436,6 +1479,22 @@ class Media3MusicService : MediaLibraryService() {
     private fun retryJobCancel() {
         pendingRetryJob?.cancel()
         pendingRetryJob = null
+    }
+
+    /**
+     * Fork: the listener moved from a song that failed to [mediaId]. The failed song's retry would
+     * seek back to it and pull them away from what they picked, so it is dropped, and the song they
+     * picked is prepared because the failure left the player idle.
+     */
+    private fun leaveFailedSongFor(mediaId: String) {
+        val failed = failedMediaId ?: return
+        if (mediaId == failed) return
+        Log.d(TAG, "Moved from failed $failed to $mediaId, dropping its retry")
+        failedMediaId = null
+        retryJobCancel()
+        pendingNetworkRetry = null
+        waitingForNetwork = false
+        if (player.playbackState == Player.STATE_IDLE && player.playerError != null) player.prepare()
     }
 
     private fun scheduleRetry(
@@ -1675,6 +1734,8 @@ class Media3MusicService : MediaLibraryService() {
         pauseFade = null
         crossfader?.release()
         crossfader = null
+        abLoop?.release()
+        abLoop = null
         if (::player.isInitialized) {
             musicResume.saveCurrent(player)
             player.release()
@@ -1930,6 +1991,7 @@ class Media3MusicService : MediaLibraryService() {
                     .add(CommandStop)
                     .add(CommandSkipTo)
                     .add(CommandHoldForNewQueue)
+                    .add(CommandSetAbLoop)
                     .build()
             return MediaSession.ConnectionResult
                 .AcceptedResultBuilder(session)
@@ -1980,7 +2042,9 @@ class Media3MusicService : MediaLibraryService() {
         ): ListenableFuture<SessionResult> {
             if (customCommand.customAction == ACTION_APPLY_RADIO_FILTER) {
                 val playlistId = args.getString(EXTRA_RADIO_FILTER_PLAYLIST_ID)
-                if (!playlistId.isNullOrBlank()) radio.tune(playlistId, args.getString(EXTRA_RADIO_FILTER_PARAMS))
+                if (!playlistId.isNullOrBlank()) {
+                    radio.tune(playlistId, args.getString(EXTRA_RADIO_FILTER_PARAMS), args.getString(EXTRA_RADIO_FILTER_TITLE))
+                }
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
 
@@ -2023,6 +2087,11 @@ class Media3MusicService : MediaLibraryService() {
                 }
                 crossfader?.holdForNewQueue { reply(it) } ?: reply(false)
                 return answer
+            }
+
+            if (customCommand.customAction == ACTION_SET_AB_LOOP) {
+                abLoop?.set(abLoopOf(args))
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
 
             if (customCommand.customAction == ACTION_STOP) {

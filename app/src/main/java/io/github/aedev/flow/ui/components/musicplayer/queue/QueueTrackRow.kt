@@ -27,10 +27,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Explicit
+import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -108,6 +110,7 @@ internal fun QueueTrackRow(
     onMenu: (() -> Unit)? = null,
     selected: Boolean? = null,
     radioWhy: RadioWhy? = null,
+    onNotThis: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val facts = rememberTrackFacts(track)
@@ -335,6 +338,17 @@ internal fun QueueTrackRow(
                                 .padding(end = 4.dp)
                                 .size(18.dp),
                     )
+                }
+                // Fork: turns a radio pick down; the long-press menu offers the same.
+                if (onNotThis != null) {
+                    IconButton(onClick = onNotThis, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            imageVector = Icons.Outlined.ThumbDown,
+                            contentDescription = stringResource(R.string.radio_not_this),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
         }

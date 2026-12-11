@@ -86,7 +86,7 @@ internal object FileRadio {
         file: LocalMediaItem,
         signal: RadioSignal,
         about: String,
-    ) = RadioPick(file.toMusicTrack(), RadioWhy(RadioLane.FILES, signal, about))
+    ) = RadioPick(file.toMusicTrack(), RadioWhy(RadioLane.FILES, signal, about), file.genre)
 
     private fun sharesArtist(
         file: LocalMediaItem,

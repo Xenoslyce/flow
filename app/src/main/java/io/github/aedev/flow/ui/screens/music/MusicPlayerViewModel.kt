@@ -31,6 +31,7 @@ import io.github.aedev.flow.data.music.sources.ExternalMusicIds
 import io.github.aedev.flow.data.newmusic.InnertubeMusicService
 import io.github.aedev.flow.data.newmusic.MusicArtistLookup
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
+import io.github.aedev.flow.data.recommendation.music.OffYouTubeLikes
 import io.github.aedev.flow.data.recommendation.music.onRepeatShelf
 import io.github.aedev.flow.data.recommendation.music.station.StationDepth
 import io.github.aedev.flow.data.recommendation.music.station.StationEngine
@@ -80,6 +81,7 @@ class MusicPlayerViewModel
         private val artistLookup: MusicArtistLookup,
         private val videoSwitch: MusicVideoSwitch,
         private val stationEngine: StationEngine,
+        private val offYouTubeLikes: OffYouTubeLikes,
         localLyrics: LocalLyricsReader,
         videoLyricsTiming: MusicVideoLyricsTiming,
     ) : ViewModel() {
@@ -164,7 +166,12 @@ class MusicPlayerViewModel
                 EnhancedMusicPlayerManager.playerEvents.collect { event ->
                     when (event) {
                         is EnhancedMusicPlayerManager.PlayerEvent.RequestPlayTrack -> {
-                            loadAndPlayTrack(event.track, _uiState.value.queue)
+                            // Fork: an entry of the queue playing, from a queue tap or a skip that had to rebuild.
+                            loadAndPlayTrack(
+                                event.track,
+                                EnhancedMusicPlayerManager.queue.value.ifEmpty { _uiState.value.queue },
+                                fromQueue = true,
+                            )
                         }
 
                         is EnhancedMusicPlayerManager.PlayerEvent.RequestToggleLike -> {
@@ -350,6 +357,9 @@ class MusicPlayerViewModel
             startPositionMs: Long? = null,
             radioPlaylistId: String? = null,
             keepMixedQueue: Boolean = false,
+            // Fork: an entry of the queue playing. The queue stays whole, streamed songs around a device
+            // file included, under the name it has, so the radio's Up next stays where it was.
+            fromQueue: Boolean = false,
         ) {
             // Tapping the song that is already loaded, from any list, keeps it going instead of
             // fetching and restarting it; a paused one resumes. The queue is left as it is.
@@ -363,8 +373,9 @@ class MusicPlayerViewModel
                 PlaybackTarget.current?.release()
                 val localUris = (queue + track).mapNotNull { t -> LocalMediaIds.audioUri(t.videoId)?.let { t.videoId to it } }.toMap()
                 // A saved queue or a station keeps its online songs around the device files, and its name.
-                val startQueue = if (keepMixedQueue) queue else queue.filter { isLocalMediaId(it.videoId) }
-                playLocalMusic(track, startQueue, localUris, asRadio = asRadio, sourceName = sourceName.takeIf { keepMixedQueue })
+                val startQueue = if (keepMixedQueue || fromQueue) queue else queue.filter { isLocalMediaId(it.videoId) }
+                val label = if (fromQueue) EnhancedMusicPlayerManager.playingFrom.value else sourceName.takeIf { keepMixedQueue }
+                playLocalMusic(track, startQueue, localUris, asRadio = asRadio, sourceName = label)
                 return
             }
             // A SoundCloud or Bandcamp song plays here: another device would look its id up on YouTube.
@@ -378,17 +389,22 @@ class MusicPlayerViewModel
             // context for this queue and is stripped from the display label.
             // Any non-tagged queue start clears the previous context.
             val contextGenre =
-                sourceName
-                    ?.trim()
-                    ?.takeIf { it.startsWith(MUSIC_GENRE_SOURCE_PREFIX) }
-                    ?.removePrefix(MUSIC_GENRE_SOURCE_PREFIX)
-                    ?.trim()
-                    ?.takeIf { it.isNotEmpty() }
+                if (fromQueue) {
+                    EnhancedMusicPlayerManager.playContextGenre
+                } else {
+                    sourceName
+                        ?.trim()
+                        ?.takeIf { it.startsWith(MUSIC_GENRE_SOURCE_PREFIX) }
+                        ?.removePrefix(MUSIC_GENRE_SOURCE_PREFIX)
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                }
             EnhancedMusicPlayerManager.playContextGenre = contextGenre
             val displaySourceName = contextGenre ?: sourceName
+            val queueName = EnhancedMusicPlayerManager.playingFrom.value.takeIf { fromQueue }
             loadTrackJob =
                 viewModelScope.launch {
-                    val finalSourceName = musicSourceLabel(context, displaySourceName, track)
+                    val finalSourceName = queueName ?: musicSourceLabel(context, displaySourceName, track)
                     val activeQueue = if (queue.isNotEmpty()) queue else listOf(track)
                     // A download wins over a feed episode's own address.
                     val localUriOverrides = MusicPlayStart.directAudioUris(activeQueue) + playStart.downloadedUris(activeQueue)
@@ -726,12 +742,32 @@ class MusicPlayerViewModel
             val track = _uiState.value.currentTrack
             val liked = !_uiState.value.isLiked
             trackActions.toggleLike()
-            if (track != null) viewModelScope.launch(PerformanceDispatcher.diskIO) { stationEngine.recordLike(track, liked) }
+            if (track != null) {
+                viewModelScope.launch(PerformanceDispatcher.diskIO) {
+                    stationEngine.recordLike(track, liked)
+                    // Fork: a file's or a web song's like teaches the engine through its YouTube copy.
+                    if (liked) offYouTubeLikes.learn(track)
+                }
+            }
         }
 
         fun notInterested(track: MusicTrack) {
             trackActions.notInterested(track)
             viewModelScope.launch(PerformanceDispatcher.diskIO) { stationEngine.banIfStationSong(track) }
+        }
+
+        /** Fork: "Not this" on a radio pick. It leaves Up next or the suggestions, and the radio stops picking it. */
+        fun notThisRadioPick(
+            track: MusicTrack,
+            queueIndex: Int,
+        ) {
+            val queued = EnhancedMusicPlayerManager.queue.value.getOrNull(queueIndex)
+            if (queued?.videoId == track.videoId) EnhancedMusicPlayerManager.removeFromQueue(queueIndex)
+            EnhancedMusicPlayerManager.removeAutomixItem(track.videoId)
+            viewModelScope.launch(PerformanceDispatcher.diskIO) {
+                musicBrain.restRadioPick(track)
+                stationEngine.banIfStationSong(track)
+            }
         }
 
         fun dontRecommendArtist(track: MusicTrack) = trackActions.dontRecommendArtist(track)

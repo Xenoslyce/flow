@@ -53,6 +53,10 @@ fun LazyListScope.musicHomeFeed(
     onChipRetry: () -> Unit,
     onChipLoadMore: () -> Unit,
     header: (LazyListScope.() -> Unit)? = null,
+    // Fork: shelves from the other sources, drawn by the screen: [mine] after the viewer's own
+    // library, [discover] after the speed dial.
+    mine: (LazyListScope.() -> Unit)? = null,
+    discover: (LazyListScope.() -> Unit)? = null,
 ) {
     header?.invoke(this)
     val downloaded = uiState.downloadedTrackIds
@@ -91,6 +95,7 @@ fun LazyListScope.musicHomeFeed(
     }
 
     yourLibrary(library, onArtistClick)
+    mine?.invoke(this)
 
     if (shown(MusicHomeShelf.LISTEN_AGAIN) && uiState.listenAgain.isNotEmpty()) {
         item(key = "listen_again", contentType = MusicShelfContentType.TrackCards) {
@@ -140,6 +145,8 @@ fun LazyListScope.musicHomeFeed(
             )
         }
     }
+
+    discover?.invoke(this)
 
     if (shown(MusicHomeShelf.REDISCOVER) && uiState.rediscoverTracks.isNotEmpty()) {
         item(key = "rediscover", contentType = MusicShelfContentType.BrainTracks) {

@@ -46,6 +46,19 @@ class SourceJsonTest {
     }
 
     @Test
+    fun `the phone site's page names the client id in its own data`() {
+        val page = """<script id="__NEXT_DATA__">{"props":{"pageProps":{"clientId":"abcdefghijABCDEFGHIJ0123456789xy"}}}</script>"""
+        assertThat(SoundCloudJson.clientIdInPage(page)).isEqualTo("abcdefghijABCDEFGHIJ0123456789xy")
+        assertThat(SoundCloudJson.clientIdInPage("""<a href="/x?client_id=abcdefghijABCDEFGHIJ0123456789xy">""")).isEqualTo(
+            "abcdefghijABCDEFGHIJ0123456789xy",
+        )
+        assertThat(SoundCloudJson.clientIdInPage("<html></html>")).isNull()
+        // Scripts may come from any of the site's asset hosts.
+        assertThat(SoundCloudJson.scriptUrls("""<script src="https://a-v2.sndcdn.com/assets/app-1.js"></script>"""))
+            .containsExactly("https://a-v2.sndcdn.com/assets/app-1.js")
+    }
+
+    @Test
     fun `search keeps playable tracks and reads the publisher's artist`() {
         val songs = SoundCloudJson.songs(SC_SEARCH)
         assertThat(songs.map { it.id }).containsExactly("soundcloud_101", "soundcloud_103", "soundcloud_105").inOrder()
@@ -89,7 +102,8 @@ class SourceJsonTest {
         assertThat(song.artist).isEqualTo("Some Band")
         assertThat(song.album).isEqualTo("Roads")
         assertThat(song.pageUrl).isEqualTo("https://someband.bandcamp.com/track/night-drive")
-        assertThat(song.artworkUrl).isEqualTo("https://f4.bcbits.com/img/a123_2.jpg")
+        // The cover is built from the art id: the answer's own "img" address no longer opens.
+        assertThat(song.artworkUrl).isEqualTo("https://f4.bcbits.com/img/a123_16.jpg")
         assertThat(
             BandcampJson.searchRequest("a \"b\""),
         ).isEqualTo("""{"search_text":"a \"b\"","search_filter":"t","full_page":true,"fan_id":null}""")
@@ -105,6 +119,17 @@ class SourceJsonTest {
         assertThat(song.year).isEqualTo(2021)
         assertThat(BandcampJson.detailsUrl(555, 9001))
             .isEqualTo("https://bandcamp.com/api/mobile/24/tralbum_details?band_id=555&tralbum_type=t&tralbum_id=9001")
+        assertThat(BandcampJson.detailsUrl(555, 9001, version = 22))
+            .isEqualTo("https://bandcamp.com/api/mobile/22/tralbum_details?band_id=555&tralbum_type=t&tralbum_id=9001")
+    }
+
+    @Test
+    fun `a track page's own player gives the mp3 when the details do not`() {
+        val file = """{"mp3-128":"https://t4.bcbits.com/stream/p/mp3-128/9001"}"""
+        val tralbum = """{"item_type":"track","trackinfo":[{"track_id":9001,"file":$file}]}"""
+        val html = """<script data-tralbum="${tralbum.replace("\"", "&quot;")}"></script>"""
+        assertThat(BandcampJson.pageStream(html)).isEqualTo("https://t4.bcbits.com/stream/p/mp3-128/9001")
+        assertThat(BandcampJson.pageStream("<html></html>")).isNull()
     }
 
     @Test
@@ -198,7 +223,7 @@ class SourceJsonTest {
             """{"auto":{"results":[
                 {"type":"b","id":555,"name":"Some Band"},
                 {"type":"t","id":9001,"name":"Night Drive","band_id":555,"band_name":"Some Band","album_name":"Roads",
-                 "img":"https://f4.bcbits.com/img/a123_2.jpg","item_url_root":"https://someband.bandcamp.com",
+                 "img":"https://f4.bcbits.com/img/a123_2.jpg","art_id":123,"item_url_root":"https://someband.bandcamp.com",
                  "item_url_path":"https://someband.bandcamp.com/track/night-drive"},
                 {"type":"a","id":8000,"name":"Roads","band_id":555}
                ]}}"""
@@ -209,5 +234,19 @@ class SourceJsonTest {
                "band":{"band_id":555,"name":"Some Band"},
                "tracks":[{"track_id":9001,"title":"Night Drive","duration":245.5,"is_streamable":true,
                           "streaming_url":{"mp3-128":"https://t4.bcbits.com/stream/abc/mp3-128/9001?p=0&ts=1&t=x"}}]}"""
+    }
+
+    @Test
+    fun `a SoundCloud song keeps its plays, likes and tags for the radio's tune chips`() {
+        val body =
+            """{"collection":[{"kind":"track","id":5,"title":"Night Drive","streamable":true,
+               "user":{"username":"Producer"},"duration":180000,"permalink_url":"https://soundcloud.com/p/night-drive",
+               "playback_count":123456,"likes_count":789,"genre":"Lo-Fi","tag_list":"chill \"late night\""}]}"""
+        val song = SoundCloudJson.songs(body).single()
+        assertThat(song.plays).isEqualTo(123_456L)
+        assertThat(song.likes).isEqualTo(789L)
+        assertThat(song.tags).contains("Lo-Fi")
+        assertThat(song.tags).contains("chill")
+        assertThat(song.toMusicTrack().views).isEqualTo(123_456L)
     }
 }

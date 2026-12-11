@@ -19,6 +19,7 @@ internal fun radioWhyLabel(why: RadioWhy): String {
         when {
             why.signal == RadioSignal.STATION && why.about.isNotBlank() -> stringResource(R.string.radio_why_station_from, why.about)
             why.signal == RadioSignal.STATION -> stringResource(R.string.radio_why_station)
+            why.signal == RadioSignal.THIS_HOUR -> stringResource(R.string.radio_why_this_hour, lane)
             why.about.isBlank() -> lane
             else -> stringResource(why.signal.phrase, lane, why.about)
         }
@@ -36,6 +37,7 @@ internal val RadioLane.labelRes: Int
             RadioLane.FILES -> R.string.radio_lane_files
             RadioLane.SOUNDCLOUD -> R.string.radio_lane_soundcloud
             RadioLane.BANDCAMP -> R.string.radio_lane_bandcamp
+            RadioLane.LISTENING -> R.string.radio_lane_listening
         }
 
 @get:StringRes
@@ -47,6 +49,7 @@ private val RadioLane.copyLabel: Int
             RadioLane.FILES -> R.string.radio_copy_files
             RadioLane.SOUNDCLOUD -> R.string.radio_copy_soundcloud
             RadioLane.BANDCAMP -> R.string.radio_copy_bandcamp
+            RadioLane.LISTENING -> R.string.radio_copy_listening
         }
 
 @get:StringRes
@@ -62,4 +65,10 @@ private val RadioSignal.phrase: Int
             RadioSignal.RELATED -> R.string.radio_why_related
             RadioSignal.RECOMMENDED -> R.string.radio_why_recommended
             RadioSignal.ARTIST -> R.string.radio_why_artist
+            RadioSignal.PLAYED_AFTER -> R.string.radio_why_played_after
+            RadioSignal.PLAYED_WITH -> R.string.radio_why_played_with
+            RadioSignal.SAME_YEAR -> R.string.radio_why_same_year
+            RadioSignal.TITLE_ECHO -> R.string.radio_why_title_echo
+            RadioSignal.COVER_COLOUR -> R.string.radio_why_cover_colour
+            RadioSignal.THIS_HOUR -> R.string.radio_why_this_hour
         }

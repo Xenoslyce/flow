@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -90,6 +91,8 @@ internal fun MusicCollectionList(
     header: (@Composable () -> Unit)? = null,
     suggestions: CollectionSuggestions? = null,
     onReachedEnd: () -> Unit = {},
+    // Fork: the album's copies on the device, after its other versions.
+    deviceRows: (LazyListScope.() -> Unit)? = null,
 ) {
     LazyColumn(
         state = listState,
@@ -161,6 +164,7 @@ internal fun MusicCollectionList(
                 )
             }
         }
+        deviceRows?.invoke(this)
         if (tracks.isNotEmpty() || footer.isLoadingMore) {
             item(key = "collection-footer", contentType = "footer") {
                 LaunchedEffect(footer.isLoadingMore) { if (!footer.isLoadingMore) onReachedEnd() }

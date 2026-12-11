@@ -79,6 +79,7 @@ internal class FakeStationSources(
     var albums: Map<String, List<MusicTrack>> = emptyMap(),
     var searches: Map<String, List<MusicTrack>> = emptyMap(),
     var isOnline: Boolean = true,
+    var twins: Map<String, String> = emptyMap(),
 ) : StationSources {
     val relatedCalls = mutableListOf<String>()
 
@@ -100,4 +101,6 @@ internal class FakeStationSources(
     override suspend fun search(query: String): List<MusicTrack> = if (isOnline) searches[query].orEmpty() else emptyList()
 
     override fun online(): Boolean = isOnline
+
+    override suspend fun youTubeTwin(seed: StationSeed): String? = twins[seed.id]
 }

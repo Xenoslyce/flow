@@ -175,8 +175,8 @@ fun PlayerMainActionButtons(
     isLiked: Boolean,
     isDownloaded: Boolean,
     onLikeClick: () -> Unit,
-    onDownloadClick: () -> Unit,
-    onAddToPlaylist: () -> Unit,
+    onDownloadClick: (() -> Unit)?,
+    onAddToPlaylist: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val hapticFeedback = LocalHapticFeedback.current
@@ -185,35 +185,43 @@ fun PlayerMainActionButtons(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SplitCapsuleButton(
-            active = isDownloaded,
-            shape =
-                RoundedCornerShape(
-                    topStart = 50.dp,
-                    topEnd = 6.dp,
-                    bottomStart = 50.dp,
-                    bottomEnd = 6.dp,
-                ),
-            icon = if (isDownloaded) Icons.Rounded.OfflinePin else Icons.Outlined.Download,
-            contentDescription = stringResource(R.string.download),
-            onClick = onDownloadClick,
-        )
+        // Fork: a file or a SoundCloud or Bandcamp song has no download or YouTube playlist, only the like.
+        if (onDownloadClick != null) {
+            SplitCapsuleButton(
+                active = isDownloaded,
+                shape =
+                    RoundedCornerShape(
+                        topStart = 50.dp,
+                        topEnd = 6.dp,
+                        bottomStart = 50.dp,
+                        bottomEnd = 6.dp,
+                    ),
+                icon = if (isDownloaded) Icons.Rounded.OfflinePin else Icons.Outlined.Download,
+                contentDescription = stringResource(R.string.download),
+                onClick = onDownloadClick,
+            )
+        }
+        val outer = 50.dp
+        val inner = if (onDownloadClick != null) 6.dp else outer
         SplitCapsuleButton(
             active = isLiked,
             shape =
                 RoundedCornerShape(
-                    topStart = 6.dp,
-                    topEnd = 50.dp,
-                    bottomStart = 6.dp,
-                    bottomEnd = 50.dp,
+                    topStart = inner,
+                    topEnd = outer,
+                    bottomStart = inner,
+                    bottomEnd = outer,
                 ),
             icon = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
             contentDescription = stringResource(R.string.like),
             onClick = onLikeClick,
-            onLongClick = {
-                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                onAddToPlaylist()
-            },
+            onLongClick =
+                onAddToPlaylist?.let { add ->
+                    {
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                        add()
+                    }
+                },
         )
     }
 }

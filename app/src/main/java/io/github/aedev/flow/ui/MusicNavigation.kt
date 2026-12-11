@@ -58,12 +58,7 @@ internal fun NavGraphBuilder.musicRoutes(
             onReplayClick = {
                 navController.navigate("musicReplay")
             },
-            onOpenDeviceAlbum = { key ->
-                if (key.isNotBlank()) navController.navigate(localAlbumRoute(key))
-            },
-            onOpenDeviceArtist = { key ->
-                if (key.isNotBlank()) navController.navigate(localArtistRoute(key))
-            },
+            onOpenDeviceMusic = { navController.openLocalMusic() },
             onPodcastsClick = {
                 navController.navigate("podcasts")
             },
@@ -307,6 +302,8 @@ internal fun NavGraphBuilder.musicRoutes(
                 musicPlayerViewModel.startRadio(track)
                 onMusicStarted()
             },
+            onOpenDeviceAlbum = { key -> navController.navigate(localAlbumRoute(key)) },
+            onOpenDeviceArtist = { key -> navController.navigate(localArtistRoute(key)) },
         )
     }
 
@@ -381,6 +378,7 @@ internal fun NavGraphBuilder.musicRoutes(
                     onCollectionClick = { mediaNavigator.openMusicPlaylist(it) },
                     onPlayNext = musicPlayerViewModel::playNext,
                     onAddToQueue = musicPlayerViewModel::addToQueue,
+                    onOpenDeviceAlbum = { key -> navController.navigate(localAlbumRoute(key)) },
                 ),
         )
     }
