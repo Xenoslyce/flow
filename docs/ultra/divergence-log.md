@@ -13,8 +13,10 @@ upstream files touched, the upstream PR and its status, and how to re-apply or d
 - `scripts/ultra/bench.sh`, `scripts/ultra/bench_report.py`: the one-command benchmarks.
 - The `bench` job and inputs in `.github/workflows/fork-sync.yml`: run them on fork CI. A new
   workflow file can't be started from a branch other than the default one, so it lives there.
-- `benchmark/src/main/java/io/github/aedev/flow/benchmark/UltraMemoryBenchmark.kt` and
-  `UltraPlaybackBenchmark.kt`, and the `Ultra*BenchmarkTest` JVM benchmarks under `app/src/test`.
+- `benchmark/src/main/java/io/github/aedev/flow/benchmark/UltraMemoryBenchmark.kt`,
+  `UltraPlaybackBenchmark.kt`, `UltraStartupBenchmark.kt` and `UltraStartupWaitsBenchmark.kt`, and
+  the `Ultra*BenchmarkTest` JVM benchmarks under `app/src/test`.
+- `scripts/ultra/trace_slices.py`: reads the cold start traces into where the time goes.
 - `scripts/ultra/fake_music.py`: the silent library CI's emulator scans.
 - `app/src/main/java/io/github/aedev/flow/utils/UltraTrace.kt`: the trace sections the device
   benchmarks read. The calls into it from upstream files are entry 2.
@@ -211,3 +213,37 @@ upstream files touched, the upstream PR and its status, and how to re-apply or d
   `app/src/main/java/io/github/aedev/flow/`); new `ui/startup/StartupTheme.kt`.
 - **Upstream PR:** a candidate once the gain holds on a phone.
 - **Re-apply or drop:** revert its commit, which puts the read back in `MainActivity.onCreate`.
+
+### 9. Build the app behind the splash while the lock's setting is read
+
+- **Change:** `FlowRoot` no longer waits for the app lock's setting before composing the app. While
+  it is unknown, the app composes hidden (as when locked: no semantics, no focus) under a blank
+  cover that blocks touches (`AppLockPendingCover`), and the splash holds until both the first
+  screen and the lock are known (`SplashController.lockKnown`). Locked and unlocked behave as
+  before; unknown is never shown as unlocked, and links already wait for the unlock.
+- **Why:** run 139 showed the lock's setting known 478 ms after the activity was made, after the
+  theme, and the app's first composition only started then. Composing during the read overlaps
+  the two.
+- **Gain:** to be measured on the same emulator (see benchmarks.md).
+- **Upstream files:** `ui/startup/FlowRoot.kt`, `ui/startup/SplashController.kt`,
+  `ui/components/applock/AppLockScreen.kt` (under `app/src/main/java/io/github/aedev/flow/`).
+- **Upstream PR:** a candidate once the gain holds on a phone, together with entry 8.
+- **Re-apply or drop:** revert its commit, which puts the early return on the lock back.
+
+### 10. Build the PoToken WebView after the first screen is drawn
+
+- **Change:** the start-up warm-ups that build the BotGuard WebView (`WebPoTokenSession.prewarm`)
+  and fetch the player script now wait until the first activity reports its screen fully drawn
+  (`FullyDrawnReporter`), or 5 s after it started when the screen never reports (another start
+  tab, Home with no feed yet, a song opened from a file). The n-decoder and visitor id warm-ups
+  still start with the activity. Nothing else about the warm-ups changes.
+- **Why:** run 140's traces showed the process's first WebView being built in the middle of the
+  splash: Chromium's start-up ran 474 ms on the main thread (plus about 70 ms for the view
+  itself), and the app's first frame waited behind it.
+- **Cost:** a video tapped in the first moment after the feed shows may wait for the BotGuard
+  session the warm-up would otherwise have started earlier; the extraction builds it on demand
+  as before.
+- **Gain:** to be measured on the same emulator (see benchmarks.md).
+- **Upstream files:** `StartupWarmups.kt` (under `app/src/main/java/io/github/aedev/flow/`).
+- **Upstream PR:** a candidate once the gain holds on a phone.
+- **Re-apply or drop:** revert its commit.
