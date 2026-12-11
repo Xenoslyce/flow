@@ -437,6 +437,11 @@ class FlowNeuroEngine internal constructor(
     private var idfWordFrequency = mutableMapOf<String, Int>()
     private var idfTotalDocuments = 0
 
+    // The table changes only when a document is counted or compacted and when the brain is loaded or
+    // reset, so ranks and saves between those share one copy instead of copying up to 20,000 entries.
+    @Volatile
+    private var idfSnapshotCache: IdfSnapshot? = null
+
     // Videos counted as documents this session. With the persisted watch history, one video is one
     // document however often it is opened, watched and liked, so it cannot promote its own pairs (#907).
     private val countedDocuments =
@@ -522,6 +527,7 @@ class FlowNeuroEngine internal constructor(
 
                     idfWordFrequency = currentUserBrain.idfWordFrequency.toMutableMap()
                     idfTotalDocuments = currentUserBrain.idfTotalDocuments
+                    idfSnapshotCache = null
 
                     // Picks made before spellings were kept still read as chosen ("R&B", never "Rnb").
                     val unspelled =
@@ -840,6 +846,7 @@ class FlowNeuroEngine internal constructor(
             featureCache.clear()
             idfWordFrequency.clear()
             idfTotalDocuments = 0
+            idfSnapshotCache = null
             countedDocuments.clear()
             impressionCache.clear()
             watchHistory.clear()
@@ -1508,7 +1515,7 @@ class FlowNeuroEngine internal constructor(
                     totalInteractions =
                         updatedBrain.totalInteractions +
                             toProcess.size.coerceAtMost(HISTORY_BOOTSTRAP_MAX_INTERACTIONS),
-                    idfWordFrequency = idfWordFrequency.toMap(),
+                    idfWordFrequency = takeIdfSnapshot().wordFrequency,
                     idfTotalDocuments = idfTotalDocuments,
                     watchHistoryMap = watchHistory.mapValues { it.value.percentWatched },
                     hasCompletedOnboarding = true,
@@ -1542,6 +1549,7 @@ class FlowNeuroEngine internal constructor(
         }
         terms().forEach { term -> idfWordFrequency[term] = (idfWordFrequency[term] ?: 0) + 1 }
         idfTotalDocuments++
+        idfSnapshotCache = null
         return true
     }
 
@@ -1552,6 +1560,7 @@ class FlowNeuroEngine internal constructor(
             idfTotalDocuments /= 2
         }
         NeuroScoring.capIdfVocabulary(idfWordFrequency)
+        idfSnapshotCache = null
     }
 
     suspend fun markNotInterested(video: Video) {
@@ -2866,7 +2875,7 @@ class FlowNeuroEngine internal constructor(
                     consecutiveSkips = newSkips,
                     lastPersona = rawPersona.name,
                     personaStability = newStability,
-                    idfWordFrequency = idfWordFrequency.toMap(),
+                    idfWordFrequency = takeIdfSnapshot().wordFrequency,
                     idfTotalDocuments = idfTotalDocuments,
                     watchHistoryMap = watchHistoryMap,
                     categoryAffinity =
@@ -3044,10 +3053,10 @@ class FlowNeuroEngine internal constructor(
             .map { it.key }
 
     private fun takeIdfSnapshot(): IdfSnapshot =
-        IdfSnapshot(
+        idfSnapshotCache ?: IdfSnapshot(
             wordFrequency = idfWordFrequency.toMap(),
             totalDocs = idfTotalDocuments,
-        )
+        ).also { idfSnapshotCache = it }
 
     private suspend fun takeIdfSnapshotSafe(): IdfSnapshot = withBrainLock { takeIdfSnapshot() }
 
@@ -3113,6 +3122,7 @@ class FlowNeuroEngine internal constructor(
                     // From the maintained brain: maintenance re-keys words, and the next event saves this map over it.
                     idfWordFrequency = currentUserBrain.idfWordFrequency.toMutableMap()
                     idfTotalDocuments = currentUserBrain.idfTotalDocuments
+                    idfSnapshotCache = null
                     countedDocuments.clear()
                     watchHistory.clear()
                     finalBrain.watchHistoryMap.forEach { (id, pct) ->

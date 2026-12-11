@@ -580,8 +580,11 @@ internal object NeuroVectorMath {
         tokens2: Set<String>,
     ): Double {
         if (tokens1.isEmpty() || tokens2.isEmpty()) return 0.0
-        val intersection = tokens1.intersect(tokens2).size
-        val union = tokens1.union(tokens2).size
+        // Counted rather than built: the diversity pass compares titles hundreds of times per rank.
+        val small = if (tokens1.size <= tokens2.size) tokens1 else tokens2
+        val large = if (small === tokens1) tokens2 else tokens1
+        val intersection = small.count { it in large }
+        val union = tokens1.size + tokens2.size - intersection
         return if (union > 0) intersection.toDouble() / union else 0.0
     }
 }

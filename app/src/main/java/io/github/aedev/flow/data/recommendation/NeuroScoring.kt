@@ -1162,8 +1162,10 @@ internal object NeuroScoring {
     private fun topicScore(
         brain: UserBrain,
         topic: String,
+        topicsByBase: Map<String, Double>?,
     ): Double {
         brain.globalVector.topics[topic]?.let { return it }
+        if (topicsByBase != null) return topicsByBase[topic] ?: 0.0
         return brain.globalVector.topics.entries
             .firstOrNull { stripDomainTag(it.key) == topic }
             ?.value ?: 0.0
@@ -1191,6 +1193,7 @@ internal object NeuroScoring {
         videoVector: ContentVector,
         brain: UserBrain,
         lemmatizedPreferred: Set<String>,
+        topicsByBase: Map<String, Double>? = null,
     ): Double {
         if (brain.totalInteractions < COLD_START_THRESHOLD) return 1.0
 
@@ -1206,7 +1209,7 @@ internal object NeuroScoring {
 
         val probationaryCount =
             topTopics.count { topic ->
-                val score = topicScore(brain, topic)
+                val score = topicScore(brain, topic, topicsByBase)
                 score in 0.015..0.20 && !hasConfirmedTopicEvidence(topic, brain, lemmatizedPreferred)
             }
 
@@ -1300,7 +1303,7 @@ internal object NeuroScoring {
                 (contextScore * p.wContext) +
                 (noveltyScore * p.wNovelty)
 
-        totalScore *= calculateTopicProbationPenalty(videoVector, brain, p.lemmatizedPreferred)
+        totalScore *= calculateTopicProbationPenalty(videoVector, brain, p.lemmatizedPreferred, p.globalTopicsByBase)
 
         if (brain.topicAffinities.isNotEmpty()) totalScore += affinityBoost(videoVector, p)
 

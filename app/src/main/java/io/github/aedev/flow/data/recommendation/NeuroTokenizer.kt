@@ -56,6 +56,9 @@ internal class NeuroTokenizer(
         const val TAG_PHRASE_MAX_WORDS = 3
         const val TAG_PHRASE_WORD_SHARE = 0.5
         const val HASHTAG_MAX = 5
+
+        /** Titles whose word sets [tokenizeForSimilarity] keeps; a Home pool is a few hundred. */
+        const val SIMILARITY_MEMO_LIMIT = 2_048
         private val HASHTAG_REGEX = Regex("""#([\p{L}\p{N}_]{3,40})""")
         const val TAG_VERIFIED_WEIGHT = 0.65
         const val TAG_UNVERIFIED_WEIGHT = 0.10
@@ -991,7 +994,32 @@ internal class NeuroTokenizer(
             .map { it.joinToString(" ") }
             .ifEmpty { listOfNotNull(keyOf(fold(label).trim()).takeIf { it.isNotBlank() }) }
 
-    fun tokenizeForSimilarity(text: String): Set<String> = tokenize(text).toSet()
+    /** Title word sets read under one pair of languages; see [tokenizeForSimilarity]. */
+    private class SimilarityMemo(
+        val keyLanguage: String,
+        val languageProfile: String,
+    ) {
+        val sets = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+    }
+
+    @Volatile
+    private var similarityMemo: SimilarityMemo? = null
+
+    /**
+     * [text]'s distinct words, for title likeness. Every rank compares the same titles again, and reading
+     * them was most of a rank, so each set is kept while the languages stay the same. Cleared when full.
+     * The set is shared: callers only read it.
+     */
+    fun tokenizeForSimilarity(text: String): Set<String> {
+        val memo =
+            similarityMemo?.takeIf { it.keyLanguage == keyLanguage && it.languageProfile == languageProfile }
+                ?: SimilarityMemo(keyLanguage, languageProfile).also { similarityMemo = it }
+        memo.sets[text]?.let { return it }
+        val words = tokenize(text).toSet()
+        if (memo.sets.size >= SIMILARITY_MEMO_LIMIT) memo.sets.clear()
+        memo.sets[text] = words
+        return words
+    }
 
     /**
      * True when a learned topic key is vocabulary noise rather than an interest:
