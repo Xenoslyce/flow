@@ -174,3 +174,22 @@ upstream files touched, the upstream PR and its status, and how to re-apply or d
 - **Re-apply or drop:** as entry 4: take omega again, or revert one omega commit on ultra to drop
   its feature. Where `FileRadio` and `RadioBlend` meet upstream or omega again, keep both sides
   as described under Merge.
+
+### 7. Trace sections for what a cold start waits on
+
+- **Change:** the application's onCreate after injection is split into six plain trace sections
+  (`app.installs`, `app.discord`, `app.crash`, `app.decoders`, `app.channels`, `app.background`),
+  and the splash's wait gets async sections from the main activity being made: the stored theme
+  read (`start.theme`), the app lock's state (`start.lock`), the start screen's own waits
+  (`start.slice`, `start.catchUp`, `start.deepFlow`) and the whole hold until the first real
+  screen is known (`start.splashHold`). `UltraStartupWaitsBenchmark` (fork only) reads them.
+- **Why:** run 137 put ultra's cold start at 3,078 ms to first display, and the platform's own
+  sections cover only about 830 ms of it. The splash holds until the first screen is known (or
+  2.5 s), so the rest is that hold, and these sections say what it waits on before any startup
+  change is made.
+- **Gain:** none; measurement only. With tracing off each call is a cheap no-op, like entry 2's.
+- **Upstream files:** `FlowApplication.kt`, `ui/FlowApp.kt`, `ui/startup/FlowRoot.kt`,
+  `ui/startup/SplashController.kt` (under `app/src/main/java/io/github/aedev/flow/`).
+- **Upstream PR:** none planned; the sections serve the fork's benchmarks.
+- **Re-apply or drop:** revert its commit. A startup change that follows from these numbers is
+  its own entry.

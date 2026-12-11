@@ -83,6 +83,7 @@ import io.github.aedev.flow.ui.theme.ThemeMode
 import io.github.aedev.flow.ui.theme.ThemeVariant
 import io.github.aedev.flow.ui.utils.rememberPowerSaveMode
 import io.github.aedev.flow.ui.utils.rememberTouchExplorationEnabled
+import io.github.aedev.flow.utils.UltraTrace
 import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
 
@@ -159,9 +160,10 @@ fun FlowApp(
 
     var needsOnboarding by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(Unit) {
-        PendingSlice.await()
-        LinkedCatchUp.await()
-        DeepFlowManager.initialize(context)
+        // Fork (Flow Ultra): each wait is a trace section the startup benchmarks read.
+        UltraTrace.begin(UltraTrace.START_SLICE).also { PendingSlice.await() }.end()
+        UltraTrace.begin(UltraTrace.START_CATCH_UP).also { LinkedCatchUp.await() }.end()
+        UltraTrace.begin(UltraTrace.START_DEEP_FLOW).also { DeepFlowManager.initialize(context) }.end()
         val bypass = activity?.intent?.getBooleanExtra(MainActivity.EXTRA_BENCHMARK_BYPASS_ONBOARDING, false) == true
         // A viewer who is past onboarding never waits for the engine here; everyone else asks it (#1301).
         needsOnboarding =

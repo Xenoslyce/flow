@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Build
 import android.os.SystemClock
 import androidx.core.splashscreen.SplashScreen
+import io.github.aedev.flow.utils.UltraTrace
 
 private const val MAX_HOLD_MS = 2_500L
 
@@ -17,14 +18,27 @@ private const val MAX_HOLD_MS = 2_500L
 class SplashController(
     private val activity: Activity,
 ) {
+    // Fork (Flow Ultra): where the splash's wait goes, for the startup benchmarks.
+    private val hold = UltraTrace.begin(UltraTrace.SPLASH_HOLD)
+    private val toTheme = UltraTrace.begin(UltraTrace.THEME_KNOWN)
+    private val toLock = UltraTrace.begin(UltraTrace.LOCK_KNOWN)
+
     @Volatile
     var contentReady: Boolean = false
+        set(value) {
+            field = value
+            if (value) hold.end()
+        }
 
     private val startedAt = SystemClock.uptimeMillis()
 
     fun install(splash: SplashScreen) {
         splash.setKeepOnScreenCondition { !contentReady && SystemClock.uptimeMillis() - startedAt < MAX_HOLD_MS }
     }
+
+    fun themeKnown() = toTheme.end()
+
+    fun lockKnown() = toLock.end()
 
     /** Opens the next launch on [tone] with the art of [iconSuffix]; Android 13 and later only. */
     fun rememberTheme(

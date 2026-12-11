@@ -31,6 +31,28 @@ object UltraTrace {
     /** Building everything the main activity has injected, in its onCreate. */
     const val MAIN_INJECT = "main.inject"
 
+    /** The application's onCreate after injection, in parts (each a plain section on the main thread). */
+    const val APP_INSTALLS = "app.installs"
+    const val APP_DISCORD = "app.discord"
+    const val APP_CRASH = "app.crash"
+    const val APP_DECODERS = "app.decoders"
+    const val APP_CHANNELS = "app.channels"
+    const val APP_BACKGROUND = "app.background"
+
+    /** From the main activity being made to the first real screen being known, while the splash holds. */
+    const val SPLASH_HOLD = "start.splashHold"
+
+    /** From the main activity being made to the stored theme being read. */
+    const val THEME_KNOWN = "start.theme"
+
+    /** From the main activity being made to the app lock's state being known. */
+    const val LOCK_KNOWN = "start.lock"
+
+    /** The start screen's waits: a pending profile slice, a linked device's catch-up, Deep Flow. */
+    const val START_SLICE = "start.slice"
+    const val START_CATCH_UP = "start.catchUp"
+    const val START_DEEP_FLOW = "start.deepFlow"
+
     private val cookies = AtomicInteger()
     private val tap = AtomicReference<Span?>()
 

@@ -171,6 +171,8 @@ class FlowApplication :
         // AnchoredDraggableUninitializedException with this on; off, M3 places it a frame later (#2065).
         ComposeMaterial3Flags.isAnchoredDraggableComponentsStrictOffsetCheckEnabled = false
         appContext = applicationContext
+        // Fork (Flow Ultra): onCreate in parts, as trace sections the startup benchmarks read.
+        Trace.beginSection(UltraTrace.APP_INSTALLS)
         linkedForeground.install()
         breakReminderTimer.install()
         dailyLimitGuard.install()
@@ -182,9 +184,13 @@ class FlowApplication :
             // Left by the InnerTube HTTP cache of older builds; nothing writes to it any more.
             cacheDir.resolve("innertube_http_cache").deleteRecursively()
         }
+        Trace.endSection()
 
+        Trace.beginSection(UltraTrace.APP_DISCORD)
         DiscordPresenceRuntime.initialize(this, okHttpClient)
+        Trace.endSection()
 
+        Trace.beginSection(UltraTrace.APP_CRASH)
         val playerPreferences = PlayerPreferences(this)
 
         // Install crash handler for real-time monitoring
@@ -192,7 +198,9 @@ class FlowApplication :
         registerActivityLifecycleCallbacks(ActivityCreationBreadcrumbs())
         heapSampler.install()
         YouTube.limitResponsesInFlight(InnerTubeBodyGate.permitsFor(deviceTier.isSmallHeap))
+        Trace.endSection()
 
+        Trace.beginSection(UltraTrace.APP_DECODERS)
         try {
             io.github.aedev.flow.utils.cipher.CipherDeobfuscator
                 .initialize(this)
@@ -202,10 +210,13 @@ class FlowApplication :
         }
 
         PipePipeNsigDecoder.initialize(this)
+        Trace.endSection()
 
         // Initialize notification channels
+        Trace.beginSection(UltraTrace.APP_CHANNELS)
         NotificationHelper.createNotificationChannels(this)
         Log.d(TAG, "Notification channels created")
+        Trace.endSection()
 
         /*
         try {
@@ -217,6 +228,7 @@ class FlowApplication :
         }
          */
 
+        Trace.beginSection(UltraTrace.APP_BACKGROUND)
         PendingSlice.start(ProfileFiles.noBackupRoot(this), CoroutineScope(SupervisorJob() + Dispatchers.IO)) { file ->
             profileSlices.get().applyPending(file)
         }
@@ -309,6 +321,7 @@ class FlowApplication :
                 Log.w(TAG, "Subscription thumbnail repair failed: ${e.message}")
             }
         }
+        Trace.endSection()
     }
 
     private fun applyProxyConfig(

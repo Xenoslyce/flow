@@ -78,7 +78,9 @@ internal fun FlowRoot(
     // composes once in the right theme instead of twice. The same for the app lock, so nothing
     // shows for a frame before it.
     val theme = storedTheme.collectAsState().value ?: return
+    SideEffect { splashController.themeKnown() }
     val locked = appLock.locked.collectAsState().value ?: return
+    SideEffect { splashController.lockKnown() }
     val isInPip by GlobalPlayerState.isInPipMode.collectAsState()
 
     val context = LocalContext.current
