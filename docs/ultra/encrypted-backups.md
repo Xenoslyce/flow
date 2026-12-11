@@ -56,9 +56,22 @@ chunks...            AES-256-GCM, 64 KiB of plaintext each, 16-byte tag
 - A plain backup made by the current code still restores through the new reader.
 - The stored key opens nothing without the Keystore (Robolectric fake keystore).
 
-## Open questions for Bandit
+## Sign-ins
 
-- OK to add the two preference keys?
-- Should a sealed backup also carry the sign-in secrets (scrobble accounts, WebDAV) so a new phone keeps them?
-  Those are sealed to this phone's Keystore today, so they can't travel as they are. Default plan: no, they stay
-  on the phone.
+Bandit's brief asks for service sign-ins in the backup, restorable on a different phone, as tokens or session keys
+and never passwords where the service allows. Today none of them travel: the scrobble accounts live in their own
+store (`ScrobbleStore`, not read by `BackupRepository`), sealed to this phone's Keystore, and `proxy_password` is
+on the settings backup's excluded list.
+
+- Only a sealed backup carries them. A plain backup stays exactly as today, with no secret in it.
+- On export they are opened from the Keystore and written inside the envelope as their own part: the scrobble
+  session keys and tokens (Last.fm, Libre.fm, ListenBrainz and the others the app has), the viewer's own Last.fm
+  API key and secret, and the webhook addresses.
+- The sync group's WebDAV login stays out. `StoreCredentials` says it is never in settings, backups or sync.
+- On restore they are sealed again with the new phone's Keystore before they are stored, so they are never kept in
+  the clear on either phone.
+- The proxy only takes a password, so it stays out unless Bandit wants it in.
+
+## Open question for Bandit
+
+- OK to add the two preference keys (the switch, and the sealed key with its salt)?
