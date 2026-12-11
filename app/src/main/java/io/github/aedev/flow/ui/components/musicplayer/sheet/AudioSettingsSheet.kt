@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.HighQuality
@@ -47,7 +48,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private const val TEMPO_ROWS = 3
-private const val OUTPUT_ROWS = 3
+private const val OUTPUT_ROWS = 4
 private const val PITCH_STEPS = 23
 private val SliderRowPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
 
@@ -61,6 +62,7 @@ fun AudioSettingsSheet(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val preferences = remember { PlayerPreferences(context) }
     val normalizationEnabled by preferences.musicLoudnessNormalizationEnabled.collectAsState(initial = true)
+    val smartLoudness by preferences.musicSmartLoudnessEnabled.collectAsState(initial = false)
     val offloadEnabled by preferences.musicAudioOffloadEnabled.collectAsState(initial = false)
     val hiResSetting = remember { HiResOutputSetting(context) }
     var hiResOutput by remember { mutableStateOf(hiResSetting.isEnabled()) }
@@ -139,12 +141,24 @@ fun AudioSettingsSheet(onDismiss: () -> Unit) {
                     shape = flowRowGroupShape(0, OUTPUT_ROWS),
                 )
                 FlowSwitchRow(
+                    title = stringResource(R.string.music_smart_loudness_title),
+                    supportingText =
+                        stringResource(
+                            if (normalizationEnabled) R.string.music_smart_loudness_desc else R.string.music_smart_loudness_needs_normalize,
+                        ),
+                    checked = smartLoudness,
+                    onCheckedChange = { enabled -> scope.launch { preferences.setMusicSmartLoudnessEnabled(enabled) } },
+                    leadingIcon = Icons.AutoMirrored.Filled.VolumeUp,
+                    enabled = normalizationEnabled,
+                    shape = flowRowGroupShape(1, OUTPUT_ROWS),
+                )
+                FlowSwitchRow(
                     title = stringResource(R.string.music_audio_offload_title),
                     supportingText = stringResource(R.string.music_audio_offload_desc),
                     checked = offloadEnabled,
                     onCheckedChange = { enabled -> scope.launch { preferences.setMusicAudioOffloadEnabled(enabled) } },
                     leadingIcon = Icons.Filled.BatterySaver,
-                    shape = flowRowGroupShape(1, OUTPUT_ROWS),
+                    shape = flowRowGroupShape(2, OUTPUT_ROWS),
                 )
                 // Fork: hi-res float output, off by default.
                 FlowSwitchRow(
@@ -156,7 +170,7 @@ fun AudioSettingsSheet(onDismiss: () -> Unit) {
                         hiResSetting.setEnabled(enabled)
                     },
                     leadingIcon = Icons.Filled.HighQuality,
-                    shape = flowRowGroupShape(2, OUTPUT_ROWS),
+                    shape = flowRowGroupShape(3, OUTPUT_ROWS),
                 )
             }
 

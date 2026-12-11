@@ -437,6 +437,14 @@ internal object PlaybackIndex {
             section = R.string.settings_section_music,
             destination = page,
         )
+    val musicSmartLoudness =
+        SettingEntry(
+            key = "playback.music_smart_loudness",
+            title = R.string.music_smart_loudness_title,
+            summary = R.string.music_smart_loudness_desc,
+            section = R.string.settings_section_music,
+            destination = page,
+        )
     val musicHiResOutput =
         SettingEntry(
             key = "playback.music_hires_output",
@@ -574,6 +582,7 @@ internal object PlaybackIndex {
                 endlessRadio,
                 pauseMusicWhenMuted,
                 musicNormalizeVolume,
+                musicSmartLoudness,
                 musicHiResOutput,
                 musicReplayGain,
                 musicTitleSeeding,

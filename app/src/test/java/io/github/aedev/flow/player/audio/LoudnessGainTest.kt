@@ -75,6 +75,13 @@ class LoudnessGainTest {
     }
 
     @Test
+    fun `smart loudness lifts a quiet track up to its cap`() {
+        assertThat(LoudnessGain.gainDb(config(loudnessDb = -4.0), null, maxGainDb = LoudnessGain.SMART_MAX_GAIN_DB)).isEqualTo(4f)
+        assertThat(LoudnessGain.gainDb(config(loudnessDb = -15.0), null, maxGainDb = LoudnessGain.SMART_MAX_GAIN_DB)).isEqualTo(6f)
+        assertThat(LoudnessGain.gainDb(config(loudnessDb = 3.0), null, maxGainDb = LoudnessGain.SMART_MAX_GAIN_DB)).isEqualTo(-3f)
+    }
+
+    @Test
     fun `no metadata means no gain`() {
         assertThat(LoudnessGain.gainDb(null, null)).isNull()
         assertThat(LoudnessGain.volume(null)).isEqualTo(1f)

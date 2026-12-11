@@ -2734,6 +2734,9 @@
     <string name="music_content_country_title">Content country</string>
     <string name="music_normalize_volume_title">Normalize volume</string>
     <string name="music_normalize_volume_desc">Level every track to the YouTube Music loudness target</string>
+    <string name="music_smart_loudness_title">Raise quiet songs</string>
+    <string name="music_smart_loudness_desc">Normalize volume also turns quiet songs up, by up to 6 dB, and softens peaks instead of clipping them</string>
+    <string name="music_smart_loudness_needs_normalize">Turn on Normalize volume to raise quiet songs too</string>
     <string name="replaygain_section">Files on this device</string>
     <string name="replaygain_title">ReplayGain</string>
     <string name="replaygain_needs_normalize">Turn on Normalize volume above to use the ReplayGain tags of your own files</string>

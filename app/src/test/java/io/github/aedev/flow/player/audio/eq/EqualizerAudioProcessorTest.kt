@@ -133,6 +133,41 @@ class EqualizerAudioProcessorTest {
     }
 
     @Test
+    fun `a lift raises a quiet song with the equalizer off`() {
+        val eq = processor(spec = EqProcessingSpec.OFF)
+        eq.boostDb = 6f
+        val input = sine(440.0, 9_600)
+        val output = eq.run(input)
+
+        assertThat(gainDb(input.copyOfRange(4_800, input.size), output.copyOfRange(4_800, output.size))).isWithin(0.1).of(6.0)
+    }
+
+    @Test
+    fun `a lift that arrives mid song glides in`() {
+        val eq = processor(spec = EqProcessingSpec.OFF)
+        // 4,827 frames of 440 Hz end on a crest, where a sudden doubling would jump by about 13,000.
+        val before = eq.run(sine(440.0, 4_827, amplitude = 0.4))
+        eq.boostDb = 6f
+        val after = eq.run(sine(440.0, 4_800, amplitude = 0.4, start = 4_827))
+        val left = (before.toList() + after.toList()).filterIndexed { i, _ -> i % 2 == 0 }
+        val steps = left.zipWithNext { a, b -> abs(b - a) }
+
+        assertThat(steps.max()).isLessThan(2_500)
+    }
+
+    @Test
+    fun `taking the lift away returns to an exact pass through`() {
+        val eq = processor(spec = EqProcessingSpec.OFF)
+        eq.boostDb = 4f
+        eq.run(sine(440.0, 4_800))
+        eq.boostDb = 0f
+        eq.run(sine(440.0, 4_800))
+        val input = sine(440.0, 1_024)
+
+        assertThat(eq.run(input)).isEqualTo(input)
+    }
+
+    @Test
     fun `preamp scales the signal`() {
         val eq = processor(spec = EqProcessingSpec(enabled = true, preampDb = -6.0206, bands = emptyList()))
         val input = sine(440.0, 4_800)

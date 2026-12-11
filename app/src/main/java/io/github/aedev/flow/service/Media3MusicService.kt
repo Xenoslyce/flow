@@ -5,7 +5,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.media.audiofx.AudioEffect
-import android.net.Uri
 import android.os.Bundle
 import android.os.Process
 import android.util.Log
@@ -16,7 +15,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -277,6 +275,7 @@ class Media3MusicService : MediaLibraryService() {
     private lateinit var pauseLog: MusicPauseLog
     private var pausedForMute = false
     private var loudnessNormalizationEnabled = true
+    private var smartLoudnessEnabled = false
     private var lastQueueIds: List<String>? = null
 
     // The item a network failure was deferred for: connectivity can come back long after the
@@ -462,8 +461,9 @@ class Media3MusicService : MediaLibraryService() {
             player.currentMediaItem
                 ?.mediaId
                 ?.takeIf { loudnessNormalizationEnabled && !LocalMediaIds.isLocal(it) }
-        val gainDb = mediaId?.let { MusicPlayerUtils.cachedLoudnessGainDb(it) ?: downloadUtil.knownDownloadedLoudnessGainDb(it) }
-        player.volume = LoudnessGain.volume(gainDb) * (crossfader?.sessionScale ?: 1f) * (pauseFade?.scale ?: 1f)
+        val maxGainDb = if (smartLoudnessEnabled) LoudnessGain.SMART_MAX_GAIN_DB else 0f
+        val gainDb = mediaId?.let { MusicPlayerUtils.cachedLoudnessGainDb(it, maxGainDb) ?: downloadUtil.knownDownloadedLoudnessGainDb(it) }
+        setLoudnessGain(gainDb, maxGainDb)
         // The crossfade calls this on every volume step, so each song is looked up once.
         if (mediaId != null && gainDb == null && mediaId != downloadGainLookupFor) {
             downloadGainLookupFor = mediaId
@@ -475,14 +475,30 @@ class Media3MusicService : MediaLibraryService() {
         // A local tagged file's ReplayGain takes precedence over the cached loudness of a stream.
         val localGainDb =
             if (loudnessNormalizationEnabled) localReplayGain.localFileGainDb(player, replayGain.settings.value) else null
-        if (localGainDb != null) {
-            player.volume = LoudnessGain.volume(localGainDb) * (crossfader?.sessionScale ?: 1f) * (pauseFade?.scale ?: 1f)
-        }
+        if (localGainDb != null) setLoudnessGain(localGainDb, maxGainDb)
+    }
+
+    /**
+     * A cut goes on the player's volume, which tops out at 1. A lift, allowed only up to [maxGainDb],
+     * goes on the equalizer, where the soft knee keeps it from clipping.
+     */
+    private fun setLoudnessGain(
+        gainDb: Float?,
+        maxGainDb: Float,
+    ) {
+        val db = gainDb?.coerceAtMost(maxGainDb)
+        player.volume = LoudnessGain.volume(db?.coerceAtMost(0f)) * (crossfader?.sessionScale ?: 1f) * (pauseFade?.scale ?: 1f)
+        equalizer.boostDb = db?.coerceAtLeast(0f) ?: 0f
     }
 
     /** The player that plays the outgoing song's last seconds during a crossfade; see [MusicCrossfader]. */
     private fun buildCrossfadeTail(skipOverlapMs: Long?): ExoPlayer {
-        val tailEqualizer = EqualizerAudioProcessor().apply { setSpec(equalizerRepository.processingSpec.value) }
+        // Built while the outgoing song still plays, so it keeps that song's lift.
+        val tailEqualizer =
+            EqualizerAudioProcessor().apply {
+                setSpec(equalizerRepository.processingSpec.value)
+                boostDb = equalizer.boostDb
+            }
         return ExoPlayer
             .Builder(this)
             .setMediaSourceFactory(musicSourceFactory)
@@ -596,6 +612,14 @@ class Media3MusicService : MediaLibraryService() {
 
     @OptIn(UnstableApi::class)
     private fun observeOffload() {
+        lifecycleScope.launch {
+            prefs.musicSmartLoudnessEnabled.collect {
+                smartLoudnessEnabled = it
+                // The lift lives in the equalizer, which offloaded audio skips.
+                updateOffload { state -> state.copy(smartLoudness = it) }
+                applyLoudnessGain()
+            }
+        }
         lifecycleScope.launch {
             prefs.musicAudioOffloadEnabled.collect { enabled -> updateOffload { it.copy(enabledByUser = enabled) } }
         }

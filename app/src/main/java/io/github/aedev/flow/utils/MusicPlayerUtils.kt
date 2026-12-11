@@ -86,9 +86,12 @@ object MusicPlayerUtils {
         Log.d(TAG, "Cleared all cached playback results")
     }
 
-    fun cachedLoudnessGainDb(videoId: String): Float? {
+    fun cachedLoudnessGainDb(
+        videoId: String,
+        maxGainDb: Float = 0f,
+    ): Float? {
         val data = resultCache.stored(videoId) ?: return null
-        return LoudnessGain.gainDb(data.audioConfig, data.format.loudnessDb, data.format.trackAbsoluteLoudnessLkfs)
+        return LoudnessGain.gainDb(data.audioConfig, data.format.loudnessDb, data.format.trackAbsoluteLoudnessLkfs, maxGainDb)
     }
 
     /** The resolved playback of [videoId] while it is still fresh, without waiting on a request. */

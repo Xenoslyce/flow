@@ -17,8 +17,9 @@ internal data class MusicOffloadState(
     val playbackChanged: Boolean = false,
     val pausedLong: Boolean = false,
     val crossfade: Boolean = false,
+    val smartLoudness: Boolean = false,
 ) {
-    val allowed: Boolean get() = enabledByUser && !processing && !playbackChanged && !pausedLong && !crossfade
+    val allowed: Boolean get() = enabledByUser && !processing && !playbackChanged && !pausedLong && !crossfade && !smartLoudness
 
     companion object {
         // Sonic's own threshold: a speed saved from a slider can read 0.99999994, which plays untouched.

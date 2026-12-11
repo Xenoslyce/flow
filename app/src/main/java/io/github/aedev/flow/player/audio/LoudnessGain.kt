@@ -3,10 +3,16 @@ package io.github.aedev.flow.player.audio
 import io.github.aedev.flow.innertube.models.response.PlayerResponse
 import kotlin.math.pow
 
-/** YouTube's loudness metadata as a playback gain: loud tracks are turned down, quiet ones stay as they are. */
+/**
+ * YouTube's loudness metadata as a playback gain: loud tracks are turned down, and quiet ones stay as
+ * they are unless the caller allows a lift up to [maxGainDb].
+ */
 object LoudnessGain {
     private const val TARGET_LKFS = -14.0
     private const val MIN_GAIN_DB = -20f
+
+    /** The most smart loudness lifts a quiet song; the equalizer's soft knee keeps its peaks from clipping. */
+    const val SMART_MAX_GAIN_DB = 6f
 
     /**
      * Absolute levels come first, measured against the response's target as YouTube's player does,
@@ -18,6 +24,7 @@ object LoudnessGain {
         audioConfig: PlayerResponse.PlayerConfig.AudioConfig?,
         formatLoudnessDb: Double?,
         formatAbsoluteLoudnessLkfs: Double? = null,
+        maxGainDb: Float = 0f,
     ): Float? {
         val targetLkfs = audioConfig?.loudnessTargetLkfs ?: TARGET_LKFS
         val perFormat = audioConfig?.enablePerFormatLoudness != false
@@ -29,7 +36,7 @@ object LoudnessGain {
                 ?: audioConfig?.loudnessDb?.let { -it }
                 ?: return null
         // Adding 0 turns the -0 of a 0 dB track into 0, which is what the stats panel prints.
-        return gainDb.toFloat().coerceIn(MIN_GAIN_DB, 0f) + 0f
+        return gainDb.toFloat().coerceIn(MIN_GAIN_DB, maxGainDb) + 0f
     }
 
     /** The player volume for [gainDb]; 1 when there is nothing to apply. */

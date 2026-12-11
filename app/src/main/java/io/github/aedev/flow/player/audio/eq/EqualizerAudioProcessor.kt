@@ -14,7 +14,9 @@ import kotlin.math.tanh
 
 /**
  * The parametric equalizer inside a player's audio sink: a cascade of biquads, then preamp, then
- * spatial sound on stereo streams, then a soft knee near full scale.
+ * spatial sound on stereo streams, then a soft knee near full scale. [boostDb] adds a lift on top of
+ * the preamp whether or not the equalizer is on; smart loudness uses it to raise a quiet song, which
+ * a player's volume cannot do, and the same knee keeps the lifted peaks from clipping.
  *
  * [setSpec] may be called from any thread. The audio thread picks the newest spec up at the start
  * of a buffer and glides the coefficients to it over [RAMP_SECONDS], keeping each filter's history
@@ -28,6 +30,11 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
     @Volatile
     private var pendingSpec: EqProcessingSpec = EqProcessingSpec.OFF
     private var appliedSpec: EqProcessingSpec? = null
+
+    /** A lift in dB on top of the preamp; 0 or below lifts nothing. Settable from any thread. */
+    @Volatile
+    var boostDb = 0f
+    private var appliedBoostDb = 0f
 
     private var sampleRate = 0
     private var channelCount = 0
@@ -98,19 +105,22 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
 
     private fun refreshDesign() {
         val spec = pendingSpec
-        if (spec === appliedSpec || sampleRate <= 0 || channelCount <= 0) return
+        val boost = boostDb.coerceAtLeast(0f)
+        if ((spec === appliedSpec && boost == appliedBoostDb) || sampleRate <= 0 || channelCount <= 0) return
         val firstDesign = appliedSpec == null
+        val specChanged = spec !== appliedSpec
         appliedSpec = spec
+        appliedBoostDb = boost
 
         val bands = if (spec.enabled) spec.bands.filterNot { EqFilterMath.isBypassed(it, sampleRate) } else emptyList()
-        val newGain = if (spec.enabled) 10.0.pow(spec.preampDb / 20.0) else 1.0
+        val newGain = (if (spec.enabled) 10.0.pow(spec.preampDb / 20.0) else 1.0) * 10.0.pow(boost / 20.0)
         val design = DoubleArray(bands.size * EqFilterMath.COEFFICIENTS_PER_SECTION)
         bands.forEachIndexed { index, band ->
             EqFilterMath.design(band, sampleRate, design, index * EqFilterMath.COEFFICIENTS_PER_SECTION)
         }
 
         when {
-            firstDesign || (!processing && bands.isEmpty()) -> {
+            firstDesign || (!processing && bands.isEmpty() && newGain == gain) -> {
                 install(design)
                 gain = newGain
                 processing = bands.isNotEmpty() || newGain != 1.0
@@ -136,7 +146,7 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
                 processing = true
             }
         }
-        val stage = spatial ?: return
+        val stage = spatial?.takeIf { specChanged } ?: return
         val sound = if (spec.enabled) spec.spatialSound else EqSpatialSound.OFF
         stage.setTarget(sound, if (firstDesign) 0 else (sampleRate * RAMP_SECONDS).toInt().coerceAtLeast(1))
         if (!stage.isIdle) processing = true
