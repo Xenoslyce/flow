@@ -7,7 +7,6 @@ import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.Bedtime
-import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.GraphicEq
@@ -18,7 +17,6 @@ import androidx.compose.material.icons.outlined.QueuePlayNext
 import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SmartDisplay
-import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -91,7 +89,10 @@ fun MusicQuickActionsSheet(
     var page by rememberSaveable(track.videoId) { mutableStateOf(SongMenuPage.Actions) }
     val facts = rememberTrackFacts(track)
     val toActions = { page = SongMenuPage.Actions }
-    val artists by produceState(track.menuArtists(), track) { value = viewModel.resolveArtists(track) }
+    val youTubeArtists by produceState(track.menuArtists(), track) { value = viewModel.resolveArtists(track) }
+    // Fork: a file's, SoundCloud's or Bandcamp's song goes to its own artist and album pages.
+    val sourcePages = rememberSongSourcePages(track)
+    val artists = sourcePages?.artists ?: youTubeArtists
     val avatars by produceState(emptyMap<String, String>(), artists) {
         value = quickActions.channelAvatars(artists.mapNotNull { it.id })
     }
@@ -171,10 +172,14 @@ fun MusicQuickActionsSheet(
                         placeholder = Icons.Default.MusicNote,
                     )
                 }
-                val isDeviceFile = MusicIds.isOffYouTube(track.videoId)
-                if (!isDeviceFile) {
-                    SongPrimaryActions(track, viewModel, onSave = { sheet.hideThen { page = SongMenuPage.Save } }, onDismiss = close)
-                }
+                val isOffYouTube = MusicIds.isOffYouTube(track.videoId)
+                SongPrimaryActions(
+                    track,
+                    viewModel,
+                    canDownload = !isOffYouTube,
+                    onSave = { sheet.hideThen { page = SongMenuPage.Save } },
+                    onDismiss = close,
+                )
                 QuickActionsGroup(
                     title = stringResource(R.string.playback_header),
                     rows =
@@ -187,24 +192,24 @@ fun MusicQuickActionsSheet(
                             onStation = { page = SongMenuPage.Station },
                         ),
                 )
-                // A file or a web song has no YouTube artist page or feed; it keeps Artwork and Details.
-                if (!isDeviceFile) {
+                // A file or a web song goes to its own source's pages, once they are found.
+                if (!isOffYouTube || sourcePages != null) {
                     QuickActionsGroup(
                         title = stringResource(R.string.quick_action_go_to),
                         rows =
                             goToRows(
-                                track = track,
+                                track = sourcePages?.let { track.copy(albumId = it.albumId, album = it.albumTitle) } ?: track,
                                 artists = artists,
                                 avatars = artists.mapNotNull { avatars[it.id] },
                                 onOpenArtists = { page = SongMenuPage.Artists },
                                 onDismiss = close,
                             ),
                     )
-                    QuickActionsGroup(
-                        title = stringResource(R.string.recommendations_header),
-                        rows = feedbackRows(track, viewModel, quickActions, close),
-                    )
                 }
+                QuickActionsGroup(
+                    title = stringResource(R.string.recommendations_header),
+                    rows = feedbackRows(track, viewModel, quickActions, close),
+                )
                 QuickActionsGroup(
                     title = stringResource(R.string.more_header),
                     rows =
@@ -246,6 +251,7 @@ fun MusicQuickActionsSheet(
 private fun SongPrimaryActions(
     track: MusicTrack,
     viewModel: MusicPlayerViewModel,
+    canDownload: Boolean,
     onSave: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -255,12 +261,13 @@ private fun SongPrimaryActions(
     val isDownloaded = track.videoId in downloadedIds
     val shareSong = rememberSongShareAction()
     QuickActionsPrimaryGroup(
-        listOf(
+        listOfNotNull(
             QuickPrimaryAction(
                 icon = Icons.AutoMirrored.Outlined.PlaylistAdd,
                 label = stringResource(R.string.add_to_playlist),
                 onClick = onSave,
             ),
+            // Fork: a file is on the phone already, and SoundCloud and Bandcamp songs only stream.
             QuickPrimaryAction(
                 icon = Icons.Outlined.Download,
                 checkedIcon = Icons.Filled.DownloadDone,
@@ -272,7 +279,7 @@ private fun SongPrimaryActions(
                         onDismiss()
                     }
                 },
-            ),
+            ).takeIf { canDownload },
             QuickPrimaryAction(
                 icon = Icons.Outlined.Share,
                 label = stringResource(R.string.share),
@@ -348,6 +355,7 @@ private fun playbackRows(
                 onDismiss()
             },
         )
+        radioCopyRow(track, viewModel, onDismiss)?.let(::add)
         if (!MusicIds.isOffYouTube(track.videoId)) {
             add(
                 actionRow(
@@ -458,37 +466,4 @@ private fun goToRows(
             )
         }
     }
-}
-
-@Composable
-private fun feedbackRows(
-    track: MusicTrack,
-    viewModel: MusicPlayerViewModel,
-    quickActions: QuickActionsViewModel,
-    onDismiss: () -> Unit,
-): List<QuickActionRow> {
-    val artistName = track.artists.firstOrNull()?.name ?: track.artist
-    return listOf(
-        actionRow(
-            "not_interested",
-            Icons.Outlined.ThumbDown,
-            stringResource(R.string.not_interested),
-            stringResource(R.string.not_interested_desc),
-        ) {
-            viewModel.notInterested(track)
-            quickActions.announce(R.string.feedback_not_interested_applied, artistName)
-            onDismiss()
-        },
-        actionRow(
-            key = "dont_recommend",
-            icon = Icons.Outlined.Block,
-            title = stringResource(R.string.dont_recommend_artist, artistName),
-            supporting = stringResource(R.string.dont_recommend_artist_desc),
-            destructive = true,
-        ) {
-            viewModel.dontRecommendArtist(track)
-            quickActions.announce(R.string.feedback_artist_blocked, artistName)
-            onDismiss()
-        },
-    )
 }

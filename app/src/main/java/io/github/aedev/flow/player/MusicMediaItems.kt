@@ -25,10 +25,12 @@ internal fun musicMediaItem(
     useCacheKey: Boolean = !MusicIds.isOffYouTube(track.videoId),
     fromVideoList: Boolean = false,
 ): MediaItem {
+    // Fork: a SoundCloud or Bandcamp song plays its stream, never the web page a queue may hand in.
+    val source = ExternalMusicIds.streamAddress(track.videoId)?.takeIf { uri.scheme == "http" || uri.scheme == "https" }?.toUri() ?: uri
     val builder =
         MediaItem
             .Builder()
-            .setUri(uri)
+            .setUri(source)
             .setMediaId(track.videoId)
             .setMediaMetadata(
                 MediaMetadata
@@ -42,7 +44,10 @@ internal fun musicMediaItem(
                     .build(),
             )
     if (useCacheKey) builder.setCustomCacheKey(track.videoId)
-    if (ExternalMusicIds.kindOf(track.videoId)?.streamsHls() == true) builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+    // Only the stream address is HLS; a copy on the device is a plain file.
+    if (ExternalMusicIds.kindOf(track.videoId)?.streamsHls() == true && source.scheme == ExternalMusicIds.SCHEME) {
+        builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+    }
     return builder.build()
 }
 

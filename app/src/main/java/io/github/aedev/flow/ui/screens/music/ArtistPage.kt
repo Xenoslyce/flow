@@ -71,7 +71,7 @@ internal fun ArtistPage(
     onTrackClick: (MusicTrack, List<MusicTrack>) -> Unit,
     onAlbumClick: (MusicPlaylist) -> Unit,
     onArtistClick: (String) -> Unit,
-    onFollowClick: () -> Unit,
+    onFollowClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     downloadedTrackIds: Set<String> = emptySet(),
     insights: MusicArtistInsights? = null,
@@ -85,6 +85,11 @@ internal fun ArtistPage(
     onDownloadTopSongs: (() -> Unit)? = null,
     // Fork: the artist on the device, SoundCloud and Bandcamp, right after their streaming albums.
     otherSources: (LazyListScope.() -> Unit)? = null,
+    // Fork: what the link button copies (null hides it), shelf names for a page from another source,
+    // and rows right under the bio.
+    linkUrl: String? = "https://music.youtube.com/channel/${artistDetails.channelId}",
+    shelfTitles: ArtistShelfTitles = ArtistShelfTitles(),
+    headerRows: (LazyListScope.() -> Unit)? = null,
 ) {
     val scrollState = rememberLazyListState()
     val contentFocus = remember { FocusRequester() }
@@ -158,18 +163,20 @@ internal fun ArtistPage(
                     onBack = onBackClick,
                     contentFocus = contentFocus,
                 ) { iconColors ->
-                    IconButton(
-                        modifier = Modifier.dpadDownTo(contentFocus),
-                        onClick = {
-                            clipboardManager.setText(AnnotatedString("https://music.youtube.com/channel/${artistDetails.channelId}"))
-                            Toast.makeText(context, context.getString(R.string.link_copied), Toast.LENGTH_SHORT).show()
-                        },
-                        colors = iconColors,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Link,
-                            contentDescription = stringResource(R.string.share_link_cd),
-                        )
+                    if (linkUrl != null) {
+                        IconButton(
+                            modifier = Modifier.dpadDownTo(contentFocus),
+                            onClick = {
+                                clipboardManager.setText(AnnotatedString(linkUrl))
+                                Toast.makeText(context, context.getString(R.string.link_copied), Toast.LENGTH_SHORT).show()
+                            },
+                            colors = iconColors,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Link,
+                                contentDescription = stringResource(R.string.share_link_cd),
+                            )
+                        }
                     }
                 }
             },
@@ -217,11 +224,13 @@ internal fun ArtistPage(
                     }
                 }
 
+                headerRows?.invoke(this)
+
                 if (artistDetails.topTracks.isNotEmpty()) {
                     item(key = "top_songs_header") {
                         val browseId = artistDetails.topTracksBrowseId
                         MusicSectionHeader(
-                            title = stringResource(R.string.filter_popular),
+                            title = shelfTitles.songs ?: stringResource(R.string.filter_popular),
                             action =
                                 if (browseId != null) {
                                     MusicSectionAction.SeeAll { onSeeAllClick(browseId, artistDetails.topTracksParams) }
@@ -268,7 +277,7 @@ internal fun ArtistPage(
                 if (artistDetails.singles.isNotEmpty()) {
                     item(key = "singles") {
                         MusicCollectionShelf(
-                            title = stringResource(R.string.section_singles),
+                            title = shelfTitles.singles ?: stringResource(R.string.section_singles),
                             collections = artistDetails.singles,
                             keyNamespace = "singles",
                             onCollectionClick = onAlbumClick,
@@ -319,7 +328,7 @@ internal fun ArtistPage(
                 if (artistDetails.featuredOn.isNotEmpty()) {
                     item(key = "featured_on") {
                         MusicCollectionShelf(
-                            title = stringResource(R.string.section_featured_on),
+                            title = shelfTitles.featuredOn ?: stringResource(R.string.section_featured_on),
                             collections = artistDetails.featuredOn,
                             keyNamespace = "featured_on",
                             onCollectionClick = onAlbumClick,

@@ -6,6 +6,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.pages.SourceCollectionLabel
 import io.github.aedev.flow.ui.components.shared.mediaLengthLabel
 
 private val SavableKinds = setOf(MusicCollectionKind.ALBUM, MusicCollectionKind.PLAYLIST, MusicCollectionKind.SAVED)
@@ -34,7 +35,7 @@ internal fun rememberCollectionHeaderState(
             length.takeUnless { state.isLoadingMore },
         ).joinToString(" $separator ")
     return CollectionHeaderState(
-        kindLabel = kindLabel(state.kind),
+        kindLabel = state.source?.label?.let { sourceLabel(it) } ?: kindLabel(state.kind),
         title = details.title,
         author = details.author,
         authorId = details.authorId,
@@ -47,8 +48,9 @@ internal fun rememberCollectionHeaderState(
         artworkUrl = details.thumbnailUrl.ifBlank { tracks.firstOrNull()?.thumbnailUrl.orEmpty() },
         artworkKey = artworkKey,
         isSaved = state.isSaved,
-        canSave = state.kind in SavableKinds,
-        canShare = state.kind != null,
+        canSave = state.kind in SavableKinds && state.source == null,
+        canShare = state.kind != null && (state.source == null || state.source.pageUrl.isNotEmpty()),
+        canDownload = state.canDownload,
         downloadProgress = downloadProgress,
         isDownloaded = isDownloaded,
     )
@@ -64,5 +66,15 @@ private fun kindLabel(kind: MusicCollectionKind?): String =
             MusicCollectionKind.DAILY_MIX -> R.string.section_daily_mix_label
             MusicCollectionKind.LIKED -> R.string.playlist_type_builtin
             MusicCollectionKind.PLAYLIST, null -> R.string.playlist
+        },
+    )
+
+@Composable
+private fun sourceLabel(label: SourceCollectionLabel): String =
+    stringResource(
+        when (label) {
+            SourceCollectionLabel.SINGLE -> R.string.source_kind_single
+            SourceCollectionLabel.UPLOADS -> R.string.source_uploads
+            SourceCollectionLabel.SONGS -> R.string.filter_songs
         },
     )

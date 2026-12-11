@@ -96,8 +96,18 @@ internal class MusicRadioSession(
     /** The station row's active flag; null until first read, which a relaunch must not mistake for "none". */
     @Volatile private var stationRowActive: Boolean? = null
 
+    /** Fork: songs the listener queued or played again lean the radio toward them. */
+    private val leans = RadioLeans(scope, feed, lanes, brain, LeanRadio())
+
     init {
         scope.launch { stations.active.collect { stationRowActive = it } }
+        scope.launch { manager.radioLeans.collect { leans.lean(it) } }
+    }
+
+    /** Fork: the listener played the queue's song [mediaId] again; the radio leans toward it. Main thread. */
+    fun onReplay(mediaId: String) {
+        val track = manager.queue.value.firstOrNull { it.videoId == mediaId } ?: return
+        leans.lean(RadioLean(track, RadioLeanKind.REPLAYED))
     }
 
     /** The endless radio setting. Switching it on mid-song takes effect at once. */
@@ -185,6 +195,7 @@ internal class MusicRadioSession(
         addedIds.clear()
         served.clear()
         clearBacklog()
+        leans.reset()
         manager.currentTrack.value
             ?.takeIf { it.videoId == currentId }
             ?.let { remember(listOf(it)) }
@@ -317,7 +328,7 @@ internal class MusicRadioSession(
                     manager.setRadioStationActive(true)
                     if (picks.isNotEmpty()) {
                         manager.updateAutomixItems(picks.map { it.track })
-                        manager.addRadioReasons(picks.associate { it.track.videoId to it.why })
+                        manager.addRadioReasons(brain.radioReasons(picks, current))
                         remember(picks.map { it.track })
                         withContext(Dispatchers.Main) {
                             applyTunedPool()
@@ -567,7 +578,7 @@ internal class MusicRadioSession(
         if (picks.isEmpty()) return
         val tracks = picks.map { it.track }
         if (replace) manager.updateAutomixItems(tracks, artistCap) else manager.appendAutomixItems(tracks, artistCap)
-        manager.addRadioReasons(picks.associate { it.track.videoId to it.why })
+        manager.addRadioReasons(brain.radioReasons(picks, manager.currentTrack.value))
         // The queue may already be short, or ended, by the time the songs arrive.
         withContext(Dispatchers.Main) { maybeExtend() }
     }
@@ -624,6 +635,46 @@ internal class MusicRadioSession(
                     iterator.remove()
                 }
             }
+        }
+    }
+
+    /** Fork: what [RadioLeans] reads and changes of this radio. */
+    private inner class LeanRadio : RadioLeans.Radio {
+        override fun follows(): Boolean {
+            val player = host.player ?: return false
+            return (autoplay || manager.radioStationActive.value) &&
+                !stationMode &&
+                player.repeatMode == Player.REPEAT_MODE_OFF &&
+                !manager.shuffleEnabled.value &&
+                player.currentMediaItem?.mediaId?.let(host::isPodcastEpisode) != true
+        }
+
+        override val shares: RadioShares get() = currentShares()
+        override val served: Set<String> get() = this@MusicRadioSession.served
+        override val generation: Int get() = synchronized(backlog) { laneGeneration }
+
+        override suspend fun order(
+            lane: RadioLane,
+            picks: List<RadioPick>,
+        ): List<RadioPick> = if (lane == RadioLane.LISTENING) unhidden(picks) else tasteOrder(picks)
+
+        override fun lead(
+            tracks: List<MusicTrack>,
+            anchorId: String,
+        ) {
+            val queue = manager.queue.value
+            val ids = queue.map { it.videoId }
+            val current = manager.currentQueueIndex.value
+            // The radio's waiting picks after the song come out of the queue and go back into the pool behind the new ones.
+            val waiting = RadioLeaning.waiting(ids, addedIds, after = maxOf(current, RadioLeaning.anchor(ids, current, anchorId)))
+            waiting.asReversed().forEach { index ->
+                addedIds.remove(ids[index])
+                manager.removeFromQueue(index)
+            }
+            manager.leadAutomixItems(tracks + waiting.map(queue::get))
+            // The radio's own edit must not read as a new queue on the next skip.
+            lastQueueIds = manager.queue.value.map { host.listenId(it.videoId) }
+            maybeExtend()
         }
     }
 

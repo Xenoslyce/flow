@@ -151,6 +151,23 @@ fun sharePlaylistFile(
 
 const val PLAYLIST_FILE_MIME_TYPE = "application/json"
 
+/** Fork: shares a device song's file itself, so the other app gets the song and not a link. */
+fun shareAudioFile(
+    context: Context,
+    file: Uri,
+    title: String,
+) {
+    val send =
+        Intent(Intent.ACTION_SEND).apply {
+            type = runCatching { context.contentResolver.getType(file) }.getOrNull() ?: "audio/*"
+            putExtra(Intent.EXTRA_STREAM, file)
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            clipData = ClipData.newRawUri(title, file)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    context.startActivity(Intent.createChooser(send, context.getString(R.string.share)))
+}
+
 fun shareVideo(
     context: Context,
     videoId: String,

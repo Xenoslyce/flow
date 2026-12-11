@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.local.DEFAULT_NAV_TAB_ORDER
+import io.github.aedev.flow.data.music.pages.SourcePage
 
 /** The downloads page other screens open over themselves, with a back arrow. */
 const val DOWNLOADS_ROUTE = "downloads"
@@ -39,17 +40,23 @@ const val LOCAL_MEDIA_TAB_ROUTE = "localMediaTab"
 /** The same page opened on its Music side, from Library's local music row and from the Music tab. */
 const val LOCAL_MUSIC_MEDIA_ROUTE = "localMedia?kind=music"
 
-/** One artist or album of the device library, by its library key. */
+/** Fork: the device library's old artist and album routes, which forward to the music pages. */
 const val LOCAL_ARTIST_ROUTE = "localArtist?key={key}"
 const val LOCAL_ALBUM_ROUTE = "localAlbum?key={key}"
 const val LOCAL_ARTIST_KEY = "localArtist"
 const val LOCAL_ALBUM_KEY = "localAlbum"
 
-/** Opens an artist page; the key comes from [io.github.aedev.flow.data.localmedia.LocalArtist]. */
-fun localArtistRoute(key: String): String = "localArtist?key=${android.net.Uri.encode(key)}"
+/**
+ * Opens a device artist on the music artist page; the key comes from
+ * [io.github.aedev.flow.data.localmedia.LocalArtist].
+ */
+fun localArtistRoute(key: String): String = "artist/${android.net.Uri.encode(SourcePage.DeviceArtist(key).id)}"
 
-/** Opens an album page; the key comes from [io.github.aedev.flow.data.localmedia.LocalAlbum]. */
-fun localAlbumRoute(key: String): String = "localAlbum?key=${android.net.Uri.encode(key)}"
+/**
+ * Opens a device album on the music album page; the key comes from
+ * [io.github.aedev.flow.data.localmedia.LocalAlbum].
+ */
+fun localAlbumRoute(key: String): String = "musicPlaylist/${android.net.Uri.encode(SourcePage.DeviceAlbum(key).id)}"
 
 /**
  * A root destination of the app's primary navigation.

@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import io.github.aedev.flow.R
@@ -73,3 +74,11 @@ internal fun MusicTrack.videoSubtitle(): String {
     val viewsText = if (views > 0) formatViewCount(views) else null
     return if (viewsText != null) stringResource(R.string.artist_views_template, artist, viewsText) else artist
 }
+
+/** Fork: the shelf names a page from another source uses in place of YouTube Music's; null keeps YouTube's. */
+@Immutable
+internal data class ArtistShelfTitles(
+    val songs: String? = null,
+    val singles: String? = null,
+    val featuredOn: String? = null,
+)

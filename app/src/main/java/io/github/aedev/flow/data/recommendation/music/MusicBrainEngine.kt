@@ -393,6 +393,13 @@ class MusicBrainEngine
             }
         }
 
+        /** Fork: what Flow remembers of each of [tracks] and its artists, for the radio's notes. No network. */
+        internal suspend fun radioMemory(tracks: List<MusicTrack>): Map<String, RadioSongMemory> {
+            if (tracks.isEmpty()) return emptyMap()
+            ensureInitialized()
+            return mutex.withLock { MusicRadioMemory.read(brain, ledger, tracks, java.time.ZoneId.systemDefault()) }
+        }
+
         /**
          * Highest-affinity artists with routable browseIds — the seeds for artist
          * and fans-also-like lanes. Blocked artists never surface.

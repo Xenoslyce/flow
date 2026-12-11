@@ -4,6 +4,8 @@ import io.github.aedev.flow.data.local.entity.PlaylistEntity
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.PlaylistDetails
+import io.github.aedev.flow.data.music.pages.SourceCollectionLabel
+import io.github.aedev.flow.data.music.pages.SourcePageOrigin
 
 /** What kind of collection a page shows, which decides what it can do. */
 enum class MusicCollectionKind {
@@ -26,6 +28,8 @@ data class MusicCollectionUiState(
     val moreFailed: Boolean = false,
     val isSaved: Boolean = false,
     val isDeleted: Boolean = false,
+    /** Fork: set when the page is a device, SoundCloud or Bandcamp album or playlist. */
+    val source: SourceCollection? = null,
 ) {
     val isOwn: Boolean get() = kind == MusicCollectionKind.OWN
 
@@ -39,8 +43,19 @@ data class MusicCollectionUiState(
 
     val canExport: Boolean get() = kind == MusicCollectionKind.OWN || kind == MusicCollectionKind.SAVED || kind == MusicCollectionKind.LIKED
 
-    val showsSuggestions: Boolean get() = kind != null && kind != MusicCollectionKind.ALBUM && kind != MusicCollectionKind.DAILY_MIX
+    val showsSuggestions: Boolean get() =
+        kind != null && source == null && kind != MusicCollectionKind.ALBUM && kind != MusicCollectionKind.DAILY_MIX
+
+    /** Only YouTube's songs download; a source page's are files already or play from their site. */
+    val canDownload: Boolean get() = source == null
 }
+
+/** Where a source page's collection comes from, the link Share sends, and what its header calls it. */
+data class SourceCollection(
+    val origin: SourcePageOrigin,
+    val pageUrl: String,
+    val label: SourceCollectionLabel?,
+)
 
 internal fun remoteKind(id: String): MusicCollectionKind =
     if (id.startsWith("MPREb_") || id.startsWith("FEmusic_library_privately_owned_release_")) {

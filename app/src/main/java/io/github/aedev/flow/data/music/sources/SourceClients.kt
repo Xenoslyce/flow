@@ -65,6 +65,8 @@ internal fun OkHttpClient.redirectTarget(
         }
         if (response.code == 401 || response.code == 403) throw SourceRefusedException("${response.code} from ${request.url.host}")
         if (!response.isSuccessful) throw IOException("${response.code} from ${request.url.host}")
+        // Fork: a check page is no song, and the player would only fail to read it.
+        if (response.body.contentType()?.subtype == "html") throw IOException("${request.url.host} sent a web page, not the song")
         return url
     }
 }
@@ -180,6 +182,17 @@ class SoundCloudClient
                 val stream =
                     SoundCloudJson.streamUrl(http.fetch(url.toString())) ?: throw IOException("SoundCloud gave no stream for $trackId")
                 SourceStream(stream, pick.isHls)
+            }
+
+        /** One api-v2 answer at [path] with [query], for the artist and set pages. */
+        internal suspend fun read(
+            path: String,
+            query: Map<String, String> = emptyMap(),
+        ): String =
+            withClientId { id ->
+                val url = "$API/$path".toHttpUrl().newBuilder()
+                query.forEach { (key, value) -> url.addQueryParameter(key, value) }
+                http.fetch(url.addQueryParameter("client_id", id).build().toString())
             }
 
         private suspend fun <T> withClientId(block: (String) -> T): T =
@@ -355,6 +368,12 @@ class BandcampClient
                 year = song.year ?: read.year,
             )
         }
+
+        /** One app API answer, posted when [body] is given, for the artist and release pages. */
+        internal suspend fun api(
+            url: String,
+            body: String? = null,
+        ): String = withContext(Dispatchers.IO) { http.fetch(url, postJson = body) }
 
         private fun remember(songs: List<SourceSong>): List<SourceSong> {
             songs.forEach { song ->

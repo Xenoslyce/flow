@@ -3,11 +3,8 @@ package io.github.aedev.flow.ui.screens.music
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.aedev.flow.data.localmedia.DeviceMusic
 import io.github.aedev.flow.data.localmedia.LocalAlbum
-import io.github.aedev.flow.data.localmedia.LocalMediaPreferences
-import io.github.aedev.flow.data.localmedia.LocalMediaRepository
-import io.github.aedev.flow.data.localmedia.LocalMusicLibrary
-import io.github.aedev.flow.data.localmedia.hiddenReason
 import io.github.aedev.flow.data.music.identity.SongIdentity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,25 +20,20 @@ private const val SHARING_TIMEOUT_MS = 5_000L
 /**
  * The device library's copies of one streaming album: albums whose title matches, its edition left
  * aside ("Deluxe", "Expanded"), and whose artist is the streaming album's. Follows the library as it
- * changes; nothing is read until an album is asked about.
+ * changes; nothing is read until an album is asked about. Flow's own downloads are the album's
+ * YouTube songs, not a copy.
  */
 @HiltViewModel
 class DeviceAlbumCopiesViewModel
     @Inject
     constructor(
-        localRepository: LocalMediaRepository,
-        localPreferences: LocalMediaPreferences,
+        deviceMusic: DeviceMusic,
     ) : ViewModel() {
         private val asked = MutableStateFlow<Pair<String, String>?>(null)
 
         val copies: StateFlow<List<LocalAlbum>> =
-            combine(localRepository.library, localPreferences.settings, asked) { library, settings, album ->
+            combine(deviceMusic.library, asked) { music, album ->
                 if (album == null) return@combine emptyList()
-                val music =
-                    LocalMusicLibrary.fromItems(
-                        library.music.filter { it.hiddenReason(settings) == null },
-                        settings.pinnedArtistNames,
-                    )
                 deviceCopies(music.albums, album.first, album.second)
             }.flowOn(Dispatchers.Default)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SHARING_TIMEOUT_MS), emptyList())

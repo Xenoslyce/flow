@@ -457,7 +457,7 @@ internal object PlaybackIndex {
         SettingEntry(
             key = "playback.music_replaygain",
             title = R.string.replaygain_title,
-            summary = R.string.replaygain_desc,
+            summary = R.string.replaygain_desc_measured,
             section = R.string.settings_section_music,
             destination = page,
         )

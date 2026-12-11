@@ -1,0 +1,129 @@
+package io.github.aedev.flow.data.recommendation.music
+
+import io.github.aedev.flow.data.music.identity.SongIdentity
+import io.github.aedev.flow.data.music.model.MusicTrack
+import java.time.YearMonth
+import java.time.ZoneId
+
+/**
+ * Fork: what Flow remembers of one radio song and its artists, for the note beside the radio's
+ * reason. Plays count the song from any source, so a SoundCloud copy of a song played on YouTube
+ * Music is not new to the listener.
+ */
+data class RadioSongMemory(
+    /** Counted plays: the monthly ledger's, or the newest-plays ring's when it holds more. */
+    val plays: Int = 0,
+    /** The newest play Flow can date, 0 when none: the ring's own time, else the end of the newest month with a play. */
+    val lastPlayedAt: Long = 0L,
+    /** Whether Flow remembers plays, or a like, of any artist the song credits. */
+    val knownArtist: Boolean = false,
+    /** Whether the listener likes any artist the song credits. */
+    val likedArtist: Boolean = false,
+)
+
+/** Reads [RadioSongMemory] off the brain and the monthly ledger. Pure: called under the engine mutex. */
+internal object MusicRadioMemory {
+    fun read(
+        brain: MusicBrain,
+        ledger: MusicStatsLedger,
+        tracks: List<MusicTrack>,
+        zone: ZoneId,
+    ): Map<String, RadioSongMemory> {
+        if (tracks.isEmpty()) return emptyMap()
+        val history = History.of(ledger)
+        val artists = artistsKnown(brain, ledger)
+        return tracks.associate { it.videoId to song(it, brain, history, artists, zone) }
+    }
+
+    private fun song(
+        track: MusicTrack,
+        brain: MusicBrain,
+        history: History,
+        artists: Map<String, Boolean>,
+        zone: ZoneId,
+    ): RadioSongMemory {
+        val ids = HashSet<String>().apply { add(track.videoId) }
+        for ((title, artist) in SongIdentity.readings(track.title, track.artist)) {
+            history.idsBySong[SongIdentity.titleKey(title, artist)]
+                ?.filterTo(ids) { SongIdentity.sameArtist(history.artistOf[it].orEmpty(), artist) }
+        }
+        val stamps = ids.flatMap { brain.trackPlays[it].orEmpty() }
+        val ledgerPlays = ids.sumOf { history.plays[it] ?: 0 }
+        val lastMonth = ids.mapNotNull { history.lastMonth[it] }.maxOrNull()
+        val monthEnd = lastMonth?.let { monthEnd(it, zone) } ?: 0L
+        val credits =
+            buildSet {
+                addAll(SongIdentity.credits(track.artist))
+                track.artists.forEach { addAll(SongIdentity.credits(it.name)) }
+            }
+        return RadioSongMemory(
+            plays = maxOf(ledgerPlays, stamps.size),
+            lastPlayedAt = maxOf(stamps.maxOrNull() ?: 0L, monthEnd),
+            knownArtist = credits.any { it in artists },
+            likedArtist = credits.any { artists[it] == true },
+        )
+    }
+
+    /** Every artist Flow remembers by [SongIdentity.nameKey], true for the ones the listener likes. */
+    private fun artistsKnown(
+        brain: MusicBrain,
+        ledger: MusicStatsLedger,
+    ): Map<String, Boolean> {
+        val known = HashMap<String, Boolean>()
+        for ((key, affinity) in brain.artistAffinity) {
+            if (affinity.plays <= 0 && !affinity.liked) continue
+            val name = SongIdentity.nameKey(affinity.display.ifBlank { key })
+            if (name.isNotEmpty()) known[name] = known[name] == true || affinity.liked
+        }
+        for (month in ledger.months.values) {
+            for ((key, plays) in month.artistPlays) {
+                if (plays <= 0) continue
+                val name = SongIdentity.nameKey(month.artistNames[key].orEmpty().ifBlank { key })
+                if (name.isNotEmpty()) known.putIfAbsent(name, false)
+            }
+        }
+        return known
+    }
+
+    /** The start of the month after [monthKey]: a play that month was no later than this. */
+    private fun monthEnd(
+        monthKey: String,
+        zone: ZoneId,
+    ): Long =
+        runCatching {
+            YearMonth
+                .parse(monthKey)
+                .plusMonths(1)
+                .atDay(1)
+                .atStartOfDay(zone)
+                .toInstant()
+                .toEpochMilli()
+        }.getOrDefault(0L)
+
+    /** The ledger's plays, folded by song: every id filed under a song key, with its credit and newest month. */
+    private class History(
+        val idsBySong: Map<String, Set<String>>,
+        val artistOf: Map<String, String>,
+        val plays: Map<String, Int>,
+        val lastMonth: Map<String, String>,
+    ) {
+        companion object {
+            fun of(ledger: MusicStatsLedger): History {
+                val idsBySong = HashMap<String, MutableSet<String>>()
+                val artistOf = HashMap<String, String>()
+                val plays = HashMap<String, Int>()
+                val lastMonth = HashMap<String, String>()
+                for ((month, listening) in ledger.months) {
+                    for ((id, count) in listening.trackPlays) {
+                        if (count <= 0) continue
+                        plays.merge(id, count, Int::plus)
+                        if (lastMonth[id].orEmpty() < month) lastMonth[id] = month
+                        listening.trackSongs[id]?.takeIf(String::isNotEmpty)?.let { idsBySong.getOrPut(it) { HashSet(2) }.add(id) }
+                        listening.trackArtists[id]?.let { artistOf[id] = it }
+                    }
+                }
+                return History(idsBySong, artistOf, plays, lastMonth)
+            }
+        }
+    }
+}

@@ -175,7 +175,7 @@ fun localMatchRank(
 }
 
 /** The normalized query used by [localMatchRank] and [searchLocalMusic]. */
-fun normalizeLocalQuery(query: String): String = query.foldForSearch().trim()
+fun normalizeLocalQuery(query: String): String = query.localSearchFold()
 
 /**
  * Every searchable field of a library, folded once when the library is built instead of on each
@@ -337,7 +337,14 @@ internal fun localFoldedRank(
     return RANK_SUBSTRING
 }
 
-private fun foldSearchField(text: String): String = text.foldForSearch().trim()
+private fun foldSearchField(text: String): String = text.localSearchFold()
+
+/**
+ * [foldForSearch], with a stylized dollar sign read as the s it stands for, on both the query and
+ * the fields, so "asap" finds "A$AP Rocky" and "kesha" finds "Ke$ha". Search only: song and
+ * artist keys keep [foldForSearch] as it is.
+ */
+private fun String.localSearchFold(): String = foldForSearch().replace('$', 's').trim()
 
 private fun Char.isSearchSeparator(): Boolean = isWhitespace() || this in SEARCH_SEPARATORS
 

@@ -26,7 +26,7 @@ internal class MusicPlayStart(
         /** Podcast episodes from a feed carry their audio file's own address, which plays as is. */
         fun directAudioUris(queue: List<MusicTrack>): Map<String, Uri> =
             queue
-                .filter { PodcastAudio.isFeedAudio(it.sourceUrl) }
+                .filter(PodcastAudio::isFeedEpisode)
                 .associate { it.videoId to Uri.parse(it.sourceUrl.trim()) }
     }
 

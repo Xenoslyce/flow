@@ -271,7 +271,7 @@ class Scrobbler
 
         // A podcast episode from a feed is never a song (Last.fm cleanup rules).
         private fun ScrobbleSettings.accepts(track: MusicTrack) =
-            !PodcastAudio.isFeedAudio(track.sourceUrl) && (scrobbleLocal || !LocalMediaIds.isLocal(track.videoId))
+            !PodcastAudio.isFeedEpisode(track) && (scrobbleLocal || !LocalMediaIds.isLocal(track.videoId))
 
         private companion object {
             const val TAG = "Scrobbler"

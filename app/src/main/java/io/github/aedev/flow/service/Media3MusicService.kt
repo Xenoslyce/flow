@@ -43,6 +43,7 @@ import com.google.common.util.concurrent.SettableFuture
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.aedev.flow.MainActivity
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.audio.FileLoudness
 import io.github.aedev.flow.data.audio.ReplayGainStore
 import io.github.aedev.flow.data.audio.eq.EqualizerRepository
 import io.github.aedev.flow.data.download.DownloadUtil
@@ -82,6 +83,7 @@ import io.github.aedev.flow.player.audio.HiResRenderersFactory
 import io.github.aedev.flow.player.audio.LocalReplayGain
 import io.github.aedev.flow.player.audio.LoudnessGain
 import io.github.aedev.flow.player.audio.MusicAudioProcessorChain
+import io.github.aedev.flow.player.audio.ReplayGain
 import io.github.aedev.flow.player.audio.eq.EqualizerAudioProcessor
 import io.github.aedev.flow.player.audio.shouldHandleAudioFocus
 import io.github.aedev.flow.player.crossfade.CrossfadePolicy
@@ -100,6 +102,7 @@ import io.github.aedev.flow.player.musicvideo.MusicMediaSourceFactory
 import io.github.aedev.flow.player.musicvideo.MusicVideoFormats
 import io.github.aedev.flow.player.musicvideo.MusicVideoSwitch
 import io.github.aedev.flow.player.radio.MusicRadioSession
+import io.github.aedev.flow.player.radio.RadioLeaning
 import io.github.aedev.flow.player.radio.YouTubeRadioFeed
 import io.github.aedev.flow.player.refreshSessionArtwork
 import io.github.aedev.flow.player.reorderAround
@@ -331,6 +334,9 @@ class Media3MusicService : MediaLibraryService() {
     private val localReplayGain = LocalReplayGain()
 
     @Inject
+    lateinit var fileLoudness: FileLoudness
+
+    @Inject
     lateinit var videoSwitch: MusicVideoSwitch
 
     @Inject
@@ -490,10 +496,38 @@ class Media3MusicService : MediaLibraryService() {
                 if (player.currentMediaItem?.mediaId == mediaId) applyLoudnessGain()
             }
         }
-        // A local tagged file's ReplayGain takes precedence over the cached loudness of a stream.
-        val localGainDb =
-            if (loudnessNormalizationEnabled) localReplayGain.localFileGainDb(player, replayGain.settings.value) else null
-        if (localGainDb != null) setLoudnessGain(localGainDb, maxGainDb)
+        applyFileLevel()
+    }
+
+    private var fileLevelLookupFor: String? = null
+
+    /**
+     * Fork: a file on this device plays at its own tags' level, or by Flow's measure of it when it has
+     * none, lifted when quiet so it sits with streamed songs. A file is measured the first time it plays.
+     */
+    private fun applyFileLevel() {
+        val mediaId = player.currentMediaItem?.mediaId?.takeIf { loudnessNormalizationEnabled && LocalMediaIds.isLocal(it) } ?: return
+        val measured = fileLoudness.knownLkfs(mediaId)
+        localReplayGain
+            .localFileGainDb(
+                player,
+                replayGain.settings.value,
+                measured,
+            )?.let { setLoudnessGain(it, ReplayGain.FILE_MAX_LIFT_DB) }
+        if (measured != null || mediaId == fileLevelLookupFor || !localReplayGain.needsMeasuring(player)) return
+        fileLevelLookupFor = mediaId
+        lifecycleScope.launch {
+            fileLoudness.measure(mediaId) ?: return@launch
+            if (player.currentMediaItem?.mediaId == mediaId) applyLoudnessGain()
+        }
+    }
+
+    /** Fork: the next song, when it is a file, is measured while this one plays. */
+    private fun measureNextFile() {
+        if (!loudnessNormalizationEnabled) return
+        val next = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET } ?: return
+        val mediaId = player.getMediaItemAt(next).mediaId.takeIf(LocalMediaIds::isLocal) ?: return
+        if (fileLoudness.knownLkfs(mediaId) == null) lifecycleScope.launch { fileLoudness.measure(mediaId) }
     }
 
     /**
@@ -770,6 +804,23 @@ class Media3MusicService : MediaLibraryService() {
                     if (shuffleModeEnabled && !applyingSavedShuffle && !appConnected) shuffleFromCurrentItem()
                 }
 
+                override fun onPositionDiscontinuity(
+                    oldPosition: Player.PositionInfo,
+                    newPosition: Player.PositionInfo,
+                    reason: Int,
+                ) {
+                    // Fork: playing a song again leans the radio toward it. A recovery restarts a song on an idle, failed player.
+                    if (reason != Player.DISCONTINUITY_REASON_SEEK || player.playbackState == Player.STATE_IDLE) return
+                    val replayed =
+                        RadioLeaning.isReplay(
+                            oldPosition.mediaItemIndex,
+                            oldPosition.positionMs,
+                            newPosition.mediaItemIndex,
+                            newPosition.positionMs,
+                        )
+                    if (replayed) newPosition.mediaItem?.mediaId?.let(radio::onReplay)
+                }
+
                 override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
                     applyLoudnessGain()
                 }
@@ -800,6 +851,7 @@ class Media3MusicService : MediaLibraryService() {
                         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) failureStreak.reset()
                     }
                     applyLoudnessGain()
+                    measureNextFile()
                     mediaItem?.mediaId?.let(::leaveFailedSongFor)
 
                     mediaItem?.let { item ->

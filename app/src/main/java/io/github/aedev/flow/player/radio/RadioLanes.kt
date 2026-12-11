@@ -1,9 +1,11 @@
 package io.github.aedev.flow.player.radio
 
 import android.util.Log
+import io.github.aedev.flow.data.localmedia.FlowDownloadFiles
 import io.github.aedev.flow.data.localmedia.LocalMediaPreferences
 import io.github.aedev.flow.data.localmedia.LocalMediaRepository
 import io.github.aedev.flow.data.localmedia.hiddenReason
+import io.github.aedev.flow.data.music.DownloadManager
 import io.github.aedev.flow.data.music.identity.SongIdentity
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.toMusicTrack
@@ -25,13 +27,14 @@ import javax.inject.Singleton
 /**
  * Each source's own "what comes next" for a song, as radio picks with the reason attached:
  * - YouTube videos: the up next list beside the song's video, songs only
- * - your files: [FileRadio]
+ * - your files: [FileRadio], with Flow's own downloads among them picked as the songs they are
  * - SoundCloud: its related tracks for the same song on SoundCloud
  * - Bandcamp: its "you may also like" for the same release on Bandcamp
  * - your listening: [WildRadio] over what Flow remembers of your plays, covers coloured by [CoverColours]
  *
- * When SoundCloud or Bandcamp has no copy of the song, a search for its artist stands in. A lane
- * that fails or takes too long gives nothing, and the others carry the radio.
+ * When SoundCloud or Bandcamp has no copy of the song, a search for its artist stands in. Their
+ * finds play the same song from your files or YouTube Music where either has it ([RadioCopies]). A
+ * lane that fails or takes too long gives nothing, and the others carry the radio.
  * YouTube Music's own radio is [YouTubeRadioFeed].
  */
 @Singleton
@@ -45,23 +48,29 @@ class RadioLanes
         private val bandcamp: BandcampClient,
         private val brain: MusicBrainEngine,
         private val covers: CoverColours,
+        private val downloads: DownloadManager,
+        private val copies: RadioCopies,
     ) {
         suspend fun fetch(
             lane: RadioLane,
             seed: MusicTrack,
             youTubeSeedId: String?,
             limit: Int,
-        ): List<RadioPick> =
-            guarded(lane) {
-                when (lane) {
-                    RadioLane.YOUTUBE_MUSIC -> emptyList()
-                    RadioLane.YOUTUBE_VIDEO -> youTubeVideos(seed, youTubeSeedId, limit)
-                    RadioLane.FILES -> files(seed, limit)
-                    RadioLane.SOUNDCLOUD -> soundCloud(seed, limit)
-                    RadioLane.BANDCAMP -> bandcamp(seed, limit)
-                    RadioLane.LISTENING -> listening(seed, limit)
+        ): List<RadioPick> {
+            val picks =
+                guarded(lane) {
+                    when (lane) {
+                        RadioLane.YOUTUBE_MUSIC -> emptyList()
+                        RadioLane.YOUTUBE_VIDEO -> youTubeVideos(seed, youTubeSeedId, limit)
+                        RadioLane.FILES -> files(seed, limit)
+                        RadioLane.SOUNDCLOUD -> soundCloud(seed, limit)
+                        RadioLane.BANDCAMP -> bandcamp(seed, limit)
+                        RadioLane.LISTENING -> listening(seed, limit)
+                    }
                 }
-            }
+            // Fork: a SoundCloud or Bandcamp find plays your file of the song, else YouTube Music's, where either has it.
+            return if (lane == RadioLane.SOUNDCLOUD || lane == RadioLane.BANDCAMP) copies.better(picks) else picks
+        }
 
         private suspend fun youTubeVideos(
             seed: MusicTrack,
@@ -92,7 +101,8 @@ class RadioLanes
                     .first()
                     .music
                     .filter { it.hiddenReason(settings) == null }
-            return FileRadio.around(seed, music, limit)
+            val flowFiles = FlowDownloadFiles(withTimeoutOrNull(DOWNLOADS_WAIT_MS) { downloads.downloadedTracks.first() }.orEmpty())
+            return FileRadio.around(seed, music, limit) { file -> flowFiles.downloadOf(file)?.track }
         }
 
         private suspend fun soundCloud(
@@ -186,6 +196,7 @@ class RadioLanes
             const val TAG = "RadioLanes"
             const val LANE_TIMEOUT_MS = 12_000L
             const val TWIN_SEARCH = 10
+            const val DOWNLOADS_WAIT_MS = 3_000L
 
             /** How many remembered songs your listening chooses from. */
             const val WILD_POOL = 400

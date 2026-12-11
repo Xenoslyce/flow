@@ -14,6 +14,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.data.contentfilter.aislist.AiVerdict
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.pages.SourcePage
 import io.github.aedev.flow.ui.components.music.sheet.LocalMusicMenus
 import io.github.aedev.flow.ui.components.shared.quickactions.sharedQuickActionsViewModel
 
@@ -30,10 +31,57 @@ internal fun ArtistRoute(
     onStartRadio: (MusicTrack) -> Unit,
     musicViewModel: MusicViewModel = sharedMusicViewModel(),
     downloads: ArtistDownloadsViewModel = hiltViewModel(),
-    // Fork: the artist's device albums open these; null plays a device album in place.
+    // Fork: the artist's device albums open these; null opens them on the artist and album pages.
     onOpenDeviceAlbum: ((String) -> Unit)? = null,
     onOpenDeviceArtist: ((String) -> Unit)? = null,
     otherSources: ArtistSourcesViewModel = hiltViewModel(),
+) {
+    // Fork: a device, SoundCloud or Bandcamp artist opens on the same page, read from its own source.
+    val sourcePage = remember(channelId) { SourcePage.parse(channelId) }
+    if (sourcePage != null) {
+        SourceArtistRoute(
+            page = sourcePage,
+            onBackClick = onBackClick,
+            onTrackClick = onTrackClick,
+            onOpenCollection = onAlbumClick,
+            onArtistClick = onArtistClick,
+            onStartRadio = onStartRadio,
+            otherSources = otherSources,
+        )
+        return
+    }
+    YouTubeArtistRoute(
+        channelId,
+        onBackClick,
+        onTrackClick,
+        onAlbumClick,
+        onArtistClick,
+        onSeeAllClick,
+        onPlayWatchPlaylist,
+        onStartRadio,
+        musicViewModel,
+        downloads,
+        otherSources,
+        onOpenDeviceAlbum = onOpenDeviceAlbum ?: { key -> onAlbumClick(SourcePage.DeviceAlbum(key).id) },
+        onOpenDeviceArtist = onOpenDeviceArtist ?: { key -> onArtistClick(SourcePage.DeviceArtist(key).id) },
+    )
+}
+
+@Composable
+private fun YouTubeArtistRoute(
+    channelId: String,
+    onBackClick: () -> Unit,
+    onTrackClick: (MusicTrack, List<MusicTrack>) -> Unit,
+    onAlbumClick: (String) -> Unit,
+    onArtistClick: (String) -> Unit,
+    onSeeAllClick: (browseId: String, params: String?) -> Unit,
+    onPlayWatchPlaylist: suspend (playlistId: String, params: String?) -> Boolean,
+    onStartRadio: (MusicTrack) -> Unit,
+    musicViewModel: MusicViewModel,
+    downloads: ArtistDownloadsViewModel,
+    otherSources: ArtistSourcesViewModel,
+    onOpenDeviceAlbum: (String) -> Unit,
+    onOpenDeviceArtist: (String) -> Unit,
 ) {
     val uiState by musicViewModel.uiState.collectAsStateWithLifecycle()
     val aiMatcher by musicViewModel.aiMatcher.collectAsStateWithLifecycle()

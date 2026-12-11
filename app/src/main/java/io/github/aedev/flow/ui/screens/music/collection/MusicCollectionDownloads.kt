@@ -6,6 +6,7 @@ import io.github.aedev.flow.data.local.entity.DownloadCollectionKind
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.PlaylistDetails
 import io.github.aedev.flow.data.video.BackgroundDownloadQueuer
+import io.github.aedev.flow.data.video.DownloadBatch
 import io.github.aedev.flow.data.video.downloader.collection.CollectionSpec
 import io.github.aedev.flow.data.video.downloader.collection.DownloadedCollections
 import io.github.aedev.flow.data.video.downloader.collection.OfflineCollection
@@ -43,17 +44,7 @@ internal class MusicCollectionDownloads(
             queuer.batches.collect { batches ->
                 batches.values.filter { it.isFinished && it.collectionId.startsWith(collectionId) }.forEach { batch ->
                     queuer.clearBatch(batch.collectionId)
-                    send(
-                        if (batch.queued > 0) {
-                            CollectionMessage(
-                                pluralRes = R.plurals.songs_download_queued,
-                                count = batch.queued,
-                                args = listOf(batch.queued),
-                            )
-                        } else {
-                            CollectionMessage(stringRes = R.string.songs_download_nothing_new)
-                        },
-                    )
+                    send(finishedMessage(batch))
                 }
             }
         }
@@ -96,6 +87,34 @@ internal class MusicCollectionDownloads(
         const val SHARING_TIMEOUT_MS = 5_000L
     }
 }
+
+/** What a finished download of a page says, counting the device files and web songs it left out. */
+internal fun finishedMessage(batch: DownloadBatch): CollectionMessage =
+    when {
+        batch.queued > 0 && batch.leftOut > 0 -> {
+            CollectionMessage(
+                pluralRes = R.plurals.songs_download_queued_left_out,
+                count = batch.queued,
+                args = listOf(batch.queued, batch.leftOut),
+            )
+        }
+
+        batch.queued > 0 -> {
+            CollectionMessage(pluralRes = R.plurals.songs_download_queued, count = batch.queued, args = listOf(batch.queued))
+        }
+
+        batch.leftOut > 0 -> {
+            CollectionMessage(
+                pluralRes = R.plurals.songs_download_nothing_new_left_out,
+                count = batch.leftOut,
+                args = listOf(batch.leftOut),
+            )
+        }
+
+        else -> {
+            CollectionMessage(stringRes = R.string.songs_download_nothing_new)
+        }
+    }
 
 /** A downloaded album or playlist as the page shows it with no network. */
 internal fun OfflineCollection.toPlaylistDetails(): PlaylistDetails =

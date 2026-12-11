@@ -133,3 +133,44 @@ upstream files touched, the upstream PR and its status, and how to re-apply or d
 - **Re-apply or drop:** revert `1fb407fa4`; each part stands alone. If upstream changes how keys
   are made, the memos must key on whatever else the key reads (today: word and profile for the
   stemmer, key language and profile for title sets, keySpec being fixed per tokenizer).
+
+### 6. Fork features from omega, merged in on Dec 11 (second merge)
+
+- **Change:** omega from `09277bfa2` through `8389e68e7`, merged into ultra as one plain merge. It
+  is fork feature work, not a speed change: SoundCloud and Bandcamp songs play their stream,
+  source pages and full song menus for files, SoundCloud and Bandcamp, radio notes (new to you,
+  new artist, back again, on repeat, shared guest), radio's SoundCloud and Bandcamp picks played
+  from your own copy first, files levelled by Flow's own BS.1770 meter when they have no
+  ReplayGain tags, Download all leaving out files and web songs and saying how many, a fix for a
+  crash while downloading, and radio leaning toward songs you Play next, add or play again.
+- **Why:** Bandit's Dec 11 asks. Flow Ultra carries every fork feature.
+- **Merge:** three files met. `FileRadio` keeps ultra's per-batch credit and genre reading and
+  its per-group `take(limit)`, with omega's seed check (a Flow download of the seed counts as the
+  seed) and its picks that play the download's song. `RadioBlend` keeps ultra's shared
+  `Readings` with omega's rule that a pick already playing another copy ranks as that copy's
+  lane. `fork-sync.yml` keeps ultra's bench inputs beside omega's apk input.
+- **Gain:** none claimed. `FileRadio` and `RadioBlend` changed on both sides, so file radio and the
+  radio mix are measured again on the next bench run before any number is quoted for them.
+- **Upstream files** (under `app/src/main/java/io/github/aedev/flow/` unless named in full;
+  `git diff 09277bfa2 8389e68e7` on a file is the full record):
+  - Player and service: `player/EnhancedMusicPlayerManager.kt`, `player/MusicMediaItems.kt`,
+    `service/Media3MusicService.kt`, `data/recommendation/music/MusicBrainEngine.kt`,
+    `data/scrobble/Scrobbler.kt`.
+  - Downloads: `data/music/DownloadManager.kt`, `data/video/BackgroundDownloadQueuer.kt`.
+  - Shell: `ui/LocalMediaRoutes.kt`, `ui/MusicNavigation.kt`,
+    `ui/components/layout/navigation/FlowTab.kt`, `utils/ShareVideo.kt`.
+  - Music pages: `ui/screens/music/ArtistPage.kt`, `ArtistPageSections.kt`, `ArtistRoute.kt`,
+    `MusicCollectionActionsViewModel.kt`, `MusicPlayStart.kt`, `MusicPlayerTrackActions.kt`,
+    `MusicPlayerViewModel.kt`, and under `collection/`: `MusicCollectionActions.kt`,
+    `MusicCollectionDownloads.kt`, `MusicCollectionHeader.kt`, `MusicCollectionHeaderState.kt`,
+    `MusicCollectionScreen.kt`, `MusicCollectionUiState.kt`, `MusicCollectionViewModel.kt`.
+  - Sheets: `ui/components/music/detail/ArtistDetailComponents.kt`,
+    `ui/components/music/sheet/MusicCollectionQuickActionsSheet.kt`, `MusicQuickActionsSheet.kt`,
+    `SongShareAction.kt`.
+  - Settings: `ui/screens/settings/index/PlaybackIndex.kt`.
+  - `app/src/main/res/values/strings.xml` (fork strings appended at the end) and
+    `app/src/test/resources/profiles/store_inventory.tsv` (one row for the loudness book).
+- **Upstream PR:** none; these are the fork's own features.
+- **Re-apply or drop:** as entry 4: take omega again, or revert one omega commit on ultra to drop
+  its feature. Where `FileRadio` and `RadioBlend` meet upstream or omega again, keep both sides
+  as described under Merge.

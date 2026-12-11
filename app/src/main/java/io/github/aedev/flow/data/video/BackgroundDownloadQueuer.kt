@@ -4,6 +4,7 @@ import io.github.aedev.flow.data.local.entity.DownloadCollectionKind
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.toMusicTrack
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.video.downloader.collection.CollectionSpec
 import io.github.aedev.flow.data.video.downloader.collection.DownloadedCollections
 import io.github.aedev.flow.data.video.downloader.request.toDownloadRequest
@@ -20,13 +21,18 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** A "Download all" in progress: how many of [total] videos have been looked at so far. */
+/**
+ * A "Download all" in progress: how many of [total] videos have been looked at so far. [leftOut]
+ * counts what was never part of it: device files and SoundCloud or Bandcamp songs, which no
+ * download can fetch.
+ */
 data class DownloadBatch(
     val collectionId: String,
     val total: Int,
     val processed: Int = 0,
     val queued: Int = 0,
     val skipped: Int = 0,
+    val leftOut: Int = 0,
 ) {
     val isFinished: Boolean get() = processed >= total
 
@@ -67,13 +73,19 @@ class BackgroundDownloadQueuer
         fun queueAll(
             collectionId: String,
             videos: List<Video>,
-        ) = runBatch(collectionId, videos.distinctBy { it.id }) { queue(it) }
+        ) {
+            val (offYouTube, rest) = videos.distinctBy { it.id }.partition { MusicIds.isOffYouTube(it.id) }
+            runBatch(collectionId, rest, leftOut = offYouTube.size) { queue(it) }
+        }
 
         /** [queueAll] for songs, which keep their album and artists in their tags. */
         fun queueSongs(
             collectionId: String,
             tracks: List<MusicTrack>,
-        ) = runBatch(collectionId, tracks.distinctBy { it.videoId }) { queueSong(it) }
+        ) {
+            val (offYouTube, rest) = tracks.distinctBy { it.videoId }.partition { MusicIds.isOffYouTube(it.videoId) }
+            runBatch(collectionId, rest, leftOut = offYouTube.size) { queueSong(it) }
+        }
 
         /**
          * Downloads a playlist as one item saved in its own folder. [complete] says [videos] is the
@@ -88,7 +100,8 @@ class BackgroundDownloadQueuer
         ) {
             val byId = videos.associateBy { it.id }
             val collectionId = collections.storedId(spec)
-            runCollection(spec, videos.map { it.id }, complete, picked) { id, _ ->
+            val (offYouTube, ids) = videos.map { it.id }.partition(MusicIds::isOffYouTube)
+            runCollection(spec, ids, complete, picked, leftOut = offYouTube.distinct().size) { id, _ ->
                 val video = byId.getValue(id)
                 if (video.isMusic) {
                     controller.enqueue(video.toMusicTrack().toDownloadRequest(collectionId = collectionId)).toQueueOutcome()
@@ -107,7 +120,9 @@ class BackgroundDownloadQueuer
             val byId = tracks.associateBy { it.videoId }
             val isAlbum = spec.kind == DownloadCollectionKind.MUSIC_ALBUM
             val collectionId = collections.storedId(spec)
-            runCollection(spec, tracks.map { it.videoId }, complete) { id, position ->
+            // Device files and SoundCloud or Bandcamp songs stay out of the folder: no download can fetch them.
+            val (offYouTube, ids) = tracks.map { it.videoId }.partition(MusicIds::isOffYouTube)
+            runCollection(spec, ids, complete, leftOut = offYouTube.distinct().size) { id, position ->
                 controller
                     .enqueue(
                         byId.getValue(id).toDownloadRequest(
@@ -125,13 +140,14 @@ class BackgroundDownloadQueuer
             ids: List<String>,
             complete: Boolean,
             picked: Set<String>? = null,
+            leftOut: Int = 0,
             work: suspend (id: String, position: Int) -> QueueOutcome,
         ) {
             if (_batches.value[spec.id]?.isFinished == false) return
             scope.launch {
                 val positions = ids.distinct().withIndex().associate { (index, id) -> id to index }
                 val toQueue = collections.prepare(spec, ids, complete, picked)
-                runBatch(spec.id, toQueue, allowEmpty = true) { id -> work(id, positions.getValue(id)) }
+                runBatch(spec.id, toQueue, allowEmpty = true, leftOut = leftOut) { id -> work(id, positions.getValue(id)) }
             }
         }
 
@@ -139,10 +155,12 @@ class BackgroundDownloadQueuer
             collectionId: String,
             items: List<T>,
             allowEmpty: Boolean = false,
+            leftOut: Int = 0,
             work: suspend (T) -> QueueOutcome,
         ) {
-            if (items.isEmpty() && !allowEmpty) return
-            val started = DownloadBatch(collectionId, total = items.size)
+            // A batch of only left-out songs still finishes, so the page can say why nothing was queued.
+            if (items.isEmpty() && !allowEmpty && leftOut == 0) return
+            val started = DownloadBatch(collectionId, total = items.size, leftOut = leftOut)
             var accepted = false
             _batches.update { batches ->
                 if (batches[collectionId]?.isFinished == false) {

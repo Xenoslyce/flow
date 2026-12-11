@@ -6226,4 +6226,37 @@
     <string name="local_open_on_youtube_music">Open on YouTube Music</string>
     <string name="local_album_more_by">More by %1$s</string>
     <string name="album_on_device_subtitle">Your files of this album</string>
+    <string name="radio_lane_downloads">Your downloads</string>
+    <string name="source_followers_template">%1$s followers</string>
+    <string name="source_uploads">Uploads</string>
+    <string name="source_kind_single">Single</string>
+    <string name="radio_note_shared_guest">%1$s is on both songs</string>
+    <string name="radio_note_back_again">A favourite you haven\'t played lately</string>
+    <plurals name="radio_note_on_repeat">
+        <item quantity="one">You\'ve played it once</item>
+        <item quantity="other">You\'ve played it %1$d times</item>
+    </plurals>
+    <string name="radio_note_new_from_liked">New to you, by an artist you like</string>
+    <string name="radio_note_new_to_you">New to you</string>
+    <string name="radio_note_new_artist">New artist for you</string>
+    <plurals name="songs_download_queued_left_out">
+        <item quantity="one">%1$d song queued for download. Left out %2$d that are your own files or from SoundCloud or Bandcamp</item>
+        <item quantity="other">%1$d songs queued for download. Left out %2$d that are your own files or from SoundCloud or Bandcamp</item>
+    </plurals>
+    <plurals name="songs_download_nothing_new_left_out">
+        <item quantity="one">Nothing new to download. %d song here is your own file or from SoundCloud or Bandcamp</item>
+        <item quantity="other">Nothing new to download. %d songs here are your own files or from SoundCloud or Bandcamp</item>
+    </plurals>
+    <string name="radio_copy_switch_desc">Swaps the copy that plays, keeping your place</string>
+    <string name="radio_play_soundcloud_copy">Play the SoundCloud version</string>
+    <string name="radio_play_bandcamp_copy">Play the Bandcamp version</string>
+    <string name="radio_play_file_copy">Play your file</string>
+    <string name="radio_play_download_copy">Play your download</string>
+    <string name="radio_play_video_copy">Play the YouTube video</string>
+    <string name="radio_play_youtube_music_copy">Play the YouTube Music version</string>
+    <string name="replaygain_desc_measured">Levels your own files to the loudness of streamed songs, by the ReplayGain tags they carry or, for a file with none, by Flow\'s own measure of it the first time it plays.</string>
+    <string name="replaygain_preamp_lift_desc">0 dB plays files a touch louder than streamed songs. A quiet file is lifted by up to %1$d dB.</string>
+    <string name="replaygain_untagged_unmeasured_desc">For a file with no ReplayGain tags, until Flow has measured it</string>
+    <string name="radio_why_you_added">%1$s: because you added %2$s</string>
+    <string name="radio_why_you_replayed">%1$s: because you played %2$s again</string>
 </resources>

@@ -2,9 +2,12 @@ package io.github.aedev.flow.ui.components.musicplayer.queue
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import io.github.aedev.flow.R
 import io.github.aedev.flow.player.radio.RadioLane
+import io.github.aedev.flow.player.radio.RadioLeanKind
+import io.github.aedev.flow.player.radio.RadioNote
 import io.github.aedev.flow.player.radio.RadioSignal
 import io.github.aedev.flow.player.radio.RadioWhy
 
@@ -14,18 +17,35 @@ import io.github.aedev.flow.player.radio.RadioWhy
  */
 @Composable
 internal fun radioWhyLabel(why: RadioWhy): String {
-    val lane = stringResource(why.lane.labelRes)
+    val lane = stringResource(if (why.fromDownload) R.string.radio_lane_downloads else why.lane.labelRes)
     val picked =
         when {
+            why.leanedOn != null && why.about.isNotBlank() -> stringResource(why.leanedOn.phrase, lane, why.about)
             why.signal == RadioSignal.STATION && why.about.isNotBlank() -> stringResource(R.string.radio_why_station_from, why.about)
             why.signal == RadioSignal.STATION -> stringResource(R.string.radio_why_station)
             why.signal == RadioSignal.THIS_HOUR -> stringResource(R.string.radio_why_this_hour, lane)
             why.about.isBlank() -> lane
             else -> stringResource(why.signal.phrase, lane, why.about)
         }
-    val copy = why.playedFrom ?: return picked
-    return stringResource(R.string.radio_why_with_copy, picked, stringResource(copy.copyLabel))
+    val copied = why.playedFrom?.let { stringResource(R.string.radio_why_with_copy, picked, stringResource(it.copyLabel)) } ?: picked
+    val note = why.note?.let { radioNoteText(it, why.noteAbout) }?.takeIf(String::isNotEmpty) ?: return copied
+    return stringResource(R.string.radio_why_with_copy, copied, note)
 }
+
+/** The note beside a radio song's reason: what Flow knows of the song or its artists. */
+@Composable
+private fun radioNoteText(
+    note: RadioNote,
+    about: String,
+): String =
+    when (note) {
+        RadioNote.SHARED_GUEST -> stringResource(R.string.radio_note_shared_guest, about)
+        RadioNote.BACK_AGAIN -> stringResource(R.string.radio_note_back_again)
+        RadioNote.ON_REPEAT -> about.toIntOrNull()?.let { pluralStringResource(R.plurals.radio_note_on_repeat, it, it) }.orEmpty()
+        RadioNote.NEW_FROM_LIKED -> stringResource(R.string.radio_note_new_from_liked)
+        RadioNote.NEW_TO_YOU -> stringResource(R.string.radio_note_new_to_you)
+        RadioNote.NEW_ARTIST -> stringResource(R.string.radio_note_new_artist)
+    }
 
 /** A radio source's name, as the queue's reasons and the radio dials show it. */
 @get:StringRes
@@ -50,6 +70,15 @@ private val RadioLane.copyLabel: Int
             RadioLane.SOUNDCLOUD -> R.string.radio_copy_soundcloud
             RadioLane.BANDCAMP -> R.string.radio_copy_bandcamp
             RadioLane.LISTENING -> R.string.radio_copy_listening
+        }
+
+/** Fork: the reason for a song that follows one the listener chose themself. */
+@get:StringRes
+private val RadioLeanKind.phrase: Int
+    get() =
+        when (this) {
+            RadioLeanKind.ADDED -> R.string.radio_why_you_added
+            RadioLeanKind.REPLAYED -> R.string.radio_why_you_replayed
         }
 
 @get:StringRes
