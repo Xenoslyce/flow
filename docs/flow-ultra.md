@@ -120,6 +120,16 @@ docs (AGENTS.md, README, name and icon) last, once the numbers and features are 
 Desktop (porting to the private flow-desktop repo) starts only after mobile is in good shape, and
 only when Bandit says so.
 
+## Bandit's addition (verbatim, 2026-12-11 07:20Z)
+
+> Also check upstream Flow engine tuning/etc and think if you can meaningfully improve it/tune/add
+> onto it for Flow Ultra
+
+What that means here: review upstream Flow's recommendation and music engines (their weights,
+decay, exploration and ranking settings) against the measured benchmarks and the research in
+`docs/radio.md`, and change only what a benchmark or a listening-history replay shows is better.
+Each change is recorded with its before and after numbers.
+
 ## Checkpoints that wait on Bandit
 
 - Each upstream PR is shown to Bandit before it is opened.
