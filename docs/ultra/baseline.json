@@ -1,0 +1,312 @@
+{
+ "apk.arm64-v8a.assets_bytes": {
+  "label": "APK arm64-v8a: assets",
+  "unit": "B",
+  "value": 185751
+ },
+ "apk.arm64-v8a.bytes": {
+  "label": "APK arm64-v8a",
+  "unit": "B",
+  "value": 20601467
+ },
+ "apk.arm64-v8a.code_dex_bytes": {
+  "label": "APK arm64-v8a: code (dex)",
+  "unit": "B",
+  "value": 12028757
+ },
+ "apk.arm64-v8a.dex_bytes": {
+  "label": "APK arm64-v8a: dex unpacked",
+  "unit": "B",
+  "value": 27354120
+ },
+ "apk.arm64-v8a.native_libraries_bytes": {
+  "label": "APK arm64-v8a: native libraries",
+  "unit": "B",
+  "value": 54488
+ },
+ "apk.arm64-v8a.other_bytes": {
+  "label": "APK arm64-v8a: other",
+  "unit": "B",
+  "value": 273811
+ },
+ "apk.arm64-v8a.resources_bytes": {
+  "label": "APK arm64-v8a: resources",
+  "unit": "B",
+  "value": 7896623
+ },
+ "apk.armeabi-v7a.assets_bytes": {
+  "label": "APK armeabi-v7a: assets",
+  "unit": "B",
+  "value": 185751
+ },
+ "apk.armeabi-v7a.bytes": {
+  "label": "APK armeabi-v7a",
+  "unit": "B",
+  "value": 20600039
+ },
+ "apk.armeabi-v7a.code_dex_bytes": {
+  "label": "APK armeabi-v7a: code (dex)",
+  "unit": "B",
+  "value": 12028757
+ },
+ "apk.armeabi-v7a.dex_bytes": {
+  "label": "APK armeabi-v7a: dex unpacked",
+  "unit": "B",
+  "value": 27354120
+ },
+ "apk.armeabi-v7a.native_libraries_bytes": {
+  "label": "APK armeabi-v7a: native libraries",
+  "unit": "B",
+  "value": 39548
+ },
+ "apk.armeabi-v7a.other_bytes": {
+  "label": "APK armeabi-v7a: other",
+  "unit": "B",
+  "value": 273811
+ },
+ "apk.armeabi-v7a.resources_bytes": {
+  "label": "APK armeabi-v7a: resources",
+  "unit": "B",
+  "value": 7896623
+ },
+ "apk.universal.assets_bytes": {
+  "label": "APK universal: assets",
+  "unit": "B",
+  "value": 185751
+ },
+ "apk.universal.bytes": {
+  "label": "APK universal",
+  "unit": "B",
+  "value": 20897420
+ },
+ "apk.universal.code_dex_bytes": {
+  "label": "APK universal: code (dex)",
+  "unit": "B",
+  "value": 12028757
+ },
+ "apk.universal.dex_bytes": {
+  "label": "APK universal: dex unpacked",
+  "unit": "B",
+  "value": 27354120
+ },
+ "apk.universal.native_libraries_bytes": {
+  "label": "APK universal: native libraries",
+  "unit": "B",
+  "value": 223240
+ },
+ "apk.universal.other_bytes": {
+  "label": "APK universal: other",
+  "unit": "B",
+  "value": 273811
+ },
+ "apk.universal.resources_bytes": {
+  "label": "APK universal: resources",
+  "unit": "B",
+  "value": 7896623
+ },
+ "apk.x86.assets_bytes": {
+  "label": "APK x86: assets",
+  "unit": "B",
+  "value": 185751
+ },
+ "apk.x86.bytes": {
+  "label": "APK x86",
+  "unit": "B",
+  "value": 20616743
+ },
+ "apk.x86.code_dex_bytes": {
+  "label": "APK x86: code (dex)",
+  "unit": "B",
+  "value": 12028757
+ },
+ "apk.x86.dex_bytes": {
+  "label": "APK x86: dex unpacked",
+  "unit": "B",
+  "value": 27354120
+ },
+ "apk.x86.native_libraries_bytes": {
+  "label": "APK x86: native libraries",
+  "unit": "B",
+  "value": 58548
+ },
+ "apk.x86.other_bytes": {
+  "label": "APK x86: other",
+  "unit": "B",
+  "value": 273811
+ },
+ "apk.x86.resources_bytes": {
+  "label": "APK x86: resources",
+  "unit": "B",
+  "value": 7896623
+ },
+ "apk.x86_64.assets_bytes": {
+  "label": "APK x86_64: assets",
+  "unit": "B",
+  "value": 185751
+ },
+ "apk.x86_64.bytes": {
+  "label": "APK x86_64",
+  "unit": "B",
+  "value": 20634239
+ },
+ "apk.x86_64.code_dex_bytes": {
+  "label": "APK x86_64: code (dex)",
+  "unit": "B",
+  "value": 12028757
+ },
+ "apk.x86_64.dex_bytes": {
+  "label": "APK x86_64: dex unpacked",
+  "unit": "B",
+  "value": 27354120
+ },
+ "apk.x86_64.native_libraries_bytes": {
+  "label": "APK x86_64: native libraries",
+  "unit": "B",
+  "value": 70656
+ },
+ "apk.x86_64.other_bytes": {
+  "label": "APK x86_64: other",
+  "unit": "B",
+  "value": 273811
+ },
+ "apk.x86_64.resources_bytes": {
+  "label": "APK x86_64: resources",
+  "unit": "B",
+  "value": 7896623
+ },
+ "device.StartupBenchmark.coldStartup.neuro.initFirstMs": {
+  "label": "StartupBenchmark.coldStartup neuro.initFirstMs (median)",
+  "unit": "ms",
+  "value": 44.6000775
+ },
+ "device.StartupBenchmark.coldStartup.timeToFullDisplayMs": {
+  "label": "StartupBenchmark.coldStartup timeToFullDisplayMs (median)",
+  "unit": "ms",
+  "value": 4033.9386510000004
+ },
+ "device.StartupBenchmark.coldStartup.timeToInitialDisplayMs": {
+  "label": "StartupBenchmark.coldStartup timeToInitialDisplayMs (median)",
+  "unit": "ms",
+  "value": 2971.445444
+ },
+ "device.StartupBenchmark.hotStartup.timeToInitialDisplayMs": {
+  "label": "StartupBenchmark.hotStartup timeToInitialDisplayMs (median)",
+  "unit": "ms",
+  "value": 402.5979835
+ },
+ "device.StartupBenchmark.warmStartup.timeToFullDisplayMs": {
+  "label": "StartupBenchmark.warmStartup timeToFullDisplayMs (median)",
+  "unit": "ms",
+  "value": 1018.4894644999999
+ },
+ "device.StartupBenchmark.warmStartup.timeToInitialDisplayMs": {
+  "label": "StartupBenchmark.warmStartup timeToInitialDisplayMs (median)",
+  "unit": "ms",
+  "value": 707.802264
+ },
+ "device.UltraMemoryBenchmark.coldStartToIdleHome.memoryHeapSizeLastKb": {
+  "label": "UltraMemoryBenchmark.coldStartToIdleHome memoryHeapSizeLastKb (median)",
+  "unit": "KiB",
+  "value": 13885.0
+ },
+ "device.UltraMemoryBenchmark.coldStartToIdleHome.memoryHeapSizeMaxKb": {
+  "label": "UltraMemoryBenchmark.coldStartToIdleHome memoryHeapSizeMaxKb (median)",
+  "unit": "KiB",
+  "value": 52671.0
+ },
+ "device.UltraMemoryBenchmark.coldStartToIdleHome.memoryRssAnonLastKb": {
+  "label": "UltraMemoryBenchmark.coldStartToIdleHome memoryRssAnonLastKb (median)",
+  "unit": "KiB",
+  "value": 127020.0
+ },
+ "device.UltraMemoryBenchmark.coldStartToIdleHome.memoryRssAnonMaxKb": {
+  "label": "UltraMemoryBenchmark.coldStartToIdleHome memoryRssAnonMaxKb (median)",
+  "unit": "KiB",
+  "value": 154728.0
+ },
+ "device.UltraMemoryBenchmark.coldStartToIdleHome.memoryRssFileLastKb": {
+  "label": "UltraMemoryBenchmark.coldStartToIdleHome memoryRssFileLastKb (median)",
+  "unit": "KiB",
+  "value": 182364.0
+ },
+ "device.UltraMemoryBenchmark.coldStartToIdleHome.memoryRssFileMaxKb": {
+  "label": "UltraMemoryBenchmark.coldStartToIdleHome memoryRssFileMaxKb (median)",
+  "unit": "KiB",
+  "value": 182364.0
+ },
+ "jvm.neuro-benchmark/rank-cost.median_ms": {
+  "label": "neuro-benchmark/rank-cost: median ms",
+  "unit": "",
+  "value": 38.1
+ },
+ "jvm.neuro-benchmark/rank-cost.median_ms_with_the_lane_floor": {
+  "label": "neuro-benchmark/rank-cost: median ms with the lane floor",
+  "unit": "",
+  "value": 47.4
+ },
+ "jvm.neuro-benchmark/rank-cost.p90_ms": {
+  "label": "neuro-benchmark/rank-cost: p90 ms",
+  "unit": "",
+  "value": 73.9
+ },
+ "jvm.ultra-benchmark/local-library-cost.build_library_ms": {
+  "label": "ultra-benchmark/local-library-cost: build library ms",
+  "unit": "",
+  "value": 266.99
+ },
+ "jvm.ultra-benchmark/local-library-cost.file_radio_around_a_song_ms": {
+  "label": "ultra-benchmark/local-library-cost: file radio around a song ms",
+  "unit": "",
+  "value": 199.17
+ },
+ "jvm.ultra-benchmark/local-library-cost.fold_for_search_ms": {
+  "label": "ultra-benchmark/local-library-cost: fold for search ms",
+  "unit": "",
+  "value": 65.16
+ },
+ "jvm.ultra-benchmark/local-library-cost.one_search_ms": {
+  "label": "ultra-benchmark/local-library-cost: one search ms",
+  "unit": "",
+  "value": 9.491
+ },
+ "jvm.ultra-benchmark/local-library-cost.slowest_search_ms": {
+  "label": "ultra-benchmark/local-library-cost: slowest search ms",
+  "unit": "",
+  "value": 71.613
+ },
+ "jvm.ultra-benchmark/radio-cost.grow_the_pool_us": {
+  "label": "ultra-benchmark/radio-cost: grow the pool us",
+  "unit": "",
+  "value": 59.8
+ },
+ "jvm.ultra-benchmark/radio-cost.mix_five_lanes_into_a_batch_us": {
+  "label": "ultra-benchmark/radio-cost: mix five lanes into a batch us",
+  "unit": "",
+  "value": 15688.4
+ },
+ "jvm.ultra-benchmark/radio-cost.next_batch_from_the_pool_us": {
+  "label": "ultra-benchmark/radio-cost: next batch from the pool us",
+  "unit": "",
+  "value": 36.4
+ },
+ "jvm.ultra-benchmark/radio-cost.song_key_first_time_us": {
+  "label": "ultra-benchmark/radio-cost: song key, first time us",
+  "unit": "",
+  "value": 5.917
+ },
+ "jvm.ultra-benchmark/radio-cost.station_row_read_us": {
+  "label": "ultra-benchmark/radio-cost: station row read us",
+  "unit": "",
+  "value": 607.9
+ },
+ "jvm.ultra-benchmark/radio-cost.station_row_write_us": {
+  "label": "ultra-benchmark/radio-cost: station row write us",
+  "unit": "",
+  "value": 314.1
+ },
+ "jvm.ultra-benchmark/radio-cost.station_take_batch_us": {
+  "label": "ultra-benchmark/radio-cost: station take batch us",
+  "unit": "",
+  "value": 38.4
+ }
+}

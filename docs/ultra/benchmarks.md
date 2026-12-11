@@ -74,3 +74,32 @@ waits on the network, so it is measured by hand on a phone, never on CI.
 
 The sections went in before any optimization touched those paths, and the baseline for them was
 measured on the commit before the first speedup with only the sections added (see Baseline).
+
+## Baseline
+
+The baseline is the `ultra-baseline` branch: the `flow-features-done` commit (`e385b1dc3`) with only
+the benchmarks and their trace sections added, and no speedup. It is never merged; it exists so
+any later commit can be measured against it.
+
+`docs/ultra/baseline.json` holds fork CI run 111 on `ultra-baseline` (`20f3ac271`), all three
+parts. Its JVM numbers came from another runner, so a bench run started with
+`BENCH_BASELINE_REF=ultra-baseline` (CI's `bench_baseline_ref`) measures the baseline's JVM
+benchmarks again on the same machine and uses those instead.
+
+| Measure | Baseline (run 111) |
+|---|---|
+| Cold start, first display / Home drawn | 2,971 ms / 4,034 ms |
+| Warm start, first display / Home drawn | 708 ms / 1,018 ms |
+| Hot start, first display | 403 ms |
+| Neuro engine's first start | 44.6 ms |
+| Heap at idle Home, settled / peak | 13,885 KiB / 52,671 KiB |
+| APK, universal | 20,407 KiB |
+| Rank, median (JVM) | 38.1 ms |
+| Library build, 10,000 songs (JVM) | 267 ms |
+| Fold for search, 10,000 songs (JVM) | 65.2 ms |
+| File radio around a song (JVM) | 199 ms |
+| Radio, mix five lanes into a batch (JVM) | 15,688 µs |
+
+Tap to audio and the library read are not in it yet: in run 111 the playback benchmark couldn't
+find a song to open and skipped itself. The fix (`f46564590`) is on `ultra-baseline` too
+(`0743205fb`), with no app code changed, and its numbers join the file once measured there.
