@@ -24,6 +24,34 @@ class FakeMusicGraphDao : MusicGraphDao {
 
     private fun isLinked(id: String) = edges.values.any { it.toId == id || it.fromId == id }
 
+    /** SQLite's LIKE with ESCAPE '\\': % and _ are wildcards, ASCII letters match either case. */
+    private fun like(pattern: String): Regex {
+        val out = StringBuilder()
+        var i = 0
+        while (i < pattern.length) {
+            val c = pattern[i]
+            when {
+                c == '\\' && i + 1 < pattern.length -> out.append(Regex.escape(pattern[++i].toString()))
+                c == '%' -> out.append(".*")
+                c == '_' -> out.append(".")
+                else -> out.append(Regex.escape(c.toString()))
+            }
+            i++
+        }
+        return Regex(out.toString(), setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    }
+
+    override suspend fun tracksLike(
+        titleLike: String,
+        creditLike: String,
+    ): List<MusicGraphTrackEntity> {
+        val title = like(titleLike)
+        val credit = like(creditLike)
+        return tracks.values
+            .filter { title.matches(it.title) && (credit.matches(it.artist) || credit.matches(it.title)) }
+            .take(100)
+    }
+
     override suspend fun upsertTracks(tracks: List<MusicGraphTrackEntity>) = tracks.forEach { this.tracks[it.videoId] = it }
 
     override suspend fun upsertArtists(artists: List<MusicGraphArtistEntity>) = artists.forEach { this.artists[it.browseId] = it }

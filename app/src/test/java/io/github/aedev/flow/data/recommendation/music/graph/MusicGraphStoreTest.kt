@@ -79,4 +79,35 @@ class MusicGraphStoreTest {
             dao.upsertTracks(listOf(dao.tracks.getValue("v0").copy(relatedCrawledAt = eightDaysAgo)))
             assertNull(store.relatedFor("v0"))
         }
+
+    @Test
+    fun `a song from another source finds its YouTube copy in the graph`() =
+        runBlocking {
+            fun song(
+                id: String,
+                title: String,
+                artist: String,
+                video: Boolean = false,
+            ) = MusicTrack(videoId = id, title = title, artist = artist, thumbnailUrl = "", duration = 200, isVideoSong = video)
+            val shelf =
+                PlaylistDetails(
+                    id = "PL1",
+                    title = "PL1",
+                    thumbnailUrl = "",
+                    author = "Curator",
+                    trackCount = 3,
+                    tracks =
+                        listOf(
+                            song("ytVideo", "Blinding Lights (Official Video)", "The Weeknd", video = true),
+                            song("ytSong", "Blinding Lights", "The Weeknd"),
+                            song("ytCover", "Blinding Lights", "Someone Else"),
+                        ),
+                )
+            store.recordPlaylist(shelf)
+
+            val upload = song("soundcloud_5", "The Weeknd - Blinding Lights", "night uploads")
+            assertEquals("ytSong", store.youTubeCopy(upload)?.videoId)
+            assertEquals("ytSong", store.youTubeCopy(song("local_9", "Blinding Lights", "The Weeknd"))?.videoId)
+            assertNull(store.youTubeCopy(song("local_10", "Save Your Tears", "The Weeknd")))
+        }
 }
