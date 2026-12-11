@@ -76,6 +76,7 @@ class BackupRulesTest {
             "flow_crash_prefs",
             "flow_storage_prefs",
             "music_queue",
+            "music_queue_spot",
             "video_queue",
             "now_playing_widget",
             "widget_content",

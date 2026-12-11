@@ -16,6 +16,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
@@ -73,10 +74,12 @@ class NowPlaying
                     ).collect { publish(force = it) }
                 }
                 while (true) {
+                    // Asleep until something plays here, so a paused or idle device never wakes for this.
+                    playing.first { it }
                     delay(REPEAT_MS)
                     // The players' state flows tell without touching a player, which only the main thread may.
-                    val playing = GlobalPlayerState.playerState.value.isPlaying || EnhancedMusicPlayerManager.playerState.value.isPlaying
-                    if (playing && PlaybackTarget.followed.value == null) {
+                    val anyPlaying = GlobalPlayerState.playerState.value.isPlaying || EnhancedMusicPlayerManager.playerState.value.isPlaying
+                    if (anyPlaying && PlaybackTarget.followed.value == null) {
                         publish(force = true)
                     }
                 }

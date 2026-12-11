@@ -33,6 +33,12 @@ private val Context.queueDataStore: DataStore<Preferences> by safePreferencesDat
     scope = StoreScope.PROFILE_PRIVATE,
 )
 
+/** Where the queue stands, kept apart so the many saves that only move it rewrite a few bytes, not the queue. */
+private val Context.queueSpotDataStore: DataStore<Preferences> by safePreferencesDataStore(
+    name = "music_queue_spot",
+    scope = StoreScope.PROFILE_PRIVATE,
+)
+
 class QueuePersistence private constructor(
     private val context: Context,
 ) {
@@ -48,6 +54,13 @@ class QueuePersistence private constructor(
         private val REPEAT_MODE_KEY = intPreferencesKey("repeat_mode")
         private val SAVED_AT_KEY = longPreferencesKey("saved_at")
         private val AUTOMIX_KEY = stringPreferencesKey("automix_json")
+
+        private val SPOT_INDEX_KEY = intPreferencesKey("index")
+        private val SPOT_POSITION_KEY = longPreferencesKey("position")
+        private val SPOT_TRACK_ID_KEY = stringPreferencesKey("track_id")
+
+        /** The [SAVED_AT_KEY] of the queue a spot belongs to; a spot for any other queue is ignored. */
+        private val SPOT_QUEUE_KEY = longPreferencesKey("queue_saved_at")
 
         @Volatile
         private var instance: QueuePersistence? = null
@@ -65,11 +78,12 @@ class QueuePersistence private constructor(
     private var saveJob: Job? = null
     private var lastSaveTime = 0L
     private var lastSaved: SavedState? = null
+    private var lastQueueSavedAt = 0L
     private val queueJson = JsonMemo()
     private val automixJson = JsonMemo()
 
-    /** What one save wrote; an identical save is skipped. */
-    private data class SavedState(
+    /** What one save wrote; an identical save is skipped and one that only moved writes [QueueWrite.SPOT]. */
+    internal data class SavedState(
         val queue: List<MusicTrack>,
         val index: Int,
         val position: Long,
@@ -152,8 +166,20 @@ class QueuePersistence private constructor(
 
         saveMutex.withLock {
             val saved = SavedState(queue, currentIndex, currentPosition, currentTrackId, shuffleEnabled, repeatMode, automix)
-            // Nothing moved since the last write: a pause right after a song change, say.
-            if (saved == lastSaved) return
+            when (queueWrite(lastSaved, saved)) {
+                QueueWrite.NOTHING -> {
+                    return
+                }
+
+                QueueWrite.SPOT -> {
+                    writeSpot(saved, lastQueueSavedAt)
+                    return
+                }
+
+                QueueWrite.ALL -> {
+                    Unit
+                }
+            }
             try {
                 val now = System.currentTimeMillis()
                 val queueJson = queueJson.of(queue)
@@ -168,13 +194,31 @@ class QueuePersistence private constructor(
                     prefs[SAVED_AT_KEY] = now
                     prefs[AUTOMIX_KEY] = automixJson
                 }
-                lastSaved = saved
+                lastQueueSavedAt = now
+                writeSpot(saved, now)
                 lastSaveTime = now
                 withContext(Dispatchers.IO) { resumable.markReadable() }
                 Log.d(TAG, "Queue saved: ${queue.size} tracks, index=$currentIndex, pos=$currentPosition, automix=${automix.size}")
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to save queue", e)
             }
+        }
+    }
+
+    private suspend fun writeSpot(
+        saved: SavedState,
+        queueSavedAt: Long,
+    ) {
+        try {
+            context.queueSpotDataStore.edit { prefs ->
+                prefs[SPOT_INDEX_KEY] = saved.index
+                prefs[SPOT_POSITION_KEY] = saved.position
+                prefs[SPOT_TRACK_ID_KEY] = saved.trackId ?: ""
+                prefs[SPOT_QUEUE_KEY] = queueSavedAt
+            }
+            lastSaved = saved
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to save the queue position", e)
         }
     }
 
@@ -206,15 +250,18 @@ class QueuePersistence private constructor(
                     emptyList()
                 }
 
+            val savedAt = prefs[SAVED_AT_KEY] ?: 0L
+            // The spot store holds the newer position, unless it was written for an older queue.
+            val spot = runCatching { context.queueSpotDataStore.data.first() }.getOrNull()?.takeIf { it[SPOT_QUEUE_KEY] == savedAt }
             val state =
                 QueueState(
                     queue = queue,
-                    currentIndex = prefs[CURRENT_INDEX_KEY] ?: 0,
-                    currentPosition = prefs[CURRENT_POSITION_KEY] ?: 0L,
-                    currentTrackId = prefs[CURRENT_TRACK_ID_KEY]?.takeIf { it.isNotBlank() },
+                    currentIndex = spot?.get(SPOT_INDEX_KEY) ?: prefs[CURRENT_INDEX_KEY] ?: 0,
+                    currentPosition = spot?.get(SPOT_POSITION_KEY) ?: prefs[CURRENT_POSITION_KEY] ?: 0L,
+                    currentTrackId = (spot?.get(SPOT_TRACK_ID_KEY) ?: prefs[CURRENT_TRACK_ID_KEY])?.takeIf { it.isNotBlank() },
                     shuffleEnabled = prefs[SHUFFLE_ENABLED_KEY]?.toBooleanStrictOrNull() ?: false,
                     repeatMode = prefs[REPEAT_MODE_KEY] ?: 0,
-                    savedAt = prefs[SAVED_AT_KEY] ?: 0L,
+                    savedAt = savedAt,
                     automix = automix,
                 )
 
@@ -229,3 +276,26 @@ class QueuePersistence private constructor(
     /** Whether a Play button may resume the saved queue; see [ResumableQueueFile]. */
     fun hasResumableQueue(): Boolean = resumable.canResume()
 }
+
+/** What a queue save has to write. */
+internal enum class QueueWrite { NOTHING, SPOT, ALL }
+
+/**
+ * Nothing when nothing changed, only the spot when only the index, position or song moved, else the
+ * whole queue. The first save of a run writes everything, since nothing says what is on disk.
+ */
+internal fun queueWrite(
+    last: QueuePersistence.SavedState?,
+    next: QueuePersistence.SavedState,
+): QueueWrite =
+    when {
+        last == next -> QueueWrite.NOTHING
+
+        last != null &&
+            last.queue == next.queue &&
+            last.automix == next.automix &&
+            last.shuffle == next.shuffle &&
+            last.repeat == next.repeat -> QueueWrite.SPOT
+
+        else -> QueueWrite.ALL
+    }
