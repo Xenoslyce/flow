@@ -61,6 +61,8 @@ import io.github.aedev.flow.data.recommendation.music.station.StationEngine
 import io.github.aedev.flow.data.scrobble.ScrobbleRules
 import io.github.aedev.flow.extensions.setOffloadEnabled
 import io.github.aedev.flow.platform.memory.DeviceTier
+import io.github.aedev.flow.player.AbLoop
+import io.github.aedev.flow.player.AbLoopPlayer
 import io.github.aedev.flow.player.LifecyclePlaybackPreferences
 import io.github.aedev.flow.player.MusicFailureStreak
 import io.github.aedev.flow.player.MusicLoadErrorPolicy
@@ -146,6 +148,12 @@ class Media3MusicService : MediaLibraryService() {
         private const val ACTION_HOLD_FOR_NEW_QUEUE = "ACTION_HOLD_FOR_NEW_QUEUE"
         private const val EXTRA_QUEUE_HELD = "held"
 
+        // Fork: the A-B loop plays next to the player, see AbLoopPlayer.
+        private const val ACTION_SET_AB_LOOP = "ACTION_SET_AB_LOOP"
+        private const val EXTRA_AB_LOOP_ID = "abLoopId"
+        private const val EXTRA_AB_LOOP_START = "abLoopStart"
+        private const val EXTRA_AB_LOOP_END = "abLoopEnd"
+
         private const val MAX_RETRY_PER_SONG = 5
         private const val BASE_RETRY_DELAY_MS = 3000L
         private const val MAX_RETRY_DELAY_MS = 30000L
@@ -161,6 +169,7 @@ class Media3MusicService : MediaLibraryService() {
         private val CommandStop = SessionCommand(ACTION_STOP, Bundle.EMPTY)
         private val CommandSkipTo = SessionCommand(ACTION_SKIP_TO, Bundle.EMPTY)
         private val CommandHoldForNewQueue = SessionCommand(ACTION_HOLD_FOR_NEW_QUEUE, Bundle.EMPTY)
+        private val CommandSetAbLoop = SessionCommand(ACTION_SET_AB_LOOP, Bundle.EMPTY)
 
         const val ACTION_TOGGLE_LIKE = "ACTION_TOGGLE_LIKE"
         private val CommandToggleLike = SessionCommand(ACTION_TOGGLE_LIKE, Bundle.EMPTY)
@@ -207,12 +216,34 @@ class Media3MusicService : MediaLibraryService() {
             controller.sendCustomCommand(CommandHoldForNewQueue, Bundle.EMPTY)
 
         fun queueHeld(result: SessionResult): Boolean = result.extras.getBoolean(EXTRA_QUEUE_HELD)
+
+        /** Starts [loop] on the playing song, or stops the loop when it is null or has no B yet. */
+        fun setAbLoop(
+            controller: MediaController,
+            loop: AbLoop?,
+        ) {
+            controller.sendCustomCommand(
+                CommandSetAbLoop,
+                Bundle().apply {
+                    val end = loop?.endMs ?: return@apply
+                    putString(EXTRA_AB_LOOP_ID, loop.videoId)
+                    putLong(EXTRA_AB_LOOP_START, loop.startMs)
+                    putLong(EXTRA_AB_LOOP_END, end)
+                },
+            )
+        }
+
+        private fun abLoopOf(args: Bundle): AbLoop? {
+            val id = args.getString(EXTRA_AB_LOOP_ID) ?: return null
+            return AbLoop(id, args.getLong(EXTRA_AB_LOOP_START), args.getLong(EXTRA_AB_LOOP_END))
+        }
     }
 
     private lateinit var mediaLibrarySession: MediaLibrarySession
     private lateinit var player: ExoPlayer
     private lateinit var musicSourceFactory: MusicMediaSourceFactory
     private var crossfader: MusicCrossfader? = null
+    private var abLoop: AbLoopPlayer? = null
     private var pauseFade: PauseFade? = null
     private var trackGap: TrackGap? = null
     private val equalizer = EqualizerAudioProcessor()
@@ -697,6 +728,7 @@ class Media3MusicService : MediaLibraryService() {
         MusicPreload(this, player) { loadControl.savesData = it }.attach(lifecycleScope, prefs.bufferProfile)
         NextSongWarmup(downloadUtil.getPlayerDataSourceFactory(), lifecycleScope, savesData = { loadControl.savesData }).attach(player)
         crossfader = MusicCrossfader(player, ::buildCrossfadeTail, ::crossfadeMoment, ::applyLoudnessGain).also { it.attach() }
+        abLoop = AbLoopPlayer(player, { buildCrossfadeTail(null) }, { !isOffloaded }).also { it.attach() }
         pauseFade = PauseFade(player, { hold -> crossfader?.holdForPause(hold) ?: true }, ::applyLoudnessGain).also { it.attach() }
         trackGap = TrackGap(player, ::trackGapMoment) { onPlaybackActivityChanged(isPlaybackActive()) }.also { it.attach() }
         lifecycleScope.launch {
@@ -1702,6 +1734,8 @@ class Media3MusicService : MediaLibraryService() {
         pauseFade = null
         crossfader?.release()
         crossfader = null
+        abLoop?.release()
+        abLoop = null
         if (::player.isInitialized) {
             musicResume.saveCurrent(player)
             player.release()
@@ -1957,6 +1991,7 @@ class Media3MusicService : MediaLibraryService() {
                     .add(CommandStop)
                     .add(CommandSkipTo)
                     .add(CommandHoldForNewQueue)
+                    .add(CommandSetAbLoop)
                     .build()
             return MediaSession.ConnectionResult
                 .AcceptedResultBuilder(session)
@@ -2052,6 +2087,11 @@ class Media3MusicService : MediaLibraryService() {
                 }
                 crossfader?.holdForNewQueue { reply(it) } ?: reply(false)
                 return answer
+            }
+
+            if (customCommand.customAction == ACTION_SET_AB_LOOP) {
+                abLoop?.set(abLoopOf(args))
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
 
             if (customCommand.customAction == ACTION_STOP) {

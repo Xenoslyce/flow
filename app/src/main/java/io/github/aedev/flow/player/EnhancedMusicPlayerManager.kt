@@ -47,7 +47,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -196,12 +195,9 @@ object EnhancedMusicPlayerManager {
 
     private val abLoopRunner =
         MusicAbLoop(
-            scope = scope,
             positionMs = { player?.takeIf { PlaybackTarget.current == null && it.mediaItemCount > 0 }?.currentPosition },
             currentId = { _currentTrack.value?.videoId },
-            playing = _playerState.map { it.isPlaying },
-            speed = { _playbackSpeed.value },
-            seekTo = ::seekTo,
+            send = { loop -> (player as? MediaController)?.let { Media3MusicService.setAbLoop(it, loop) } },
         )
 
     /** The playing song's A-B loop, if one is set; see [advanceAbLoop]. */
@@ -470,6 +466,7 @@ object EnhancedMusicPlayerManager {
                     }
 
                     syncCurrentTrackFromMediaItem(controller, mediaItem)
+                    abLoopRunner.songChanged(_currentTrack.value?.videoId)
                     if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
                         // Fork: a new song shows its own length, never the last song's while the player reads it.
                         _playerState.value = _playerState.value.copy(duration = knownDurationMs(controller))
