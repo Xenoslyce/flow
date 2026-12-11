@@ -379,7 +379,7 @@ jobs:
           BENCH_BASELINE_REF: ${{ inputs.bench_baseline_ref }}
           # Startup and memory only: on a software-rendered emulator, frame times measure the
           # renderer, so scrolling and navigation are measured on a real phone.
-          BENCH_CLASSES: io.github.aedev.flow.benchmark.StartupBenchmark,io.github.aedev.flow.benchmark.UltraMemoryBenchmark,io.github.aedev.flow.benchmark.UltraPlaybackBenchmark
+          BENCH_CLASSES: io.github.aedev.flow.benchmark.StartupBenchmark,io.github.aedev.flow.benchmark.UltraMemoryBenchmark,io.github.aedev.flow.benchmark.UltraPlaybackBenchmark,io.github.aedev.flow.benchmark.UltraStartupBenchmark
           # Tap to audio and the library scan read a made-up library of silent songs.
           BENCH_FAKE_MUSIC: '1000'
           BENCH_SUPPRESS: EMULATOR

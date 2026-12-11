@@ -51,3 +51,17 @@ upstream files touched, the upstream PR and its status, and how to re-apply or d
 - **Upstream PR:** none planned unless upstream wants the benchmarks too.
 - **Re-apply or drop:** search the three files for `UltraTrace`. Dropping them only loses the
   `UltraPlaybackBenchmark` numbers; the app behaves the same.
+
+### 3. Trace sections for where a cold start goes
+
+- **Change:** `Trace.beginSection` and `endSection` around `super.onCreate()` in the application
+  and in the main activity, named `app.inject` and `main.inject` (`UltraTrace`). That call is
+  where Hilt builds every field each one injects.
+- **Why:** cold start is the slowest number in the baseline (about 3 s to first display on the CI
+  emulator), and Android's own sections (`bindApplication`, `activityStart`) say how long the two
+  onCreates take but not how much of it is dependency injection.
+- **Gain:** none; it is measurement, read by `UltraStartupBenchmark`.
+- **Upstream files:** `FlowApplication.kt`, `MainActivity.kt` (two lines and two imports each).
+- **Upstream PR:** none planned.
+- **Re-apply or drop:** search the two files for `UltraTrace`. Dropping them only loses the
+  `appInject` and `mainInject` numbers.

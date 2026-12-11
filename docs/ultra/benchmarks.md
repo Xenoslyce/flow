@@ -23,7 +23,7 @@ gh workflow run fork-sync.yml -R Xenoslyce/flow -f branch=ultra -f upstream=fals
 |---|---|---|
 | `jvm` | Engine and data paths: recommendation rank and text cost, Home seed drift, shorts feed, Replay ledger, queue save, the device library (build, fold for search, search over 10,000 songs), the radio's own work per batch, and the music and Neuro quality floors | The `*BenchmarkTest` unit tests, JVM wall time on a desktop CPU. They compare code with code, not a phone. Quality reports are shown, never counted as speed. |
 | `apk` | Download size, and what takes the room: dex, native libraries, resources, assets | `:app:assembleGithubNightly`, read from the APK itself |
-| `device` | Cold, warm and hot startup (first frame and Home drawn), the engine's own start, memory from a cold start to Home sitting idle (peak and settled: heap, anonymous and file RSS), tap to audio and the library scan from a cold open of a song file, and on a real phone the scroll and navigation frame times | The `:benchmark` macrobenchmarks (`StartupBenchmark`, `UltraMemoryBenchmark`, `UltraPlaybackBenchmark`, `FeedScrollBenchmark`, `NavigationBenchmark`, `HomeRefreshBenchmark`) |
+| `device` | Cold, warm and hot startup (first frame and Home drawn), the engine's own start, memory from a cold start to Home sitting idle (peak and settled: heap, anonymous and file RSS), tap to audio and the library scan from a cold open of a song file, and on a real phone the scroll and navigation frame times | The `:benchmark` macrobenchmarks (`StartupBenchmark`, `UltraStartupBenchmark`, `UltraMemoryBenchmark`, `UltraPlaybackBenchmark`, `FeedScrollBenchmark`, `NavigationBenchmark`, `HomeRefreshBenchmark`) |
 
 ## Limits of the CI numbers
 
@@ -35,6 +35,22 @@ gh workflow run fork-sync.yml -R Xenoslyce/flow -f branch=ultra -f upstream=fals
 - Feeds come from YouTube over the runner's network, which may answer a datacenter differently
   from a phone. Startup to first frame doesn't depend on it; Home drawn does.
 - Before and after are always measured in the same place: CI against CI, phone against phone.
+
+## Where a cold start goes
+
+`UltraStartupBenchmark` cold-starts the app as `StartupBenchmark` does and reads the sections
+Android marks in the app's process, plus two the app adds:
+
+| Label | Section | What |
+|---|---|---|
+| `bindApplication` | `bindApplication` | the application's onCreate and every content provider |
+| `appInject` | `app.inject` | inside it, Hilt building what the application injects |
+| `activityStart` | `activityStart` | the main activity's onCreate and onStart |
+| `mainInject` | `main.inject` | inside it, the activity's own onCreate, where Hilt injects it |
+| `activityResume` | `activityResume` | the activity resuming |
+| `firstFrame` | `Choreographer#doFrame%` | the first frame: the first composition, layout and draw |
+
+What is left of the time to first display is the process starting and loading its classes.
 
 ## Tap to audio and the library scan
 

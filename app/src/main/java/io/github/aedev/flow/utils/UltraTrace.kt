@@ -25,6 +25,12 @@ object UltraTrace {
     /** Reading the embedded tags the media store left out. */
     const val LOCAL_TAGS = "local.tags"
 
+    /** Building everything the application has injected, in its onCreate. */
+    const val APP_INJECT = "app.inject"
+
+    /** Building everything the main activity has injected, in its onCreate. */
+    const val MAIN_INJECT = "main.inject"
+
     private val cookies = AtomicInteger()
     private val tap = AtomicReference<Span?>()
 

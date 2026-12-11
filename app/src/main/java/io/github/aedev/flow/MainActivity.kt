@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.tracing.Trace
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.aedev.flow.applock.AppLock
 import io.github.aedev.flow.applock.hideFromRecentsWhenAsked
@@ -55,6 +56,7 @@ import io.github.aedev.flow.ui.startup.ThemeSettings
 import io.github.aedev.flow.ui.startup.themeSettings
 import io.github.aedev.flow.utils.AppLanguageManager
 import io.github.aedev.flow.utils.FlowCrashHandler
+import io.github.aedev.flow.utils.UltraTrace
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -161,7 +163,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         splashController.install(installSplashScreen())
 
+        Trace.beginSection(UltraTrace.MAIN_INJECT)
         super.onCreate(savedInstanceState)
+        Trace.endSection()
         DiscordPresenceRuntime.attachActivity(this)
 
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
