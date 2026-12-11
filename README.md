@@ -68,8 +68,22 @@ Flow gives you both. The recommendation engine learns what you like by analyzing
 - Shuffle and repeat (single/all)
 - Persistent mini player across the app
 - Synchronized lyrics display
-- Fetches tracks from YouTube Music
+- Fetches tracks from YouTube Music, with SoundCloud and Bandcamp as a separate source for songs YouTube Music doesn't have
+- Plays your own music files from the device
 - Playback speed control for music playback
+- An endless radio that blends YouTube Music's own radio, YouTube videos, your own files, SoundCloud, Bandcamp and Flow's taste engine, with a dial for each and a line on every radio song saying why it's playing ([how it works](docs/radio.md))
+- One identity per song across YouTube, SoundCloud, Bandcamp and local files, so play counts, scrobbles and recognized songs don't split into duplicates
+- Smart loudness, silence skipping, equalizer, crossfade and a sleep timer
+- A-B loop to repeat part of a song
+- Links to the same song on Spotify, Apple Music and Deezer
+- Picks up where you left off after closing the app or watching a video
+- Scrobbling to Last.fm, Libre.fm and ListenBrainz
+- Song recognition for what's playing around you or on the phone
+
+### Podcasts
+- Follow RSS feeds and YouTube podcast playlists and channels
+- Every episode resumes where you stopped, even when you paused it from the lock screen or the car
+- Episodes stay out of your music taste, scrobbles and radio
 
 ### Recommendations (FlowNeuro Engine)
 - Runs 100% on-device — no server, no telemetry, no account needed
