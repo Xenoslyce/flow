@@ -22,6 +22,7 @@ import io.github.aedev.flow.innertube.models.SearchSuggestions
 import io.github.aedev.flow.innertube.models.YTItem
 import io.github.aedev.flow.innertube.pages.ArtistSectionKind
 import io.github.aedev.flow.innertube.pages.MoodAndGenres
+import io.github.aedev.flow.innertube.pages.SearchResult
 import io.github.aedev.flow.innertube.pages.SearchSummaryPage
 import io.github.aedev.flow.ui.components.search.SUGGESTION_TIMEOUT_MS
 import io.github.aedev.flow.ui.components.search.collectLatestSuggestions
@@ -30,6 +31,8 @@ import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.*
@@ -37,6 +40,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
+
+/** How long the Songs filter waits on the video results it fills missing songs from. */
+private const val VIDEO_FILL_TIMEOUT_MS = 6_000L
 
 @OptIn(FlowPreview::class)
 @HiltViewModel
@@ -192,7 +198,7 @@ class MusicSearchViewModel
         ) {
             val result =
                 withTimeoutOrNull(12_000L) {
-                    YouTube.search(q, filter)
+                    if (filter == SearchFilter.FILTER_SONG) searchSongs(q) else YouTube.search(q, filter)
                 }
 
             result
@@ -213,6 +219,25 @@ class MusicSearchViewModel
                 }
             }
         }
+
+        /** The Songs filter, joined by song uploads YouTube Music's catalog lacks (see [MusicSearchFill]). */
+        private suspend fun searchSongs(q: String): Result<SearchResult> =
+            coroutineScope {
+                val videos =
+                    async {
+                        withTimeoutOrNull(VIDEO_FILL_TIMEOUT_MS) {
+                            YouTube.search(q, SearchFilter.FILTER_VIDEO).getOrNull()?.items
+                        }.orEmpty()
+                    }
+                val songs = YouTube.search(q, SearchFilter.FILTER_SONG)
+                val page = songs.getOrNull()
+                if (page == null) {
+                    videos.cancel()
+                    songs
+                } else {
+                    Result.success(page.copy(items = MusicSearchFill.withMissingSongs(q, page.items, videos.await())))
+                }
+            }
 
         fun deleteHistoryItem(item: SearchHistoryItem) {
             viewModelScope.launch { searchHistory.deleteSearchItem(item.id, SearchHistoryScope.MUSIC) }

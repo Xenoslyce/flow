@@ -130,10 +130,16 @@ object MusicHeuristics {
      * podcasts, streams, vlogs and commentary. Used both to suppress the prompt and to keep a
      * false-positive music signal (e.g. a VEVO channel hosting a trailer) from firing.
      */
-    fun looksLikeNonSong(video: Video): Boolean {
-        if (VIEW_COUNT.matches(video.channelName.trim())) return true
-        val title = video.title.lowercase().trim()
-        return EPISODE.containsMatchIn(title) || NON_SONG_TITLE.containsMatchIn(title)
+    fun looksLikeNonSong(video: Video): Boolean = looksLikeNonSong(video.title, video.channelName)
+
+    /** [looksLikeNonSong] for an upload known only by its [title] and [channel] name. */
+    fun looksLikeNonSong(
+        title: String,
+        channel: String,
+    ): Boolean {
+        if (VIEW_COUNT.matches(channel.trim())) return true
+        val folded = title.lowercase().trim()
+        return EPISODE.containsMatchIn(folded) || NON_SONG_TITLE.containsMatchIn(folded)
     }
 
     private fun channelHasMusicDesignator(channel: String): Boolean {
