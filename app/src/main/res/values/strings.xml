@@ -6260,7 +6260,7 @@
     <string name="radio_why_you_added">%1$s: because you added %2$s</string>
     <string name="radio_why_you_replayed">%1$s: because you played %2$s again</string>
     <string name="sealed_backup_export_title">Encrypted full backup</string>
-    <string name="sealed_backup_export_desc">Everything a full backup holds, plus your scrobbling sign-ins, locked with a passphrase</string>
+    <string name="sealed_backup_export_desc">Everything a full backup holds, plus your scrobbling and other sign-ins, locked with a passphrase</string>
     <string name="sealed_backup_set_title">Choose a passphrase</string>
     <string name="sealed_backup_set_text">You\'ll need it to restore this backup, on this phone or another. It isn\'t saved anywhere, so a forgotten passphrase can\'t be recovered.</string>
     <string name="sealed_backup_passphrase">Passphrase</string>
@@ -6277,5 +6277,5 @@
     <string name="sealed_backup_cut_short">The backup file is incomplete. Nothing was changed.</string>
     <string name="sealed_backup_newer">This backup is from a newer version of the app. Nothing was changed.</string>
     <string name="sealed_backup_unreadable">This file can\'t be opened as an encrypted backup. Nothing was changed.</string>
-    <string name="sealed_backup_signins_elsewhere">%1$s Scrobbling sign-ins weren\'t restored, because they belong to another profile.</string>
+    <string name="sealed_backup_signins_elsewhere">%1$s Sign-ins weren\'t restored, because they belong to another profile.</string>
 </resources>

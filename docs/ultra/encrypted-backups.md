@@ -1,6 +1,20 @@
 # Encrypted backups (plan)
 
-Status: plan only. Building it needs two new stored settings, and those wait for Bandit's yes.
+Status: one-tap sealed full backups and their restore are built (divergence log entry 11). The switch below, which
+seals every backup including the scheduled ones, needs two new stored settings, and those wait for Bandit's yes.
+
+## As built
+
+- The Backup page has an "Encrypted full backup" row. It asks for a passphrase twice (at least 8 characters), then
+  seals a full backup and the open profile's sign-ins into one file. The passphrase is asked each time and never kept.
+- Picking a sealed file as a full backup, on the Backup page or in onboarding, asks for its passphrase. A wrong
+  passphrase, a damaged or cut file, or a file from a newer version fails with nothing changed.
+- While sealing, the plain master backup sits in the app's own cache (`sealed_master_plain.zip`) and is deleted once
+  it is sealed. The sign-ins never go in a file: they are written straight into the sealed stream.
+- A restore opens the sealed file as a stream, so the sign-ins stay in memory. Only the plain master backup lands in
+  the cache, for the master restore to read, and it is deleted afterwards. The rest of the stream is read to its end
+  before anything is restored, so the last chunk's tag is checked too.
+- Both cache files have rows in the store inventory (`store_inventory.tsv`), as `StoreScopeGuardTest` asks.
 
 ## What it does
 
@@ -55,6 +69,10 @@ chunks...            AES-256-GCM, 64 KiB of plaintext each, 16-byte tag
 - A flipped byte, a dropped last chunk, two chunks swapped and a wrong passphrase each fail to open.
 - A plain backup made by the current code still restores through the new reader.
 - The stored key opens nothing without the Keystore (Robolectric fake keystore).
+- As built: `BackupSealTest` and `SealedBundleTest` on the JVM, and `SealedBackupRoundTripTest` on an emulator.
+  `scripts/ultra/roundtrip.sh` runs that one in two phases: it seeds sign-ins and settings and seals a backup, the
+  app is uninstalled, and a clean install restores the file, refusing a wrong passphrase first with nothing changed.
+  CI runs it with `bench_classes=roundtrip`.
 
 ## Sign-ins
 
