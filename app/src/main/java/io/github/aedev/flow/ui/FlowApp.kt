@@ -310,6 +310,12 @@ fun FlowApp(
             openMusicPlayerRequest = openMusicPlayerRequest,
             playerVisible = { playerVisible },
             collapseVideoPlayer = { playerSheetState.collapse() },
+            // Fork: the restored song owns the mini player, as a song started now does.
+            restoredVideoWaiting = playerUiState.isRestoredSession && playerUiState.cachedVideo != null,
+            dropRestoredVideo = {
+                playerVisible = false
+                playerViewModel.clearVideo()
+            },
         )
 
         ApplyStatusBarStyle(
