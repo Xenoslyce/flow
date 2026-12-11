@@ -20,7 +20,7 @@ import io.github.aedev.flow.data.music.record.TrackRecordState
 import io.github.aedev.flow.data.music.record.TrackRecords
 import io.github.aedev.flow.data.music.record.factsWith
 import io.github.aedev.flow.ui.components.shared.MarqueeTitleText
-import io.github.aedev.flow.ui.components.shared.TextLineSkeleton
+import io.github.aedev.flow.ui.components.shared.textLineBone
 
 /**
  * [track] as every surface shows it: its record merged with what it carried. While something is
@@ -53,7 +53,9 @@ fun TrackFacts.shownArtist(): String? = artist ?: if (settled) stringResource(R.
 
 /**
  * One line of a song's facts: [text] when known, or a bone the height of the line while it is
- * still coming, so the row never changes height when it fills in.
+ * still coming, so the row never changes height when it fills in. Both are the same text node,
+ * so a list row filling in never swaps one node for another; a swap while the list was composing
+ * a row ahead of the scroll crashed it during a bulk download.
  */
 @Composable
 fun TrackFactLine(
@@ -66,22 +68,27 @@ fun TrackFactLine(
     skeletonWidth: Float = 0.5f,
     marquee: Boolean = false,
 ) {
-    if (text == null) {
-        TextLineSkeleton(style = style, modifier = modifier, widthFraction = skeletonWidth)
-        return
-    }
+    val lineModifier = if (text == null) modifier.textLineBone(style = style, widthFraction = skeletonWidth) else modifier
     if (marquee) {
-        MarqueeTitleText(text = text, style = style, color = color, fontWeight = fontWeight, textAlign = textAlign, modifier = modifier)
+        MarqueeTitleText(
+            text = text.orEmpty(),
+            style = style,
+            color = color,
+            fontWeight = fontWeight,
+            textAlign = textAlign,
+            animate = text != null,
+            modifier = lineModifier,
+        )
         return
     }
     Text(
-        text = text,
+        text = text.orEmpty(),
         style = style,
         color = color,
         fontWeight = fontWeight,
         textAlign = textAlign,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = modifier,
+        modifier = lineModifier,
     )
 }

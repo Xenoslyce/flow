@@ -21,6 +21,7 @@ import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.PlaylistDetails
 import io.github.aedev.flow.data.music.pages.SourcePage
 import io.github.aedev.flow.data.music.pages.SourcePageRepository
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.playlist.PlaylistFileCodec
 import io.github.aedev.flow.data.playlist.PlaylistTransfer
 import io.github.aedev.flow.data.recommendation.music.DailyMixStore
@@ -137,9 +138,15 @@ class MusicCollectionViewModel
         fun download(songs: List<MusicTrack>? = null) {
             viewModelScope.launch(PerformanceDispatcher.networkIO) {
                 val details = if (songs == null) loadAll() else null
-                val count = songs?.size ?: details?.tracks?.size ?: 0
-                if (count == 0) return@launch
-                _messages.send(CollectionMessage(pluralRes = R.plurals.songs_downloading, count = count, args = listOf(count)))
+                val asked = songs ?: details?.tracks.orEmpty()
+                if (asked.isEmpty()) return@launch
+                // Device files and SoundCloud or Bandcamp songs are left out; the finished message counts them.
+                val count = asked.count { !MusicIds.isOffYouTube(it.videoId) }
+                if (count >
+                    0
+                ) {
+                    _messages.send(CollectionMessage(pluralRes = R.plurals.songs_downloading, count = count, args = listOf(count)))
+                }
                 if (songs != null) downloads.downloadSongs(songs) else details?.let { downloads.downloadAll(_state.value.kind, it) }
             }
         }

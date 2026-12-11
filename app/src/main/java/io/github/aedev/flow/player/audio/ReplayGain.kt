@@ -110,4 +110,39 @@ object ReplayGain {
         // Adding 0 turns -0 into 0.
         return gainDb.coerceIn(MIN_GAIN_DB, 0f) + 0f
     }
+
+    /** Fork: streamed songs are levelled to -14 LKFS ([LoudnessGain]). */
+    const val STREAM_LKFS = -14f
+
+    /** Fork: a file plays a dB above streamed songs: a file a touch loud beats one a touch quiet. */
+    const val FILE_LEAN_DB = 1f
+
+    /** Fork: the most a quiet file is lifted, on the equalizer, whose soft knee keeps the peaks from clipping. */
+    const val FILE_MAX_LIFT_DB = LoudnessGain.SMART_MAX_GAIN_DB
+
+    /**
+     * Fork: the gain for a file on this device, or null to play it as it is. Its ReplayGain [tags]
+     * come first; a file with none goes by [measuredLkfs], Flow's own measure of it ([LoudnessMeter]),
+     * and until that is known by the level set for untagged files. Unlike [gainDb], a quiet file is
+     * lifted, up to [FILE_MAX_LIFT_DB], so it plays as loud as the streamed songs around it.
+     */
+    fun fileGainDb(
+        tags: ReplayGainTags?,
+        measuredLkfs: Float?,
+        settings: ReplayGainSettings,
+        shuffled: Boolean,
+    ): Float? {
+        val preferAlbum =
+            when (settings.mode) {
+                ReplayGainMode.OFF -> return null
+                ReplayGainMode.AUTO -> !shuffled
+                ReplayGainMode.TRACK -> false
+                ReplayGainMode.ALBUM -> true
+            }
+        val tagged = if (preferAlbum) tags?.albumDb ?: tags?.trackDb else tags?.trackDb ?: tags?.albumDb
+        val levelled =
+            tagged?.let { it + STREAM_MATCH_DB } ?: measuredLkfs?.let { STREAM_LKFS - it }
+                ?: return settings.untaggedDb.coerceIn(MIN_GAIN_DB, 0f) + 0f
+        return (levelled + FILE_LEAN_DB + settings.preampDb).coerceIn(MIN_GAIN_DB, FILE_MAX_LIFT_DB) + 0f
+    }
 }

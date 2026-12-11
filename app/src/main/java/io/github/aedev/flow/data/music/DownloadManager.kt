@@ -29,6 +29,7 @@ import io.github.aedev.flow.data.video.storage.DownloadFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -74,20 +75,23 @@ class DownloadManager
 
         fun isCachedForOffline(mediaId: String): Boolean = legacySongs.isCachedForOffline(mediaId)
 
+        // Only finished rows are read, and a list equal to the last one is not sent again: a
+        // running download writes its progress many times a second, and before, each write sent
+        // every screen showing downloads the whole list again and checked every file on disk.
         val downloadedTracks: Flow<List<DownloadedTrack>> =
             combine(
-                videoDownloadManager.audioOnlyDownloads,
+                videoDownloadManager.audioOnlyDownloads
+                    .map { rows -> rows.filter { it.overallStatus == DownloadItemStatus.COMPLETED } }
+                    .distinctUntilChanged(),
                 context.downloadDataStore.data.map { parseStoredTracks(it[STORED_TRACKS_KEY]) },
             ) { rows, stored ->
-                val files =
-                    rows
-                        .filter { it.overallStatus == DownloadItemStatus.COMPLETED }
-                        .mapNotNull(::toDownloadedTrack)
+                val files = rows.mapNotNull(::toDownloadedTrack)
                 val onDisk = files.mapTo(HashSet()) { it.track.videoId }
                 val cached = legacySongs.completedIds()
                 val cachedOnly = stored.filter { it.track.videoId !in onDisk && it.track.videoId in cached }
                 files + cachedOnly
-            }.onStart { migrateStoredMetadata() }
+            }.distinctUntilChanged()
+                .onStart { migrateStoredMetadata() }
                 .flowOn(Dispatchers.IO)
 
         /** Queues [track]; a song already downloaded or waiting is left as it is. */

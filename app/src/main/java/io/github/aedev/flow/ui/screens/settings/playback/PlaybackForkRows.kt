@@ -101,7 +101,7 @@ private fun ReplayGainRow(
     var open by rememberSaveable { mutableStateOf(false) }
     FlowNavRow(
         title = stringResource(R.string.replaygain_title),
-        supportingText = stringResource(if (normalizing) R.string.replaygain_desc else R.string.replaygain_needs_normalize),
+        supportingText = stringResource(if (normalizing) R.string.replaygain_desc_measured else R.string.replaygain_needs_normalize),
         leadingIcon = Icons.Outlined.AudioFile,
         enabled = normalizing,
         shape = shape,

@@ -6239,4 +6239,22 @@
     <string name="radio_note_new_from_liked">New to you, by an artist you like</string>
     <string name="radio_note_new_to_you">New to you</string>
     <string name="radio_note_new_artist">New artist for you</string>
+    <plurals name="songs_download_queued_left_out">
+        <item quantity="one">%1$d song queued for download. Left out %2$d that are your own files or from SoundCloud or Bandcamp</item>
+        <item quantity="other">%1$d songs queued for download. Left out %2$d that are your own files or from SoundCloud or Bandcamp</item>
+    </plurals>
+    <plurals name="songs_download_nothing_new_left_out">
+        <item quantity="one">Nothing new to download. %d song here is your own file or from SoundCloud or Bandcamp</item>
+        <item quantity="other">Nothing new to download. %d songs here are your own files or from SoundCloud or Bandcamp</item>
+    </plurals>
+    <string name="radio_copy_switch_desc">Swaps the copy that plays, keeping your place</string>
+    <string name="radio_play_soundcloud_copy">Play the SoundCloud version</string>
+    <string name="radio_play_bandcamp_copy">Play the Bandcamp version</string>
+    <string name="radio_play_file_copy">Play your file</string>
+    <string name="radio_play_download_copy">Play your download</string>
+    <string name="radio_play_video_copy">Play the YouTube video</string>
+    <string name="radio_play_youtube_music_copy">Play the YouTube Music version</string>
+    <string name="replaygain_desc_measured">Levels your own files to the loudness of streamed songs, by the ReplayGain tags they carry or, for a file with none, by Flow\'s own measure of it the first time it plays.</string>
+    <string name="replaygain_preamp_lift_desc">0 dB plays files a touch louder than streamed songs. A quiet file is lifted by up to %1$d dB.</string>
+    <string name="replaygain_untagged_unmeasured_desc">For a file with no ReplayGain tags, until Flow has measured it</string>
 </resources>

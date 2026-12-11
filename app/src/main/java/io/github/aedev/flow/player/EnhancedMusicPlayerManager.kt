@@ -941,6 +941,19 @@ object EnhancedMusicPlayerManager {
         triggerQueueSave()
     }
 
+    /** Fork: puts [track] in place of the pool song [videoId]; false when the pool no longer holds it. */
+    fun replaceAutomixItem(
+        videoId: String,
+        track: MusicTrack,
+    ): Boolean {
+        val pool = _automixItems.value
+        val index = pool.indexOfFirst { it.videoId == videoId }
+        if (index < 0) return false
+        _automixItems.value = pool.toMutableList().also { it[index] = track }
+        triggerQueueSave()
+        return true
+    }
+
     fun removeAutomixItem(videoId: String) {
         val updated = _automixItems.value.filterNot { it.videoId == videoId }
         if (updated.size != _automixItems.value.size) {

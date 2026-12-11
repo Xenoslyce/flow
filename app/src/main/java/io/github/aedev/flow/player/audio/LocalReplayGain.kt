@@ -15,39 +15,43 @@ import io.github.aedev.flow.data.localmedia.LocalMediaIds
 /**
  * [ReplayGain] for the file a player is playing, from the tags its extractor read: Vorbis comments
  * (FLAC, Ogg, Opus), ID3 `TXXX` frames (MP3) and iTunes `----` atoms (M4A). The tags are read again
- * only when the player's tracks change, since the volume is set on every crossfade step.
+ * only when the player's tracks change, since the volume is set on every crossfade step. A file
+ * with no tags goes by Flow's own measure of it ([io.github.aedev.flow.data.audio.FileLoudness]).
  */
 @OptIn(UnstableApi::class)
 class LocalReplayGain {
     private var readFrom: Tracks? = null
     private var tags: ReplayGainTags? = null
 
-    fun gainDb(
-        player: Player,
-        settings: ReplayGainSettings,
-    ): Float? {
-        val tracks = player.currentTracks
-        if (tracks !== readFrom) {
-            readFrom = tracks
-            tags = ReplayGainTags.parse(tagsOf(tracks))
-        }
-        return ReplayGain.gainDb(tags, settings, shuffled = player.shuffleModeEnabled)
-    }
-
-    /** Only files on this device: they have no YouTube level, so their own tags stand in for it. */
+    /**
+     * Only files on this device: they have no YouTube level, so their own tags stand in for it, or for
+     * a file with none [measuredLkfs], Flow's own measure of it ([ReplayGain.fileGainDb]).
+     */
     fun localFileGainDb(
         player: Player,
         settings: ReplayGainSettings,
-    ): Float? =
-        player.currentMediaItem
-            ?.mediaId
-            ?.takeIf(LocalMediaIds::isLocal)
-            ?.let { gainDb(player, settings) }
+        measuredLkfs: Float?,
+    ): Float? {
+        if (player.currentMediaItem?.mediaId?.let(LocalMediaIds::isLocal) != true) return null
+        return ReplayGain.fileGainDb(tagsOf(player), measuredLkfs, settings, shuffled = player.shuffleModeEnabled)
+    }
+
+    /** Fork: the playing file's tracks are read and carry no ReplayGain tags, so Flow measures it. */
+    fun needsMeasuring(player: Player): Boolean = !player.currentTracks.isEmpty && tagsOf(player) == null
+
+    private fun tagsOf(player: Player): ReplayGainTags? {
+        val tracks = player.currentTracks
+        if (tracks !== readFrom) {
+            readFrom = tracks
+            tags = ReplayGainTags.parse(entriesOf(tracks))
+        }
+        return tags
+    }
 
     companion object {
         private const val ID3_USER_TEXT = "TXXX"
 
-        private fun tagsOf(tracks: Tracks): List<Pair<String, String>> {
+        private fun entriesOf(tracks: Tracks): List<Pair<String, String>> {
             val format =
                 tracks.groups.firstNotNullOfOrNull { group ->
                     if (group.type != C.TRACK_TYPE_AUDIO) return@firstNotNullOfOrNull null

@@ -355,6 +355,7 @@ private fun playbackRows(
                 onDismiss()
             },
         )
+        radioCopyRow(track, viewModel, onDismiss)?.let(::add)
         if (!MusicIds.isOffYouTube(track.videoId)) {
             add(
                 actionRow(

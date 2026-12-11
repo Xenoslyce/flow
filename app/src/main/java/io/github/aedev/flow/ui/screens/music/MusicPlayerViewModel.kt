@@ -43,6 +43,7 @@ import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.player.PlaybackTarget
 import io.github.aedev.flow.player.musicvideo.MusicVideoSwitch
 import io.github.aedev.flow.player.orderForBlend
+import io.github.aedev.flow.player.radio.RadioCopySwitch
 import io.github.aedev.flow.ui.components.music.sheet.resolveTrackArtists
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueueSwipes
 import io.github.aedev.flow.ui.components.musicplayer.queue.SavedQueueChoice
@@ -775,6 +776,9 @@ class MusicPlayerViewModel
         fun playNext(track: MusicTrack) = trackActions.playNext(track)
 
         fun addToQueue(track: MusicTrack) = trackActions.addToQueue(track)
+
+        /** Fork: a radio song plays its other copy, the SoundCloud or Bandcamp song radio found or the copy it replaced. */
+        fun playOtherRadioCopy(track: MusicTrack): Boolean = RadioCopySwitch.switch(track.videoId)
 
         fun playNext(tracks: List<MusicTrack>) = trackActions.playNext(tracks)
 

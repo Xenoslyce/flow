@@ -37,7 +37,7 @@ import kotlin.math.roundToInt
 
 private val GainRowPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
 
-/** ReplayGain for files on this device: which gain to use, a preamp, and a level for untagged files. */
+/** ReplayGain for files on this device: which gain to use, a preamp, and a level for untagged files until they are measured. */
 @Composable
 fun ReplayGainSection(viewModel: ReplayGainViewModel = hiltViewModel()) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -57,7 +57,7 @@ fun ReplayGainSection(viewModel: ReplayGainViewModel = hiltViewModel()) {
         if (rows > 1) {
             GainSliderRow(
                 title = R.string.replaygain_preamp,
-                supportingText = stringResource(R.string.replaygain_preamp_desc),
+                supportingText = stringResource(R.string.replaygain_preamp_lift_desc, ReplayGain.FILE_MAX_LIFT_DB.roundToInt()),
                 db = settings.preampDb,
                 range = ReplayGain.PREAMP_RANGE,
                 onCommit = viewModel::setPreampDb,
@@ -65,7 +65,7 @@ fun ReplayGainSection(viewModel: ReplayGainViewModel = hiltViewModel()) {
             )
             GainSliderRow(
                 title = R.string.replaygain_untagged,
-                supportingText = stringResource(R.string.replaygain_untagged_desc),
+                supportingText = stringResource(R.string.replaygain_untagged_unmeasured_desc),
                 db = settings.untaggedDb,
                 range = ReplayGain.UNTAGGED_RANGE,
                 onCommit = viewModel::setUntaggedDb,
@@ -77,7 +77,7 @@ fun ReplayGainSection(viewModel: ReplayGainViewModel = hiltViewModel()) {
     if (choosingMode) {
         FlowChoiceDialog(
             title = stringResource(R.string.replaygain_title),
-            description = stringResource(R.string.replaygain_desc),
+            description = stringResource(R.string.replaygain_desc_measured),
             options = ReplayGainMode.entries.map { FlowChoice(it, modeLabel(it), modeDetail(it)) },
             selected = settings.mode,
             onSelect = viewModel::setMode,

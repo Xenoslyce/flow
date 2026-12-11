@@ -2,6 +2,7 @@ package io.github.aedev.flow.player.radio
 
 import io.github.aedev.flow.data.music.identity.SongIdentity
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.sources.ExternalMusicIds
 
 /**
  * Where radio finds songs. Each lane is one source's own idea of what comes next; [copyRank] says
@@ -78,6 +79,11 @@ data class RadioWhy(
     /** What Flow knows of the song beside the reason ([RadioNotes]), with [noteAbout] its detail. */
     val note: RadioNote? = null,
     val noteAbout: String = "",
+    /**
+     * The SoundCloud or Bandcamp song the lane found, where a better copy plays in its place ([playedFrom]):
+     * the song menu can switch to it. A song switched to it keeps the copy it replaced here, to switch back.
+     */
+    val original: MusicTrack? = null,
 )
 
 /** A radio song, why it plays, and [tags]: its genre and tags where the source gave them, for tune chips. */
@@ -180,8 +186,8 @@ internal object RadioBlend {
         val queues = lanes.filterKeys { shares.of(it) > 0 }.mapValues { (_, picks) -> ArrayDeque(picks) }
         if (queues.isEmpty() || limit <= 0) return Mixed(emptyList(), lanes)
         val songs = SongIndex()
-        // Every lane's copies first, so a pick can play the best copy any lane holds.
-        queues.forEach { (lane, picks) -> picks.forEach { songs.offer(it.track, lane) } }
+        // Every lane's copies first, so a pick can play the best copy any lane holds; a pick that already plays another copy ranks as it.
+        queues.forEach { (lane, picks) -> picks.forEach { songs.offer(it.track, it.why.playedFrom ?: lane) } }
         val credit = HashMap<RadioLane, Int>()
         val out = ArrayList<RadioPick>(limit)
         val taken = SongIndex()
@@ -200,11 +206,21 @@ internal object RadioBlend {
                 if (best == null || best.second == turn || best.first.videoId == pick.track.videoId) {
                     pick
                 } else {
-                    RadioPick(best.first, pick.why.copy(playedFrom = best.second))
+                    RadioPick(
+                        best.first,
+                        pick.why.copy(
+                            playedFrom = best.second,
+                            original =
+                                pick.why.original ?: pick.track.takeIf(::isUpload),
+                        ),
+                    )
                 }
         }
         return Mixed(out, queues.mapValues { (_, rest) -> rest.toList() }.filterValues { it.isNotEmpty() })
     }
+
+    /** A SoundCloud or Bandcamp song, which the song menu can switch back to when another copy plays. */
+    private fun isUpload(track: MusicTrack): Boolean = ExternalMusicIds.isExternal(track.videoId)
 
     /**
      * Songs by [SongIdentity]: a title key leads to the copies filed under it, and two copies are
