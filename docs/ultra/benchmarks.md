@@ -17,11 +17,14 @@ and prints both into the job log and summary:
 gh workflow run fork-sync.yml -R Xenoslyce/flow -f branch=ultra -f upstream=false -f bench=true
 ```
 
+With `-f bench_classes=none` it runs the JVM part alone, with no emulator and no APK, which is
+all a recommendation engine change needs.
+
 ## What each part measures
 
 | Part | What | How |
 |---|---|---|
-| `jvm` | Engine and data paths: recommendation rank and text cost, Home seed drift, shorts feed, Replay ledger, queue save, the device library (build, fold for search, search over 10,000 songs), the radio's own work per batch, and the music and Neuro quality floors | The `*BenchmarkTest` unit tests, JVM wall time on a desktop CPU. They compare code with code, not a phone. Quality reports are shown, never counted as speed. |
+| `jvm` | Engine and data paths: recommendation rank and text cost, Home seed drift, shorts feed, Replay ledger, queue save, the device library (build, fold for search, search over 10,000 songs), the radio's own work per batch, and the music and Neuro quality floors | The `*BenchmarkTest` unit tests, JVM wall time on a desktop CPU. They compare code with code, not a phone. Quality reports are never counted as speed: against a baseline they get a table of their own, each measure with a known direction marked better, worse or same. |
 | `apk` | Download size, and what takes the room: dex, native libraries, resources, assets | `:app:assembleGithubNightly`, read from the APK itself |
 | `device` | Cold, warm and hot startup (first frame and Home drawn), the engine's own start, memory from a cold start to Home sitting idle (peak and settled: heap, anonymous and file RSS), tap to audio and the library scan from a cold open of a song file, and on a real phone the scroll and navigation frame times | The `:benchmark` macrobenchmarks (`StartupBenchmark`, `UltraStartupBenchmark`, `UltraMemoryBenchmark`, `UltraPlaybackBenchmark`, `FeedScrollBenchmark`, `NavigationBenchmark`, `HomeRefreshBenchmark`) |
 
@@ -244,3 +247,52 @@ their own iterations (cold first display ranged 2,244 to 2,965 ms, hot 135 to 41
 nothing in this change runs in a hot start, so they are not counted either way. Making the lock
 known sooner is next.
 
+
+### Run 140: a fresh startup profile, and what the traces show
+
+Fork CI run 140 measured `ultra` at `59cd9b28e` against itself, with `bench_profile` on: the
+baseline side kept the shipped profile (62,861 lines, last made on Dec 1) and this side
+generated a fresh one on the same emulator first (61,339 lines, 51,289 of them for startup). The
+emulator was slower overall in this run, so only the ratios count (median):
+
+| Measure | Shipped profile | Fresh profile | Ratio |
+|---|---|---|---|
+| Cold start, first display | 3,334 ms | 3,342 ms | 1.00x |
+| Cold start, fully drawn | 4,486 ms | 4,473 ms | 1.00x |
+| Warm start, first display | 677 ms | 645 ms | 1.05x |
+| Warm start, fully drawn | 1,070 ms | 888 ms | 1.21x |
+| The whole hold | 1,262 ms | 1,567 ms | 0.81x |
+
+A fresh profile buys nothing on a cold start, so the shipped one stays and the time is not going
+to code that runs uncompiled. The warm rows moved within their own spread, and the hold moved the
+other way, so no claim is made from them.
+
+The cold start traces (`scripts/ultra/trace_slices.py`, the shipped profile's middle iteration,
+ms from the start of binding the application) show where it does go:
+
+| When | What |
+|---|---|
+| 0 to 484 | Binding the application: the main thread spends 163 ms waiting on I/O, 122 running |
+| about 520 | The activity starts and the splash goes up |
+| about 570 | Stored theme known |
+| about 1,017 | App lock known, 635 ms after the activity started, with the main thread idle for most of that |
+| 1,129 to 1,626 | The PoToken warm-up builds the process's first WebView: Chromium starts up on the main thread for 474 ms, then about 70 ms for the view itself |
+| 1,643 | The start screen's waits finally run and the hold ends |
+| 1,655 to about 3,160 | The first content frame: 1,506 ms, nearly all of it the emulator drawing in software |
+
+So most of the 700 ms that run 138 put after the theme and the lock is not the app's first
+composition (that takes about 100 ms) but a background warm-up that hops to the main thread to
+build a WebView in the middle of the splash. The lock's own read is slow too, though the main
+thread is free while it runs. The last row is an emulator artifact: a phone draws that frame on
+its GPU, so what transfers to a phone is the hold before it. Divergence log entries 9 (compose
+behind the splash while the lock is read) and 10 (build the WebView after the first screen is
+drawn) follow from this.
+
+### Where cold start stands (tabled Dec 11)
+
+Run 141 was to measure divergence log entries 9 and 10 against `de4f3981c` on the same emulator;
+its emulator job ended without numbers, and cold start work is tabled for now. Both changes are in
+`ultra` with their unit tests passing, and no gain is claimed for them. Where it stood: a warm
+start is 1.33x faster (entry 8, run 139), and a cold start was about 6% slower than upstream after
+the omega features (run 137). The next step, when it is picked up again, is one same-emulator run
+of `StartupBenchmark` and `UltraStartupWaitsBenchmark` against `de4f3981c`, then a phone.

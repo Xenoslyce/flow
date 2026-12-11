@@ -224,7 +224,9 @@ upstream files touched, the upstream PR and its status, and how to re-apply or d
 - **Why:** run 139 showed the lock's setting known 478 ms after the activity was made, after the
   theme, and the app's first composition only started then. Composing during the read overlaps
   the two.
-- **Gain:** to be measured on the same emulator (see benchmarks.md).
+- **Gain:** not measured. Run 141, which was to measure entries 9 and 10 together, ended
+  without numbers, and cold start work is tabled for now (Dec 11). The unit tests pass; make no
+  speed claim for it until a phone or a later same-emulator run measures it.
 - **Upstream files:** `ui/startup/FlowRoot.kt`, `ui/startup/SplashController.kt`,
   `ui/components/applock/AppLockScreen.kt` (under `app/src/main/java/io/github/aedev/flow/`).
 - **Upstream PR:** a candidate once the gain holds on a phone, together with entry 8.
@@ -243,7 +245,7 @@ upstream files touched, the upstream PR and its status, and how to re-apply or d
 - **Cost:** a video tapped in the first moment after the feed shows may wait for the BotGuard
   session the warm-up would otherwise have started earlier; the extraction builds it on demand
   as before.
-- **Gain:** to be measured on the same emulator (see benchmarks.md).
+- **Gain:** not measured, like entry 9 (run 141 ended without numbers; cold start is tabled).
 - **Upstream files:** `StartupWarmups.kt` (under `app/src/main/java/io/github/aedev/flow/`).
 - **Upstream PR:** a candidate once the gain holds on a phone.
 - **Re-apply or drop:** revert its commit.
