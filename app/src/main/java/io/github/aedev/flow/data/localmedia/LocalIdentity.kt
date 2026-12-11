@@ -2,6 +2,7 @@ package io.github.aedev.flow.data.localmedia
 
 import io.github.aedev.flow.data.music.model.isTopicChannel
 import io.github.aedev.flow.utils.foldForSearch
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Where a local song's artist name came from, most trusted first. The order is the order a
@@ -55,12 +56,46 @@ fun localCreditName(name: String): String {
 fun localNameKey(name: String): String {
     val folded = name.foldForSearch()
     val words =
-        folded
-            .replace("&", " and ")
-            .replace(NonWord, " ")
-            .trim()
-            .replace(Spaces, " ")
+        if (folded.all { it.code < 0x80 }) {
+            asciiNameWords(folded)
+        } else {
+            folded
+                .replace("&", " and ")
+                .replace(NonWord, " ")
+                .trim()
+                .replace(Spaces, " ")
+        }
     return words.ifEmpty { folded.trim() }
+}
+
+/**
+ * The regex path above for ASCII text, without the regexes: letters and digits in runs, "&" as the
+ * word "and", one space between words. In ASCII only letters and digits are \p{L} or \p{N}, on
+ * Android's ICU and the JVM alike, so this gives the same key.
+ */
+private fun asciiNameWords(folded: String): String {
+    val out = StringBuilder(folded.length + 4)
+    var gap = false
+    for (c in folded) {
+        when {
+            c in 'a'..'z' || c in '0'..'9' || c in 'A'..'Z' -> {
+                if (gap && out.isNotEmpty()) out.append(' ')
+                gap = false
+                out.append(c)
+            }
+
+            c == '&' -> {
+                if (out.isNotEmpty()) out.append(' ')
+                out.append("and")
+                gap = true
+            }
+
+            else -> {
+                gap = true
+            }
+        }
+    }
+    return out.toString()
 }
 
 /** An artist's identity: its name's key, with an auto-generated channel's suffix dropped first. */
@@ -68,6 +103,26 @@ fun localArtistKey(name: String): String = localNameKey(localCreditName(name))
 
 /** A folder path compared without case or a trailing separator. */
 fun localFolderIdentity(path: String): String = path.trim().trimEnd('/', '\\').foldForSearch()
+
+/**
+ * One library's keys, each worked out once per distinct spelling: a library names a few hundred
+ * artists, albums and folders across thousands of songs. Safe across threads, since a song's keys
+ * may first be read on any of them; it gives exactly what the plain functions give.
+ */
+internal class LocalKeys {
+    private val artists = ConcurrentHashMap<String, String>()
+    private val names = ConcurrentHashMap<String, String>()
+    private val folders = ConcurrentHashMap<String, String>()
+    private val identities = ConcurrentHashMap<String, String>()
+
+    fun artist(name: String): String = artists.getOrPut(name) { localArtistKey(name) }
+
+    fun name(name: String): String = names.getOrPut(name) { localNameKey(name) }
+
+    fun folder(path: String): String = folders.getOrPut(path) { localFolderIdentity(path) }
+
+    fun identity(value: String): String = identities.getOrPut(value) { localIdentityKey(value) }
+}
 
 /**
  * An album's identity, from its tags and its folder:
@@ -82,12 +137,24 @@ fun localAlbumIdentity(
     albumArtist: String,
     album: String,
     folderPath: String,
+): String = localAlbumIdentity(albumArtist, album, folderPath, null)
+
+/** [localAlbumIdentity], with each name's key taken from [keys] when given. */
+internal fun localAlbumIdentity(
+    albumArtist: String,
+    album: String,
+    folderPath: String,
+    keys: LocalKeys?,
 ): String {
-    val folder = localFolderIdentity(folderPath)
+    val folder = keys?.folder(folderPath) ?: localFolderIdentity(folderPath)
     return when {
         album.isBlank() -> "folder\u0000$folder"
-        albumArtist.isNotBlank() -> "artist\u0000${localArtistKey(albumArtist)}\u0000${localNameKey(album)}"
-        else -> "album\u0000${localNameKey(album)}\u0000$folder"
+
+        albumArtist.isNotBlank() -> "artist\u0000${keys?.artist(
+            albumArtist,
+        ) ?: localArtistKey(albumArtist)}\u0000${keys?.name(album) ?: localNameKey(album)}"
+
+        else -> "album\u0000${keys?.name(album) ?: localNameKey(album)}\u0000$folder"
     }
 }
 
@@ -176,9 +243,15 @@ private fun spellingDetail(name: String): Int =
  */
 fun localSortKey(value: String): String {
     val folded = value.foldForSearch().trim()
-    val withoutPunctuation = folded.replace(LeadingPunctuation, "").ifEmpty { folded }
+    // Each regex runs only when its first character could match: an ASCII letter or digit is \p{L}
+    // or \p{N} on every platform, and the article has to start with "a" or "the".
+    val withoutPunctuation = if (startsWithAsciiWord(folded)) folded else folded.replace(LeadingPunctuation, "").ifEmpty { folded }
+    if (!withoutPunctuation.startsWith('a') && !withoutPunctuation.startsWith("the")) return withoutPunctuation
     return withoutPunctuation.replace(LeadingArticle, "").trim().ifEmpty { withoutPunctuation }
 }
+
+private fun startsWithAsciiWord(text: String): Boolean =
+    text.firstOrNull()?.let { it in 'a'..'z' || it in '0'..'9' || it in 'A'..'Z' } == true
 
 /**
  * A title read from a file name without its audio extension. Only a known audio extension is
@@ -197,14 +270,19 @@ fun withoutAudioExtension(fileName: String): String {
  */
 fun isRawLocalIdentifier(value: String): Boolean {
     val text = value.trim()
-    if (text.matches(StreamId) || text.matches(CopyId)) return true
-    if (!text.matches(VideoIdShape)) return false
+    // Each regex runs only when the text holds what it can't match without: the hyphen and a digit,
+    // the underscore, or exactly eleven characters. No character case-folds to a hyphen or an
+    // underscore, so the gates hold on Android's case-folding ICU as on the JVM.
+    if ('-' in text && text.any(Char::isDigit) && text.matches(StreamId)) return true
+    if ('_' in text && text.matches(CopyId)) return true
+    if (text.length != VIDEO_ID_LENGTH || !text.matches(VideoIdShape)) return false
     if (text.any(Char::isDigit)) return true
     val innerCapitals = text.drop(1).count(Char::isUpperCase)
     return innerCapitals >= 2 && text.count(Char::isLowerCase) >= 2
 }
 
 private const val TOPIC_SUFFIX_LENGTH = 8 // " - Topic"
+private const val VIDEO_ID_LENGTH = 11
 private val NonWord = Regex("""[^\p{L}\p{N}]+""")
 private val Spaces = Regex("""\s+""")
 private val LeadingPunctuation = Regex("""^[^\p{L}\p{N}]+""")
