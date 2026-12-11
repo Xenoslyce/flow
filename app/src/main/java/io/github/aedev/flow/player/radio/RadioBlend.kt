@@ -1,0 +1,222 @@
+package io.github.aedev.flow.player.radio
+
+import io.github.aedev.flow.data.music.identity.SongIdentity
+import io.github.aedev.flow.data.music.model.MusicTrack
+
+/**
+ * Where radio finds songs. Each lane is one source's own idea of what comes next; [copyRank] says
+ * which copy plays when two lanes find the same song (lower plays): a file needs no network,
+ * YouTube Music's song is the clean audio, a video upload may carry an intro, and Bandcamp and
+ * SoundCloud depend on clients Flow keeps for sites that change without notice.
+ */
+enum class RadioLane(
+    val copyRank: Int,
+) {
+    YOUTUBE_MUSIC(1),
+    YOUTUBE_VIDEO(2),
+    FILES(0),
+    SOUNDCLOUD(4),
+    BANDCAMP(3),
+}
+
+/** What made a lane pick a song, shown as the song's "why is this playing" line. */
+enum class RadioSignal {
+    /** YouTube Music's own radio for a song. */
+    RADIO,
+
+    /** A Flow station: Flow's own engine over YouTube Music. */
+    STATION,
+
+    /** YouTube's up next list beside a video. */
+    UP_NEXT,
+    SAME_ARTIST,
+    SAME_ALBUM,
+    SAME_GENRE,
+
+    /** SoundCloud's related tracks. */
+    RELATED,
+
+    /** Bandcamp's "you may also like". */
+    RECOMMENDED,
+
+    /** A search for the artist, where a source had no list of its own for the song. */
+    ARTIST,
+}
+
+/**
+ * Why a radio song is playing: the [lane] and [signal] that picked it and what they started from
+ * ([about]: a song title, an artist or a genre). [playedFrom] names another lane when a better
+ * copy of the same song plays in its place.
+ */
+data class RadioWhy(
+    val lane: RadioLane,
+    val signal: RadioSignal,
+    val about: String = "",
+    val playedFrom: RadioLane? = null,
+)
+
+data class RadioPick(
+    val track: MusicTrack,
+    val why: RadioWhy,
+)
+
+/**
+ * How big a share of radio each lane gets, 0 (off) to [MAX] each. Shares are weights: 6 and 2
+ * mean three songs from the first lane for each one from the second. Saved as one line, so
+ * adding a lane later keeps every saved dial.
+ */
+data class RadioShares(
+    val youTubeMusic: Int = 6,
+    val youTubeVideo: Int = 1,
+    val files: Int = 2,
+    val soundCloud: Int = 1,
+    val bandcamp: Int = 1,
+) {
+    fun of(lane: RadioLane): Int =
+        when (lane) {
+            RadioLane.YOUTUBE_MUSIC -> youTubeMusic
+            RadioLane.YOUTUBE_VIDEO -> youTubeVideo
+            RadioLane.FILES -> files
+            RadioLane.SOUNDCLOUD -> soundCloud
+            RadioLane.BANDCAMP -> bandcamp
+        }
+
+    fun with(
+        lane: RadioLane,
+        share: Int,
+    ): RadioShares {
+        val value = share.coerceIn(0, MAX)
+        return when (lane) {
+            RadioLane.YOUTUBE_MUSIC -> copy(youTubeMusic = value)
+            RadioLane.YOUTUBE_VIDEO -> copy(youTubeVideo = value)
+            RadioLane.FILES -> copy(files = value)
+            RadioLane.SOUNDCLOUD -> copy(soundCloud = value)
+            RadioLane.BANDCAMP -> copy(bandcamp = value)
+        }
+    }
+
+    /** The lanes that are on. */
+    val active: List<RadioLane> get() = RadioLane.entries.filter { of(it) > 0 }
+
+    /** How many of [batch] songs [lane] should bring, at least one when it is on. */
+    fun quota(
+        lane: RadioLane,
+        batch: Int,
+    ): Int {
+        val total = RadioLane.entries.sumOf(::of)
+        if (total == 0 || of(lane) == 0) return 0
+        return ((batch * of(lane) + total - 1) / total).coerceAtLeast(1)
+    }
+
+    fun encode(): String = RadioLane.entries.joinToString(",") { "${it.name.lowercase()}=${of(it)}" }
+
+    companion object {
+        const val MAX = 10
+
+        /** Reads [encode]'s line; a lane the line does not name keeps its default. */
+        fun decode(line: String?): RadioShares =
+            line.orEmpty().split(',').fold(RadioShares()) { shares, part ->
+                val name = part.substringBefore('=').trim()
+                val lane = RadioLane.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                val share = part.substringAfter('=', "").trim().toIntOrNull()
+                if (lane == null || share == null) shares else shares.with(lane, share)
+            }
+    }
+}
+
+/**
+ * Mixes the lanes' picks into one radio batch: lanes take turns by their shares (a smooth
+ * weighted round robin, so a 6 to 1 split spreads the one through the six rather than bunching
+ * it), a song two lanes found comes once, and the best copy of it plays (see [RadioLane.copyRank]).
+ * A lane that runs dry gives its turns to the rest. Each lane's own order is kept: Flow's taste
+ * ranking has already ordered it.
+ */
+internal object RadioBlend {
+    /** A mixed batch, and what each lane had left once the batch was full, for the next one. */
+    data class Mixed(
+        val picks: List<RadioPick>,
+        val rest: Map<RadioLane, List<RadioPick>>,
+    )
+
+    fun mix(
+        lanes: Map<RadioLane, List<RadioPick>>,
+        shares: RadioShares,
+        limit: Int,
+        skip: (MusicTrack) -> Boolean = { false },
+    ): Mixed {
+        val queues = lanes.filterKeys { shares.of(it) > 0 }.mapValues { (_, picks) -> ArrayDeque(picks) }
+        if (queues.isEmpty() || limit <= 0) return Mixed(emptyList(), lanes)
+        val songs = SongIndex()
+        // Every lane's copies first, so a pick can play the best copy any lane holds.
+        queues.forEach { (lane, picks) -> picks.forEach { songs.offer(it.track, lane) } }
+        val credit = HashMap<RadioLane, Int>()
+        val out = ArrayList<RadioPick>(limit)
+        val taken = SongIndex()
+        while (out.size < limit) {
+            val open = queues.filterValues { it.isNotEmpty() }.keys
+            if (open.isEmpty()) break
+            val weight = open.sumOf(shares::of)
+            open.forEach { credit[it] = (credit[it] ?: 0) + shares.of(it) }
+            val turn = open.maxWith(compareBy<RadioLane> { credit[it] ?: 0 }.thenBy { -it.ordinal })
+            credit[turn] = (credit[turn] ?: 0) - weight
+            val pick = queues.getValue(turn).removeFirst()
+            if (skip(pick.track) || !taken.offer(pick.track, turn)) continue
+            val best = songs.best(pick.track)
+            out +=
+                if (best == null || best.second == turn) {
+                    pick
+                } else {
+                    RadioPick(best.first, pick.why.copy(playedFrom = best.second))
+                }
+        }
+        return Mixed(out, queues.mapValues { (_, rest) -> rest.toList() }.filterValues { it.isNotEmpty() })
+    }
+
+    /**
+     * Songs by [SongIdentity]: a title key leads to the copies filed under it, and two copies are
+     * one song when their credits share an artist. Each copy is filed under every reading of it,
+     * so a SoundCloud "Artist - Song" upload meets the song YouTube Music credits properly.
+     */
+    private class SongIndex {
+        private val byTitle = HashMap<String, MutableList<Triple<MusicTrack, RadioLane, String>>>()
+
+        /** Files [track]; false when the same song is already filed. */
+        fun offer(
+            track: MusicTrack,
+            lane: RadioLane,
+        ): Boolean {
+            if (find(track) != null) {
+                keepBetter(track, lane)
+                return false
+            }
+            readings(track).forEach { (key, artist) -> byTitle.getOrPut(key) { ArrayList(2) }.add(Triple(track, lane, artist)) }
+            return true
+        }
+
+        /** The best copy filed under any reading of [track]: an upload's own title may only meet a better copy through its other reading. */
+        fun best(track: MusicTrack): Pair<MusicTrack, RadioLane>? =
+            readings(track)
+                .mapNotNull { (key, artist) -> byTitle[key]?.firstOrNull { SongIdentity.sameArtist(it.third, artist) } }
+                .minByOrNull { it.second.copyRank }
+                ?.let { it.first to it.second }
+
+        private fun keepBetter(
+            track: MusicTrack,
+            lane: RadioLane,
+        ) {
+            readings(track).forEach { (key, artist) ->
+                val copies = byTitle[key] ?: return@forEach
+                val index = copies.indexOfFirst { SongIdentity.sameArtist(it.third, artist) }
+                if (index >= 0 && lane.copyRank < copies[index].second.copyRank) copies[index] = Triple(track, lane, artist)
+            }
+        }
+
+        private fun find(track: MusicTrack): Triple<MusicTrack, RadioLane, String>? =
+            readings(track).firstNotNullOfOrNull { (key, artist) ->
+                byTitle[key]?.firstOrNull { SongIdentity.sameArtist(it.third, artist) }
+            }
+
+        private fun readings(track: MusicTrack): List<Pair<String, String>> =
+            SongIdentity.readings(track.title, track.artist).map { (title, artist) -> SongIdentity.titleKey(title, artist) to artist }
+    }
+}

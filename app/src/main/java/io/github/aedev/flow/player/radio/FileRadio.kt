@@ -1,0 +1,106 @@
+package io.github.aedev.flow.player.radio
+
+import io.github.aedev.flow.data.localmedia.LocalMediaItem
+import io.github.aedev.flow.data.localmedia.toMusicTrack
+import io.github.aedev.flow.data.music.identity.SongIdentity
+import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.utils.foldForSearch
+import kotlin.random.Random
+
+/**
+ * Radio from the songs on the device, the way a music app with no catalog does it: the seed's
+ * album, its artist, then the genres its files are tagged with. A seed from YouTube or elsewhere
+ * takes its genres from the files of the same artist, when there are any. Each group is shuffled,
+ * and the groups take turns (two artist or album songs to one genre song) so a long album does
+ * not play front to back.
+ */
+internal object FileRadio {
+    fun around(
+        seed: MusicTrack,
+        files: List<LocalMediaItem>,
+        limit: Int,
+        random: Random = Random.Default,
+    ): List<RadioPick> {
+        if (files.isEmpty() || limit <= 0) return emptyList()
+        val seedFile = files.firstOrNull { it.mediaId == seed.videoId }
+        val artist = seedFile?.let { it.artist.ifBlank { it.albumArtist } } ?: seed.artist
+        val album = (seedFile?.album ?: seed.album).fold()
+        val byArtist = files.filter { it.mediaId != seed.videoId && artist.isNotBlank() && sharesArtist(it, artist) }
+        val genres =
+            (seedFile?.let(::genresOf) ?: byArtist.flatMap(::genresOf))
+                .groupingBy { it }
+                .eachCount()
+                .entries
+                .sortedByDescending { it.value }
+                .take(MAX_GENRES)
+                .map { it.key }
+                .toSet()
+        val (sameAlbum, sameArtist) = byArtist.partition { album.isNotEmpty() && it.album.fold() == album }
+        val artistIds = byArtist.mapTo(HashSet()) { it.id }
+        val sameGenre =
+            if (genres.isEmpty()) {
+                emptyList()
+            } else {
+                files.filter { it.mediaId != seed.videoId && it.id !in artistIds && genresOf(it).any(genres::contains) }
+            }
+        val near =
+            sameAlbum.shuffled(random).map { pick(it, RadioSignal.SAME_ALBUM, it.album) } +
+                sameArtist.shuffled(random).map { pick(it, RadioSignal.SAME_ARTIST, artist) }
+        val wide =
+            sameGenre.shuffled(random).map { file ->
+                pick(
+                    file,
+                    RadioSignal.SAME_GENRE,
+                    file.genre
+                        .split(*GENRE_SPLIT)
+                        .map(String::trim)
+                        .firstOrNull { it.fold() in genres } ?: file.genre,
+                )
+            }
+        // The album and the artist share their turns, so the album leads but does not take over.
+        val nearMixed = interleave(sameAlbum.size, near, ratio = 1)
+        return interleave(nearMixed.size, nearMixed + wide, ratio = NEAR_PER_WIDE).take(limit)
+    }
+
+    /** [list]'s first [split] items and the rest, merged [ratio] from the first to one from the rest. */
+    private fun <T> interleave(
+        split: Int,
+        list: List<T>,
+        ratio: Int,
+    ): List<T> {
+        val first = ArrayDeque(list.take(split))
+        val rest = ArrayDeque(list.drop(split))
+        val out = ArrayList<T>(list.size)
+        while (first.isNotEmpty() || rest.isNotEmpty()) {
+            repeat(ratio) { first.removeFirstOrNull()?.let(out::add) }
+            rest.removeFirstOrNull()?.let(out::add)
+        }
+        return out
+    }
+
+    private fun pick(
+        file: LocalMediaItem,
+        signal: RadioSignal,
+        about: String,
+    ) = RadioPick(file.toMusicTrack(), RadioWhy(RadioLane.FILES, signal, about))
+
+    private fun sharesArtist(
+        file: LocalMediaItem,
+        artist: String,
+    ): Boolean =
+        SongIdentity.sameArtist(file.artist, artist) ||
+            SongIdentity.sameArtist(file.albumArtist, artist) ||
+            file.credits.any { SongIdentity.sameArtist(it, artist) }
+
+    private fun genresOf(file: LocalMediaItem): List<String> =
+        file.genre
+            .split(*GENRE_SPLIT)
+            .map { it.fold() }
+            .filter { it.isNotEmpty() }
+
+    private fun String.fold(): String = foldForSearch().trim()
+
+    private val GENRE_SPLIT = arrayOf(";", "/", ",", "\u0000")
+    private const val MAX_GENRES = 3
+    private const val NEAR_PER_WIDE = 2
+}

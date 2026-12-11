@@ -183,6 +183,9 @@ class YouTubeRadioFeed
         /** Whether the next page continues the mix rather than starting another. */
         val continues: Boolean get() = continuation != null
 
+        /** The YouTube song the radio started from, for lanes that need a YouTube id: the seed's own or its streaming copy. */
+        val youTubeSeedId: String? get() = streamingSeedId ?: seedId?.takeUnless(MusicIds::isOffYouTube)
+
         /**
          * A local file or a SoundCloud or Bandcamp song has no watch page, so its radio starts from
          * the YouTube Music copy of the same song: the one the music graph already knows, else the

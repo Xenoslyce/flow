@@ -31,6 +31,7 @@ import io.github.aedev.flow.innertube.models.MusicQueueFilter
 import io.github.aedev.flow.player.error.PlayerDiagnostics
 import io.github.aedev.flow.player.musicvideo.MusicVideoItems
 import io.github.aedev.flow.player.musicvideo.MusicVideoPlanner
+import io.github.aedev.flow.player.radio.RadioWhy
 import io.github.aedev.flow.service.Media3MusicService
 import io.github.aedev.flow.utils.MusicPlayerUtils
 import io.github.aedev.flow.utils.await
@@ -277,6 +278,19 @@ object EnhancedMusicPlayerManager {
 
     private val _automixItems = MutableStateFlow<List<MusicTrack>>(emptyList())
     val automixItems: StateFlow<List<MusicTrack>> = _automixItems.asStateFlow()
+
+    private val _radioReasons = MutableStateFlow<Map<String, RadioWhy>>(emptyMap())
+
+    /** Why each radio song in the pool or the queue is there, by video id: the queue's "why is this playing" line. */
+    val radioReasons: StateFlow<Map<String, RadioWhy>> = _radioReasons.asStateFlow()
+
+    /** Adds [reasons]; songs that left both the queue and the pool lose theirs. */
+    fun addRadioReasons(reasons: Map<String, RadioWhy>) {
+        val kept = HashSet<String>()
+        _queue.value.forEach { kept += it.videoId }
+        _automixItems.value.forEach { kept += it.videoId }
+        _radioReasons.value = _radioReasons.value.filterKeys(kept::contains) + reasons
+    }
 
     private val _currentQueueIndex = MutableStateFlow(0)
     val currentQueueIndex: StateFlow<Int> = _currentQueueIndex.asStateFlow()

@@ -1,0 +1,167 @@
+package io.github.aedev.flow.player.radio
+
+import android.util.Log
+import io.github.aedev.flow.data.localmedia.LocalMediaPreferences
+import io.github.aedev.flow.data.localmedia.LocalMediaRepository
+import io.github.aedev.flow.data.localmedia.hiddenReason
+import io.github.aedev.flow.data.music.identity.SongIdentity
+import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.model.toMusicTrack
+import io.github.aedev.flow.data.music.sources.BandcampClient
+import io.github.aedev.flow.data.music.sources.ExternalMusicIds
+import io.github.aedev.flow.data.music.sources.MusicIds
+import io.github.aedev.flow.data.music.sources.SoundCloudClient
+import io.github.aedev.flow.data.music.sources.SourceSong
+import io.github.aedev.flow.data.music.sources.toMusicTrack
+import io.github.aedev.flow.data.repository.YouTubeRepository
+import io.github.aedev.flow.data.scrobble.override.MusicHeuristics
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Each source's own "what comes next" for a song, as radio picks with the reason attached:
+ * - YouTube videos: the up next list beside the song's video, songs only
+ * - your files: [FileRadio]
+ * - SoundCloud: its related tracks for the same song on SoundCloud
+ * - Bandcamp: its "you may also like" for the same release on Bandcamp
+ *
+ * When SoundCloud or Bandcamp has no copy of the song, a search for its artist stands in. A lane
+ * that fails or takes too long gives nothing, and the others carry the radio.
+ * YouTube Music's own radio is [YouTubeRadioFeed].
+ */
+@Singleton
+class RadioLanes
+    @Inject
+    constructor(
+        private val youTube: YouTubeRepository,
+        private val localMedia: LocalMediaRepository,
+        private val localPreferences: LocalMediaPreferences,
+        private val soundCloud: SoundCloudClient,
+        private val bandcamp: BandcampClient,
+    ) {
+        suspend fun fetch(
+            lane: RadioLane,
+            seed: MusicTrack,
+            youTubeSeedId: String?,
+            limit: Int,
+        ): List<RadioPick> =
+            guarded(lane) {
+                when (lane) {
+                    RadioLane.YOUTUBE_MUSIC -> emptyList()
+                    RadioLane.YOUTUBE_VIDEO -> youTubeVideos(seed, youTubeSeedId, limit)
+                    RadioLane.FILES -> files(seed, limit)
+                    RadioLane.SOUNDCLOUD -> soundCloud(seed, limit)
+                    RadioLane.BANDCAMP -> bandcamp(seed, limit)
+                }
+            }
+
+        private suspend fun youTubeVideos(
+            seed: MusicTrack,
+            youTubeSeedId: String?,
+            limit: Int,
+        ): List<RadioPick> {
+            val id = seed.videoId.takeUnless(MusicIds::isOffYouTube) ?: youTubeSeedId ?: return emptyList()
+            return youTube
+                .getRelatedCandidates(id)
+                .filter { MusicHeuristics.looksLikeMusicVideo(it) }
+                .take(limit)
+                .map { video ->
+                    // A label's "Artist - Song" upload is credited to the artist it names.
+                    val track = video.toMusicTrack()
+                    val credited = SongIdentity.titleCredit(track.title, track.artist)
+                    val named = credited?.let { (artist, song) -> track.copy(title = song, artist = artist) } ?: track
+                    RadioPick(named, RadioWhy(RadioLane.YOUTUBE_VIDEO, RadioSignal.UP_NEXT, seed.title))
+                }
+        }
+
+        private suspend fun files(
+            seed: MusicTrack,
+            limit: Int,
+        ): List<RadioPick> {
+            val settings = localPreferences.settings.first()
+            val music =
+                localMedia.library
+                    .first()
+                    .music
+                    .filter { it.hiddenReason(settings) == null }
+            return FileRadio.around(seed, music, limit)
+        }
+
+        private suspend fun soundCloud(
+            seed: MusicTrack,
+            limit: Int,
+        ): List<RadioPick> {
+            val trackId =
+                ExternalMusicIds.soundCloudTrackId(seed.videoId)
+                    ?: twin(seed, soundCloud.search(query(seed), TWIN_SEARCH))?.let { ExternalMusicIds.soundCloudTrackId(it.id) }
+            if (trackId != null) {
+                val related = soundCloud.related(trackId, limit).filterNot { it.id == seed.videoId }
+                if (related.isNotEmpty()) return related.map { it.pick(RadioLane.SOUNDCLOUD, RadioSignal.RELATED, seed.title) }
+            }
+            return byArtist(seed, soundCloud.search(seed.artist, limit + TWIN_SEARCH), RadioLane.SOUNDCLOUD, limit)
+        }
+
+        private suspend fun bandcamp(
+            seed: MusicTrack,
+            limit: Int,
+        ): List<RadioPick> {
+            val page =
+                seed.sourceUrl.takeIf { ExternalMusicIds.kindOf(seed.videoId) != null && it.contains("bandcamp.com") }
+                    ?: twin(seed, bandcamp.search(query(seed)))?.pageUrl
+            if (!page.isNullOrBlank()) {
+                val recommended = bandcamp.recommended(page, limit).filterNot { it.id == seed.videoId }
+                if (recommended.isNotEmpty()) return recommended.map { it.pick(RadioLane.BANDCAMP, RadioSignal.RECOMMENDED, seed.title) }
+            }
+            return byArtist(seed, bandcamp.search(seed.artist), RadioLane.BANDCAMP, limit)
+        }
+
+        /** The search hit that is the seed's own song, if the source has it. */
+        private fun twin(
+            seed: MusicTrack,
+            hits: List<SourceSong>,
+        ): SourceSong? = hits.firstOrNull { SongIdentity.sameSong(seed.title, seed.artist, it.title, it.artist) }
+
+        /** The artist's other songs a search found, the seed itself left out. */
+        private fun byArtist(
+            seed: MusicTrack,
+            hits: List<SourceSong>,
+            lane: RadioLane,
+            limit: Int,
+        ): List<RadioPick> =
+            hits
+                .filter {
+                    SongIdentity.sameArtist(it.artist, seed.artist) &&
+                        !SongIdentity.sameSong(seed.title, seed.artist, it.title, it.artist)
+                }.take(limit)
+                .map { it.pick(lane, RadioSignal.ARTIST, seed.artist) }
+
+        private fun query(seed: MusicTrack): String = "${seed.artist} ${seed.title}".trim()
+
+        private fun SourceSong.pick(
+            lane: RadioLane,
+            signal: RadioSignal,
+            about: String,
+        ) = RadioPick(toMusicTrack(), RadioWhy(lane, signal, about))
+
+        private suspend fun guarded(
+            lane: RadioLane,
+            block: suspend () -> List<RadioPick>,
+        ): List<RadioPick> =
+            try {
+                withTimeoutOrNull(LANE_TIMEOUT_MS) { block() }.orEmpty()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Radio lane $lane failed: ${e.message}")
+                emptyList()
+            }
+
+        private companion object {
+            const val TAG = "RadioLanes"
+            const val LANE_TIMEOUT_MS = 12_000L
+            const val TWIN_SEARCH = 10
+        }
+    }

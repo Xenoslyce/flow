@@ -112,6 +112,7 @@ class PlayerPreferences(
         val START_VIDEOS_PAUSED = booleanPreferencesKey("start_videos_paused")
         val OPEN_VIDEOS_FULLSCREEN = booleanPreferencesKey("open_videos_fullscreen")
         val MUSIC_ENDLESS_RADIO_ENABLED = booleanPreferencesKey("music_endless_radio_enabled")
+        val MUSIC_RADIO_SHARES = stringPreferencesKey("music_radio_shares")
         val AUTOPLAY_COUNTDOWN_SECONDS = intPreferencesKey("autoplay_countdown_seconds")
         val VIDEO_LOOP_ENABLED = booleanPreferencesKey("video_loop_enabled")
         val VIDEO_AMBIENT_MODE_ENABLED = booleanPreferencesKey("video_ambient_mode_enabled")
@@ -2631,6 +2632,20 @@ class PlayerPreferences(
     suspend fun setMusicEndlessRadioEnabled(enabled: Boolean) {
         context.playerPreferencesDataStore.edit { preferences ->
             preferences[Keys.MUSIC_ENDLESS_RADIO_ENABLED] = enabled
+        }
+    }
+
+    /** The radio dials: how much of each source's own radio goes into the mix. */
+    val musicRadioShares: Flow<io.github.aedev.flow.player.radio.RadioShares> =
+        context.playerPreferencesDataStore.data
+            .map { preferences ->
+                io.github.aedev.flow.player.radio.RadioShares
+                    .decode(preferences[Keys.MUSIC_RADIO_SHARES])
+            }.distinctUntilChanged()
+
+    suspend fun setMusicRadioShares(shares: io.github.aedev.flow.player.radio.RadioShares) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.MUSIC_RADIO_SHARES] = shares.encode()
         }
     }
 

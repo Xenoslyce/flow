@@ -304,6 +304,9 @@ class Media3MusicService : MediaLibraryService() {
     lateinit var radioFeed: YouTubeRadioFeed
 
     @Inject
+    lateinit var radioLanes: io.github.aedev.flow.player.radio.RadioLanes
+
+    @Inject
     lateinit var crossfadePause: io.github.aedev.flow.player.crossfade.CrossfadeSessionPause
 
     private val prefs by lazy { PlayerPreferences(this) }
@@ -352,6 +355,7 @@ class Media3MusicService : MediaLibraryService() {
             MusicRadioSession(
                 scope = lifecycleScope,
                 feed = radioFeed,
+                lanes = radioLanes,
                 brain = musicBrain,
                 stations = stationEngine,
                 host =
@@ -387,6 +391,7 @@ class Media3MusicService : MediaLibraryService() {
         lifecycleScope.launch {
             prefs.musicEndlessRadioEnabled.collect { radio.setAutoplay(it) }
         }
+        lifecycleScope.launch { prefs.musicRadioShares.collect { radio.setShares(it) } }
         lifecycleScope.launch { prefs.pauseMusicWhenMuted.collect { pauseWhenMuted = it } }
         lifecycleScope.launch {
             io.github.aedev.flow.player.EnhancedMusicPlayerManager.newQueueAroundCurrent.collect {
