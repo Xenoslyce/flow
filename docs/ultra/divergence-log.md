@@ -267,3 +267,31 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `StartupWarmups.kt` (under `app/src/main/java/io/github/aedev/flow/`).
 - **Upstream PR:** a candidate once the gain holds on a phone.
 - **Re-apply or drop:** revert its commit.
+
+### 11. Encrypted full backups with a passphrase
+
+- **Change:** a full backup can be sealed with a passphrase. The sealed file holds the master
+  backup exactly as `ProfileSlices` writes it, plus the open profile's scrobble sign-ins
+  (session keys and tokens, the own Last.fm key and secret, webhooks). The envelope is
+  Argon2id for the key (64 MiB, 3 passes, 1 lane by default, stored in the header) and
+  AES-256-GCM over 64 KiB chunks, the header authenticated with every chunk and the last chunk
+  marked, so a cut or reordered file fails. The passphrase is never stored. A restore checks
+  every byte first, restores the master as a plain one does, then puts the sign-ins back,
+  sealed again with the new phone's Keystore. The WebDAV login stays out. Plain backups are
+  unchanged, and a sealed file picked as a full backup asks for its passphrase on the Backup
+  page and in onboarding. Design: `docs/ultra/encrypted-backups.md`.
+- **Why:** the brief asks for one-tap full backup and restore of everything, sign-ins included,
+  that restores on another phone and is encrypted with standard crypto.
+- **Gain:** a feature, not a speed change. `BackupSealTest` and `SealedBundleTest` cover the
+  round trip, a wrong passphrase, a cut file, a flipped byte and a newer format.
+- **Fork files:** `data/backup/BackupSeal.kt`, `SealedBundle.kt`, `SealedBackups.kt` and
+  `ui/screens/settings/backup/SealedBackupUi.kt`, with their tests.
+- **Upstream files:** `data/backup/BackupCoordinator.kt` (an optional `SealedBackups`, the
+  `NeedsPassphrase` state, `exportSealed` and `importSealed`),
+  `ui/screens/settings/backup/BackupScreen.kt` and `BackupPages.kt` (the export row and the
+  prompts), `ui/screens/settings/index/BackupIndex.kt` (its search entry),
+  `ui/screens/onboarding/OnboardingScreen.kt` and `OnboardingViewModel.kt` (the restore
+  prompt), and the strings appended to `strings.xml`.
+- **Upstream PR:** not planned; it is a fork feature unless Bandit wants it offered.
+- **Re-apply or drop:** revert its commits. Dropping it leaves plain backups as they were;
+  sealed files already made can't be opened without it.
