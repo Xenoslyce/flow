@@ -30,8 +30,25 @@ fill_fake_music() {
   local count=$1 dir=/sdcard/Music/UltraBench
   rm -rf "$out/fake-music"
   python3 scripts/ultra/fake_music.py "$out/fake-music" "$count"
-  adb shell rm -rf "$dir"
-  adb push "$out/fake-music" "$dir" >/dev/null
+  # Shared storage is not writable until the media provider is up, which can be a minute after
+  # boot completes: wait until a file can be made there, then push, retrying a slow first copy.
+  local ready=
+  for _ in $(seq 1 90); do
+    adb shell "mkdir -p /sdcard/Music && touch /sdcard/Music/.ultra-probe && rm /sdcard/Music/.ultra-probe" >/dev/null 2>&1 && ready=1 && break
+    sleep 2
+  done
+  local pushed=
+  for attempt in 1 2 3; do
+    adb shell rm -rf "$dir" >/dev/null 2>&1
+    [ -n "$ready" ] && adb push "$out/fake-music" "$dir" >/dev/null && pushed=1 && break
+    echo "Pushing the fake library failed (try $attempt); waiting before the next try."
+    sleep 10
+    ready=1
+  done
+  if [ -z "$pushed" ]; then
+    echo "::warning::Shared storage stayed read-only, so tap to audio is measured without a library."
+    return 0
+  fi
   adb shell content call --uri content://media/ --method scan_volume --arg external_primary >/dev/null || true
   local found=0
   for _ in $(seq 1 60); do
