@@ -22,15 +22,17 @@ It is the hottest call when the local library is built and when songs are matche
 fold titles and names through it.
 
 Measured on the JVM with a 10,000-song generated library (the fork's
-`UltraLocalLibraryBenchmarkTest`, GitHub Actions runner, median of its runs):
+`UltraLocalLibraryBenchmarkTest`), this change alone, desktop, median of its runs:
 
 | Measure | Before | After |
 |---|---|---|
-| Fold the whole library for search | 45.1 ms | 27.7 ms |
-| Fold one short ASCII title (desktop, local) | 0.56 µs | 0.11 µs |
+| Fold the whole library for search | 44 ms | 26 ms |
+| Build the library | 201 ms | 164 ms |
+| Fold one short ASCII title | 0.56 µs | 0.11 µs |
 
-Not measured: time on a phone. The library number is desktop JVM wall time and compares code
-with code.
+Not measured: time on a phone. These are desktop JVM wall times and compare code with code. (The
+fork's CI shows 45.1 to 27.7 ms for the fold, but that run also carries other fork changes, so the
+table above uses the isolated local run.)
 
 ## Related issue
 
