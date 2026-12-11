@@ -1,12 +1,12 @@
 package io.github.aedev.flow.data.recommendation.music.station
 
-import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.localmedia.LocalMediaItem
 import io.github.aedev.flow.data.localmedia.toMusicTrack
 import io.github.aedev.flow.data.music.model.ArtistDetails
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.RelatedMusic
 import io.github.aedev.flow.data.music.model.musicArtistKey
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.recommendation.music.musicAlbumKey
 
 /**
@@ -253,7 +253,7 @@ internal class StationPoolBuilder(
             id: String,
         ) {
             if (name.isNotBlank()) artistNames += name.trim()
-            if (id.isNotBlank() && !LocalMediaIds.isLocal(id)) channelIds += id
+            if (id.isNotBlank() && !MusicIds.isOffYouTube(id)) channelIds += id
         }
 
         for (seed in seeds) {
@@ -262,7 +262,7 @@ internal class StationPoolBuilder(
                 StationSeedKind.TRACK -> {
                     addArtist(seed.artist, seed.artistId)
                     if (seed.album.isNotBlank()) albumKeys += musicAlbumKey(seed.albumId, seed.album)
-                    if (seed.id.isNotBlank() && !LocalMediaIds.isLocal(seed.id)) {
+                    if (seed.id.isNotBlank() && !MusicIds.isOffYouTube(seed.id)) {
                         anchors += seed.id
                         anyStreaming = true
                     }
@@ -347,7 +347,7 @@ internal class StationPoolBuilder(
                                 }
                             addArtist(name, id.orEmpty())
                         }
-                    liked.filterNot { it.isLocalFile }.take(CLUSTER_ANCHORS).forEach { anchors += it.videoId }
+                    liked.filterNot { MusicIds.isOffYouTube(it.videoId) }.take(CLUSTER_ANCHORS).forEach { anchors += it.videoId }
                     anyStreaming = anyStreaming || liked.any { !it.isLocalFile }
                 }
             }

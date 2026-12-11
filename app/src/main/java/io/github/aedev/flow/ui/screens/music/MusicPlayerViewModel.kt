@@ -27,6 +27,7 @@ import io.github.aedev.flow.data.music.model.MUSIC_GENRE_SOURCE_PREFIX
 import io.github.aedev.flow.data.music.model.MusicArtist
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.displayTitle
+import io.github.aedev.flow.data.music.sources.ExternalMusicIds
 import io.github.aedev.flow.data.newmusic.InnertubeMusicService
 import io.github.aedev.flow.data.newmusic.MusicArtistLookup
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
@@ -360,7 +361,9 @@ class MusicPlayerViewModel
                 playLocalMusic(track, startQueue, localUris, asRadio = asRadio, sourceName = sourceName.takeIf { keepMixedQueue })
                 return
             }
-            PlaybackTarget.current?.let { remote ->
+            // A SoundCloud or Bandcamp song plays here: another device would look its id up on YouTube.
+            val external = ExternalMusicIds.isExternal(track.videoId)
+            PlaybackTarget.current?.takeUnless { external }?.let { remote ->
                 val ids = queue.ifEmpty { listOf(track) }.map { it.videoId }
                 return remote.play(ids, ids.indexOf(track.videoId).coerceAtLeast(0), music = true)
             }
@@ -418,7 +421,9 @@ class MusicPlayerViewModel
                     // ─── PHASE 2: Background — does NOT block audio ───────────────────────
                     supervisorScope {
                         launch(PerformanceDispatcher.networkIO) {
-                            if (!localUriOverrides.containsKey(track.videoId) && !downloadManager.isCachedForOffline(track.videoId)) {
+                            if (!external && !localUriOverrides.containsKey(track.videoId) &&
+                                !downloadManager.isCachedForOffline(track.videoId)
+                            ) {
                                 EnhancedMusicPlayerManager.resolveStreamUrl(track.videoId)
                             }
                         }

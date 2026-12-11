@@ -11,11 +11,11 @@ import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.contentfilter.aislist.AiListRepository
 import io.github.aedev.flow.data.local.PlayerPreferences
-import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.ArtistDetails
 import io.github.aedev.flow.data.music.model.MusicArtist
 import io.github.aedev.flow.data.music.model.MusicPlaylist
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.recommendation.musictitles.ForkMusicTitleSeeding
 import io.github.aedev.flow.data.recommendation.musictitles.MusicTitleTopicOverlay
 import io.github.aedev.flow.player.MusicBlendSnapshot
@@ -139,7 +139,7 @@ class MusicBrainEngine
             genre: String? = null,
             playedMs: Long = 0L,
         ) {
-            if (track.videoId.isBlank() || LocalMediaIds.isLocal(track.videoId)) return
+            if (track.videoId.isBlank() || MusicIds.isOffYouTube(track.videoId)) return
             val pct = playedFraction.coerceIn(0.0, 1.0)
             if (playerPreferences.isDeepFlowCurrentlyActive()) return
             ensureInitialized()
@@ -226,7 +226,7 @@ class MusicBrainEngine
 
         /** An explicit like counts as a full play regardless of progress and floors the score at 0.8. */
         suspend fun onExplicitLike(track: MusicTrack) {
-            if (track.videoId.isBlank() || LocalMediaIds.isLocal(track.videoId)) return
+            if (track.videoId.isBlank() || MusicIds.isOffYouTube(track.videoId)) return
             if (playerPreferences.isDeepFlowCurrentlyActive()) return
             ensureInitialized()
 
@@ -565,7 +565,7 @@ class MusicBrainEngine
          * [MusicBrainLearn.applyDislike], exactly as before.
          */
         suspend fun notInterestedInTrack(track: MusicTrack) {
-            if (track.videoId.isBlank() || LocalMediaIds.isLocal(track.videoId)) return
+            if (track.videoId.isBlank() || MusicIds.isOffYouTube(track.videoId)) return
             ensureInitialized()
             val primary = track.artists.firstOrNull()
             val artistName = primary?.name ?: track.artist

@@ -26,8 +26,12 @@ import javax.inject.Inject
 
 private const val SHARING_TIMEOUT_MS = 5_000L
 
-/** Which catalog the Music tab plays from; stored, so the choice survives a restart. */
-enum class MusicSource { YOUTUBE, ON_DEVICE }
+/**
+ * Which catalog the Music tab plays from. YouTube and On this device are stored, so the choice
+ * survives a restart; Web (SoundCloud and Bandcamp) holds for this visit and reopens as the last
+ * stored one.
+ */
+enum class MusicSource { YOUTUBE, ON_DEVICE, WEB }
 
 /**
  * The device library the Music tab shows when its source is On this device, grouped once off the
@@ -54,8 +58,10 @@ class MusicSourceViewModel
         private val localPreferences: LocalMediaPreferences,
         private val localRepository: LocalMediaRepository,
     ) : ViewModel() {
+        private val webPicked = MutableStateFlow(false)
+
         val source: StateFlow<MusicSource> =
-            preferences.musicSource
+            combine(preferences.musicSource, webPicked) { stored, web -> if (web) MusicSource.WEB else stored }
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SHARING_TIMEOUT_MS), MusicSource.YOUTUBE)
 
         val onDevice: StateFlow<OnDeviceMusic?> =
@@ -86,6 +92,8 @@ class MusicSourceViewModel
         }
 
         fun selectSource(next: MusicSource) {
+            webPicked.value = next == MusicSource.WEB
+            if (next == MusicSource.WEB) return
             viewModelScope.launch {
                 preferences.setMusicSource(next)
                 if (next == MusicSource.ON_DEVICE) localRepository.refresh()

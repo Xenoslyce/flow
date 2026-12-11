@@ -2,7 +2,7 @@ package io.github.aedev.flow.sync2.changes
 
 import io.github.aedev.flow.data.local.LikedVideosRepository
 import io.github.aedev.flow.data.local.SubscriptionRepository
-import io.github.aedev.flow.data.localmedia.LocalMediaIds
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.player.GlobalPlayerState
 import io.github.aedev.flow.sync.mapping.LikesMapper
@@ -51,7 +51,7 @@ class LocalChanges
                 tables.changes.transform { collections -> (collections - SyncCollection.WATCH_HISTORY).forEach { emit(it) } },
                 likes
                     .getAllLikedVideos()
-                    .map { liked -> liked.filterNot { LocalMediaIds.isLocal(it.videoId) }.map { LikesMapper.likedToCanonical(it, "") } }
+                    .map { liked -> liked.filterNot { MusicIds.isOffYouTube(it.videoId) }.map { LikesMapper.likedToCanonical(it, "") } }
                     .changes(SyncCollection.LIKES),
                 subscriptions
                     .getAllSubscriptions()

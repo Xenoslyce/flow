@@ -1,8 +1,8 @@
 package io.github.aedev.flow.ui.screens.music.collection
 
-import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.YouTubeMusicService
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -78,7 +78,7 @@ internal fun suggestionSeeds(
     playlistIds: List<String>,
     round: Int,
 ): List<String> {
-    val usable = playlistIds.filterNot(LocalMediaIds::isLocal).distinct().asReversed()
+    val usable = playlistIds.filterNot(MusicIds::isOffYouTube).distinct().asReversed()
     if (usable.isEmpty()) return emptyList()
     return List(minOf(MusicCollectionSuggestions.SEEDS_PER_ROUND, usable.size)) { offset ->
         usable[(round * MusicCollectionSuggestions.SEEDS_PER_ROUND + offset) % usable.size]

@@ -1,10 +1,10 @@
 package io.github.aedev.flow.player
 
-import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicArtist
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.musicArtistKey
 import io.github.aedev.flow.data.music.model.musicTitleKey
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.recommendation.music.primaryArtistKey
 
 /**
@@ -201,7 +201,7 @@ internal object MusicRadioPlanner {
         firstPage: List<MusicTrack>,
     ): List<String> =
         (listOf(seedId) + firstPage.map { it.videoId })
-            .filterNot(LocalMediaIds::isLocal)
+            .filterNot(MusicIds::isOffYouTube)
             .distinct()
             .take(MAX_RADIO_ANCHORS)
 

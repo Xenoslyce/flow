@@ -13,7 +13,7 @@ import io.github.aedev.flow.data.local.dao.VideoDao
 import io.github.aedev.flow.data.local.dao.WatchHistoryDao
 import io.github.aedev.flow.data.local.entity.NoteEntity
 import io.github.aedev.flow.data.local.readHistory
-import io.github.aedev.flow.data.localmedia.LocalMediaIds
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.sync.canonical.CanonicalLike
 import io.github.aedev.flow.sync.canonical.CanonicalNote
 import io.github.aedev.flow.sync.canonical.CanonicalPlaylist
@@ -85,7 +85,7 @@ class SyncDataAccess
             likedVideos
                 .getAllLikedVideos()
                 .first()
-                .filterNot { LocalMediaIds.isLocal(it.videoId) }
+                .filterNot { MusicIds.isOffYouTube(it.videoId) }
                 .map { LikesMapper.likedToCanonical(it, node) }
 
         suspend fun writeLikes(merged: List<CanonicalLike>) {

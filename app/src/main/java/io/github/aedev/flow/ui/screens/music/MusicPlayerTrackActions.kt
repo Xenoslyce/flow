@@ -10,6 +10,7 @@ import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.DownloadManager
 import io.github.aedev.flow.data.music.PlaylistRepository
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
 import io.github.aedev.flow.data.scrobble.Scrobbler
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
@@ -57,7 +58,7 @@ internal class MusicPlayerTrackActions(
                         durationSeconds = currentTrack.duration,
                     ),
                 )
-                if (!local) {
+                if (!MusicIds.isOffYouTube(currentTrack.videoId)) {
                     musicBrain.onExplicitLike(currentTrack)
                     // A paused, failed or cancelled download was the listener's own call, so a like never restarts it.
                     if (playerPreferences.autoDownloadLikedMusic.first() && !downloadManager.hasDownload(currentTrack.videoId)) {

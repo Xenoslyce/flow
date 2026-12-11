@@ -3,10 +3,10 @@ package io.github.aedev.flow.ui.screens.music
 import android.net.Uri
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.ViewHistory
-import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.DownloadManager
 import io.github.aedev.flow.data.music.PlaylistRepository
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.podcasts.PodcastAudio
 import io.github.aedev.flow.player.MusicResumePolicy
 import io.github.aedev.flow.player.MusicSkipPolicy
@@ -62,7 +62,7 @@ internal class MusicPlayStart(
 
     /** The history a play leaves when the player skipped to [track] by itself. */
     suspend fun recordSkip(track: MusicTrack) {
-        if (!LocalMediaIds.isLocal(track.videoId)) playlistRepository.addToHistory(track)
+        if (!MusicIds.isOffYouTube(track.videoId)) playlistRepository.addToHistory(track)
         recordStart(track)
     }
 

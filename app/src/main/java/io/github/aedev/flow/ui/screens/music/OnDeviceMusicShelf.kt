@@ -10,7 +10,7 @@ import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.ui.components.shared.FlowConnectedToggleGroup
 import io.github.aedev.flow.ui.components.shared.FlowToggleOption
 
-/** The Music tab's source switch: YouTube, or the songs already on this device. */
+/** The Music tab's source switch: YouTube, the songs already on this device, or SoundCloud and Bandcamp. */
 @Composable
 internal fun MusicSourceChips(
     source: MusicSource,
@@ -22,6 +22,7 @@ internal fun MusicSourceChips(
             listOf(
                 FlowToggleOption(MusicSource.YOUTUBE, stringResource(R.string.music_source_youtube)),
                 FlowToggleOption(MusicSource.ON_DEVICE, stringResource(R.string.music_source_on_device)),
+                FlowToggleOption(MusicSource.WEB, stringResource(R.string.music_source_web)),
             ),
         selected = source,
         onSelected = onSelect,

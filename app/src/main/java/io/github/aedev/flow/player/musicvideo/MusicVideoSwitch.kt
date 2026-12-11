@@ -4,8 +4,8 @@ import android.content.Context
 import androidx.annotation.StringRes
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.R
-import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.music.video.MusicVideoVersions
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.utils.MusicPlayerUtils
@@ -146,7 +146,7 @@ class MusicVideoSwitch internal constructor(
         wantsVideo: Boolean,
         isCurrent: Boolean,
     ) {
-        if (LocalMediaIds.isLocal(entry.videoId)) {
+        if (MusicIds.isOffYouTube(entry.videoId)) {
             if (isCurrent && wantsVideo) refuse(R.string.music_video_unavailable)
             return
         }

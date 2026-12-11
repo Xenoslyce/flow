@@ -2,6 +2,7 @@ package io.github.aedev.flow.data.scrobble
 
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.scrobble.normalize.NormalizedTrack
 
 /**
@@ -39,7 +40,7 @@ object ScrobbleRules {
                     .orEmpty(),
             durationSec = (durationMs / 1000).toInt(),
             timestampSec = startedAtMs / 1000,
-            fromYouTube = !LocalMediaIds.isLocal(track.videoId),
+            fromYouTube = !MusicIds.isOffYouTube(track.videoId),
             videoId = track.videoId,
             thumbnailUrl = track.webArtwork(),
         )

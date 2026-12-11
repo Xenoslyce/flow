@@ -1,7 +1,7 @@
 package io.github.aedev.flow.data.scrobble
 
 import android.util.Log
-import io.github.aedev.flow.data.localmedia.LocalMediaIds
+import io.github.aedev.flow.data.music.sources.MusicIds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonNull
@@ -147,7 +147,7 @@ private fun LoveEntry.asEntry() =
         artist = artist,
         title = title,
         timestampSec = 0,
-        fromYouTube = videoId.isNotBlank() && !LocalMediaIds.isLocal(videoId),
+        fromYouTube = videoId.isNotBlank() && !MusicIds.isOffYouTube(videoId),
         videoId = videoId,
     )
 

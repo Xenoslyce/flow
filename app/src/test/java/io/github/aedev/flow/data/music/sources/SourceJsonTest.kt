@@ -1,0 +1,167 @@
+package io.github.aedev.flow.data.music.sources
+
+import com.google.common.truth.Truth.assertThat
+import org.junit.Test
+
+/** The SoundCloud and Bandcamp readers against answers shaped like the sites' own. */
+class SourceJsonTest {
+    @Test
+    fun `ids round trip and never look like a YouTube id`() {
+        val sc = ExternalMusicIds.soundCloud(1_234_567_890L)
+        val bc = ExternalMusicIds.bandcamp(42L, 777L)
+        assertThat(ExternalMusicIds.soundCloudTrackId(sc)).isEqualTo(1_234_567_890L)
+        assertThat(ExternalMusicIds.bandcampIds(bc)).isEqualTo(42L to 777L)
+        assertThat(ExternalMusicIds.kindOf("dQw4w9WgXcQ")).isNull()
+        assertThat(ExternalMusicIds.kindOf("local_12")).isNull()
+        assertThat(ExternalMusicIds.bandcampIds("bandcamp_1_2_3")).isNull()
+        assertThat(ExternalMusicIds.streamAddress(sc)).isEqualTo("webmusic:$sc")
+        assertThat(ExternalMusicIds.idOfStream("webmusic:$bc")).isEqualTo(bc)
+        assertThat(ExternalMusicIds.idOfStream("music://abc")).isNull()
+        assertThat(sc.length).isNotEqualTo(11)
+    }
+
+    @Test
+    fun `a pasted link is told apart from search text by its host`() {
+        assertThat(ExternalMusicIds.linkKind("https://soundcloud.com/artist/song")).isEqualTo(MusicSourceKind.SOUNDCLOUD)
+        assertThat(ExternalMusicIds.linkKind(" https://m.soundcloud.com/artist/song ")).isEqualTo(MusicSourceKind.SOUNDCLOUD)
+        assertThat(ExternalMusicIds.linkKind("https://band.bandcamp.com/track/song")).isEqualTo(MusicSourceKind.BANDCAMP)
+        assertThat(ExternalMusicIds.linkKind("https://notsoundcloud.com/x")).isNull()
+        assertThat(ExternalMusicIds.linkKind("https://soundcloud.com.evil.example/x")).isNull()
+        assertThat(ExternalMusicIds.linkKind("soundcloud.com is cool")).isNull()
+    }
+
+    @Test
+    fun `the client id is found in the last script that has it`() {
+        val html =
+            """<script crossorigin src="https://a-v2.sndcdn.com/assets/0-aaa.js"></script>
+               <script crossorigin src="https://a-v2.sndcdn.com/assets/49-bbb.js"></script>"""
+        assertThat(SoundCloudJson.scriptUrls(html))
+            .containsExactly("https://a-v2.sndcdn.com/assets/49-bbb.js", "https://a-v2.sndcdn.com/assets/0-aaa.js")
+            .inOrder()
+        assertThat(SoundCloudJson.clientIdIn("""x={client_id:"abcdefghijABCDEFGHIJ0123456789xy",env:"production"}"""))
+            .isEqualTo("abcdefghijABCDEFGHIJ0123456789xy")
+        assertThat(SoundCloudJson.clientIdIn("""?client_id=abcdefghijABCDEFGHIJ0123456789xy&"""))
+            .isEqualTo("abcdefghijABCDEFGHIJ0123456789xy")
+        assertThat(SoundCloudJson.clientIdIn("nothing here")).isNull()
+    }
+
+    @Test
+    fun `search keeps playable tracks and reads the publisher's artist`() {
+        val songs = SoundCloudJson.songs(SC_SEARCH)
+        assertThat(songs.map { it.id }).containsExactly("soundcloud_101", "soundcloud_103").inOrder()
+        val first = songs.first()
+        assertThat(first.title).isEqualTo("See You Again")
+        assertThat(first.artist).isEqualTo("Tyler, The Creator")
+        assertThat(first.artworkUrl).isEqualTo("https://i1.sndcdn.com/artworks-abc-t500x500.jpg")
+        assertThat(first.durationSeconds).isEqualTo(180)
+        assertThat(first.year).isEqualTo(2017)
+        assertThat(first.album).isEqualTo("Flower Boy")
+        // No publisher artist: the uploader stands in, and the avatar stands in for missing artwork.
+        assertThat(songs[1].artist).isEqualTo("someuploader")
+        assertThat(songs[1].artworkUrl).isEqualTo("https://i1.sndcdn.com/avatars-x-t500x500.jpg")
+    }
+
+    @Test
+    fun `the stream pick prefers AAC over HLS and skips encrypted and preview streams`() {
+        val pick = SoundCloudJson.pick(SC_TRACK)!!
+        assertThat(pick.transcodingUrl).isEqualTo("https://api-v2.soundcloud.com/media/soundcloud:tracks:101/aac/stream/hls")
+        assertThat(pick.isHls).isTrue()
+        assertThat(pick.trackAuthorization).isEqualTo("auth-token")
+        assertThat(SoundCloudJson.streamUrl("""{"url":"https://playback.media-streaming.soundcloud.cloud/x/playlist.m3u8"}"""))
+            .isEqualTo("https://playback.media-streaming.soundcloud.cloud/x/playlist.m3u8")
+        assertThat(
+            SoundCloudJson.pick(
+                """{"media":{"transcodings":[{"url":"u","snipped":true,"format":{"protocol":"hls","mime_type":"audio/mpeg"}}]}}""",
+            ),
+        ).isNull()
+    }
+
+    @Test
+    fun `bandcamp search keeps tracks only`() {
+        val songs = BandcampJson.searchSongs(BC_SEARCH)
+        assertThat(songs).hasSize(1)
+        val song = songs.single()
+        assertThat(song.id).isEqualTo("bandcamp_555_9001")
+        assertThat(song.title).isEqualTo("Night Drive")
+        assertThat(song.artist).isEqualTo("Some Band")
+        assertThat(song.album).isEqualTo("Roads")
+        assertThat(song.pageUrl).isEqualTo("https://someband.bandcamp.com/track/night-drive")
+        assertThat(song.artworkUrl).isEqualTo("https://f4.bcbits.com/img/a123_2.jpg")
+        assertThat(
+            BandcampJson.searchRequest("a \"b\""),
+        ).isEqualTo("""{"search_text":"a \"b\"","search_filter":"t","full_page":true,"fan_id":null}""")
+    }
+
+    @Test
+    fun `bandcamp details give the mp3 and the full song`() {
+        assertThat(BandcampJson.detailsStream(BC_DETAILS)).isEqualTo("https://t4.bcbits.com/stream/abc/mp3-128/9001?p=0&ts=1&t=x")
+        val song = BandcampJson.detailsSong(BC_DETAILS)!!
+        assertThat(song.id).isEqualTo("bandcamp_555_9001")
+        assertThat(song.durationSeconds).isEqualTo(245)
+        assertThat(song.artworkUrl).isEqualTo("https://f4.bcbits.com/img/a123_16.jpg")
+        assertThat(song.year).isEqualTo(2021)
+        assertThat(BandcampJson.detailsUrl(555, 9001))
+            .isEqualTo("https://bandcamp.com/api/mobile/24/tralbum_details?band_id=555&tralbum_type=t&tralbum_id=9001")
+    }
+
+    @Test
+    fun `a track page is read from its own player data`() {
+        val tralbum =
+            """{"item_type":"track","id":9001,"artist":"Some Band","art_id":123,
+               "current":{"band_id":555,"title":"Night Drive","release_date":"07 Mar 2021 00:00:00 GMT"},
+               "trackinfo":[{"id":9001,"track_id":9001,"title":"Night Drive","duration":245.5}]}"""
+        val html = """<div id="pagedata" data-tralbum="${tralbum.replace("&", "&amp;").replace("\"", "&quot;")}"></div>"""
+        val song = BandcampJson.pageSong(html, "https://someband.bandcamp.com/track/night-drive")!!
+        assertThat(song.id).isEqualTo("bandcamp_555_9001")
+        assertThat(song.durationSeconds).isEqualTo(245)
+        assertThat(song.year).isEqualTo(2021)
+        assertThat(BandcampJson.pageSong(html.replace("track", "album"), "x")).isNull()
+        assertThat(BandcampJson.unescape("&amp;quot;")).isEqualTo("&quot;")
+    }
+
+    private companion object {
+        val SC_SEARCH =
+            """{"collection":[
+                {"kind":"track","id":101,"title":"See You Again","streamable":true,"policy":"ALLOW",
+                 "full_duration":180000,"duration":180000,"release_date":"2017-07-21T00:00:00Z",
+                 "artwork_url":"https://i1.sndcdn.com/artworks-abc-large.jpg","permalink_url":"https://soundcloud.com/t/see-you-again",
+                 "publisher_metadata":{"artist":"Tyler, The Creator","album_title":"Flower Boy"},
+                 "user":{"username":"tylerthecreator","avatar_url":"https://i1.sndcdn.com/avatars-t-large.jpg"}},
+                {"kind":"track","id":102,"title":"Go+ only","streamable":true,"policy":"SNIP","duration":30000,"user":{"username":"label"}},
+                {"kind":"track","id":103,"title":"Bedroom demo","streamable":true,"policy":"ALLOW","duration":95000,
+                 "created_at":"2024-01-02T00:00:00Z","artwork_url":null,"permalink_url":"https://soundcloud.com/u/demo",
+                 "user":{"username":"someuploader","avatar_url":"https://i1.sndcdn.com/avatars-x-large.jpg"}},
+                {"kind":"playlist","id":104,"title":"A set"}
+               ],"next_href":null}"""
+
+        val SC_TRACK =
+            """{"kind":"track","id":101,"track_authorization":"auth-token","media":{"transcodings":[
+                {"url":"https://api-v2.soundcloud.com/media/soundcloud:tracks:101/enc/stream/hls","snipped":false,
+                 "format":{"protocol":"ctr-encrypted-hls","mime_type":"audio/mp4; codecs=\"mp4a.40.2\""}},
+                {"url":"https://api-v2.soundcloud.com/media/soundcloud:tracks:101/opus/stream/hls","snipped":false,
+                 "format":{"protocol":"hls","mime_type":"audio/ogg; codecs=\"opus\""}},
+                {"url":"https://api-v2.soundcloud.com/media/soundcloud:tracks:101/preview/stream/hls","snipped":true,
+                 "format":{"protocol":"hls","mime_type":"audio/mp4; codecs=\"mp4a.40.2\""}},
+                {"url":"https://api-v2.soundcloud.com/media/soundcloud:tracks:101/mp3/stream/hls","snipped":false,
+                 "format":{"protocol":"hls","mime_type":"audio/mpeg"}},
+                {"url":"https://api-v2.soundcloud.com/media/soundcloud:tracks:101/aac/stream/hls","snipped":false,
+                 "format":{"protocol":"hls","mime_type":"audio/mp4; codecs=\"mp4a.40.2\""}}
+               ]}}"""
+
+        val BC_SEARCH =
+            """{"auto":{"results":[
+                {"type":"b","id":555,"name":"Some Band"},
+                {"type":"t","id":9001,"name":"Night Drive","band_id":555,"band_name":"Some Band","album_name":"Roads",
+                 "img":"https://f4.bcbits.com/img/a123_2.jpg","item_url_root":"https://someband.bandcamp.com",
+                 "item_url_path":"https://someband.bandcamp.com/track/night-drive"},
+                {"type":"a","id":8000,"name":"Roads","band_id":555}
+               ]}}"""
+
+        val BC_DETAILS =
+            """{"id":9001,"type":"t","title":"Night Drive","tralbum_artist":"Some Band","art_id":123,
+               "album_title":"Roads","release_date":1615075200,"bandcamp_url":"https://someband.bandcamp.com/track/night-drive",
+               "band":{"band_id":555,"name":"Some Band"},
+               "tracks":[{"track_id":9001,"title":"Night Drive","duration":245.5,"is_streamable":true,
+                          "streaming_url":{"mp3-128":"https://t4.bcbits.com/stream/abc/mp3-128/9001?p=0&ts=1&t=x"}}]}"""
+    }
+}

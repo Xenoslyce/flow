@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.core.os.bundleOf
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
@@ -24,6 +25,8 @@ import io.github.aedev.flow.data.local.QueuePersistence
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicArtist
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.sources.ExternalMusicIds
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.innertube.models.MusicQueueFilter
 import io.github.aedev.flow.player.error.PlayerDiagnostics
 import io.github.aedev.flow.player.musicvideo.MusicVideoItems
@@ -308,7 +311,7 @@ object EnhancedMusicPlayerManager {
 
         if (idx != -1 && idx < queue.size - 1) {
             val nextTrack = queue[idx + 1]
-            if (!LocalMediaIds.isLocal(nextTrack.videoId) && MusicPlayerUtils.cachedPlayback(nextTrack.videoId) == null) {
+            if (!MusicIds.isOffYouTube(nextTrack.videoId) && MusicPlayerUtils.cachedPlayback(nextTrack.videoId) == null) {
                 scope.launch(Dispatchers.IO) {
                     try {
                         if (isDownloaded(nextTrack.videoId)) return@launch
@@ -608,8 +611,10 @@ object EnhancedMusicPlayerManager {
 
     fun showsVideo(videoId: String): Boolean = videoId in videoIds
 
-    /** A device file plays from its MediaStore URI; everything else resolves through `music://`. */
-    private fun streamUri(videoId: String): Uri = LocalMediaIds.audioUri(videoId) ?: MusicVideoItems.streamUri(videoId, showsVideo(videoId))
+    /** A device file plays from its MediaStore URI, a SoundCloud or Bandcamp song from its own; everything else resolves through `music://`. */
+    private fun streamUri(videoId: String): Uri =
+        LocalMediaIds.audioUri(videoId) ?: ExternalMusicIds.streamAddress(videoId)?.toUri()
+            ?: MusicVideoItems.streamUri(videoId, showsVideo(videoId))
 
     /**
      * Puts [track] in place of the queue entry at [index] while that entry is still [expectedId].
@@ -640,7 +645,7 @@ object EnhancedMusicPlayerManager {
     private fun buildMediaItem(
         track: MusicTrack,
         uri: Uri = streamUri(track.videoId),
-        useCacheKey: Boolean = !LocalMediaIds.isLocal(track.videoId),
+        useCacheKey: Boolean = !MusicIds.isOffYouTube(track.videoId),
     ): MediaItem = musicMediaItem(track, uri, useCacheKey)
 
     private fun clearPendingPlayNext() {
@@ -789,13 +794,16 @@ object EnhancedMusicPlayerManager {
             activeQueue.map { t ->
                 val localUri = localUriOverrides[t.videoId]
                 val uri =
-                    localUri ?: if (t.videoId == track.videoId && audioUrl.isNotEmpty() && !showsVideo(t.videoId)) {
-                        Uri.parse(audioUrl)
-                    } else {
-                        streamUri(t.videoId)
-                    }
+                    localUri
+                        ?: if (t.videoId == track.videoId && audioUrl.isNotEmpty() && !showsVideo(t.videoId) &&
+                            !MusicIds.isOffYouTube(t.videoId)
+                        ) {
+                            Uri.parse(audioUrl)
+                        } else {
+                            streamUri(t.videoId)
+                        }
 
-                buildMediaItem(t, uri, useCacheKey = localUri == null && !LocalMediaIds.isLocal(t.videoId))
+                buildMediaItem(t, uri, useCacheKey = localUri == null && !MusicIds.isOffYouTube(t.videoId))
             }
 
         val startIdx = if (startIndex >= 0) startIndex else activeQueue.indexOfFirst { it.videoId == track.videoId }.coerceAtLeast(0)

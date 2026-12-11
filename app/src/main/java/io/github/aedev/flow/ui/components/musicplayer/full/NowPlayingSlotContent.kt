@@ -9,8 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.media3.common.Player
 import io.github.aedev.flow.data.local.MusicPlayerTitleAlign
-import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.ui.components.layout.navigation.LocalMediaNavigator
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueueActions
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueueList
@@ -109,7 +109,7 @@ internal fun NowPlayingHeader(
                 }
             },
             animateTrackText = animateTrackText,
-            showLibraryActions = !LocalMediaIds.isLocal(uiState.currentTrack?.videoId),
+            showLibraryActions = !MusicIds.isOffYouTube(uiState.currentTrack?.videoId),
             isLiked = uiState.isLiked,
             isDownloaded = uiState.downloadedTrackIds.contains(uiState.currentTrack?.videoId),
             onLikeClick = { viewModel.toggleLike() },

@@ -1,6 +1,5 @@
 package io.github.aedev.flow.ui.screens.music
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -238,7 +237,14 @@ fun EnhancedMusicScreen(
                 )
             },
         ) { topPadding ->
-            if (musicSource == MusicSource.ON_DEVICE) {
+            if (musicSource == MusicSource.WEB) {
+                WebMusicSource(
+                    onSelectSource = sourceViewModel::selectSource,
+                    onTrackPlay = onSongClick,
+                    onLongPressTrack = musicMenus::openSong,
+                    topPadding = topPadding,
+                )
+            } else if (musicSource == MusicSource.ON_DEVICE) {
                 OnDeviceMusicPane(
                     source = musicSource,
                     onSelectSource = sourceViewModel::selectSource,

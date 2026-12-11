@@ -6105,6 +6105,14 @@
         <item quantity="other">%1$d albums</item>
     </plurals>
     <string name="music_source_on_device">On this device</string>
+    <string name="music_source_web">Web</string>
+    <string name="web_music_search_placeholder">Search SoundCloud and Bandcamp, or paste a link</string>
+    <string name="web_music_hint">Type a song or an artist, or paste a SoundCloud or Bandcamp link.</string>
+    <string name="web_music_soundcloud">SoundCloud</string>
+    <string name="web_music_bandcamp">Bandcamp</string>
+    <string name="web_music_searching">Searching…</string>
+    <string name="web_music_failed">Couldn\'t reach %1$s right now</string>
+    <string name="web_music_no_results">Nothing here for that search</string>
     <string name="artwork_sheet_title">Artwork</string>
     <string name="artwork_sheet_menu_summary">Cover shape, cover motion and ring progress</string>
     <string name="artwork_sheet_shape_section">Cover</string>

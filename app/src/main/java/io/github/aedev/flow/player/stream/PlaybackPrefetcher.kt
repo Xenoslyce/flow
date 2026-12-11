@@ -1,7 +1,7 @@
 package io.github.aedev.flow.player.stream
 
 import android.os.SystemClock
-import io.github.aedev.flow.data.localmedia.LocalMediaIds
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.utils.potoken.WebPoTokenSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +32,7 @@ object PlaybackPrefetcher {
      * ignored rather than sent through a client ladder that would certainly fail.
      */
     fun prefetch(videoId: String) {
-        if (videoId.isBlank() || LocalMediaIds.isLocal(videoId)) return
+        if (videoId.isBlank() || MusicIds.isOffYouTube(videoId)) return
         tap.prefetch(videoId)
     }
 

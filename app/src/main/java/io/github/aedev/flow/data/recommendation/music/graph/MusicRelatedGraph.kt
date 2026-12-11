@@ -1,8 +1,8 @@
 package io.github.aedev.flow.data.recommendation.music.graph
 
-import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.RelatedMusic
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.newmusic.InnertubeMusicService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -38,7 +38,7 @@ class MusicRelatedGraph
             seed: MusicTrack? = null,
             onOrigin: (Origin) -> Unit = {},
         ): RelatedMusic? {
-            if (seedId.isBlank() || LocalMediaIds.isLocal(seedId)) return null
+            if (seedId.isBlank() || MusicIds.isOffYouTube(seedId)) return null
             graph.relatedFor(seedId)?.let {
                 onOrigin(Origin.GRAPH)
                 return it

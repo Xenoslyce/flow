@@ -32,9 +32,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
-import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicArtist
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.ui.components.layout.navigation.LocalMediaNavigator
 import io.github.aedev.flow.ui.components.music.common.rememberTrackFacts
 import io.github.aedev.flow.ui.components.music.common.shownArtist
@@ -163,7 +163,7 @@ fun MusicQuickActionsSheet(
                         placeholder = Icons.Default.MusicNote,
                     )
                 }
-                val isDeviceFile = LocalMediaIds.isLocal(track.videoId)
+                val isDeviceFile = MusicIds.isOffYouTube(track.videoId)
                 if (!isDeviceFile) {
                     SongPrimaryActions(track, viewModel, onSave = { sheet.hideThen { page = SongMenuPage.Save } }, onDismiss = close)
                 }
@@ -336,7 +336,7 @@ private fun playbackRows(
                 onDismiss()
             },
         )
-        if (!LocalMediaIds.isLocal(track.videoId)) {
+        if (!MusicIds.isOffYouTube(track.videoId)) {
             add(
                 actionRow(
                     "watch_video",

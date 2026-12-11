@@ -55,6 +55,7 @@ import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.YouTubeMusicService
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.displayTitle
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.newmusic.InnertubeMusicService
 import io.github.aedev.flow.data.profile.ActiveProfile
 import io.github.aedev.flow.data.profile.ProfileSwitchGate
@@ -110,6 +111,7 @@ import io.github.aedev.flow.player.restoredMusicQueue
 import io.github.aedev.flow.player.sessionArtworkBitmapLoader
 import io.github.aedev.flow.player.stream.ClientGateTracker
 import io.github.aedev.flow.player.stream.PlaybackBlock
+import io.github.aedev.flow.player.webmusic.WebMusicStreams
 import io.github.aedev.flow.service.auto.AutoBrowseTree
 import io.github.aedev.flow.service.auto.AutoLibrary
 import io.github.aedev.flow.service.auto.AutoLibraryBrowser
@@ -303,6 +305,9 @@ class Media3MusicService : MediaLibraryService() {
 
     @Inject
     lateinit var downloadUtil: DownloadUtil
+
+    @Inject
+    lateinit var webMusicStreams: WebMusicStreams
 
     @Inject
     lateinit var lifecyclePlaybackPreferences: LifecyclePlaybackPreferences
@@ -659,6 +664,10 @@ class Media3MusicService : MediaLibraryService() {
                 audio =
                     DefaultMediaSourceFactory(downloadUtil.getPlayerDataSourceFactory())
                         .setLoadErrorHandlingPolicy(MusicLoadErrorPolicy { !connectivityObserver.checkCurrentConnectivity() }),
+                web =
+                    webMusicStreams
+                        .mediaSourceFactory()
+                        .setLoadErrorHandlingPolicy(MusicLoadErrorPolicy { !connectivityObserver.checkCurrentConnectivity() }),
                 videoDataSource = DefaultDataSource.Factory(this, YouTubeHttpDataSource.Factory()),
                 maxVideoHeight = { MusicVideoFormats.maxHeight(NetworkState.isOnWifi(this)) },
             )
@@ -780,8 +789,8 @@ class Media3MusicService : MediaLibraryService() {
 
                     mediaItem?.let { item ->
                         val videoId = item.mediaId
-                        // Local files never seeded a radio; a station started from one is the exception.
-                        val local = LocalMediaIds.isLocal(videoId)
+                        // Songs with no YouTube id never seeded a radio; a station started from one is the exception.
+                        val local = MusicIds.isOffYouTube(videoId)
                         if (!videoId.isNullOrBlank() && (!local || stationMayOwn(videoId))) {
                             // Desktop radio semantics: only a genuinely NEW queue seeds a
                             // fresh radio. Queue taps and skips that had to rebuild also arrive
@@ -1790,7 +1799,7 @@ class Media3MusicService : MediaLibraryService() {
             )
         lastQueueIds = context.knownIds
         if (!context.reseed) {
-            if (!LocalMediaIds.isLocal(currentId) || stationMode) maybeExtendRadio()
+            if (!MusicIds.isOffYouTube(currentId) || stationMode) maybeExtendRadio()
             return
         }
         // Consumed only by a real new queue: an advance during the station's lookup must not eat it.
@@ -1813,7 +1822,7 @@ class Media3MusicService : MediaLibraryService() {
             ?.let { rememberRadioServed(listOf(it)) }
         radioResumeWhenAppended = false
         manager.setRadioStationActive(context.explicit)
-        val local = LocalMediaIds.isLocal(currentId)
+        val local = MusicIds.isOffYouTube(currentId)
         when {
             context.explicit && stationSeedId == currentId && explicitPlaylistId == null -> {
                 claimStation(resumed = false)
@@ -2111,11 +2120,11 @@ class Media3MusicService : MediaLibraryService() {
     }
 
     /**
-     * A local file has no watch page, so its station starts from the YouTube Music song with the
-     * same title and artist; null when no close enough match exists.
+     * A local file or a SoundCloud or Bandcamp song has no watch page, so its station starts from the
+     * YouTube Music song with the same title and artist; null when no close enough match exists.
      */
     private suspend fun streamingSeedFor(rawSeedId: String): String? {
-        if (!LocalMediaIds.isLocal(rawSeedId)) return rawSeedId
+        if (!MusicIds.isOffYouTube(rawSeedId)) return rawSeedId
         val track =
             io.github.aedev.flow.player.EnhancedMusicPlayerManager.currentTrack.value
                 ?.takeIf { it.videoId == rawSeedId }
@@ -2262,7 +2271,7 @@ class Media3MusicService : MediaLibraryService() {
                                         MusicRadioRequest.song(
                                             (manager.automixItems.value.lastOrNull() ?: manager.queue.value.lastOrNull())
                                                 ?.videoId
-                                                ?.takeUnless(LocalMediaIds::isLocal)
+                                                ?.takeUnless(MusicIds::isOffYouTube)
                                                 ?: return@launch,
                                         )
                                     }

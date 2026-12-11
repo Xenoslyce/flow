@@ -4,7 +4,7 @@ import io.github.aedev.flow.data.images.ThumbnailTierPolicy
 import io.github.aedev.flow.data.images.YouTubeThumbnail
 import io.github.aedev.flow.data.images.YouTubeThumbnailTier
 import io.github.aedev.flow.data.local.ThumbnailQuality
-import io.github.aedev.flow.data.localmedia.LocalMediaIds
+import io.github.aedev.flow.data.music.sources.MusicIds
 
 object ThumbnailUrlResolver {
     private val youtubeVideoThumbnailPattern =
@@ -16,12 +16,12 @@ object ThumbnailUrlResolver {
 
     fun buildHighQualityYoutubeThumbnail(videoId: String): String {
         val id = videoId.trim()
-        return if (id.isEmpty() || LocalMediaIds.isLocal(id)) "" else "https://i.ytimg.com/vi/$id/hq720.jpg"
+        return if (id.isEmpty() || MusicIds.isOffYouTube(id)) "" else "https://i.ytimg.com/vi/$id/hq720.jpg"
     }
 
     fun buildFallbackYoutubeThumbnail(videoId: String): String {
         val id = videoId.trim()
-        return if (id.isEmpty() || LocalMediaIds.isLocal(id)) "" else "https://i.ytimg.com/vi/$id/hqdefault.jpg"
+        return if (id.isEmpty() || MusicIds.isOffYouTube(id)) "" else "https://i.ytimg.com/vi/$id/hqdefault.jpg"
     }
 
     fun buildMaxResYoutubeThumbnail(videoId: String): String {
@@ -55,7 +55,7 @@ object ThumbnailUrlResolver {
         val youtube =
             listOfNotNull(
                 YouTubeThumbnail(resolvedVideoId, quality, portrait, youTubeFrames).takeIf {
-                    quality != ThumbnailQuality.OFF && resolvedVideoId.isNotEmpty() && !LocalMediaIds.isLocal(resolvedVideoId)
+                    quality != ThumbnailQuality.OFF && resolvedVideoId.isNotEmpty() && !MusicIds.isOffYouTube(resolvedVideoId)
                 },
             )
         return when {
@@ -125,7 +125,7 @@ object ThumbnailUrlResolver {
     ): String {
         val name = ThumbnailTierPolicy.squareCropName(size)
         val resolvedVideoId = resolveYoutubeThumbnailVideoId(videoId, rawUrl)
-        if (name == YouTubeThumbnailTier.HQ720.thumbnailName || resolvedVideoId.isEmpty() || LocalMediaIds.isLocal(resolvedVideoId)) {
+        if (name == YouTubeThumbnailTier.HQ720.thumbnailName || resolvedVideoId.isEmpty() || MusicIds.isOffYouTube(resolvedVideoId)) {
             return normalizeVideoThumbnail(videoId, rawUrl)
         }
         return "https://i.ytimg.com/vi/$resolvedVideoId/$name.jpg"

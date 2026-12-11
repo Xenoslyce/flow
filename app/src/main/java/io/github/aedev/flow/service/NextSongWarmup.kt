@@ -7,7 +7,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
-import io.github.aedev.flow.data.localmedia.LocalMediaIds
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.player.musicAudioUri
 import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.CancellationException
@@ -58,7 +58,7 @@ internal class NextSongWarmup(
 
     /** Reads the head of [videoId] unless it was the last song read. Called on the main thread. */
     fun warm(videoId: String) {
-        if (videoId.isBlank() || LocalMediaIds.isLocal(videoId) || savesData()) return
+        if (videoId.isBlank() || MusicIds.isOffYouTube(videoId) || savesData()) return
         if (this.videoId == videoId) return
         job?.cancel()
         this.videoId = videoId

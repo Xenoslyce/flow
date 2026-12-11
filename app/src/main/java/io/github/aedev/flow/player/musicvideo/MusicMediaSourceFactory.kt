@@ -6,21 +6,24 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
+import io.github.aedev.flow.data.music.sources.ExternalMusicIds
 import io.github.aedev.flow.utils.MusicPlayerUtils
 
 /**
  * The music player's sources: the song's audio as always, joined by its picture for an item
  * marked by [MusicVideoItems]. The picture comes from the playback the song already resolved,
  * which the Song/Video switch fetches before it marks an item, so no request is made here. An
- * item whose playback is not at hand plays as audio.
+ * item whose playback is not at hand plays as audio. A SoundCloud or Bandcamp song plays from [web].
  */
 @UnstableApi
 internal class MusicMediaSourceFactory(
     private val audio: MediaSource.Factory,
+    private val web: MediaSource.Factory,
     private val videoDataSource: DataSource.Factory,
     private val maxVideoHeight: () -> Int,
 ) : MediaSource.Factory by audio {
     override fun createMediaSource(mediaItem: MediaItem): MediaSource {
+        if (ExternalMusicIds.isExternal(mediaItem.mediaId)) return web.createMediaSource(mediaItem)
         val audioSource = audio.createMediaSource(mediaItem)
         if (!MusicVideoItems.showsVideo(mediaItem)) return audioSource
         val video = videoSource(mediaItem.mediaId) ?: return audioSource

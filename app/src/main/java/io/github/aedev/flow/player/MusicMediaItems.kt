@@ -2,12 +2,17 @@ package io.github.aedev.flow.player
 
 import android.net.Uri
 import android.os.Bundle
+import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.sources.ExternalMusicIds
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.player.musicvideo.MusicVideoItems
+import io.github.aedev.flow.player.webmusic.streamsHls
 import io.github.aedev.flow.service.auto.AutoArtworkProvider
 
 /**
@@ -17,7 +22,7 @@ import io.github.aedev.flow.service.auto.AutoArtworkProvider
 internal fun musicMediaItem(
     track: MusicTrack,
     uri: Uri,
-    useCacheKey: Boolean = !LocalMediaIds.isLocal(track.videoId),
+    useCacheKey: Boolean = !MusicIds.isOffYouTube(track.videoId),
     fromVideoList: Boolean = false,
 ): MediaItem {
     val builder =
@@ -37,6 +42,7 @@ internal fun musicMediaItem(
                     .build(),
             )
     if (useCacheKey) builder.setCustomCacheKey(track.videoId)
+    if (ExternalMusicIds.kindOf(track.videoId)?.streamsHls() == true) builder.setMimeType(MimeTypes.APPLICATION_M3U8)
     return builder.build()
 }
 
@@ -50,8 +56,10 @@ private const val EXTRA_VIDEO_LIST_ITEM = "io.github.aedev.flow.VIDEO_LIST_ITEM"
 internal val MediaItem.isVideoListItem: Boolean
     get() = mediaMetadata.extras?.getBoolean(EXTRA_VIDEO_LIST_ITEM) == true
 
-/** A song as the audio it streams, or its MediaStore file when it is on the device. */
-internal fun musicAudioUri(videoId: String): Uri = LocalMediaIds.audioUri(videoId) ?: MusicVideoItems.streamUri(videoId, showsVideo = false)
+/** A song as the audio it streams: its MediaStore file on the device, its SoundCloud or Bandcamp stream, or YouTube's. */
+internal fun musicAudioUri(videoId: String): Uri =
+    LocalMediaIds.audioUri(videoId) ?: ExternalMusicIds.streamAddress(videoId)?.toUri()
+        ?: MusicVideoItems.streamUri(videoId, showsVideo = false)
 
 /** The web artwork address of a session item, unwrapped from the car's `content://` form. */
 internal val MediaMetadata.webArtworkUrl: String?

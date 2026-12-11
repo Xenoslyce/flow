@@ -1,7 +1,7 @@
 package io.github.aedev.flow.data.music.record
 
-import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.sources.MusicIds
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,7 +61,7 @@ object TrackRecords {
 
     /** A surface is showing [track] and something about it is missing. A file on the device settles at once. */
     fun request(track: MusicTrack) {
-        if (LocalMediaIds.isLocal(track.videoId)) {
+        if (MusicIds.isOffYouTube(track.videoId)) {
             if (current(track.videoId)?.settled != true) settle(listOf(track.videoId))
             return
         }
