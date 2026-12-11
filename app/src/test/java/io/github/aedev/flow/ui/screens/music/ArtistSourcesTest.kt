@@ -56,6 +56,27 @@ class ArtistSourcesTest {
         assertThat(credited("Playboi Carti", emptyList())).isEmpty()
     }
 
+    @Test
+    fun `a streaming album finds its device copies, edition aside, by the same artist`() {
+        val albums =
+            LocalMusicLibrary
+                .fromSongs(
+                    listOf(
+                        song("A", artist = "Playboi Carti", album = "Whole Lotta Red (Deluxe)", albumArtist = "Playboi Carti", path = "a/"),
+                        song("B", artist = "Playboi Carti", album = "Whole Lotta Red", path = "b/"),
+                        song("C", artist = "Someone Else", album = "Whole Lotta Red", path = "c/"),
+                        song("D", artist = "Playboi Carti", album = "Die Lit", path = "d/"),
+                    ),
+                ).albums
+
+        val copies = deviceCopies(albums, "Whole Lotta Red", "Playboi Carti")
+
+        assertThat(copies.map { it.title }).containsExactly("Whole Lotta Red (Deluxe)", "Whole Lotta Red")
+        assertThat(deviceCopies(albums, "Narcissist", "Playboi Carti")).isEmpty()
+        assertThat(deviceCopies(albums, "", "Playboi Carti")).isEmpty()
+        assertThat(deviceCopies(albums, "Die Lit", "").map { it.title }).containsExactly("Die Lit")
+    }
+
     private fun web(
         id: String,
         artist: String,

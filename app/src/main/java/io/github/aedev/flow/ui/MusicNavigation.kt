@@ -378,6 +378,7 @@ internal fun NavGraphBuilder.musicRoutes(
                     onCollectionClick = { mediaNavigator.openMusicPlaylist(it) },
                     onPlayNext = musicPlayerViewModel::playNext,
                     onAddToQueue = musicPlayerViewModel::addToQueue,
+                    onOpenDeviceAlbum = { key -> navController.navigate(localAlbumRoute(key)) },
                 ),
         )
     }

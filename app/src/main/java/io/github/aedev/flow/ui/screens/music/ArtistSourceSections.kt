@@ -35,21 +35,24 @@ internal fun LazyListScope.deviceAlbumShelf(
             items = device.albums,
             key = { "device_album:${it.key}" },
             action = device.key?.let { key -> onOpenArtist?.let { open -> MusicSectionAction.SeeAll { open(key) } } },
-        ) { album ->
-            MusicCollectionCard(
-                title = album.title,
-                subtitle = album.cardSubtitle(),
-                thumbnailUrl = album.artworkUri,
-                onClick = {
-                    if (onOpenAlbum != null) {
-                        onOpenAlbum(album.key)
-                    } else {
-                        val tracks = album.songs.map(LocalSong::track)
-                        tracks.firstOrNull()?.let { onTrackClick(it, tracks) }
-                    }
-                },
-            )
-        }
+        ) { album -> DeviceAlbumCard(album, onOpenAlbum, onTrackClick) }
+    }
+}
+
+/** A streaming album's copies in the device library, on that album's page. */
+internal fun LazyListScope.deviceCopiesShelf(
+    copies: List<LocalAlbum>,
+    onOpenAlbum: ((String) -> Unit)?,
+    onTrackClick: (MusicTrack, List<MusicTrack>) -> Unit,
+) {
+    if (copies.isEmpty()) return
+    item(key = "device_copies", contentType = MusicShelfContentType.Collections) {
+        MusicShelf(
+            title = stringResource(R.string.artist_on_device),
+            subtitle = stringResource(R.string.album_on_device_subtitle),
+            items = copies,
+            key = { "device_copy:${it.key}" },
+        ) { album -> DeviceAlbumCard(album, onOpenAlbum, onTrackClick) }
     }
 }
 
@@ -118,6 +121,28 @@ internal fun LazyListScope.artistOtherSources(
     deviceAlbumShelf(sources.device, onOpenDeviceAlbum, onOpenDeviceArtist, onTrackClick)
     deviceSongShelf(sources.device, onTrackClick, onTrackMenu)
     artistWebShelves(sources, onWebShown, onTrackClick, onTrackMenu)
+}
+
+/** A device album's card: it opens the album when [onOpenAlbum] is given, and plays it otherwise. */
+@Composable
+private fun DeviceAlbumCard(
+    album: LocalAlbum,
+    onOpenAlbum: ((String) -> Unit)?,
+    onTrackClick: (MusicTrack, List<MusicTrack>) -> Unit,
+) {
+    MusicCollectionCard(
+        title = album.title,
+        subtitle = album.cardSubtitle(),
+        thumbnailUrl = album.artworkUri,
+        onClick = {
+            if (onOpenAlbum != null) {
+                onOpenAlbum(album.key)
+            } else {
+                val tracks = album.songs.map(LocalSong::track)
+                tracks.firstOrNull()?.let { onTrackClick(it, tracks) }
+            }
+        },
+    )
 }
 
 @Composable

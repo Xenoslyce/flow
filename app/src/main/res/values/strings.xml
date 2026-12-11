@@ -6225,4 +6225,5 @@
     <string name="artist_on_bandcamp_subtitle">Tracks that credit them</string>
     <string name="local_open_on_youtube_music">Open on YouTube Music</string>
     <string name="local_album_more_by">More by %1$s</string>
+    <string name="album_on_device_subtitle">Your files of this album</string>
 </resources>
