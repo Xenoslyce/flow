@@ -49,7 +49,8 @@ baseline_tree() {
 baseline_jvm() {
   baseline_tree "$1"
   (cd "$baseline_src" && rm -rf app/build/reports/*-benchmark && "${gradle[@]}" :app:testGithubDebugUnitTest --tests '*BenchmarkTest')
-  python3 "$baseline_src/scripts/ultra/bench_report.py" --out "$out/baseline-jvm" >/dev/null
+  # This tree's reader, so a baseline from before a reader change is read the same way.
+  python3 scripts/ultra/bench_report.py --root "$baseline_src" --out "$out/baseline-jvm" >/dev/null
   echo "Measured the JVM benchmarks of $baseline_name as the before column."
 }
 
@@ -89,7 +90,7 @@ baseline_device() {
   rm -rf "$baseline_src/benchmark/build/outputs/connected_android_test_additional_output"
   fresh_flow
   if (cd "$baseline_src" && "${gradle[@]}" --no-configuration-cache :benchmark:connectedBenchmarkReleaseAndroidTest "${args[@]}"); then
-    python3 "$baseline_src/scripts/ultra/bench_report.py" --out "$out/baseline-device" >/dev/null
+    python3 scripts/ultra/bench_report.py --root "$baseline_src" --out "$out/baseline-device" >/dev/null
     echo "Measured the macrobenchmarks of $baseline_name on this device as the before column."
   else
     echo "::warning::The macrobenchmarks of $baseline_name failed, so the device measures have no same-device before column."

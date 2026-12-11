@@ -7,8 +7,10 @@ Reads what scripts/ultra/bench.sh produced, whichever parts ran:
   - Device: the macrobenchmark JSON under benchmark/build/outputs.
 Writes <out>/results.json (flat: key -> value, unit) and <out>/report.md, and prints the report.
 With --baseline, every number also in the baseline gets a before column and a ratio.
-Every number here is lower-is-better (time, bytes, memory, frame time); quality reports such as
-the recommendation floors are shown as written, never compared.
+Every cost number here is lower-is-better (time, bytes, memory, frame time). The recommendation
+quality reports are compared apart, measure by measure: the ones in QUALITY have a direction and
+get a verdict, the rest are shown when they move. --root reads another tree's outputs, so a
+baseline commit is read with this script's rules.
 """
 
 import argparse
@@ -24,6 +26,30 @@ DEVICE_OUTPUT = ROOT / "benchmark/build/outputs"
 # JVM reports whose numbers are costs. The others (recommendation quality) are shown, not compared.
 COST_REPORT = re.compile(r"(cost|speed|shorts|recap)", re.IGNORECASE)
 NUMBER_LINE = re.compile(r"^\s*([A-Za-z][^=:]*?)\s*[=:]\s*([0-9]+(?:\.[0-9]+)?)\s*([A-Za-zµ%/]*)\s*$")
+# A quality report's section header: "SERVING (8 refreshes, top-20)", "RETENTION (...)".
+SECTION_LINE = re.compile(r"^\s*([A-Z][A-Z ]*[A-Z])(?:\s*\(.*\))?\s*$")
+# Which way is better for the recommendation measures that have a clear direction:
+# (report, section, label) -> "higher" or "lower". Everything else is shown, never judged.
+QUALITY = {
+    ("neuro-benchmark/report", "SERVING", "meanSeenRepeatRate (r2+)"): "lower",
+    ("neuro-benchmark/report", "SERVING", "meanServedRepeatRate"): "lower",
+    ("neuro-benchmark/report", "SERVING", "uniqueServedRatio"): "higher",
+    ("neuro-benchmark/report", "SERVING", "meanGroupCoverage"): "higher",
+    ("neuro-benchmark/report", "SERVING", "cumulativeGroupCoverage"): "higher",
+    ("neuro-benchmark/report", "SERVING", "weakGroupServiceRate"): "higher",
+    ("neuro-benchmark/report", "SERVING", "meanNdcg"): "higher",
+    ("neuro-benchmark/report", "SERVING", "meanIld"): "higher",
+    ("neuro-benchmark/report", "DISCOVERY", "cumulativeGroupCoverage"): "higher",
+    ("neuro-benchmark/report", "DISCOVERY", "meanSessionOverlap"): "lower",
+    ("neuro-benchmark/learning", "RETENTION", "profileShare after"): "higher",
+    ("neuro-benchmark/learning", "RETENTION", "comedyShare after"): "higher",
+    ("neuro-benchmark/learning", "REJECTION", "phonk after 3 thumbs-down"): "lower",
+    ("neuro-benchmark/learning", "REJECTION", "phonk after 4 not-interested"): "lower",
+    ("neuro-benchmark/learning", "REJECTION", "profileShare (top 20)"): "higher",
+    ("neuro-benchmark/learning", "THIN TIME BUCKET", "profileShare"): "higher",
+    ("music-benchmark/report", "", "quick_picks hitRate@10"): "higher",
+    ("music-benchmark/report", "", "blocked leaks"): "lower",
+}
 
 
 def jvm(results, sections):
@@ -36,6 +62,7 @@ def jvm(results, sections):
         text = report.read_text().rstrip()
         lines += ["", f"### {name}", "", "```", text, "```"]
         if not COST_REPORT.search(name):
+            quality(results, name, text)
             continue
         for line in text.splitlines():
             match = NUMBER_LINE.match(line)
@@ -44,6 +71,35 @@ def jvm(results, sections):
                 key = "jvm." + name + "." + re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_")
                 results[key] = {"value": float(value), "unit": unit or "", "label": f"{name}: {label}"}
     sections.append("\n".join(lines))
+
+
+def slug(text):
+    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
+
+
+def quality(results, name, text):
+    """Every number in a recommendation report, keyed by its section, with its direction if known."""
+    section, seen = "", {}
+    for line in text.splitlines():
+        header = SECTION_LINE.match(line)
+        if header:
+            section = header.group(1).strip()
+            continue
+        match = NUMBER_LINE.match(line)
+        if not match:
+            continue
+        label, value, unit = match.groups()
+        key = f"quality.{name}.{slug(section) or 'top'}.{slug(label)}"
+        # A label repeated within a section (a second pass of the same check) gets its own key.
+        count = seen[key] = seen.get(key, 0) + 1
+        if count > 1:
+            key += f"_{count}"
+        where = f"{section.lower()}, " if section else ""
+        entry = {"value": float(value), "unit": unit or "", "label": f"{name}: {where}{label}"}
+        better = QUALITY.get((name, section, label)) if count == 1 else None
+        if better:
+            entry["better"] = better
+        results[key] = entry
 
 
 def apk_parts(path):
@@ -131,10 +187,40 @@ def num(value):
     return f"{value:,.1f}" if isinstance(value, float) else f"{value:,}"
 
 
+def compare_quality(results, baseline):
+    rows = []
+    for key, now in results.items():
+        before = baseline.get(key)
+        if not key.startswith("quality.") or not before:
+            continue
+        change = now["value"] - before["value"]
+        better = now.get("better")
+        moved = abs(change) >= 0.0005
+        if not better and not moved:
+            continue
+        verdict = ""
+        if better and moved:
+            verdict = "better" if (change > 0) == (better == "higher") else "worse"
+        elif better:
+            verdict = "same"
+        rows.append(f"| {now['label']} | {before['value']:.3f} | {now['value']:.3f} | {change:+.3f} | {verdict} |")
+    if not rows:
+        return None
+    head = [
+        "## Recommendation quality against the baseline",
+        "",
+        "Every measure with a known direction, and any other that moved. Change is after minus before.",
+        "",
+    ]
+    return "\n".join(head + ["| Measure | Before | After | Change | Verdict |", "|---|---|---|---|---|"] + rows)
+
+
 def compare(results, baseline_path):
     baseline = json.loads(Path(baseline_path).read_text())
     rows = []
     for key, now in results.items():
+        if key.startswith("quality."):
+            continue
         before = baseline.get(key)
         if not before or not before["value"] or not now["value"]:
             continue
@@ -151,12 +237,22 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True)
     parser.add_argument("--baseline")
+    parser.add_argument("--root", help="the tree whose outputs to read (default: this script's)")
     args = parser.parse_args()
+    if args.root:
+        global JVM_REPORTS, APK_DIR, DEVICE_OUTPUT
+        root = Path(args.root).resolve()
+        JVM_REPORTS = root / "app/build/reports"
+        APK_DIR = root / "app/build/outputs/apk/github/nightly"
+        DEVICE_OUTPUT = root / "benchmark/build/outputs"
     results, sections = {}, []
     apk(results, sections)
     device(results, sections)
     jvm(results, sections)
     if args.baseline:
+        quality_table = compare_quality(results, json.loads(Path(args.baseline).read_text()))
+        if quality_table:
+            sections.insert(0, quality_table)
         table = compare(results, args.baseline)
         if table:
             sections.insert(0, table)
