@@ -65,3 +65,41 @@ upstream files touched, the upstream PR and its status, and how to re-apply or d
 - **Upstream PR:** none planned.
 - **Re-apply or drop:** search the two files for `UltraTrace`. Dropping them only loses the
   `appInject` and `mainInject` numbers.
+
+### 4. Fork features from omega, merged in on Dec 11
+
+- **Change:** omega's work after `flow-features-done` (`e385b1dc3`) through `09277bfa2`, merged
+  into ultra as one plain merge (`338d5c8fd`). It is fork feature work, not a speed change:
+  SoundCloud and Bandcamp playback and search, a seamless A-B loop handed to a lined-up tail, one
+  Start radio with its ranges as options, Up next kept as it was on a queue tap or Back, Details
+  and likes for files and web songs, Not this on radio picks, the Your listening radio lane, every
+  tune chip mixing every source, one Music page and one search across every source, artist and
+  album pages that merge your files, SoundCloud and Bandcamp, the queue saved the moment a song
+  changes, and the song from last time keeping its mini player after a cold start.
+- **Why:** Bandit's Dec 11 phone test and the asks that came with it. Flow Ultra carries every
+  fork feature, so omega's fixes come here as they land.
+- **Gain:** none claimed. Nothing in the merge touched the paths the benchmarks time except
+  `FileRadio` and `RadioBlend`, where omega only adds a lane, its signals and a pick's tags; the
+  next bench run on ultra says whether the radio mix numbers held.
+- **Upstream files** (under `app/src/main/java/io/github/aedev/flow/` unless named in full; most
+  fork edits in them carry a `Fork:` comment, and `git diff e385b1dc3 09277bfa2` on a file is the
+  full record):
+  - Player and service: `player/EnhancedMusicPlayerManager.kt`, `service/Media3MusicService.kt`,
+    `data/recommendation/music/MusicBrainEngine.kt` (`wildPool`).
+  - Shell: `ui/FlowApp.kt`, `ui/FlowMusicSheetEffects.kt`, `ui/LocalMediaRoutes.kt`,
+    `ui/MusicNavigation.kt`.
+  - Music pages: `ui/screens/music/EnhancedMusicScreen.kt`, `MusicSearchBody.kt`,
+    `MusicPlayerViewModel.kt` (`fromQueue`), `ArtistPage.kt`, `ArtistRoute.kt`,
+    `collection/MusicCollectionScreen.kt`, `collection/MusicCollectionList.kt`,
+    `ui/components/music/section/MusicHomeFeed.kt`.
+  - Sheets and player: `ui/components/music/sheet/MusicQuickActionsSheet.kt`,
+    `MusicCollectionQuickActionsSheet.kt`, `ui/components/musicplayer/controls/PlayerSecondaryActions.kt`,
+    `full/NowPlayingParts.kt`, `full/PlayerQueueActions.kt`, `queue/QueueList.kt`,
+    `queue/QueueRowMenu.kt`, `queue/QueueRowMenuAction.kt`, `queue/QueueTrackRow.kt`.
+  - Library: `ui/screens/library/LocalFileMenu.kt`, `LocalMediaViewModel.kt`.
+  - `app/src/main/res/values/strings.xml` (fork strings appended at the end).
+- **Upstream PR:** none; these are the fork's own features.
+- **Re-apply or drop:** take omega again (`git merge fork/omega`); the commits on omega between
+  the two hashes above say what each piece does. To drop one feature, revert its omega commit on
+  ultra. A future upstream merge keeps them by keeping omega's side of each file above where the
+  two meet.
