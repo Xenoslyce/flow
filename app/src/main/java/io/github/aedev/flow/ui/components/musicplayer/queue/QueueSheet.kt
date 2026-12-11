@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.player.RepeatMode
+import io.github.aedev.flow.player.radio.RadioWhy
 
 /** The pull-up queue sheet used where there is no room for a side pane. */
 @Composable
@@ -41,6 +42,7 @@ internal fun QueueSheet(
     actions: QueueActions,
     modifier: Modifier = Modifier,
     dragHandleModifier: Modifier = Modifier,
+    radioReasons: Map<String, RadioWhy> = emptyMap(),
 ) {
     val selection = remember { QueueSelection() }
     Surface(
@@ -91,6 +93,7 @@ internal fun QueueSheet(
             QueueList(
                 queue = queue,
                 radioTracks = radioTracks,
+                radioReasons = radioReasons,
                 currentIndex = currentIndex,
                 isPlaying = isPlaying,
                 isRadioLoading = isRadioLoading,

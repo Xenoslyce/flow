@@ -18,6 +18,7 @@ import io.github.aedev.flow.data.local.PlayerRelatedCardStyle
 import io.github.aedev.flow.data.local.SeekIndicatorStyle
 import io.github.aedev.flow.data.local.SpeedSwipeSide
 import io.github.aedev.flow.data.lyrics.LyricsProviderOrder
+import io.github.aedev.flow.player.radio.RadioShares
 import io.github.aedev.flow.player.stream.CaptionTrackResolver
 import io.github.aedev.flow.service.HeadphoneResume
 import io.github.aedev.flow.ui.components.videoplayer.info.WatchAction
@@ -139,6 +140,7 @@ class PlaybackSettingsViewModel
         val shortsContinueIntoFeed = preferences.shortsQueueContinuesIntoFeed.asState(true)
 
         val endlessRadio = preferences.musicEndlessRadioEnabled.asState(true)
+        val radioShares = preferences.musicRadioShares.asState(RadioShares())
         val musicVideoSwitch = preferences.musicVideoSwitch.asState(false)
         val pauseMusicWhenMuted = preferences.pauseMusicWhenMuted.asState(false)
         val musicNormalizeVolume = preferences.musicLoudnessNormalizationEnabled.asState(true)
@@ -346,6 +348,8 @@ class PlaybackSettingsViewModel
         fun setShortsContinueIntoFeed(value: Boolean) = write { preferences.setShortsQueueContinuesIntoFeed(value) }
 
         fun setEndlessRadio(value: Boolean) = write { preferences.setMusicEndlessRadioEnabled(value) }
+
+        fun setRadioShares(value: RadioShares) = write { preferences.setMusicRadioShares(value) }
 
         fun setMusicVideoSwitch(value: Boolean) = write { preferences.setMusicVideoSwitch(value) }
 

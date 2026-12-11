@@ -31,6 +31,7 @@ import io.github.aedev.flow.ui.screens.settings.index.PlaybackCrossfadeIndex
 import io.github.aedev.flow.ui.screens.settings.index.PlaybackGesturesIndex
 import io.github.aedev.flow.ui.screens.settings.index.PlaybackIndex
 import io.github.aedev.flow.ui.screens.settings.index.PlaybackLyricsIndex
+import io.github.aedev.flow.ui.screens.settings.index.PlaybackRadioIndex
 import io.github.aedev.flow.ui.screens.settings.index.PlaybackShortsIndex
 import java.util.Locale
 import kotlin.math.abs
@@ -198,6 +199,10 @@ internal fun SettingsListScope.playbackSections(
     shortsPlayerSection(viewModel, state, openDialog)
     group(key = "playback.music", header = R.string.settings_section_music) {
         switch(PlaybackIndex.endlessRadio, viewModel.endlessRadio, viewModel::setEndlessRadio)
+        choice(PlaybackRadioIndex.radioMix, onClick = { openDialog(PlaybackDialog.RADIO_MIX) }) {
+            val shares by viewModel.radioShares.collectAsStateWithLifecycle()
+            radioMixLabel(shares)
+        }
         switch(PlaybackIndex.pauseMusicWhenMuted, viewModel.pauseMusicWhenMuted, viewModel::setPauseMusicWhenMuted)
         switch(PlaybackIndex.musicNormalizeVolume, viewModel.musicNormalizeVolume, viewModel::setMusicNormalizeVolume)
         forkMusicRows(viewModel.musicNormalizeVolume)

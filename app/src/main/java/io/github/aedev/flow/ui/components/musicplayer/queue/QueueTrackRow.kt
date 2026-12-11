@@ -54,11 +54,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.player.radio.RadioWhy
 import io.github.aedev.flow.ui.components.PlayingWaveform
 import io.github.aedev.flow.ui.components.music.common.TrackFactLine
 import io.github.aedev.flow.ui.components.music.common.rememberTrackFacts
@@ -105,6 +107,7 @@ internal fun QueueTrackRow(
     modifier: Modifier = Modifier,
     onMenu: (() -> Unit)? = null,
     selected: Boolean? = null,
+    radioWhy: RadioWhy? = null,
 ) {
     val scope = rememberCoroutineScope()
     val facts = rememberTrackFacts(track)
@@ -303,6 +306,15 @@ internal fun QueueTrackRow(
                                 maxLines = 1,
                             )
                         }
+                    }
+                    if (radioWhy != null) {
+                        Text(
+                            text = radioWhyLabel(radioWhy),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
                 if (isDownloaded) {

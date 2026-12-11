@@ -271,6 +271,12 @@ class MusicPlayerViewModel
             }
 
             viewModelScope.launch {
+                EnhancedMusicPlayerManager.radioReasons.collect { reasons ->
+                    _uiState.update { it.copy(radioReasons = reasons) }
+                }
+            }
+
+            viewModelScope.launch {
                 EnhancedMusicPlayerManager.radioLoading.collect { loading ->
                     _uiState.update { it.copy(isRadioLoading = loading) }
                 }

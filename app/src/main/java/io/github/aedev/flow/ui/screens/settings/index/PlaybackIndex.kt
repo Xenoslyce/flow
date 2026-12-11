@@ -587,7 +587,7 @@ internal object PlaybackIndex {
                 musicReplayGain,
                 musicTitleSeeding,
             ) +
-            PlaybackCrossfadeIndex.all +
+            PlaybackCrossfadeIndex.all + PlaybackRadioIndex.all +
             listOf(
                 musicResume,
                 resumeFromHeadphones,

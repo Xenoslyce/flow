@@ -19,6 +19,8 @@ data class MusicPlayerUiState(
     val queue: List<MusicTrack> = emptyList(),
     val namedQueues: NamedMusicQueues = NamedMusicQueues(),
     val autoplaySuggestions: List<MusicTrack> = emptyList(),
+    /** Why each radio song is there, by video id. */
+    val radioReasons: Map<String, io.github.aedev.flow.player.radio.RadioWhy> = emptyMap(),
     val currentQueueIndex: Int = 0,
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,

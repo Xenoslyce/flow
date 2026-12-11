@@ -60,6 +60,7 @@ import io.github.aedev.flow.R
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.innertube.models.MusicQueueFilter
 import io.github.aedev.flow.player.RepeatMode
+import io.github.aedev.flow.player.radio.RadioWhy
 import io.github.aedev.flow.ui.components.layout.FlowBottomInsets
 import io.github.aedev.flow.ui.components.layout.LocalFlowBottomInsets
 import io.github.aedev.flow.ui.components.shared.FlowSelectionToolbar
@@ -111,6 +112,7 @@ internal class QueueActions(
 internal fun QueueList(
     queue: List<MusicTrack>,
     radioTracks: List<MusicTrack>,
+    radioReasons: Map<String, RadioWhy>,
     currentIndex: Int,
     isPlaying: Boolean,
     isRadioLoading: Boolean,
@@ -273,6 +275,7 @@ internal fun QueueList(
                             isCurrent = isCurrent,
                             isPlaying = isPlaying,
                             isRadioItem = false,
+                            radioWhy = radioReasons[track.videoId],
                             isDragging = isDragging,
                             swipeEnabled = !isCurrent && !isDragging && !selecting,
                             isDownloaded = downloadedTrackIds.contains(track.videoId),
@@ -356,6 +359,7 @@ internal fun QueueList(
                                     isCurrent = false,
                                     isPlaying = isPlaying,
                                     isRadioItem = true,
+                                    radioWhy = radioReasons[track.videoId],
                                     isDragging = false,
                                     swipeEnabled = true,
                                     isDownloaded = downloadedTrackIds.contains(track.videoId),
