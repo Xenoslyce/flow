@@ -477,7 +477,12 @@ object EnhancedMusicPlayerManager {
                     ) {
                         _currentPosition.value = 0L
                         _playerState.value = _playerState.value.copy(position = 0L)
+                    } else {
+                        _currentPosition.value = controller.currentPosition
                     }
+                    // Fork: a song change is saved at once, so an app closed right after it comes back to this song.
+                    lastPlayingSaveAt = SystemClock.elapsedRealtime()
+                    saveQueueNow()
                     prefetchNextTrack()
                 }
 
