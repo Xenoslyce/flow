@@ -1,0 +1,47 @@
+// Writes the exact inputs of the app's Kotlin compiles and unit tests to app/build/flow-classpath,
+// so a local kotlinc can compile the app and run its unit tests with the same classpath before a
+// push. Used by fork-sync.yml when its classpath input is on:
+//   ./gradlew -I .github/fork/export-classpath.gradle :app:exportFlowClasspath
+// Groovy on purpose: an init script cannot see the Kotlin Gradle plugin's types at compile time.
+allprojects { p ->
+    if (p.path != ':app') return
+    p.afterEvaluate {
+        p.tasks.register('exportFlowClasspath') { t ->
+            def main = p.tasks.getByName('compileGithubDebugKotlin')
+            def test = p.tasks.getByName('compileGithubDebugUnitTestKotlin')
+            def unit = p.tasks.getByName('testGithubDebugUnitTest')
+            t.dependsOn(main, test, unit.classpath)
+            def robolectric = p.tasks.findByName('robolectricJars')
+            if (robolectric != null) t.dependsOn(robolectric)
+            t.doLast {
+                def buildDir = p.layout.buildDirectory.get().asFile
+                def out = new File(buildDir, 'flow-classpath')
+                out.deleteDir()
+                out.mkdirs()
+                def write = { String name, Collection lines -> new File(out, name).text = lines.join('\n') + '\n' }
+                def paths = { files -> files.collect { it.absolutePath } }
+                def generated = { task ->
+                    paths(task.sources.files.findAll { it.absolutePath.startsWith(buildDir.absolutePath) })
+                }
+                write('main-classpath.txt', paths(main.libraries.files))
+                write('test-classpath.txt', paths(test.libraries.files))
+                write('test-runtime.txt', paths(unit.classpath.files))
+                write('main-generated.txt', generated(main))
+                write('test-generated.txt', generated(test))
+                write('plugins.txt', paths(main.pluginClasspath.files))
+                write('free-args.txt', main.compilerOptions.freeCompilerArgs.get())
+                def options = []
+                try {
+                    main.pluginOptions.get().each { config ->
+                        config.allOptions().each { id, list -> list.each { options << "${id}:${it.key}=${it.value}" } }
+                    }
+                } catch (Exception e) {
+                    options << "# plugin options unavailable: ${e.class.simpleName}"
+                }
+                write('plugin-options.txt', options)
+                write('test-jvm.txt', unit.allJvmArgs + unit.systemProperties.collect { k, v -> "-D${k}=${v}" })
+                write('build-dir.txt', [buildDir.absolutePath, p.rootDir.absolutePath])
+            }
+        }
+    }
+}

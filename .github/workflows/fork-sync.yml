@@ -33,6 +33,10 @@ on:
         description: Merge the newest upstream Flow first. Off builds the branch exactly as pushed and never publishes.
         type: boolean
         default: true
+      classpath:
+        description: Also upload the app's compile and test classpath, for compiling and testing before a push.
+        type: boolean
+        default: false
 
 concurrency:
   group: fork-sync
@@ -204,6 +208,24 @@ jobs:
             echo
             echo "== end $f"
           done
+
+      # The exact classpath of the app's Kotlin compiles and unit tests, so they can run locally
+      # before the next push (see .github/fork/export-classpath.gradle).
+      - name: Export the compile and test classpath
+        if: always() && matrix.part == 'test' && inputs.classpath
+        run: |
+          ./gradlew -I .github/fork/export-classpath.gradle :app:exportFlowClasspath -Pflow.prBuild=true --no-configuration-cache --stacktrace
+          python3 .github/fork/bundle_classpath.py app/build/flow-classpath flow-classpath
+
+      - name: Upload the compile and test classpath
+        if: always() && matrix.part == 'test' && inputs.classpath
+        uses: actions/upload-artifact@v7
+        with:
+          name: flow-classpath
+          path: flow-classpath/
+          if-no-files-found: ignore
+          retention-days: 7
+          compression-level: 1
 
       - name: Upload unit test reports
         if: failure() && matrix.part == 'test'
