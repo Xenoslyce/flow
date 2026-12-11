@@ -383,6 +383,18 @@ jobs:
           echo "Emulator up, Android SDK $("$adb" shell getprop ro.build.version.sdk | tr -d '\r')"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
+      # Reads where a cold start's time goes from the startup traces (scripts/ultra/trace_slices.py).
+      # Only the reader is installed, in its own venv; a failed install only skips that breakdown.
+      - name: Get the trace reader
+        if: matrix.part == 'device'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/traces"
+          if "$RUNNER_TEMP/traces/bin/pip" install --quiet perfetto; then
+            echo "BENCH_TRACE_PYTHON=$RUNNER_TEMP/traces/bin/python" >> "$GITHUB_ENV"
+          else
+            echo "::warning::The perfetto package did not install, so the startup traces are not read."
+          fi
+
       - name: Measure
         env:
           PART: ${{ matrix.part }}

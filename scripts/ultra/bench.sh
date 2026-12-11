@@ -14,6 +14,8 @@
 # androidx.benchmark.suppressErrors, which an emulator needs (EMULATOR).
 # BENCH_FAKE_MUSIC=N first fills the device's Music folder with N silent tagged songs
 # (scripts/ultra/fake_music.py) for the playback and library benchmarks: for an emulator only.
+# BENCH_TRACE_PYTHON names a python with the perfetto package, for the startup trace breakdown
+# (build/ultra-bench/startup-traces.md); BENCH_TRACE_MATCH picks its traces (a file name regex).
 # Results land in build/ultra-bench/ (results.json and report.md) and the report is printed.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -104,6 +106,19 @@ playback_log() {
   tail -n 80 "$out/device-log.txt" || true
 }
 
+# Where a cold start's time goes, read from the startup traces of this build and of the same-device
+# baseline (scripts/ultra/trace_slices.py). Reading only: without the perfetto package
+# (BENCH_TRACE_PYTHON names a python that has it) or without traces, it says so and moves on.
+startup_traces() {
+  local py=${BENCH_TRACE_PYTHON:-python3} traces=benchmark/build/outputs/connected_android_test_additional_output
+  local folders=("this build=$traces") match=()
+  [ -z "${BENCH_BASELINE_REF:-}" ] || [ -z "${baseline_name:-}" ] || [ ! -d "$baseline_src/$traces" ] ||
+    folders+=("$baseline_name=$baseline_src/$traces")
+  [ -z "${BENCH_TRACE_MATCH:-}" ] || match=(--match "$BENCH_TRACE_MATCH")
+  "$py" scripts/ultra/trace_slices.py "${folders[@]}" "${match[@]}" | tee "$out/startup-traces.md" ||
+    echo "::warning::The startup traces could not be read."
+}
+
 # Pushes the made-up library and waits until the media store lists every song.
 fill_fake_music() {
   local count=$1 dir=/sdcard/Music/UltraBench
@@ -163,6 +178,7 @@ for part in "${parts[@]}"; do
       status=0
       "${gradle[@]}" --no-configuration-cache :benchmark:connectedBenchmarkReleaseAndroidTest "${args[@]}" || status=$?
       playback_log
+      startup_traces
       [ "$status" -eq 0 ] || exit "$status"
       ;;
     *)
