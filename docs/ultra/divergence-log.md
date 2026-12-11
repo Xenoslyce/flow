@@ -203,7 +203,10 @@ upstream files touched, the upstream PR and its status, and how to re-apply or d
 - **Why:** the splash holds until the theme is known, and run 138 measured that at 539 ms after
   the activity was made, on top of 474 ms of binding the application before it. Starting the
   read with the application gives it that head start.
-- **Gain:** measured against `f433b763a` on the same emulator; see benchmarks.md (run 139).
+- **Gain:** run 139, against `f433b763a` on the same emulator: the theme is known 155 ms after the
+  activity is made instead of 471 ms (3.03x), and a warm start reaches first display in 457 ms
+  instead of 609 ms (1.33x), since the theme is already read. A cold start doesn't gain yet: the
+  app lock's state is known just as late (478 ms) and now holds the splash instead.
 - **Upstream files:** `FlowApplication.kt`, `MainActivity.kt` (under
   `app/src/main/java/io/github/aedev/flow/`); new `ui/startup/StartupTheme.kt`.
 - **Upstream PR:** a candidate once the gain holds on a phone.

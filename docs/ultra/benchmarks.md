@@ -52,6 +52,22 @@ Android marks in the app's process, plus two the app adds:
 
 What is left of the time to first display is the process starting and loading its classes.
 
+`UltraStartupWaitsBenchmark` goes inside the splash's hold. The splash stays up until the first
+real screen is known (or 2.5 s), so most of a cold start's time to first display is that hold.
+It reads the application's onCreate in parts (`app.installs`, `app.discord`, `app.crash`,
+`app.decoders`, `app.channels`, `app.background`) and, from the main activity being made, when
+the stored theme is known (`start.theme`), when the app lock's state is known (`start.lock`), the
+start screen's own waits (`start.slice`, `start.catchUp`, `start.deepFlow`) and the whole hold
+(`start.splashHold`). Each is the first time it happens in a cold start, in ms.
+
+With `BENCH_TRACE_PYTHON` naming a python that has the perfetto package (the CI bench installs
+one), the device part also reads the cold start traces themselves (`scripts/ultra/trace_slices.py`)
+and prints, for this build and the same-device baseline, how the main thread spent the start
+(running, waiting to run, sleeping, blocked on I/O), the slices that took its time, and a
+timeline of the middle iteration. `bench_profile` (`BENCH_PROFILE=1`) first generates a baseline
+profile for this build on the emulator, so a run with `bench_baseline_ref` set to the same commit
+measures what a fresh profile is worth. That profile stays in the run's results; nothing commits it.
+
 ## Tap to audio and the library scan
 
 `UltraPlaybackBenchmark` cold-starts the app the way a file manager opens a song (an `ACTION_VIEW`
@@ -180,3 +196,51 @@ the station package, `SongIdentity`, `MusicRadioPlanner` or the benchmark change
 137), and they came out at 2.17x, 1.01x and 0.38x for the batch, 1.20x, 0.98x and 0.69x for the
 row write, 0.76x, 1.03x and 0.88x for the row read, and 0.99x, 1.58x and 0.60x for the key. No
 claim is made from them either way until they are measured with enough repeats to hold still.
+
+### Run 138: what the splash waits on
+
+Fork CI run 138 measured `ultra` at `f433b763a` (divergence log entry 7, measuring only) with
+`UltraStartupWaitsBenchmark`, five cold starts on the emulator (median, ms):
+
+| Section | ms |
+|---|---|
+| Cold start, first display | 3,000 |
+| Binding the application | 474 |
+| Its injection | 133 |
+| The rest of its onCreate, all six parts | about 16 |
+| The activity's start | 125 |
+| Stored theme known, from the activity being made | 539 |
+| App lock known, from the activity being made | 539 |
+| The start screen's own waits | about 2 |
+| The whole hold, from the activity being made | 1,242 |
+
+So about 325 ms of binding the application happen outside its onCreate (content providers and
+class loading), the theme read took half a second after the activity was made because the
+activity started it, and the other 700 ms of the hold come after the theme and the lock are
+known: the first composition of the app and its view models. The start screen's own waits are
+nothing.
+
+### Run 139: the stored theme read from application start
+
+Fork CI run 139 measured `ultra` at `2a5fde132` (divergence log entry 8) against `f433b763a`,
+the commit before it, on the same emulator, baseline first (median):
+
+| Measure | Before | After | Ratio |
+|---|---|---|---|
+| Stored theme known, from the activity being made | 471 ms | 155 ms | 3.03x |
+| App lock known, from the activity being made | 471 ms | 478 ms | 0.99x |
+| The whole hold | 1,004 ms | 1,168 ms | 0.86x |
+| Warm start, first display | 609 ms | 457 ms | 1.33x |
+| Warm start, fully drawn | 897 ms | 715 ms | 1.26x |
+| Cold start, first display | 2,554 ms | 2,784 ms | 0.92x |
+| Cold start, fully drawn | 3,593 ms | 3,789 ms | 0.95x |
+| Hot start, first display | 259 ms | 322 ms | 0.80x |
+
+The theme is now known three times sooner, and a warm start, which makes a new activity in a
+process that already read the theme, now finds it at once: 1.33x to first display. A cold start
+doesn't gain yet, because the app lock's state was being read just as late and now holds the
+splash in the theme's place (478 ms). The cold and hot rows moved by less than the spread of
+their own iterations (cold first display ranged 2,244 to 2,965 ms, hot 135 to 410 ms), and
+nothing in this change runs in a hot start, so they are not counted either way. Making the lock
+known sooner is next.
+
