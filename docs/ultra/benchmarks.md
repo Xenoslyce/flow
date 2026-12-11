@@ -82,9 +82,11 @@ the benchmarks and their trace sections added, and no speedup. It is never merge
 any later commit can be measured against it.
 
 `docs/ultra/baseline.json` holds fork CI run 111 on `ultra-baseline` (`20f3ac271`), all three
-parts. Its JVM numbers came from another runner, so a bench run started with
-`BENCH_BASELINE_REF=ultra-baseline` (CI's `bench_baseline_ref`) measures the baseline's JVM
-benchmarks again on the same machine and uses those instead.
+parts. Its numbers came from another runner, so a bench run started with
+`BENCH_BASELINE_REF=ultra-baseline` (CI's `bench_baseline_ref`) measures the baseline again on the
+same machine and uses those numbers instead: its JVM benchmarks first, and on an emulator its
+macrobenchmarks first, from a fresh install for each build. On a phone the device measures keep
+the committed file's numbers, since a fresh install there would wipe the phone's own app.
 
 | Measure | Baseline (run 111) |
 |---|---|
@@ -110,3 +112,28 @@ couldn't find a song to open and skipped itself. The fix (`f46564590`) is on `ul
 | Player start to audio | 2,197 ms |
 | Open the file | 317 ms |
 | First read of the file | 147 ms |
+
+## Ultra against the baseline
+
+Fork CI run 128 measured `ultra` at `8e1984d9e`: the engine speedups and the Dec 11 features
+merged from omega.
+
+The JVM numbers ran the baseline first on the same runner, so they compare code with code:
+
+| Measure | Baseline | Ultra | Ratio |
+|---|---|---|---|
+| Rank, median | 33.4 ms | 19.7 ms | 1.70x |
+| Library build, 10,000 songs | 264 ms | 105 ms | 2.53x |
+| Fold for search, 10,000 songs | 66.0 ms | 54.2 ms | 1.22x |
+| File radio around a song | 141 ms | 27.3 ms | 5.16x |
+| Radio, mix five lanes into a batch | 13,207 µs | 1,282 µs | 10.30x |
+| Radio, read a station row | 328 µs | 431 µs | 0.76x |
+| APK, universal | 20,407 KiB | 20,451 KiB | 1.00x |
+
+The device numbers can't be compared yet. Run 128's emulator ran on another runner than run 127's
+baseline, and that runner was slower before Flow started: the emulator took 37.7 s to boot
+against 31.4 s. Ultra's cold start came out 3,592 ms to first display against the baseline's
+2,839 ms, warm start 843 ms against 559 ms, and the settled heap at idle Home 19,828 KiB against
+17,897 KiB. Those gaps are bigger than the boot gap, and ultra carries the Dec 11 features, so
+startup is the next thing to measure with both builds on the same emulator
+(`bench_baseline_ref`), before any startup claim either way.

@@ -78,9 +78,12 @@ upstream files touched, the upstream PR and its status, and how to re-apply or d
   changes, and the song from last time keeping its mini player after a cold start.
 - **Why:** Bandit's Dec 11 phone test and the asks that came with it. Flow Ultra carries every
   fork feature, so omega's fixes come here as they land.
-- **Gain:** none claimed. Nothing in the merge touched the paths the benchmarks time except
-  `FileRadio` and `RadioBlend`, where omega only adds a lane, its signals and a pick's tags; the
-  next bench run on ultra says whether the radio mix numbers held.
+- **Gain:** none claimed. In the JVM benchmarks it touched only `FileRadio` and `RadioBlend`,
+  where omega adds a lane, its signals and a pick's tags, and run 128 shows the radio mix held
+  (10.30x on the same runner). The device benchmarks time a cold start, and the merge changed
+  code that runs as the app opens (the restored mini player), so whether
+  startup moved waits on both builds measured on one emulator (see benchmarks.md, Ultra against
+  the baseline).
 - **Upstream files** (under `app/src/main/java/io/github/aedev/flow/` unless named in full; most
   fork edits in them carry a `Fork:` comment, and `git diff e385b1dc3 09277bfa2` on a file is the
   full record):

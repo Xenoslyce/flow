@@ -6,6 +6,8 @@
 #   BENCH_BASELINE=docs/ultra/baseline.json scripts/ultra/bench.sh   adds a before/after column
 #   BENCH_BASELINE_REF=ultra-baseline scripts/ultra/bench.sh jvm    also runs the JVM benchmarks of
 #                                           that commit first, on the same machine, as the before column
+#   BENCH_BASELINE_REF=ultra-baseline scripts/ultra/bench.sh device the same for the macrobenchmarks,
+#                                           on the same phone or emulator
 #
 # device runs the :benchmark macrobenchmarks on the one connected phone or emulator.
 # BENCH_CLASSES limits them (comma-separated class names), and BENCH_SUPPRESS passes
@@ -27,17 +29,69 @@ songs_on_device() {
   adb shell content query --uri content://media/external/audio/media --projection _id | grep -c '^Row:' || true
 }
 
-# The JVM benchmarks of another commit, built in a worktree beside this one, so before and after
-# are timed on the same machine minutes apart: CI runners differ by tens of percent between runs.
-baseline_jvm() {
-  local ref=$1 src=build/ultra-baseline-src
+# Another commit, checked out in a worktree beside this one, so before and after are measured on
+# the same machine minutes apart: CI runners differ by tens of percent between runs.
+baseline_src=build/ultra-baseline-src
+baseline_tree() {
+  local ref=$1
   git rev-parse --verify -q "$ref^{commit}" >/dev/null || ref="origin/$ref"
-  git worktree remove --force "$src" 2>/dev/null || rm -rf "$src"
-  git worktree prune
-  git worktree add --detach "$src" "$ref"
-  (cd "$src" && rm -rf app/build/reports/*-benchmark && "${gradle[@]}" :app:testGithubDebugUnitTest --tests '*BenchmarkTest')
-  python3 "$src/scripts/ultra/bench_report.py" --out "$out/baseline-jvm" >/dev/null
-  echo "Measured the JVM benchmarks of $ref ($(git rev-parse --short "$ref")) as the before column."
+  if [ "$(git -C "$baseline_src" rev-parse HEAD 2>/dev/null)" != "$(git rev-parse "$ref^{commit}")" ]; then
+    git worktree remove --force "$baseline_src" 2>/dev/null || rm -rf "$baseline_src"
+    git worktree prune
+    git worktree add --detach "$baseline_src" "$ref"
+  fi
+  baseline_name="$ref ($(git rev-parse --short "$ref^{commit}"))"
+}
+
+baseline_jvm() {
+  baseline_tree "$1"
+  (cd "$baseline_src" && rm -rf app/build/reports/*-benchmark && "${gradle[@]}" :app:testGithubDebugUnitTest --tests '*BenchmarkTest')
+  python3 "$baseline_src/scripts/ultra/bench_report.py" --out "$out/baseline-jvm" >/dev/null
+  echo "Measured the JVM benchmarks of $baseline_name as the before column."
+}
+
+on_emulator() {
+  [ "$(adb shell getprop ro.kernel.qemu 2>/dev/null | tr -d '\r')" = 1 ] || [ "$(adb shell getprop ro.boot.qemu 2>/dev/null | tr -d '\r')" = 1 ]
+}
+
+# Removes every Flow build and its data, so the next run starts from a fresh install as the other
+# did. Emulator only: on a phone this would wipe the listener's own app.
+fresh_flow() {
+  on_emulator || return 0
+  local package
+  for package in $(adb shell pm list packages io.github.aedev.flow | tr -d '\r' | sed 's/^package://'); do
+    adb uninstall "$package" >/dev/null 2>&1 || true
+  done
+}
+
+# The macrobenchmarks of another commit on the same emulator, first, with the classes it has of
+# BENCH_CLASSES. Both builds share an app id, so each run starts from a fresh install. A failed
+# baseline only loses the before column for the device measures. Not on a phone, where removing
+# the app between runs would wipe the listener's own.
+baseline_device() {
+  if ! on_emulator; then
+    echo "The same-device before column needs an emulator, so the device measures use BENCH_BASELINE alone."
+    return 0
+  fi
+  baseline_tree "$1"
+  local args=("${@:2}") classes=() class
+  if [ -n "${BENCH_CLASSES:-}" ]; then
+    IFS=, read -ra wanted <<< "$BENCH_CLASSES"
+    for class in "${wanted[@]}"; do
+      [ -n "$(find "$baseline_src/benchmark/src" -name "${class##*.}.kt" -print -quit)" ] && classes+=("$class")
+    done
+    [ ${#classes[@]} -gt 0 ] || { echo "::warning::$baseline_name has none of the benchmark classes."; return 0; }
+    args+=("-Pandroid.testInstrumentationRunnerArguments.class=$(IFS=,; echo "${classes[*]}")")
+  fi
+  rm -rf "$baseline_src/benchmark/build/outputs/connected_android_test_additional_output"
+  fresh_flow
+  if (cd "$baseline_src" && "${gradle[@]}" --no-configuration-cache :benchmark:connectedBenchmarkReleaseAndroidTest "${args[@]}"); then
+    python3 "$baseline_src/scripts/ultra/bench_report.py" --out "$out/baseline-device" >/dev/null
+    echo "Measured the macrobenchmarks of $baseline_name on this device as the before column."
+  else
+    echo "::warning::The macrobenchmarks of $baseline_name failed, so the device measures have no same-device before column."
+  fi
+  fresh_flow
 }
 
 # What the device said while the benchmarks ran, kept for when a measure comes back empty: whether
@@ -102,8 +156,9 @@ for part in "${parts[@]}"; do
       [ -z "${BENCH_FAKE_MUSIC:-}" ] || fill_fake_music "$BENCH_FAKE_MUSIC"
       rm -rf benchmark/build/outputs/connected_android_test_additional_output
       args=(-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark)
-      [ -z "${BENCH_CLASSES:-}" ] || args+=("-Pandroid.testInstrumentationRunnerArguments.class=$BENCH_CLASSES")
       [ -z "${BENCH_SUPPRESS:-}" ] || args+=("-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=$BENCH_SUPPRESS")
+      [ -z "${BENCH_BASELINE_REF:-}" ] || baseline_device "$BENCH_BASELINE_REF" "${args[@]}"
+      [ -z "${BENCH_CLASSES:-}" ] || args+=("-Pandroid.testInstrumentationRunnerArguments.class=$BENCH_CLASSES")
       adb logcat -c 2>/dev/null || true
       status=0
       "${gradle[@]}" --no-configuration-cache :benchmark:connectedBenchmarkReleaseAndroidTest "${args[@]}" || status=$?
@@ -118,13 +173,15 @@ for part in "${parts[@]}"; do
 done
 
 baseline=${BENCH_BASELINE:-}
-if [ -f "$out/baseline-jvm/results.json" ]; then
-  # Same-machine JVM numbers replace a committed file's, which came from another runner.
-  python3 - "$out/baseline-jvm/results.json" "$baseline" "$out/baseline.json" <<'PY'
+if [ -f "$out/baseline-jvm/results.json" ] || [ -f "$out/baseline-device/results.json" ]; then
+  # Same-machine numbers replace a committed file's, which came from another runner.
+  python3 - "$baseline" "$out/baseline.json" "$out/baseline-jvm/results.json" "$out/baseline-device/results.json" <<'PY'
 import json, os, sys
-same, committed, merged = sys.argv[1:]
+committed, merged, *same = sys.argv[1:]
 values = json.load(open(committed)) if committed and os.path.exists(committed) else {}
-values.update(json.load(open(same)))
+for path in same:
+    if os.path.exists(path):
+        values.update(json.load(open(path)))
 json.dump(values, open(merged, "w"), indent=1, sort_keys=True)
 PY
   baseline="$out/baseline.json"

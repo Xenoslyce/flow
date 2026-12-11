@@ -46,7 +46,7 @@ on:
         type: string
         default: ""
       bench_baseline_ref:
-        description: A commit or branch whose JVM benchmarks run first on the same runner, as the before column (such as ultra-baseline).
+        description: A commit or branch whose benchmarks run first on the same runner (the JVM ones, and the macrobenchmarks on the same emulator), as the before column (such as ultra-baseline).
         type: string
         default: ""
 
