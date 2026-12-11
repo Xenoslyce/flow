@@ -12,7 +12,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 @UnstableApi
 class PlaybackTracker(
@@ -57,8 +56,9 @@ class PlaybackTracker(
                             delay(PlayerConfig.POSITION_TRACKER_INTERVAL_MS)
                         }
 
+                        // Asleep until the state says something plays: a paused video costs no wake-ups.
                         else -> {
-                            withTimeoutOrNull(5000) { stateFlow.first { it.isPlaying || it.isBuffering } }
+                            stateFlow.first { it.isPlaying || it.isBuffering }
                         }
                     }
                 }

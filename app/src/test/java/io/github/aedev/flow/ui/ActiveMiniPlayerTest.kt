@@ -10,9 +10,8 @@ class ActiveMiniPlayerTest {
         videoInBackground: Boolean = false,
         onShortsPlayer: Boolean = false,
         hasMusic: Boolean = false,
-        musicSuppressed: Boolean = false,
         remoteSession: Boolean = false,
-    ) = resolveActiveMiniPlayer(hasVideo, videoVisible, videoInBackground, onShortsPlayer, hasMusic, musicSuppressed, remoteSession)
+    ) = resolveActiveMiniPlayer(hasVideo, videoVisible, videoInBackground, onShortsPlayer, hasMusic, remoteSession)
 
     @Test
     fun `a video on the controlled device shows the remote bar over the music this device holds`() {
@@ -46,7 +45,6 @@ class ActiveMiniPlayerTest {
     fun `music shows its bar only with no video cached`() {
         assertThat(resolve(hasMusic = true)).isEqualTo(ActiveMiniPlayer.Music)
         assertThat(resolve(hasMusic = true, hasVideo = true, videoInBackground = true)).isEqualTo(ActiveMiniPlayer.VideoBar)
-        assertThat(resolve(hasMusic = true, musicSuppressed = true)).isEqualTo(ActiveMiniPlayer.None)
     }
 
     @Test

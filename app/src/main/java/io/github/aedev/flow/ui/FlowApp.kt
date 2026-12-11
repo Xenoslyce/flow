@@ -281,7 +281,6 @@ fun FlowApp(
         )
 
         val currentMusicTrack by EnhancedMusicPlayerManager.currentTrack.collectAsStateWithLifecycle()
-        var suppressMusicMiniAfterVideo by remember { mutableStateOf(false) }
         val openMusicPlayerOnPlay = preferences.openMusicPlayerOnPlay.collectAsState(initial = false)
         // Shows the player for a song that just started, without a route: a navigation here used to
         // swap the page out and back for a frame, which the mini player now leaves in view.
@@ -294,7 +293,6 @@ fun FlowApp(
                         playerVisible = false
                         playerViewModel.clearVideo()
                     }
-                    suppressMusicMiniAfterVideo = false
                     if (openMusicPlayerOnPlay.value) {
                         musicPlayerSheetState.expand()
                     } else if (musicPlayerSheetState.isDismissed) {
@@ -308,10 +306,8 @@ fun FlowApp(
             musicPlayerSheetState = musicPlayerSheetState,
             currentMusicTrack = currentMusicTrack,
             activeVideoId = activeVideo?.id,
-            currentRoute = currentRoute.value,
             showRestoredMusicMiniPlayer = showRestoredMusicMiniPlayer,
             openMusicPlayerRequest = openMusicPlayerRequest,
-            suppressMusicMiniAfterVideo = { suppressMusicMiniAfterVideo = it },
             playerVisible = { playerVisible },
             collapseVideoPlayer = { playerSheetState.collapse() },
         )
@@ -351,7 +347,6 @@ fun FlowApp(
                 videoInBackground = playerUiState.isBackgroundPlaybackMode,
                 onShortsPlayer = isShortsPlayerRoute,
                 hasMusic = currentMusicTrack != null,
-                musicSuppressed = suppressMusicMiniAfterVideo,
                 remoteSession = remote.session,
             )
         val isMusicSheetShown = activeMiniPlayer == ActiveMiniPlayer.Music

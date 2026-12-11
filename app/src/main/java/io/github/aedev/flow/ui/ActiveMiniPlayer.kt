@@ -24,7 +24,6 @@ internal fun resolveActiveMiniPlayer(
     videoInBackground: Boolean,
     onShortsPlayer: Boolean,
     hasMusic: Boolean,
-    musicSuppressed: Boolean,
     remoteSession: Boolean = false,
 ): ActiveMiniPlayer =
     when {
@@ -32,7 +31,7 @@ internal fun resolveActiveMiniPlayer(
         hasVideo && videoInBackground -> ActiveMiniPlayer.VideoBar
         hasVideo -> if (videoVisible) ActiveMiniPlayer.Video else ActiveMiniPlayer.None
         remoteSession -> ActiveMiniPlayer.Remote
-        hasMusic && !musicSuppressed -> ActiveMiniPlayer.Music
+        hasMusic -> ActiveMiniPlayer.Music
         else -> ActiveMiniPlayer.None
     }
 

@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.os.bundleOf
@@ -369,24 +370,6 @@ object EnhancedMusicPlayerManager {
                         }
                         restoreAudioSettings()
                     }
-
-                    queuePersistence?.startAutoSave {
-                        val currentQ = _queue.value
-                        if (currentQ.isNotEmpty()) {
-                            QueuePersistence.QueueState(
-                                queue = currentQ,
-                                currentIndex = _currentQueueIndex.value,
-                                currentPosition = _currentPosition.value, // Use StateFlow, not player directly
-                                currentTrackId = _currentTrack.value?.videoId,
-                                shuffleEnabled = _shuffleEnabled.value,
-                                repeatMode = _repeatMode.value.savedCode,
-                                savedAt = System.currentTimeMillis(),
-                                automix = _automixItems.value,
-                            )
-                        } else {
-                            null
-                        }
-                    }
                 }
             } catch (e: ExecutionException) {
                 e.printStackTrace()
@@ -429,6 +412,10 @@ object EnhancedMusicPlayerManager {
                     if (isPlaying) {
                         _isRestoredQueue.value = false
                         startPositionUpdates()
+                    } else if (!controller.playWhenReady && controller.mediaItemCount > 0) {
+                        // A real pause, not a buffer: the spot is saved now, so a closed app comes back to it.
+                        _currentPosition.value = controller.currentPosition
+                        saveQueueNow()
                     }
                 }
 
@@ -646,6 +633,11 @@ object EnhancedMusicPlayerManager {
 
     private fun updatePlayerState() {
         player?.let { p ->
+            // A parked or restored song is not loaded yet: the empty player would read it as 0:00.
+            if (p.mediaItemCount == 0 && resumePosition != null && resumePosition?.first == _currentTrack.value?.videoId) {
+                _playerState.value = _playerState.value.copy(isPlaying = false, isBuffering = false, playWhenReady = false)
+                return
+            }
             if (p.playbackState == Player.STATE_READY && p.isPlaying) {
                 retryCount = 0
             }
@@ -661,6 +653,8 @@ object EnhancedMusicPlayerManager {
         }
     }
 
+    private var lastPlayingSaveAt = 0L
+
     private fun startPositionUpdates() {
         positionUpdateJob?.cancel()
         positionUpdateJob =
@@ -671,6 +665,12 @@ object EnhancedMusicPlayerManager {
                         // A held skip shows the next song while the player still plays the old one.
                         val position = if (pendingSkip == null) p.currentPosition else 0L
                         _currentPosition.value = position
+                        // While playing, the saved spot follows along; pauses and song changes save at once.
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastPlayingSaveAt >= PLAYING_SAVE_INTERVAL_MS) {
+                            lastPlayingSaveAt = now
+                            triggerQueueSave()
+                        }
 
                         // Coarsened deliberately. Every consumer of playerState renders seconds, but a
                         // copy here emits a whole new MusicPlayerState to the mini player and the
@@ -689,7 +689,8 @@ object EnhancedMusicPlayerManager {
                             },
                         )
                     } else {
-                        withTimeoutOrNull(5000) { _playerState.first { it.isPlaying } }
+                        // Asleep until something plays: a paused player costs no wake-ups.
+                        _playerState.first { it.isPlaying }
                     }
                 }
             }
@@ -1550,23 +1551,36 @@ object EnhancedMusicPlayerManager {
     }
 
     /**
-     * Steps aside for video playback without losing the music queue. The player and its media items
-     * stop, so the mini player hides and the music service can end, but the queue, its position and
-     * its radio suggestions stay in memory for the queue picker and the next music session.
+     * Steps aside for video playback without losing the music. The player and its media items stop,
+     * so the music service can end, but the song, where it stopped, the queue and its radio picks
+     * stay: once the video is gone the mini player is back, paused, and play carries on from there.
+     * The saved queue keeps the same spot for the next app start.
      */
     fun parkForVideo() {
         scope.launch {
-            player?.pause()
-            player?.stop()
-            player?.clearMediaItems()
-            _currentTrack.value = null
-            _playerState.value = MusicPlayerState()
-            _currentPosition.value = 0L
+            val controller = player
+            val track = _currentTrack.value
+            val position =
+                when {
+                    controller != null && controller.mediaItemCount > 0 -> controller.currentPosition
+                    else -> resumePosition?.takeIf { it.first == track?.videoId }?.second ?: _currentPosition.value
+                }
+            val duration = _playerState.value.duration
+            controller?.pause()
+            controller?.stop()
+            controller?.clearMediaItems()
             clearPendingPlayNext()
+            // Do not requestStop(): the service answers it with onServiceStopped(), which resets the
+            // queue this path keeps. The stopped, empty player lets the notification fall away.
+            if (track == null) {
+                _playerState.value = MusicPlayerState()
+                _currentPosition.value = 0L
+            } else {
+                resumePosition = track.videoId to position
+                _currentPosition.value = position
+                _playerState.value = MusicPlayerState(duration = duration, position = position)
+            }
             triggerQueueSave()
-            // Do not requestStop(): the service answers it with onServiceStopped(), which is the
-            // reset this parking path exists to avoid. The stopped, empty player lets the
-            // notification fall away while the queue stays in memory and on disk.
         }
     }
 
@@ -1711,6 +1725,7 @@ data class MusicPlayerState(
 
 private const val PRECISE_POSITION_INTERVAL_MS = 250L
 private const val COARSE_POSITION_INTERVAL_MS = 1_000L
+private const val PLAYING_SAVE_INTERVAL_MS = 30_000L
 
 /** Longer than the service waits for a tail, so it only ends a skip whose song left the queue. */
 private const val HELD_SKIP_LIMIT_MS = 3_000L

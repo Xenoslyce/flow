@@ -39,7 +39,6 @@ class QueuePersistence private constructor(
     companion object {
         private const val TAG = "QueuePersistence"
         private const val SAVE_DEBOUNCE_MS = 5_000L // Debounce saves to every 5 seconds
-        private const val AUTO_SAVE_INTERVAL_MS = 30_000L // Auto-save every 30 seconds
 
         private val QUEUE_KEY = stringPreferencesKey("queue_json")
         private val CURRENT_INDEX_KEY = intPreferencesKey("current_index")
@@ -64,8 +63,36 @@ class QueuePersistence private constructor(
     private val saveMutex = Mutex()
 
     private var saveJob: Job? = null
-    private var autoSaveJob: Job? = null
     private var lastSaveTime = 0L
+    private var lastSaved: SavedState? = null
+    private val queueJson = JsonMemo()
+    private val automixJson = JsonMemo()
+
+    /** What one save wrote; an identical save is skipped. */
+    private data class SavedState(
+        val queue: List<MusicTrack>,
+        val index: Int,
+        val position: Long,
+        val trackId: String?,
+        val shuffle: Boolean,
+        val repeat: Int,
+        val automix: List<MusicTrack>,
+    )
+
+    /** The JSON of the last list it was given, reused while that same list comes back: a position-only save reserialises nothing. */
+    private inner class JsonMemo {
+        private var list: List<MusicTrack>? = null
+        private var json = ""
+
+        fun of(tracks: List<MusicTrack>): String {
+            if (tracks !== list) {
+                json = gson.toJson(tracks)
+                list = tracks
+            }
+            return json
+        }
+    }
+
     private val resumable by lazy {
         ResumableQueueFile(ProfileFiles.preferences(context, StoreScope.PROFILE_PRIVATE, QUEUE_STORE_NAME))
     }
@@ -124,18 +151,24 @@ class QueuePersistence private constructor(
         if (queue.isEmpty()) return
 
         saveMutex.withLock {
+            val saved = SavedState(queue, currentIndex, currentPosition, currentTrackId, shuffleEnabled, repeatMode, automix)
+            // Nothing moved since the last write: a pause right after a song change, say.
+            if (saved == lastSaved) return
             try {
                 val now = System.currentTimeMillis()
+                val queueJson = queueJson.of(queue)
+                val automixJson = automixJson.of(automix)
                 context.queueDataStore.edit { prefs ->
-                    prefs[QUEUE_KEY] = gson.toJson(queue)
+                    prefs[QUEUE_KEY] = queueJson
                     prefs[CURRENT_INDEX_KEY] = currentIndex
                     prefs[CURRENT_POSITION_KEY] = currentPosition
                     prefs[CURRENT_TRACK_ID_KEY] = currentTrackId ?: ""
                     prefs[SHUFFLE_ENABLED_KEY] = shuffleEnabled.toString()
                     prefs[REPEAT_MODE_KEY] = repeatMode
                     prefs[SAVED_AT_KEY] = now
-                    prefs[AUTOMIX_KEY] = gson.toJson(automix)
+                    prefs[AUTOMIX_KEY] = automixJson
                 }
+                lastSaved = saved
                 lastSaveTime = now
                 withContext(Dispatchers.IO) { resumable.markReadable() }
                 Log.d(TAG, "Queue saved: ${queue.size} tracks, index=$currentIndex, pos=$currentPosition, automix=${automix.size}")
@@ -191,40 +224,6 @@ class QueuePersistence private constructor(
             Log.e(TAG, "Failed to restore queue", e)
             null
         }
-    }
-
-    /**
-     * Start automatic periodic saving
-     */
-    fun startAutoSave(getQueueState: () -> QueueState?) {
-        autoSaveJob?.cancel()
-        autoSaveJob =
-            scope.launch {
-                while (true) {
-                    delay(AUTO_SAVE_INTERVAL_MS)
-                    getQueueState()?.let { state ->
-                        if (state.queue.isNotEmpty()) {
-                            saveQueueImmediate(
-                                queue = state.queue,
-                                currentIndex = state.currentIndex,
-                                currentPosition = state.currentPosition,
-                                currentTrackId = state.currentTrackId,
-                                shuffleEnabled = state.shuffleEnabled,
-                                repeatMode = state.repeatMode,
-                                automix = state.automix,
-                            )
-                        }
-                    }
-                }
-            }
-    }
-
-    /**
-     * Stop automatic saving (call when service/player is stopped)
-     */
-    fun stopAutoSave() {
-        autoSaveJob?.cancel()
-        autoSaveJob = null
     }
 
     /** Whether a Play button may resume the saved queue; see [ResumableQueueFile]. */
