@@ -596,6 +596,20 @@ class MusicBrainEngine
             scheduleDebouncedSave()
         }
 
+        /**
+         * Fork: "Not this" on a radio pick. The song rests for a month wherever Flow ranks songs,
+         * the radio's other sources included, and its artist is left alone: a wrong pick says
+         * nothing about the artist. A file or web song rests under its own id and its YouTube copy's.
+         */
+        suspend fun restRadioPick(rejected: MusicTrack) {
+            if (rejected.videoId.isBlank()) return
+            ensureInitialized()
+            val ids = listOf(rejected.videoId, sameSong(rejected).videoId).distinct()
+            val now = System.currentTimeMillis()
+            mutex.withLock { ids.forEach { MusicBrainSkips.restOnNotInterested(brain, it, now) } }
+            scheduleDebouncedSave()
+        }
+
         suspend fun dislikeArtist(
             artistId: String?,
             artistName: String,

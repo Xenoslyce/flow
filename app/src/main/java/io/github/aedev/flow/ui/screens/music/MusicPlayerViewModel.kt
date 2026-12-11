@@ -742,6 +742,20 @@ class MusicPlayerViewModel
             viewModelScope.launch(PerformanceDispatcher.diskIO) { stationEngine.banIfStationSong(track) }
         }
 
+        /** Fork: "Not this" on a radio pick. It leaves Up next or the suggestions, and the radio stops picking it. */
+        fun notThisRadioPick(
+            track: MusicTrack,
+            queueIndex: Int,
+        ) {
+            val queued = EnhancedMusicPlayerManager.queue.value.getOrNull(queueIndex)
+            if (queued?.videoId == track.videoId) EnhancedMusicPlayerManager.removeFromQueue(queueIndex)
+            EnhancedMusicPlayerManager.removeAutomixItem(track.videoId)
+            viewModelScope.launch(PerformanceDispatcher.diskIO) {
+                musicBrain.restRadioPick(track)
+                stationEngine.banIfStationSong(track)
+            }
+        }
+
         fun dontRecommendArtist(track: MusicTrack) = trackActions.dontRecommendArtist(track)
 
         fun playNext(track: MusicTrack) = trackActions.playNext(track)

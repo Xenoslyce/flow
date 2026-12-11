@@ -5,6 +5,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.PlaylistRemove
+import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -52,7 +53,7 @@ internal fun QueueRowMenuSheet(
                         key = action.name,
                         icon = action.icon,
                         title = stringResource(action.labelRes),
-                        destructive = action == QueueRowMenuAction.REMOVE,
+                        destructive = action == QueueRowMenuAction.REMOVE || action == QueueRowMenuAction.NOT_THIS,
                     ) {
                         onAction(action)
                         sheet.close()
@@ -71,6 +72,7 @@ private val QueueRowMenuAction.icon: ImageVector
             QueueRowMenuAction.MOVE_DOWN -> Icons.Rounded.KeyboardArrowDown
             QueueRowMenuAction.REMOVE -> Icons.Outlined.PlaylistRemove
             QueueRowMenuAction.SELECT -> Icons.Rounded.Checklist
+            QueueRowMenuAction.NOT_THIS -> Icons.Outlined.ThumbDown
         }
 
 private val QueueRowMenuAction.labelRes: Int
@@ -83,4 +85,5 @@ private val QueueRowMenuAction.labelRes: Int
             QueueRowMenuAction.MOVE_TO_END -> R.string.queue_move_to_end
             QueueRowMenuAction.REMOVE -> R.string.remove_from_queue
             QueueRowMenuAction.SELECT -> R.string.select_songs
+            QueueRowMenuAction.NOT_THIS -> R.string.radio_not_this
         }

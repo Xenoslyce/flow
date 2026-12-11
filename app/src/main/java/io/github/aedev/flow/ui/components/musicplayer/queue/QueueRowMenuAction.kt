@@ -9,6 +9,9 @@ internal enum class QueueRowMenuAction {
     MOVE_TO_END,
     REMOVE,
     SELECT,
+
+    /** Fork: a radio pick that missed. It leaves, and the radio stops picking it. */
+    NOT_THIS,
 }
 
 /** A radio suggestion can only join the queue; a queued row moves within it or leaves it. */
@@ -31,3 +34,10 @@ internal fun queueRowMenuActions(
             add(QueueRowMenuAction.SELECT)
         }
     }
+
+/** Fork: a radio pick's menu can also turn it down, offered just before Remove or else last. */
+internal fun withNotThis(actions: List<QueueRowMenuAction>): List<QueueRowMenuAction> {
+    if (QueueRowMenuAction.NOT_THIS in actions) return actions
+    val at = actions.indexOf(QueueRowMenuAction.REMOVE).takeIf { it >= 0 } ?: actions.size
+    return actions.take(at) + QueueRowMenuAction.NOT_THIS + actions.drop(at)
+}

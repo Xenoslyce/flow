@@ -21,10 +21,11 @@ internal fun rememberPlayerQueueActions(
 ): QueueActions {
     val quickActions = sharedQuickActionsViewModel()
     val removedFromQueue = stringResource(R.string.removed_from_queue)
+    val notThis = stringResource(R.string.radio_not_this_done)
     val resources = LocalResources.current
     val namedQueues by viewModel.namedQueueOptions.collectAsState()
     val radioFilters by EnhancedMusicPlayerManager.radioFilters.collectAsState()
-    return remember(viewModel, quickActions, removedFromQueue, resources, sheets, namedQueues, radioFilters) {
+    return remember(viewModel, quickActions, removedFromQueue, notThis, resources, sheets, namedQueues, radioFilters) {
         QueueActions(
             onTrackClick = { viewModel.playFromQueue(it) },
             onMoveTrack = { from, to -> viewModel.moveTrack(from, to) },
@@ -36,6 +37,10 @@ internal fun rememberPlayerQueueActions(
             onRadioTrackClick = { viewModel.playRadioTrack(it) },
             onPlayNextRadio = { viewModel.playNextFromRadio(it) },
             onAddRadioToQueue = { viewModel.addRadioTrackToQueue(it) },
+            onNotThis = { track, index ->
+                viewModel.notThisRadioPick(track, index)
+                quickActions.announce(notThis)
+            },
             onToggleEndlessRadio = { viewModel.setEndlessRadioEnabled(it) },
             radioFilters = radioFilters,
             onSelectRadioFilter = { viewModel.selectRadioFilter(it) },
