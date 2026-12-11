@@ -60,13 +60,19 @@ chunks...            AES-256-GCM, 64 KiB of plaintext each, 16-byte tag
 
 Bandit's brief asks for service sign-ins in the backup, restorable on a different phone, as tokens or session keys
 and never passwords where the service allows. Today none of them travel: the scrobble accounts live in their own
-store (`ScrobbleStore`, not read by `BackupRepository`), sealed to this phone's Keystore, and `proxy_password` is
+store (`ScrobbleStore`, not read by `BackupRepository`), sealed to this phone's Keystore; Discord's tokens sit in
+the no-backup folder under their own Keystore key; and `proxy_password`, `translation_api_key` and `sb_user_id` are
 on the settings backup's excluded list.
 
 - Only a sealed backup carries them. A plain backup stays exactly as today, with no secret in it.
 - On export they are opened from the Keystore and written inside the envelope as their own part: the scrobble
   session keys and tokens (Last.fm, Libre.fm, ListenBrainz and the others the app has), the viewer's own Last.fm
   API key and secret, and the webhook addresses.
+- The other sign-ins the app keeps go the same way: the Discord presence link (the tokens Discord gave at sign-in,
+  the account it showed and whether it was on; github builds only, a foss build carries and restores none), the
+  SponsorBlock private user id, and the translation server's API key. The settings backup leaves the last two out.
+- They belong to the profile that was open. A restore into another profile puts the rest back and says the
+  sign-ins weren't.
 - The sync group's WebDAV login stays out. `StoreCredentials` says it is never in settings, backups or sync.
 - On restore they are sealed again with the new phone's Keystore before they are stored, so they are never kept in
   the clear on either phone.

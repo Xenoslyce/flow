@@ -3,6 +3,7 @@ package io.github.aedev.flow.data.backup
 import android.content.Context
 import android.net.Uri
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.profile.ActiveProfile
 import io.github.aedev.flow.data.profile.ProfileSlices
 import io.github.aedev.flow.data.scrobble.AudioscrobblerKeys
@@ -10,8 +11,10 @@ import io.github.aedev.flow.data.scrobble.ScrobbleAccount
 import io.github.aedev.flow.data.scrobble.ScrobbleService
 import io.github.aedev.flow.data.scrobble.ScrobbleStore
 import io.github.aedev.flow.data.scrobble.ScrobbleWebhook
+import io.github.aedev.flow.discord.DiscordSignInBackup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -20,8 +23,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Sealed full backups (docs/ultra/encrypted-backups.md): the master backup and the open profile's scrobble sign-ins,
- * sealed with a passphrase by [BackupSeal]. The passphrase is never stored. Plain backups are untouched by this.
+ * Sealed full backups (docs/ultra/encrypted-backups.md): the master backup and the open profile's sign-ins, sealed
+ * with a passphrase by [BackupSeal]. The passphrase is never stored. Plain backups are untouched by this.
  */
 @Singleton
 class SealedBackups
@@ -30,6 +33,7 @@ class SealedBackups
         @ApplicationContext private val context: Context,
         private val slices: ProfileSlices,
         private val scrobbles: ScrobbleStore,
+        private val preferences: PlayerPreferences,
     ) {
         /** Whether the file at [uri] is a sealed backup; false for a plain one or a file that can't be read. */
         suspend fun isSealed(uri: Uri): Boolean =
@@ -106,7 +110,10 @@ class SealedBackups
                 }
             }
 
-        /** Puts [signIns] back when they belong to the open profile; false when they belong to another one. */
+        /**
+         * Puts [signIns] back when they belong to the open profile; false when they belong to another one. Secrets go
+         * back through their own stores, so each is sealed again with this phone's Keystore.
+         */
         suspend fun restoreSignIns(signIns: SealedSignIns): Boolean {
             val running = ActiveProfile.get(context)
             if (!signIns.belongsTo(running.id, running.isDefault)) return false
@@ -121,7 +128,22 @@ class SealedBackups
             scrobbles.setScrobbleLocal(signIns.scrobbleLocal)
             scrobbles.setSendLikes(signIns.sendLikes)
             signIns.webhooks.forEach { scrobbles.saveWebhook(ScrobbleWebhook(id = it.id, name = it.name, url = it.url)) }
+            if (signIns.sponsorBlockUserId.isNotBlank()) preferences.setSbUserId(signIns.sponsorBlockUserId)
+            restoreTranslationKey(signIns.translationApiKey)
+            signIns.discord?.let { DiscordSignInBackup.restore(context, it) }
             return true
+        }
+
+        /**
+         * The master backup has already put the translation server back without its key. Saving the key goes through
+         * the server's setter, which also turns the server on, so whether it was on is put back as it was.
+         */
+        private suspend fun restoreTranslationKey(key: String) {
+            if (key.isBlank()) return
+            val restored = preferences.translationSettings.first()
+            val url = restored.serverUrl?.takeIf { it.isNotBlank() } ?: return
+            preferences.setTranslationServer(restored.serverType, url, key)
+            if (!restored.useServer) preferences.setTranslationUseServer(false)
         }
 
         private suspend fun signInsNow(): SealedSignIns {
@@ -141,6 +163,13 @@ class SealedBackups
                 scrobbleLocal = settings.scrobbleLocal,
                 sendLikes = settings.sendLikes,
                 webhooks = settings.webhooks.map { SealedSignIns.Webhook(id = it.id, name = it.name, url = it.url) },
+                sponsorBlockUserId = preferences.sbUserId.first().orEmpty(),
+                translationApiKey =
+                    preferences.translationSettings
+                        .first()
+                        .apiKey
+                        .orEmpty(),
+                discord = DiscordSignInBackup.read(context),
             )
         }
 

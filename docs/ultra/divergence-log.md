@@ -271,8 +271,9 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 ### 11. Encrypted full backups with a passphrase
 
 - **Change:** a full backup can be sealed with a passphrase. The sealed file holds the master
-  backup exactly as `ProfileSlices` writes it, plus the open profile's scrobble sign-ins
-  (session keys and tokens, the own Last.fm key and secret, webhooks). The envelope is
+  backup exactly as `ProfileSlices` writes it, plus the open profile's sign-ins: scrobbling
+  (session keys and tokens, the own Last.fm key and secret, webhooks), the Discord presence
+  link, the SponsorBlock user id and the translation server's key. The envelope is
   Argon2id for the key (64 MiB, 3 passes, 1 lane by default, stored in the header) and
   AES-256-GCM over 64 KiB chunks, the header authenticated with every chunk and the last chunk
   marked, so a cut or reordered file fails. The passphrase is never stored. A restore checks
@@ -284,8 +285,9 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   that restores on another phone and is encrypted with standard crypto.
 - **Gain:** a feature, not a speed change. `BackupSealTest` and `SealedBundleTest` cover the
   round trip, a wrong passphrase, a cut file, a flipped byte and a newer format.
-- **Fork files:** `data/backup/BackupSeal.kt`, `SealedBundle.kt`, `SealedBackups.kt` and
-  `ui/screens/settings/backup/SealedBackupUi.kt`, with their tests.
+- **Fork files:** `data/backup/BackupSeal.kt`, `SealedBundle.kt`, `SealedBackups.kt`,
+  `ui/screens/settings/backup/SealedBackupUi.kt` and `discord/DiscordSignInBackup.kt` (one in
+  `app/src/github`, a stub in `app/src/foss`), with their tests.
 - **Upstream files:** `data/backup/BackupCoordinator.kt` (an optional `SealedBackups`, the
   `NeedsPassphrase` state, `exportSealed` and `importSealed`),
   `ui/screens/settings/backup/BackupScreen.kt` and `BackupPages.kt` (the export row and the

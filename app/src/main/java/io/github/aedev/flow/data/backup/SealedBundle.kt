@@ -10,8 +10,9 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 /**
- * The scrobble sign-ins of the profile that was open when a sealed backup was made, in the clear, so they only ever
- * travel inside the sealed file. [secret] values are session keys and tokens, never passwords.
+ * The sign-ins of the profile that was open when a sealed backup was made, in the clear, so they only ever travel
+ * inside the sealed file: scrobbling, Discord, the SponsorBlock user id and the translation server's key. Every
+ * value is a session key, token or API key, never a password; the WebDAV and proxy logins stay on the phone.
  */
 @Serializable
 data class SealedSignIns(
@@ -25,6 +26,9 @@ data class SealedSignIns(
     val scrobbleLocal: Boolean = true,
     val sendLikes: Boolean = false,
     val webhooks: List<Webhook> = emptyList(),
+    val sponsorBlockUserId: String = "",
+    val translationApiKey: String = "",
+    val discord: Discord? = null,
 ) {
     @Serializable
     data class Account(
@@ -38,6 +42,16 @@ data class SealedSignIns(
         val id: String,
         val name: String,
         val url: String,
+    )
+
+    /** The Discord presence link: the tokens Discord gave at sign-in, the account it showed, and whether it was on. */
+    @Serializable
+    data class Discord(
+        val accessToken: String,
+        val refreshToken: String,
+        val expiresAtEpochSeconds: Long,
+        val accountLabel: String? = null,
+        val enabled: Boolean = false,
     )
 
     /** Whether these belong in the profile now running: the backup's Default goes to this device's Default. */

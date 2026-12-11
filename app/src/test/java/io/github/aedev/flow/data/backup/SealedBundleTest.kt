@@ -25,6 +25,9 @@ class SealedBundleTest {
             ownSecret = "secret",
             sendLikes = true,
             webhooks = listOf(SealedSignIns.Webhook("w1", "Hook", "https://example.invalid/hook")),
+            sponsorBlockUserId = "sb-private-id",
+            translationApiKey = "translate-key",
+            discord = SealedSignIns.Discord("access", "refresh", 1_900_000_000L, accountLabel = "someone", enabled = true),
         )
 
     @Test
@@ -99,5 +102,24 @@ class SealedBundleTest {
         assertThat(fromOther.belongsTo(runningId = "kid", runningIsDefault = false)).isTrue()
         assertThat(fromOther.belongsTo(runningId = "someone-else", runningIsDefault = false)).isFalse()
         assertThat(fromOther.belongsTo(runningId = "new-default", runningIsDefault = true)).isFalse()
+    }
+
+    @Test
+    fun `sign-ins written before Discord and the keys were carried read with nothing for them`() {
+        val bundle = temp.newFile("bundle.zip")
+        ZipOutputStream(bundle.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("flow-sealed.json"))
+            zip.write("""{"version":1,"signIns":{"profileId":"p1","wasDefault":true}}""".toByteArray())
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("master.zip"))
+            zip.write(byteArrayOf(1))
+            zip.closeEntry()
+        }
+        val read = SealedBundle.read(bundle, temp.newFile("out.zip")).signIns
+
+        assertThat(read).isEqualTo(SealedSignIns(profileId = "p1", wasDefault = true))
+        assertThat(read?.discord).isNull()
+        assertThat(read?.sponsorBlockUserId).isEmpty()
+        assertThat(read?.translationApiKey).isEmpty()
     }
 }
