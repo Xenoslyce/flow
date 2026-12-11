@@ -13,8 +13,9 @@ abstract class MusicStationDao {
     @Query("SELECT * FROM music_station WHERE id = 0")
     abstract suspend fun station(): MusicStationEntity?
 
-    @Query("SELECT * FROM music_station WHERE id = 0")
-    abstract fun stationFlow(): Flow<MusicStationEntity?>
+    /** Only whether a station is running: watching it reads one column, not the whole row's JSON. */
+    @Query("SELECT active FROM music_station WHERE id = 0")
+    abstract fun activeFlow(): Flow<Boolean?>
 
     @Upsert
     abstract suspend fun upsertStation(station: MusicStationEntity)

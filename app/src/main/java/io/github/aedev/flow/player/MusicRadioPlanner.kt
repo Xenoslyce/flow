@@ -1,11 +1,9 @@
 package io.github.aedev.flow.player
 
-import io.github.aedev.flow.data.music.model.MusicArtist
 import io.github.aedev.flow.data.music.model.MusicTrack
-import io.github.aedev.flow.data.music.model.musicArtistKey
-import io.github.aedev.flow.data.music.model.musicTitleKey
 import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.recommendation.music.primaryArtistKey
+import io.github.aedev.flow.data.recommendation.music.station.stationSongKey
 
 /**
  * Decides whether a playlist change opens a new radio session or continues the current one.
@@ -81,10 +79,7 @@ internal object MusicRadioPlanner {
      * The song a track plays rather than the upload it is: a song's official video, its visualizer
      * and its auto-generated audio upload share one key, so a station never holds two of them.
      */
-    internal fun MusicTrack.songKey(): String {
-        val names = artists.filterIsInstance<MusicArtist>().map { it.name }.ifEmpty { listOf(artist) }
-        return musicTitleKey(title, names) + "|" + musicArtistKey(names.first())
-    }
+    internal fun MusicTrack.songKey(): String = stationSongKey()
 
     /**
      * The songs and uploads already taken. A track is new only when neither its upload id nor its
@@ -92,10 +87,10 @@ internal object MusicRadioPlanner {
      * queue's list keys rows by upload id, so a repeated id crashes it.
      */
     private class Taken(
-        tracks: Iterable<MusicTrack>,
+        tracks: Collection<MusicTrack>,
     ) {
-        private val ids = HashSet<String>()
-        private val songs = HashSet<String>()
+        private val ids = HashSet<String>(tracks.size * 2)
+        private val songs = HashSet<String>(tracks.size * 2)
 
         init {
             tracks.forEach {

@@ -72,6 +72,11 @@ data class MusicTrack(
                 ?: ThumbnailUrlResolver.resolveMusicThumbnail(videoId, thumbnailUrl, MusicArtwork.LIST_SIZE).also {
                     listThumbnailCache = it
                 }
+
+    /** The song key radio and stations compare by, worked out once per track (see stationSongKey). */
+    @kotlin.jvm.Transient
+    @kotlinx.serialization.Transient
+    internal var songKeyMemo: String? = null
 }
 
 @Serializable

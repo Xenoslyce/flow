@@ -1,7 +1,5 @@
 package io.github.aedev.flow.data.recommendation.music.station
 
-import io.github.aedev.flow.data.music.model.musicArtistKey
-
 /** A batch taken from the reserve, and what is left behind. */
 data class StationBatch(
     val picked: List<StationTrack>,
@@ -15,10 +13,6 @@ data class StationRefill(
     val emitted: List<String>,
     val exhausted: Boolean,
 )
-
-internal fun StationTrack.artistKey(): String = musicArtistKey(artist)
-
-internal fun StationTrack.songKey(): String = stationSongKey(title, artist)
 
 internal object StationSequencer {
     /**

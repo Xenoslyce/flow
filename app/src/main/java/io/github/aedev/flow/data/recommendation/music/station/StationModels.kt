@@ -196,6 +196,19 @@ data class StationTrack(
     val channelId: String = "",
     val ring: Int = 0,
 ) {
+    // A reserve is scanned many times per batch, so each track works its keys out once.
+    @kotlinx.serialization.Transient
+    private var songKeyMemo: String? = null
+
+    @kotlinx.serialization.Transient
+    private var artistKeyMemo: String? = null
+
+    /** The song as every station compares songs; what the station row stores. */
+    fun songKey(): String = songKeyMemo ?: stationSongKey(title, artist).also { songKeyMemo = it }
+
+    /** The artist a station spaces by. */
+    fun artistKey(): String = artistKeyMemo ?: musicArtistKey(artist).also { artistKeyMemo = it }
+
     fun toMusicTrack(): MusicTrack =
         MusicTrack(
             videoId = videoId,
@@ -262,7 +275,18 @@ internal fun stationSongKey(
     artist: String,
 ): String = musicTitleKey(title, listOf(artist)) + "|" + musicArtistKey(artist)
 
-internal fun MusicTrack.stationSongKey(): String = stationSongKey(title, artists.firstOrNull()?.name ?: artist)
+/**
+ * The one song key radio and stations share: a song's official video, its visualizer and its
+ * audio upload get the same key, so neither plays the song twice. Stations store it, so its form
+ * stays fixed; each track works it out once.
+ */
+internal fun MusicTrack.stationSongKey(): String = songKeyMemo ?: stationSongKey(title, firstCreditName()).also { songKeyMemo = it }
+
+/** The first credit's name; only an instanceof check, so safe on a list Gson filled with untyped maps (issue #996). */
+private fun MusicTrack.firstCreditName(): String {
+    val raw: List<*> = artists
+    return (raw.firstOrNull() as? MusicArtist)?.name ?: artist
+}
 
 /** The artist a station spaces by: the credited name, folded, so a channel id and a tag agree. */
 internal fun MusicTrack.stationArtistKey(): String = musicArtistKey(artists.firstOrNull()?.name ?: artist)

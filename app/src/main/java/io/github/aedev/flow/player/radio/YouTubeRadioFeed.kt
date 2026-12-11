@@ -1,0 +1,208 @@
+package io.github.aedev.flow.player.radio
+
+import io.github.aedev.flow.data.music.YouTubeMusicService
+import io.github.aedev.flow.data.music.identity.SongIdentity
+import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.model.displayTitle
+import io.github.aedev.flow.data.music.sources.MusicIds
+import io.github.aedev.flow.data.newmusic.InnertubeMusicService
+import io.github.aedev.flow.data.recommendation.music.graph.MusicGraphStore
+import io.github.aedev.flow.innertube.MusicRadioRequest
+import io.github.aedev.flow.innertube.YouTube
+import io.github.aedev.flow.innertube.models.MusicQueueFilter
+import io.github.aedev.flow.innertube.models.WatchEndpoint
+import io.github.aedev.flow.player.MusicRadioPlanner
+import javax.inject.Inject
+
+/**
+ * The YouTube Music side of radio: the mix a song or playlist seeds on its watch page, that mix's
+ * continuation, the tune chips YouTube offers with it, and where to refill from once it runs out.
+ * It only fetches. [MusicRadioSession] decides when to ask, ranks what comes back and owns the
+ * queue. One feed serves one radio at a time; [reset] starts the next.
+ */
+class YouTubeRadioFeed
+    @Inject
+    constructor(
+        private val graph: MusicGraphStore,
+    ) {
+        /** A page of the radio: its songs as YouTube ordered them, and the tune chips that came with it. */
+        data class Page(
+            val tracks: List<MusicTrack>,
+            val filters: List<MusicQueueFilter>,
+        )
+
+        @Volatile private var seedId: String? = null
+
+        @Volatile private var streamingSeedId: String? = null
+
+        @Volatile private var seedPlaylistId: String? = null
+
+        @Volatile private var tuneEndpoint: WatchEndpoint? = null
+
+        @Volatile private var continuation: String? = null
+
+        @Volatile private var endpoint: WatchEndpoint? = null
+
+        /**
+         * The seed and the songs YouTube placed closest to it: what a radio refills from once the
+         * continuation runs out, so it stays near what it was started for.
+         */
+        @Volatile private var anchors: List<String> = emptyList()
+
+        @Volatile private var usedAnchors: Set<String> = emptySet()
+
+        /** Forgets the last radio; [seed] is the song the next one is for. */
+        fun reset(seed: String?) {
+            seedId = seed
+            streamingSeedId = null
+            seedPlaylistId = null
+            tuneEndpoint = null
+            continuation = null
+            endpoint = null
+            anchors = emptyList()
+            usedAnchors = emptySet()
+        }
+
+        /**
+         * The first page of a radio for [rawSeedId], or for [playlistId] when the radio is a
+         * playlist's (`RDAMPL`). A song with no YouTube copy and no playlist has no radio: null.
+         * [current] is the track playing, which a song from another source is matched by.
+         */
+        suspend fun start(
+            rawSeedId: String,
+            playlistId: String?,
+            current: MusicTrack?,
+            served: Set<String>,
+        ): Page? {
+            val seededStreamingId = streamingSeedFor(rawSeedId, current)
+            if (seededStreamingId == null && playlistId == null) return null
+            // Playlist radio needs no per-track match; the track only anchors refills and chips.
+            val seed = seededStreamingId ?: rawSeedId
+            streamingSeedId = seededStreamingId
+            seedPlaylistId = playlistId
+            var page =
+                (playlistId?.let(MusicRadioRequest::playlist) ?: MusicRadioRequest.song(seed)).let {
+                    YouTube.next(it).getOrNull()
+                }
+            val nestedPlaylistId = page?.endpoint?.playlistId
+            if (page != null && page.items.size <= 1 && !nestedPlaylistId.isNullOrBlank()) {
+                page = YouTube.next(WatchEndpoint(playlistId = nestedPlaylistId)).getOrNull() ?: page
+            }
+            if (page == null || page.items.size <= 1) {
+                page = YouTube.next(MusicRadioRequest.song(seed)).getOrNull() ?: page
+            }
+
+            var mapped =
+                page
+                    ?.items
+                    .orEmpty()
+                    .mapNotNull { InnertubeMusicService.convertToMusicTrack(it) }
+                    .filterNot { it.videoId == seed || it.videoId == rawSeedId }
+                    .distinctBy { it.videoId }
+                    .let { MusicRadioPlanner.unserved(it, served) }
+
+            if (mapped.isEmpty()) {
+                // The related fallback has no continuation; refills then reseed from its closest songs.
+                continuation = null
+                endpoint = null
+                mapped =
+                    YouTubeMusicService
+                        .getRelatedMusic(seed, 20, audioOnly = true)
+                        .filterNot { it.videoId == seed }
+                        .distinctBy { it.videoId }
+                        .let { MusicRadioPlanner.unserved(it, served) }
+            } else {
+                continuation = page?.continuation
+                endpoint = page?.endpoint
+            }
+            anchors = MusicRadioPlanner.radioAnchors(seed, mapped)
+            usedAnchors = setOf(seed)
+            return Page(mapped, page?.filters.orEmpty())
+        }
+
+        /**
+         * Retunes the radio from a server-issued chip: the chip's own mix replaces the radio's, and
+         * its continuation is what later refills read. Null when the chip's page did not load.
+         */
+        suspend fun tune(
+            playlistId: String,
+            params: String?,
+            currentId: String?,
+            queueIds: Set<String>,
+            served: Set<String>,
+        ): Page? {
+            val tuned = WatchEndpoint(playlistId = playlistId, params = params)
+            val page = YouTube.next(tuned).getOrNull() ?: return null
+            tuneEndpoint = tuned
+            continuation = page.continuation
+            endpoint = page.endpoint
+            val mapped =
+                page.items
+                    .mapNotNull { InnertubeMusicService.convertToMusicTrack(it) }
+                    .filterNot { it.videoId == currentId || it.videoId in queueIds }
+                    .distinctBy { it.videoId }
+                    .let { MusicRadioPlanner.unserved(it, served) }
+            anchors = MusicRadioPlanner.radioAnchors(seedId ?: currentId.orEmpty(), mapped)
+            usedAnchors = setOfNotNull(seedId, currentId)
+            return Page(mapped, page.filters)
+        }
+
+        /**
+         * The next page: the mix's continuation while it lasts, then a fresh mix from the next
+         * anchor, never from the newest tail (chaining each mix off the last walks a radio away
+         * from what it is for). [tail] is the last song queued, the refill of last resort.
+         */
+        suspend fun more(
+            tail: MusicTrack?,
+            served: Set<String>,
+        ): List<MusicTrack>? {
+            val from = endpoint
+            val token = continuation
+            val page =
+                if (from != null && token != null) {
+                    YouTube.next(from, token).getOrNull()
+                } else {
+                    val anchorId = MusicRadioPlanner.nextAnchor(anchors, usedAnchors)?.also { usedAnchors = usedAnchors + it }
+                    val next =
+                        tuneEndpoint
+                            ?: seedPlaylistId?.let(MusicRadioRequest::playlist)
+                            ?: anchorId?.let(MusicRadioRequest::song)
+                            ?: streamingSeedId?.let(MusicRadioRequest::song)
+                            ?: tail?.videoId?.takeUnless(MusicIds::isOffYouTube)?.let(MusicRadioRequest::song)
+                            ?: return null
+                    YouTube.next(next).getOrNull()
+                } ?: return null
+            continuation = page.continuation
+            endpoint = page.endpoint
+            return page.items
+                .mapNotNull { InnertubeMusicService.convertToMusicTrack(it) }
+                .distinctBy { it.videoId }
+                .let { MusicRadioPlanner.unserved(it, served) }
+        }
+
+        /** Whether the next page continues the mix rather than starting another. */
+        val continues: Boolean get() = continuation != null
+
+        /**
+         * A local file or a SoundCloud or Bandcamp song has no watch page, so its radio starts from
+         * the YouTube Music copy of the same song: the one the music graph already knows, else the
+         * best search match. Null when no close enough match exists.
+         */
+        private suspend fun streamingSeedFor(
+            rawSeedId: String,
+            current: MusicTrack?,
+        ): String? {
+            if (!MusicIds.isOffYouTube(rawSeedId)) return rawSeedId
+            val track = current?.takeIf { it.videoId == rawSeedId } ?: return null
+            graph.youTubeCopy(track)?.let { return it.videoId }
+            val title = track.displayTitle.ifBlank { return null }
+            val artist = track.artist.takeUnless { it.isBlank() || it.equals("Unknown Artist", ignoreCase = true) }
+            val candidates = YouTubeMusicService.searchMusic(listOfNotNull(artist, title).joinToString(" "), 8)
+            val wanted = title.normalizedSeedText()
+            return candidates.firstOrNull { SongIdentity.sameSong(it.title, it.artist, title, artist.orEmpty()) }?.videoId
+                ?: candidates.firstOrNull { it.title.normalizedSeedText() == wanted }?.videoId
+                ?: candidates.firstOrNull()?.videoId
+        }
+
+        private fun String.normalizedSeedText(): String = lowercase().filter(Char::isLetterOrDigit)
+    }

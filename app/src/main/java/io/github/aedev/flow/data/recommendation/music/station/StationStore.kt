@@ -4,6 +4,7 @@ import android.util.Log
 import io.github.aedev.flow.data.local.dao.MusicStationDao
 import io.github.aedev.flow.data.local.entity.MusicStationEntity
 import io.github.aedev.flow.data.local.entity.MusicStationFeedbackEntity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -19,6 +20,9 @@ import javax.inject.Singleton
  * The station row and its feedback, kept in Room (OMEGA 10.5, 10.6) in the running profile's
  * database. Writes are serialised by the station engine's lock, so a plain read and write is enough
  * here; a row that fails to read comes back as no station rather than an error.
+ *
+ * This store is the row's only writer, so after the first read it keeps the row in memory: a skip,
+ * a like or a refill no longer decodes the row's JSON (about 70 KB for a full reserve) to read it.
  */
 @Singleton
 class StationStore
@@ -26,13 +30,31 @@ class StationStore
     constructor(
         private val dao: MusicStationDao,
     ) {
-        val state: Flow<StationState>
-            get() = dao.stationFlow().map { it?.toState() ?: StationState() }.catch { emit(StationState()) }
+        /** Whether a station is running, as the row says; false when there is no row or it cannot be read. */
+        val active: Flow<Boolean>
+            get() = dao.activeFlow().map { it == true }.catch { emit(false) }
 
-        suspend fun current(): StationState = runCatching { dao.station()?.toState() }.getOrNull() ?: StationState()
+        @Volatile private var cached: StationState? = null
+
+        suspend fun current(): StationState {
+            cached?.let { return it }
+            val read =
+                try {
+                    dao.station()?.toState() ?: StationState()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Not kept: a read that failed once may work next time.
+                    Log.w(TAG, "Station row was not read: ${e.message}")
+                    return StationState()
+                }
+            cached = read
+            return read
+        }
 
         suspend fun update(transform: (StationState) -> StationState): StationState {
             val next = transform(current())
+            cached = next
             try {
                 dao.upsertStation(next.toEntity())
             } catch (e: Exception) {

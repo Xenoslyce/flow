@@ -184,8 +184,8 @@ class StationEngine
                 batch.picked.map { it.toMusicTrack() }
             }
 
-        /** The persisted row, for the service to know whether a station may own a restored queue. */
-        val state: Flow<StationState> get() = store.state
+        /** Whether the stored row says a station is running, for the service to know whether one may own a restored queue. */
+        val active: Flow<Boolean> get() = store.active
 
         /**
          * Whether the queue playing [current] is the running station's, so it stays the station's
