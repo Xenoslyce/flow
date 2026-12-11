@@ -91,3 +91,6 @@ class LocalSongFacts internal constructor(
 
     override fun toString(): String = "LocalSongFacts"
 }
+
+/** MediaStore keeps disc and track in one number: disc x 1000 + track. */
+private const val DISK_TRACK_BASE = 1_000

@@ -401,7 +401,7 @@ fun localAudioContainer(fileName: String): LocalAudioContainer =
 
 private fun localTrackNumber(item: LocalMediaItem): Int = if (item.track >= DISK_TRACK_BASE) item.track % DISK_TRACK_BASE else item.track
 
-internal const val DISK_TRACK_BASE = 1_000
+private const val DISK_TRACK_BASE = 1_000
 private const val CREDIT_SEPARATOR = ", "
 internal const val CREDIT_KEY_SEPARATOR = "\u0001"
 private const val UNKNOWN_TITLE = "Unknown title"
