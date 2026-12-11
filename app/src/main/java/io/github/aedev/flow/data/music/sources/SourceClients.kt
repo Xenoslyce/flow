@@ -13,6 +13,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -25,12 +26,13 @@ internal class SourceRefusedException(
 internal fun OkHttpClient.fetch(
     url: String,
     postJson: String? = null,
+    agent: String = BROWSER_AGENT,
 ): String {
     val request =
         Request
             .Builder()
             .url(url)
-            .header("User-Agent", BROWSER_AGENT)
+            .header("User-Agent", agent)
             .apply { if (postJson != null) post(postJson.toRequestBody(JSON_TYPE)) }
             .build()
     newCall(request).execute().use { response ->
@@ -40,13 +42,50 @@ internal fun OkHttpClient.fetch(
     }
 }
 
-private const val BROWSER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
+/**
+ * Where [url] sends a request without following it: the Location of a redirect, else [url] itself
+ * when it answers with the file. Bandcamp's stream redirect is read this way, as Bandcamp Player
+ * reads it, so the player opens the file server directly.
+ */
+internal fun OkHttpClient.redirectTarget(
+    url: String,
+    agent: String = BROWSER_AGENT,
+): String {
+    val client = newBuilder().followRedirects(false).followSslRedirects(false).build()
+    val request =
+        Request
+            .Builder()
+            .url(url)
+            .header("User-Agent", agent)
+            .build()
+    client.newCall(request).execute().use { response ->
+        if (response.isRedirect) {
+            val location = response.header("Location") ?: throw IOException("${response.code} from ${request.url.host} named no file")
+            return request.url.resolve(location)?.toString() ?: throw IOException("Bad file address from ${request.url.host}")
+        }
+        if (response.code == 401 || response.code == 403) throw SourceRefusedException("${response.code} from ${request.url.host}")
+        if (!response.isSuccessful) throw IOException("${response.code} from ${request.url.host}")
+        return url
+    }
+}
+
+/** A phone browser's agent, for requests the sites answer the same whoever asks. */
+internal const val BROWSER_AGENT =
+    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +
+        "Chrome/131.0 Mobile Safari/537.36"
+
+/**
+ * A desktop browser's agent. soundcloud.com sends a phone to its phone site, whose page has none
+ * of the scripts the client id sits in, so the full site is asked for as a desktop would.
+ */
+internal const val DESKTOP_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0"
 private val JSON_TYPE = "application/json".toMediaType()
 
 /**
  * Flow's own SoundCloud client: search, a shared link, and a song's stream, through the web API
- * the site uses. The site's public client id is read from its scripts once per run and read again
- * when SoundCloud stops taking it.
+ * the site uses. The site's public client id is read once per run and read again when SoundCloud
+ * stops taking it: from the desktop page or its scripts, as NewPipe and cobalt do, else from the
+ * phone site's own page data, as Grayjay does.
  */
 @Singleton
 class SoundCloudClient
@@ -135,13 +174,24 @@ class SoundCloudClient
         private suspend fun freshClientId(stale: String?): String =
             idLock.withLock {
                 clientId?.takeIf { it != stale }?.let { return it }
-                val scripts = SoundCloudJson.scriptUrls(http.fetch(SITE)).take(MAX_SCRIPTS)
-                val found = scripts.firstNotNullOfOrNull { runCatching { SoundCloudJson.clientIdIn(http.fetch(it)) }.getOrNull() }
-                found?.also { clientId = it } ?: throw IOException("SoundCloud's client id was not in its scripts")
+                // The phone site names the id in its own page data, one fetch; the desktop scripts are the fallback.
+                val found =
+                    runCatching { SoundCloudJson.clientIdInPage(http.fetch(PHONE_SITE)) }.getOrNull()
+                        ?: runCatching { fromDesktopSite() }.getOrNull()
+                found?.also { clientId = it } ?: throw IOException("SoundCloud's client id was not on its pages or in its scripts")
             }
+
+        private fun fromDesktopSite(): String? {
+            val html = http.fetch(SITE, agent = DESKTOP_AGENT)
+            SoundCloudJson.clientIdInPage(html)?.let { return it }
+            return SoundCloudJson.scriptUrls(html).take(MAX_SCRIPTS).firstNotNullOfOrNull { script ->
+                runCatching { SoundCloudJson.clientIdIn(http.fetch(script, agent = DESKTOP_AGENT)) }.getOrNull()
+            }
+        }
 
         private companion object {
             const val SITE = "https://soundcloud.com/"
+            const val PHONE_SITE = "https://m.soundcloud.com/"
             const val API = "https://api-v2.soundcloud.com"
             const val SEARCH_LIMIT = 30
             const val RELATED_LIMIT = 20
@@ -149,22 +199,46 @@ class SoundCloudClient
         }
     }
 
-/** Flow's own Bandcamp client: search, a shared link, and a song's MP3. */
+/**
+ * Flow's own Bandcamp client: search, a shared link, and a song's MP3. Search gives no lengths,
+ * so the first rows' details are read beside it; a track's MP3 comes from the details the Bandcamp
+ * app reads, else from the track page's own player, as NewPipe reads it.
+ */
 @Singleton
 class BandcampClient
     @Inject
     constructor(
         private val http: OkHttpClient,
     ) {
-        suspend fun search(query: String): List<SourceSong> =
+        /** Track pages seen this run, by track id, for the page a stream falls back to. */
+        private val pages = ConcurrentHashMap<Long, String>()
+
+        /** Details read this run, by track id: a song's length and cover do not change. */
+        private val details = ConcurrentHashMap<Long, SourceSong>()
+
+        /** Stream addresses the details gave this run, by track id, with when they were read. */
+        private val streams = ConcurrentHashMap<Long, Pair<String, Long>>()
+
+        /** Search's track rows; the first [detailed] get their length and album from their details. */
+        suspend fun search(
+            query: String,
+            detailed: Int = DETAILED_ROWS,
+        ): List<SourceSong> =
             withContext(Dispatchers.IO) {
-                BandcampJson.searchSongs(http.fetch(SEARCH, postJson = BandcampJson.searchRequest(query)))
+                val found = remember(BandcampJson.searchSongs(http.fetch(SEARCH, postJson = BandcampJson.searchRequest(query))))
+                found.take(detailed).let { detailed(it) } + found.drop(detailed)
+            }
+
+        /** [songs] with the length, cover and album their details give, read side by side. */
+        suspend fun detailed(songs: List<SourceSong>): List<SourceSong> =
+            withContext(Dispatchers.IO) {
+                coroutineScope { songs.map { song -> async { withDetails(song) } }.awaitAll() }
             }
 
         /** The song a Bandcamp track page shows; null for an album or any other page. */
         suspend fun resolve(link: String): SourceSong? =
             withContext(Dispatchers.IO) {
-                BandcampJson.pageSong(http.fetch(link), link)
+                BandcampJson.pageSong(http.fetch(link), link)?.also { remember(listOf(it)) }
             }
 
         /**
@@ -177,12 +251,14 @@ class BandcampClient
         ): List<SourceSong> =
             withContext(Dispatchers.IO) {
                 val links = BandcampJson.recommendedLinks(http.fetch(pageUrl), pageUrl).take(limit)
-                coroutineScope {
-                    links
-                        .map { link -> async { runCatching { BandcampJson.featuredSong(http.fetch(link), link) }.getOrNull() } }
-                        .awaitAll()
-                        .filterNotNull()
-                }
+                val songs =
+                    coroutineScope {
+                        links
+                            .map { link -> async { runCatching { BandcampJson.featuredSong(http.fetch(link), link) }.getOrNull() } }
+                            .awaitAll()
+                            .filterNotNull()
+                    }
+                remember(songs)
             }
 
         suspend fun stream(
@@ -190,14 +266,69 @@ class BandcampClient
             trackId: Long,
         ): SourceStream =
             withContext(Dispatchers.IO) {
+                val known = streams.remove(trackId)?.takeIf { (_, at) -> System.currentTimeMillis() - at < STREAM_FRESH_MS }?.first
                 val url =
-                    BandcampJson.detailsStream(http.fetch(BandcampJson.detailsUrl(bandId, trackId)))
-                        ?: throw IOException("Bandcamp track $trackId is not free to stream")
-                SourceStream(url, isHls = false)
+                    known
+                        ?: readDetails(bandId, trackId) { body -> BandcampJson.detailsStream(body) }
+                        ?: pages[trackId]?.let { page -> runCatching { BandcampJson.pageStream(http.fetch(page)) }.getOrNull() }
+                        ?: throw IOException("Bandcamp gave no free stream for track $trackId")
+                streams.remove(trackId)
+                // The details name Bandcamp's own redirect; the player is handed the file server it points to.
+                SourceStream(if (BandcampJson.isStreamRedirect(url)) http.redirectTarget(url) else url, isHls = false)
             }
+
+        /**
+         * The first of a track's details answers that [read] can use: the app API as the Bandcamp
+         * app asks it, then posted as Camper asks it, then the older version NewPipe asks. Each
+         * answer also keeps the song's facts and stream address, so a row played next asks nothing.
+         */
+        private fun <T> readDetails(
+            bandId: Long,
+            trackId: Long,
+            read: (String) -> T?,
+        ): T? {
+            val asks =
+                listOf(
+                    { http.fetch(BandcampJson.detailsUrl(bandId, trackId, BandcampJson.DETAILS_VERSIONS[0])) },
+                    { http.fetch(BandcampJson.DETAILS_POST_URL, postJson = BandcampJson.detailsRequest(bandId, trackId)) },
+                    { http.fetch(BandcampJson.detailsUrl(bandId, trackId, BandcampJson.DETAILS_VERSIONS[1])) },
+                )
+            return asks.firstNotNullOfOrNull { ask ->
+                runCatching {
+                    val body = ask()
+                    BandcampJson.detailsSong(body)?.let { details[trackId] = it }
+                    BandcampJson.detailsStream(body)?.let { streams[trackId] = it to System.currentTimeMillis() }
+                    read(body)
+                }.getOrNull()
+            }
+        }
+
+        /** [song] with the length, cover and album its details give; as it was when they cannot be read. */
+        private fun withDetails(song: SourceSong): SourceSong {
+            val (bandId, trackId) = ExternalMusicIds.bandcampIds(song.id) ?: return song
+            val read = details[trackId] ?: readDetails(bandId, trackId) { body -> BandcampJson.detailsSong(body) } ?: return song
+            return song.copy(
+                durationSeconds = read.durationSeconds.takeIf { it > 0 } ?: song.durationSeconds,
+                artworkUrl = song.artworkUrl.ifEmpty { read.artworkUrl },
+                album = song.album.ifEmpty { read.album },
+                year = song.year ?: read.year,
+            )
+        }
+
+        private fun remember(songs: List<SourceSong>): List<SourceSong> {
+            songs.forEach { song ->
+                val trackId = ExternalMusicIds.bandcampIds(song.id)?.second ?: return@forEach
+                if (song.pageUrl.startsWith("https://")) pages[trackId] = song.pageUrl
+            }
+            return songs
+        }
 
         private companion object {
             const val SEARCH = "https://bandcamp.com/api/bcsearch_public_api/1/autocomplete_elastic"
             const val RECOMMENDED_LIMIT = 6
+            const val DETAILED_ROWS = 10
+
+            /** Less than the minutes a details stream address stays signed for. */
+            const val STREAM_FRESH_MS = 10 * 60_000L
         }
     }

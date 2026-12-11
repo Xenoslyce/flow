@@ -53,6 +53,7 @@ import io.github.aedev.flow.data.local.QueuePersistence
 import io.github.aedev.flow.data.localmedia.LocalLyricsReader
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.sources.ExternalMusicIds
 import io.github.aedev.flow.data.profile.ActiveProfile
 import io.github.aedev.flow.data.profile.ProfileSwitchGate
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
@@ -105,6 +106,7 @@ import io.github.aedev.flow.player.sessionArtworkBitmapLoader
 import io.github.aedev.flow.player.stream.ClientGateTracker
 import io.github.aedev.flow.player.stream.PlaybackBlock
 import io.github.aedev.flow.player.webmusic.WebMusicStreams
+import io.github.aedev.flow.player.webmusic.playbackProblem
 import io.github.aedev.flow.service.auto.AutoBrowseTree
 import io.github.aedev.flow.service.auto.AutoLibrary
 import io.github.aedev.flow.service.auto.AutoLibraryBrowser
@@ -1098,6 +1100,8 @@ class Media3MusicService : MediaLibraryService() {
         recoveringListenId = videoSwitch.listenId(mediaId)
 
         Log.e(TAG, "Playback error for $mediaId: ${error.errorCodeName} (code=${error.errorCode})", error)
+        // Fork: a SoundCloud or Bandcamp song shows what stopped it on its Details page.
+        if (ExternalMusicIds.isExternal(mediaId)) webMusicStreams.noteProblem(mediaId, playbackProblem(error))
         lastPlaybackErrorAtMap[mediaId] = System.currentTimeMillis()
         lifecycleScope.launch {
             playbackErrorLog.add(mediaId, error.errorCodeName, retryCountMap.getOrDefault(mediaId, 0))
@@ -1232,6 +1236,8 @@ class Media3MusicService : MediaLibraryService() {
 
     private fun performAggressiveCacheClear(mediaId: String) {
         Log.d(TAG, "Performing aggressive cache clear for $mediaId")
+        // Fork: a SoundCloud or Bandcamp song asks its site for a fresh stream on the retry.
+        if (ExternalMusicIds.isExternal(mediaId)) webMusicStreams.forget(mediaId)
         try {
             downloadUtil.performAggressiveCacheClear(mediaId)
         } catch (e: Exception) {

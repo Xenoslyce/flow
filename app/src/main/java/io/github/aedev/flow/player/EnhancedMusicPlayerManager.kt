@@ -470,6 +470,10 @@ object EnhancedMusicPlayerManager {
                     }
 
                     syncCurrentTrackFromMediaItem(controller, mediaItem)
+                    if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+                        // Fork: a new song shows its own length, never the last song's while the player reads it.
+                        _playerState.value = _playerState.value.copy(duration = knownDurationMs(controller))
+                    }
                     if (
                         isAutomaticTransition ||
                         reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
@@ -498,6 +502,10 @@ object EnhancedMusicPlayerManager {
             },
         )
     }
+
+    /** The playing song's length as far as it is known: the player's, else its listing's, else 0. */
+    private fun knownDurationMs(controller: Player): Long =
+        controller.duration.takeIf { it > 0 } ?: ((_currentTrack.value?.duration ?: 0) * 1000L)
 
     private fun syncCurrentTrackFromMediaItem(
         controller: Player,
@@ -802,6 +810,8 @@ object EnhancedMusicPlayerManager {
         val activeQueue = if (queue.isNotEmpty()) queue else listOf(track)
         _queue.value = activeQueue
         _currentTrack.value = track
+        // Fork: the new song's own length (0 while unknown), not the one it replaces.
+        _playerState.value = _playerState.value.copy(duration = track.duration * 1000L)
         sourceName?.let { _playingFrom.value = it }
 
         val mediaItems =

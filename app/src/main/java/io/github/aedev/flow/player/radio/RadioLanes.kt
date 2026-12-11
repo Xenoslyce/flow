@@ -108,14 +108,17 @@ class RadioLanes
             seed: MusicTrack,
             limit: Int,
         ): List<RadioPick> {
+            // Only the twin's page is needed from this search, so no row asks for its details.
             val page =
                 seed.sourceUrl.takeIf { ExternalMusicIds.kindOf(seed.videoId) != null && it.contains("bandcamp.com") }
-                    ?: twin(seed, bandcamp.search(query(seed)))?.pageUrl
+                    ?: twin(seed, bandcamp.search(query(seed), detailed = 0))?.pageUrl
             if (!page.isNullOrBlank()) {
                 val recommended = bandcamp.recommended(page, limit).filterNot { it.id == seed.videoId }
                 if (recommended.isNotEmpty()) return recommended.map { it.pick(RadioLane.BANDCAMP, RadioSignal.RECOMMENDED, seed.title) }
             }
-            return byArtist(seed, bandcamp.search(seed.artist), RadioLane.BANDCAMP, limit)
+            // The artist's songs the radio keeps get their length and cover; search gives neither.
+            val songs = artistSongs(seed, bandcamp.search(seed.artist, detailed = 0), limit)
+            return bandcamp.detailed(songs).map { it.pick(RadioLane.BANDCAMP, RadioSignal.ARTIST, seed.artist) }
         }
 
         /** The search hit that is the seed's own song, if the source has it. */
@@ -130,13 +133,18 @@ class RadioLanes
             hits: List<SourceSong>,
             lane: RadioLane,
             limit: Int,
-        ): List<RadioPick> =
+        ): List<RadioPick> = artistSongs(seed, hits, limit).map { it.pick(lane, RadioSignal.ARTIST, seed.artist) }
+
+        private fun artistSongs(
+            seed: MusicTrack,
+            hits: List<SourceSong>,
+            limit: Int,
+        ): List<SourceSong> =
             hits
                 .filter {
                     SongIdentity.sameArtist(it.artist, seed.artist) &&
                         !SongIdentity.sameSong(seed.title, seed.artist, it.title, it.artist)
                 }.take(limit)
-                .map { it.pick(lane, RadioSignal.ARTIST, seed.artist) }
 
         private fun query(seed: MusicTrack): String = "${seed.artist} ${seed.title}".trim()
 

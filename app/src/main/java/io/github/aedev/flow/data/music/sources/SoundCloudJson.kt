@@ -17,8 +17,9 @@ import kotlinx.serialization.json.longOrNull
  */
 internal object SoundCloudJson {
     private val json = Json { ignoreUnknownKeys = true }
-    private val SCRIPT = Regex("""<script[^>]+src="(https://a-v2\.sndcdn\.com/assets/[^"]+\.js)"""")
-    private val CLIENT_ID = Regex("""client_id\s*[:=]\s*"?([A-Za-z0-9]{32})""")
+    private val SCRIPT = Regex("""<script[^>]+src="(https://[a-z0-9-]+\.sndcdn\.com/[^"]+\.js)"""")
+    private val CLIENT_ID = Regex("""client_id\s*[:=]\s*"?([A-Za-z0-9_-]{32})(?![A-Za-z0-9_-])""")
+    private val PAGE_CLIENT_ID = Regex(""""clientId"\s*:\s*"([A-Za-z0-9_-]{32})"""")
 
     /** The site's script addresses, last first: the client id sits in one of the last. */
     fun scriptUrls(html: String): List<String> =
@@ -29,6 +30,12 @@ internal object SoundCloudJson {
             .asReversed()
 
     fun clientIdIn(script: String): String? = CLIENT_ID.find(script)?.groupValues?.get(1)
+
+    /**
+     * The client id a page carries itself: the phone site (`m.soundcloud.com`) puts it in the page's
+     * own data as `"clientId"`, and some desktop pages name it inline too.
+     */
+    fun clientIdInPage(html: String): String? = PAGE_CLIENT_ID.find(html)?.groupValues?.get(1) ?: clientIdIn(html)
 
     /** The playable songs of a search page or a single track: blocked and preview-only songs left out. */
     fun songs(body: String): List<SourceSong> {
@@ -78,8 +85,9 @@ internal object SoundCloudJson {
     )
 
     /**
-     * The best full transcoding of a track: AAC over HLS, then MP3 over HLS, then a plain MP3 file.
-     * Encrypted streams, previews and Opus (which HLS here does not carry) are passed over.
+     * The best full transcoding of a track: AAC over HLS, then SoundCloud's adaptive AAC playlist,
+     * then MP3 over HLS. The player opens every SoundCloud song as HLS, so plain files are passed
+     * over (SoundCloud has retired them), as are encrypted streams, previews and Opus.
      */
     fun pick(trackBody: String): Pick? {
         val track = parse(trackBody) as? JsonObject ?: return null
@@ -94,9 +102,9 @@ internal object SoundCloudJson {
                     val mime = format?.string("mime_type").orEmpty()
                     val rank =
                         when {
-                            protocol == "hls" && "mp4a" in mime -> 0
-                            protocol == "hls" && "mpeg" in mime -> 1
-                            protocol == "progressive" && "mpeg" in mime -> 2
+                            protocol == "hls" && ("mp4a" in mime || "mp4" in mime) -> 0
+                            protocol == "hls" && "mpegurl" in mime -> 1
+                            protocol == "hls" && "mpeg" in mime -> 2
                             else -> null
                         }
                     rank?.let { it to coding }
@@ -104,7 +112,7 @@ internal object SoundCloudJson {
                 ?: return null
         return Pick(
             transcodingUrl = best.second.string("url")!!,
-            isHls = best.first < 2,
+            isHls = true,
             trackAuthorization = track.string("track_authorization"),
         )
     }
