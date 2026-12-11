@@ -46,23 +46,37 @@ class OdesliClient
                     ?: result.spotifyUrl
                     ?: result.youtubeVideoId?.let { "https://music.youtube.com/watch?v=$it" }
                     ?: return null
-            return try {
+            return lookup(source)?.toLinks()
+        }
+
+        /**
+         * The YouTube Music page of a Spotify, Apple Music or Deezer song or album link: a watch link
+         * for a song, a playlist link for an album. A song song.link only knows on YouTube still gets
+         * a YouTube Music watch link, so it plays as music.
+         */
+        suspend fun youtubeUrlFor(url: String): String? {
+            val byPlatform = lookup(url)?.linksByPlatform ?: return null
+            byPlatform[LinkPlatform.YOUTUBE_MUSIC.key]?.url?.let { return it }
+            return byPlatform[LinkPlatform.YOUTUBE.key]?.url?.let(::youtubeVideoId)?.let { "https://music.youtube.com/watch?v=$it" }
+        }
+
+        private suspend fun lookup(url: String): OdesliResponseJson? =
+            try {
                 withTimeout(TIMEOUT_MS) {
                     val response =
                         client.get("https://api.odesli.co/v1-alpha.1/links") {
-                            parameter("url", source)
+                            parameter("url", url)
                             parameter("userCountry", Locale.getDefault().country.lowercase())
                             parameter("songIfSingle", "true")
                         }
                     if (!response.status.isSuccess()) return@withTimeout null
-                    response.body<OdesliResponseJson>().toLinks()
+                    response.body<OdesliResponseJson>()
                 }
             } catch (ce: CancellationException) {
                 if (ce is TimeoutCancellationException) null else throw ce
             } catch (e: Exception) {
                 null
             }
-        }
 
         private companion object {
             const val TIMEOUT_MS = 4_000L

@@ -27,6 +27,7 @@ import io.github.aedev.flow.data.local.AppFontPreferences
 import io.github.aedev.flow.data.local.LocalDataManager
 import io.github.aedev.flow.data.local.WatchProgressStore
 import io.github.aedev.flow.data.playlist.PlaylistTransfer
+import io.github.aedev.flow.data.recognition.odesli.StreamingLinkResolver
 import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
 import io.github.aedev.flow.data.repository.DeArrowRepository
 import io.github.aedev.flow.data.repository.OriginalTitleRepository
@@ -100,6 +101,9 @@ class MainActivity : ComponentActivity() {
     lateinit var playlistTransfer: dagger.Lazy<PlaylistTransfer>
 
     @Inject
+    lateinit var streamingLinks: dagger.Lazy<StreamingLinkResolver>
+
+    @Inject
     lateinit var videoPlayerManager: dagger.Lazy<EnhancedPlayerManager>
 
     @Inject
@@ -111,7 +115,7 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var nowPlayingWidgetPublisher: dagger.Lazy<io.github.aedev.flow.widget.nowplaying.NowPlayingWidgetPublisher>
 
-    private val incomingIntents by lazy { IncomingIntents(this, links, playlistTransfer, appLock) }
+    private val incomingIntents by lazy { IncomingIntents(this, links, playlistTransfer, appLock, streamingLinks) }
 
     private val splashController = SplashController(this)
 

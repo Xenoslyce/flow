@@ -14,6 +14,7 @@ import io.github.aedev.flow.data.localmedia.OpenedAudioFile
 import io.github.aedev.flow.data.playlist.PlaylistImport
 import io.github.aedev.flow.data.playlist.PlaylistTransfer
 import io.github.aedev.flow.data.profile.SwitchIntentQueue
+import io.github.aedev.flow.data.recognition.odesli.StreamingLinkResolver
 import io.github.aedev.flow.notification.NotificationHelper
 import io.github.aedev.flow.player.GlobalPlayerState
 import io.github.aedev.flow.ui.components.library.message
@@ -21,6 +22,8 @@ import io.github.aedev.flow.ui.components.settings.SettingsDestination
 import io.github.aedev.flow.ui.components.settings.SettingsTarget
 import io.github.aedev.flow.ui.screens.update.UPDATE_ROUTE
 import io.github.aedev.flow.utils.PLAYLIST_FILE_MIME_TYPE
+import io.github.aedev.flow.utils.StreamingLink
+import io.github.aedev.flow.utils.parseStreamingLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -31,6 +34,7 @@ internal class IncomingIntents(
     private val links: IncomingLinks,
     private val playlistTransfer: dagger.Lazy<PlaylistTransfer>,
     private val appLock: AppLock,
+    private val streamingLinks: dagger.Lazy<StreamingLinkResolver>,
 ) {
     private val held = mutableListOf<Pair<Intent, Boolean>>()
     private var heldJob: Job? = null
@@ -138,7 +142,13 @@ internal class IncomingIntents(
         }
         if (linkText != null) {
             val understood = links.openLink(linkText, isShared = intent.action == Intent.ACTION_SEND, isRestoring = isRestoringState)
-            if (!understood && !isRestoringState) Toast.makeText(activity, R.string.link_not_supported, Toast.LENGTH_LONG).show()
+            if (understood || isRestoringState) return
+            val streaming = parseStreamingLink(linkText)
+            if (streaming == null) {
+                Toast.makeText(activity, R.string.link_not_supported, Toast.LENGTH_LONG).show()
+            } else {
+                openStreamingLink(streaming)
+            }
             return
         }
 
@@ -158,6 +168,17 @@ internal class IncomingIntents(
 
         val isShort = intent.getBooleanExtra("is_short", false) || intent.getBooleanExtra("is_shorts", false)
         notificationVideoId?.let { links.openVideo(it, isShort = isShort) }
+    }
+
+    /** A Spotify, Apple Music or Deezer song or album opens as its YouTube Music match, found through song.link. */
+    private fun openStreamingLink(link: StreamingLink) {
+        Toast.makeText(activity, R.string.streaming_link_finding, Toast.LENGTH_SHORT).show()
+        activity.lifecycleScope.launch {
+            val match = streamingLinks.get().youtubeUrl(link)
+            if (match == null || !links.openLink(match, isShared = false, isRestoring = false)) {
+                Toast.makeText(activity, R.string.streaming_link_not_found, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private companion object {
