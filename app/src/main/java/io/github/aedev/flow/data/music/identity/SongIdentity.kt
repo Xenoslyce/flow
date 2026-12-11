@@ -21,6 +21,7 @@ object SongIdentity {
     private val Bracketed = Regex("""[(\[{]([^)\]}]*)[)\]}]""")
     private val BareFeaturing = Regex("""\s+(?:feat\.?|ft\.?|featuring)\s.*$""")
     private val GuestQualifier = Regex("""^\s*(?:feat\.?|ft\.?|featuring|with|prod\.?|produced by|from)\s""")
+    private val GuestStarts = listOf("feat", "ft", "with", "prod", "from")
     private val NonWord = Regex("""[^\p{L}\p{N}]+""")
     private val CreditSplit = Regex("""\s*(?:,|;|/|&|\+|\bx\b|\band\b|\bfeat\.?|\bft\.?|\bfeaturing\b|\bwith\b|\bvs\.?)\s*""")
     private const val TOPIC_SUFFIX = " - topic"
@@ -83,7 +84,19 @@ object SongIdentity {
     fun readings(
         title: String,
         artist: String,
-    ): List<Pair<String, String>> = listOfNotNull(title to artist, titleCredit(title, artist)?.let { (credit, song) -> song to credit })
+    ): List<Pair<String, String>> = readings(title, artist, null)
+
+    private fun readings(
+        title: String,
+        artist: String,
+        batch: Batch?,
+    ): List<Pair<String, String>> =
+        listOfNotNull(
+            title to artist,
+            titleCredit(title, artist, batch)?.let { (credit, song) ->
+                song to credit
+            },
+        )
 
     /** The longest word of [title]'s song part spelled as in the title, for a substring search. */
     fun searchWord(
@@ -101,26 +114,36 @@ object SongIdentity {
     fun titleKey(
         title: String,
         artist: String = "",
+    ): String = titleKey(title, artist, null)
+
+    private fun titleKey(
+        title: String,
+        artist: String,
+        batch: Batch?,
     ): String {
-        var text = title.foldForSearch().replace(Dashes, " - ").trim()
+        val folded = title.foldForSearch()
+        var text = (if (hasDash(folded)) folded.replace(Dashes, " - ") else folded).trim()
         val dash = text.indexOf(" - ")
-        if (dash > 0 && sameArtist(text.substring(0, dash), artist)) text = text.substring(dash + 3)
+        if (dash > 0 && sameArtist(credit(text.substring(0, dash), batch), credit(artist, batch))) text = text.substring(dash + 3)
         val versions = ArrayList<String>()
-        text =
-            Bracketed.replace(text) { match ->
-                recording(match.groupValues[1])?.let(versions::add)
-                " "
-            }
+        if (text.any { it == '(' || it == '[' || it == '{' }) {
+            text =
+                Bracketed.replace(text) { match ->
+                    recording(match.groupValues[1], batch)?.let(versions::add)
+                    " "
+                }
+        }
         val tail = text.indexOf(" - ")
         if (tail > 0) {
             val qualifier = text.substring(tail + 3)
-            val version = recording(qualifier)
-            if (version != null || onlyLabels(qualifier)) {
+            val version = recording(qualifier, batch)
+            if (version != null || onlyLabels(qualifier, batch)) {
                 version?.let(versions::add)
                 text = text.substring(0, tail)
             }
         }
-        val base = words(text.replace(BareFeaturing, "")).ifEmpty { words(title.foldForSearch()) }
+        val song = if ("feat" in text || "ft" in text) text.replace(BareFeaturing, "") else text
+        val base = words(song).ifEmpty { words(folded) }
         return if (versions.isEmpty()) base else base + " | " + versions.sorted().joinToString(" ")
     }
 
@@ -128,12 +151,66 @@ object SongIdentity {
     fun sameArtist(
         a: String,
         b: String,
-    ): Boolean {
-        val left = credits(a)
-        val right = credits(b)
-        if (left.isEmpty() || right.isEmpty()) return false
-        return nameKey(a) == nameKey(b) || left.any { it in right }
+    ): Boolean = sameArtist(credit(a), credit(b))
+
+    /** [sameArtist] for credits already read with [credit], when one is compared with many. */
+    fun sameArtist(
+        a: Credit,
+        b: Credit,
+    ): Boolean = a.artists.isNotEmpty() && b.artists.isNotEmpty() && (a.name == b.name || a.artists.any { it in b.artists })
+
+    /** A credit read once: its [nameKey] and its [credits]. */
+    class Credit internal constructor(
+        internal val name: String,
+        internal val artists: Set<String>,
+    )
+
+    fun credit(artist: String): Credit = Credit(nameKey(artist), credits(artist))
+
+    /**
+     * Reads many songs at once, such as a radio batch: each credit and each bracketed qualifier
+     * is worked out once for the batch instead of once per song. Same answers as [titleKey],
+     * [readings] and [credit]; one per batch, as it is not thread safe and keeps what it read.
+     */
+    class Batch {
+        private val credits = HashMap<String, Credit>()
+        private val recordings = HashMap<String, String>()
+        private val labels = HashMap<String, Boolean>()
+
+        fun credit(artist: String): Credit = credits.getOrPut(artist) { SongIdentity.credit(artist) }
+
+        fun titleKey(
+            title: String,
+            artist: String = "",
+        ): String = titleKey(title, artist, this)
+
+        fun readings(
+            title: String,
+            artist: String,
+        ): List<Pair<String, String>> = readings(title, artist, this)
+
+        internal fun recording(qualifier: String): String? =
+            recordings[qualifier] ?: recording(qualifier, null).also { recordings[qualifier] = it ?: NO_RECORDING }
+
+        internal fun onlyLabels(qualifier: String): Boolean = labels.getOrPut(qualifier) { onlyLabels(qualifier, null) }
     }
+
+    private const val NO_RECORDING = ""
+
+    private fun credit(
+        artist: String,
+        batch: Batch?,
+    ): Credit = batch?.credit(artist) ?: credit(artist)
+
+    private fun recording(
+        qualifier: String,
+        batch: Batch?,
+    ): String? = if (batch != null) batch.recording(qualifier)?.takeIf { it != NO_RECORDING } else recording(qualifier)
+
+    private fun onlyLabels(
+        qualifier: String,
+        batch: Batch?,
+    ): Boolean = batch?.onlyLabels(qualifier) ?: onlyLabels(qualifier)
 
     /**
      * The other reading of an upload titled "Artist - Song" by someone it does not credit, such
@@ -142,13 +219,20 @@ object SongIdentity {
     fun titleCredit(
         title: String,
         uploader: String,
+    ): Pair<String, String>? = titleCredit(title, uploader, null)
+
+    private fun titleCredit(
+        title: String,
+        uploader: String,
+        batch: Batch?,
     ): Pair<String, String>? {
+        if (!hasDash(title)) return null
         val parts = title.split(Dashes, limit = 2)
         if (parts.size != 2) return null
         val (lead, song) = parts.map(String::trim)
-        if (lead.isEmpty() || song.isEmpty() || sameArtist(lead, uploader)) return null
-        if (onlyLabels(song)) return null
-        if (recording(song) != null && words(song.foldForSearch().replace(RecordingWords, " ")).isEmpty()) return null
+        if (lead.isEmpty() || song.isEmpty() || sameArtist(credit(lead, batch), credit(uploader, batch))) return null
+        if (onlyLabels(song, batch)) return null
+        if (recording(song, batch) != null && words(song.foldForSearch().replace(RecordingWords, " ")).isEmpty()) return null
         return lead to song
     }
 
@@ -168,14 +252,18 @@ object SongIdentity {
         if (folded.isBlank()) return emptySet()
         return buildSet {
             add(nameKey(folded))
-            folded.split(CreditSplit).map(::words).filterTo(this) { it.isNotEmpty() }
+            if (mayList(folded)) {
+                folded.split(CreditSplit).map(::words).filterTo(this) { it.isNotEmpty() }
+            } else {
+                words(folded).takeIf { it.isNotEmpty() }?.let(::add)
+            }
         }
     }
 
     /** The recording a qualifier names, or null when it only labels the upload or credits a guest. */
     private fun recording(qualifier: String): String? {
         val text = qualifier.foldForSearch().trim()
-        if (text.isEmpty() || GuestQualifier.containsMatchIn(text)) return null
+        if (text.isEmpty() || guest(text)) return null
         if (!RecordingWords.containsMatchIn(text)) return null
         return words(text.replace(UploadLabels, " ")).takeIf { RecordingWords.containsMatchIn(it) }
     }
@@ -183,10 +271,43 @@ object SongIdentity {
     /** A dashed tail that only labels the upload ("- Remastered 2011") or credits a guest. */
     private fun onlyLabels(qualifier: String): Boolean {
         val text = qualifier.foldForSearch().trim()
-        return text.isNotEmpty() && (GuestQualifier.containsMatchIn(text) || words(text.replace(UploadLabels, " ")).isEmpty())
+        return text.isNotEmpty() && (guest(text) || words(text.replace(UploadLabels, " ")).isEmpty())
     }
 
-    private fun words(text: String): String = text.replace(NonWord, " ").trim()
+    /**
+     * The regexes below only run on text that can match them: these checks look for the
+     * characters every match needs, so a plain title skips the work and gets the same result.
+     */
+    private fun hasDash(text: String): Boolean = text.any { it == '-' || it == '–' || it == '—' }
+
+    /** Whether [CreditSplit] can match lowercase [text]. */
+    private fun mayList(text: String): Boolean =
+        text.any { it == ',' || it == ';' || it == '/' || it == '&' || it == '+' || it == 'x' } ||
+            "and" in text ||
+            "feat" in text ||
+            "ft" in text ||
+            "with" in text ||
+            "vs" in text
+
+    /** [GuestQualifier] on trimmed lowercase [text]: every match starts with one of these words. */
+    private fun guest(text: String): Boolean = GuestStarts.any { text.startsWith(it) } && GuestQualifier.containsMatchIn(text)
+
+    /** [text]'s letters and digits, each run of anything else one space; ASCII without the regex. */
+    private fun words(text: String): String {
+        if (text.any { it.code >= 0x80 }) return text.replace(NonWord, " ").trim()
+        val out = StringBuilder(text.length)
+        var gap = false
+        for (c in text) {
+            if (c in 'a'..'z' || c in '0'..'9' || c in 'A'..'Z') {
+                if (gap && out.isNotEmpty()) out.append(' ')
+                gap = false
+                out.append(c)
+            } else {
+                gap = true
+            }
+        }
+        return out.toString()
+    }
 
     private fun longestSpelled(
         key: String,
