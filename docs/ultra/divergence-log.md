@@ -103,3 +103,30 @@ upstream files touched, the upstream PR and its status, and how to re-apply or d
   the two hashes above say what each piece does. To drop one feature, revert its omega commit on
   ultra. A future upstream merge keeps them by keeping omega's side of each file above where the
   two meet.
+
+### 5. Keep the work a Home rank repeats
+
+- **Change:** each rank re-did work whose answer can't change between ranks. Now
+  `NeuroStemmer.key` keeps each word's key per language profile (cleared at 8,192 words);
+  `NeuroTokenizer.tokenizeForSimilarity` keeps each title's word set while the key language and
+  profile stay the same (cleared at 2,048 titles; callers only read the shared set);
+  `FlowNeuroEngine` keeps one IDF snapshot until a document is counted, the table is compacted, or
+  the brain is loaded, reset or maintained; the probation check reads one topic map built per rank
+  (`ScoringParams.globalTopicsByBase`); and Jaccard likeness counts the intersection instead of
+  building two sets.
+- **Why:** rank cost is Home's own engine time on every refresh, and stemming, tokenizing and
+  the IDF copy were most of it.
+- **Gain (fork CI run 126, same runner, against `ultra` at `4e0ada34d`):** rank median 24.8 to
+  10.9 ms (2.28x), p90 40.5 to 19.5 ms, median with the lane floor 28.1 to 14.5 ms. Same code
+  paths elsewhere moved by runner noise in both directions (radio and library rows from 0.75x to
+  1.92x on unchanged code).
+- **Quality:** a rank dump over the eval fixtures is identical before and after. The CI serving
+  and discovery reports move run to run without engine changes (runs 113 and 124 differ as much),
+  and run 126 sits inside that spread: mean NDCG 0.981, as in run 124.
+- **Upstream files:** `data/recommendation/` `NeuroStemmer.kt`, `NeuroTokenizer.kt`,
+  `FlowNeuroEngine.kt`, `NeuroModels.kt`, `NeuroScoring.kt`, `NeuroVectorMath.kt` (under
+  `app/src/main/java/io/github/aedev/flow/`). Commit `1fb407fa4`.
+- **Upstream PR:** to draft after Bandit has seen draft 1.
+- **Re-apply or drop:** revert `1fb407fa4`; each part stands alone. If upstream changes how keys
+  are made, the memos must key on whatever else the key reads (today: word and profile for the
+  stemmer, key language and profile for title sets, keySpec being fixed per tokenizer).
