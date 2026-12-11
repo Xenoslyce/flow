@@ -6171,4 +6171,27 @@
         <item quantity="one">%1$d folder</item>
         <item quantity="other">%1$d folders</item>
     </plurals>
+    <string name="song_source_label">Source</string>
+    <string name="song_source_device_file">File on this device</string>
+    <string name="song_source_flow_download">Downloaded with Flow</string>
+    <string name="song_source_youtube_download">Downloaded from YouTube</string>
+    <string name="song_source_year">Year</string>
+    <string name="song_source_file_name">File name</string>
+    <string name="song_source_path">Path</string>
+    <string name="song_source_content_uri">Content address</string>
+    <string name="song_source_modified">Modified</string>
+    <string name="song_source_youtube_id">YouTube song ID</string>
+    <string name="song_source_link">Link in the file\'s tags</string>
+    <string name="song_source_page">Page</string>
+    <string name="song_source_track_id">Track ID</string>
+    <string name="song_source_band_id">Band ID</string>
+    <string name="song_source_stream">Stream address</string>
+    <string name="song_source_stream_unopened">Not opened yet</string>
+    <string name="song_source_problem">Last playback problem</string>
+    <string name="song_source_song_id">Song ID in Flow</string>
+    <string name="song_source_share_file">Share the file</string>
+    <string name="song_source_share_site">%1$s link</string>
+    <string name="song_source_share_youtube_music">YouTube Music link</string>
+    <string name="song_source_share_youtube">YouTube link</string>
+    <string name="song_source_share_origin">Link in the file\'s tags</string>
 </resources>

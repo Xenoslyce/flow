@@ -113,6 +113,11 @@ fun MusicQuickActionsSheet(
         when (page) {
             SongMenuPage.Details -> {
                 QuickActionsPageHeader(title = stringResource(R.string.details_metadata), onBack = toActions, onClose = close)
+                // Fork: a file or a SoundCloud or Bandcamp song has no YouTube media info; its own page says where it really is.
+                if (MusicIds.isOffYouTube(track.videoId)) {
+                    SongSourceDetailsPage(track)
+                    return@QuickActionsSheet
+                }
                 MediaDetailsPage(
                     subject =
                         MediaDetailsSubject(
@@ -179,23 +184,24 @@ fun MusicQuickActionsSheet(
                             onStation = { page = SongMenuPage.Station },
                         ),
                 )
-                // A file on the device has no artist page, feed or online details to offer.
-                if (isDeviceFile) return@QuickActionsSheet
-                QuickActionsGroup(
-                    title = stringResource(R.string.quick_action_go_to),
-                    rows =
-                        goToRows(
-                            track = track,
-                            artists = artists,
-                            avatars = artists.mapNotNull { avatars[it.id] },
-                            onOpenArtists = { page = SongMenuPage.Artists },
-                            onDismiss = close,
-                        ),
-                )
-                QuickActionsGroup(
-                    title = stringResource(R.string.recommendations_header),
-                    rows = feedbackRows(track, viewModel, quickActions, close),
-                )
+                // A file or a web song has no YouTube artist page or feed; it keeps Artwork and Details.
+                if (!isDeviceFile) {
+                    QuickActionsGroup(
+                        title = stringResource(R.string.quick_action_go_to),
+                        rows =
+                            goToRows(
+                                track = track,
+                                artists = artists,
+                                avatars = artists.mapNotNull { avatars[it.id] },
+                                onOpenArtists = { page = SongMenuPage.Artists },
+                                onDismiss = close,
+                            ),
+                    )
+                    QuickActionsGroup(
+                        title = stringResource(R.string.recommendations_header),
+                        rows = feedbackRows(track, viewModel, quickActions, close),
+                    )
+                }
                 QuickActionsGroup(
                     title = stringResource(R.string.more_header),
                     rows =

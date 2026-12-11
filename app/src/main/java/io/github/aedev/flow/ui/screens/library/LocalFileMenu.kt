@@ -1,8 +1,5 @@
 package io.github.aedev.flow.ui.screens.library
 
-import android.content.Context
-import android.media.MediaExtractor
-import android.media.MediaFormat
 import android.net.Uri
 import android.text.format.Formatter
 import androidx.compose.material.icons.Icons
@@ -29,7 +26,10 @@ import androidx.compose.ui.res.stringResource
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.localmedia.LocalMediaItem
 import io.github.aedev.flow.data.localmedia.LocalSong
+import io.github.aedev.flow.data.localmedia.MediaFileFormat
 import io.github.aedev.flow.data.localmedia.localSongMetadata
+import io.github.aedev.flow.data.localmedia.readMediaFileFormat
+import io.github.aedev.flow.ui.components.music.sheet.SongSourceDetailsPage
 import io.github.aedev.flow.ui.components.shared.ArtworkThumbnail
 import io.github.aedev.flow.ui.components.shared.quickactions.MediaDetailRows
 import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionsDefaults
@@ -40,11 +40,8 @@ import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionsPrimar
 import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionsSheet
 import io.github.aedev.flow.ui.components.shared.quickactions.QuickPrimaryAction
 import io.github.aedev.flow.ui.components.shared.quickactions.actionRow
-import io.github.aedev.flow.ui.screens.settings.localmedia.detailLabel
 import io.github.aedev.flow.utils.formatDurationMillis
 import io.github.aedev.flow.utils.formatYouTubeRelativeTime
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 private enum class LocalMenuPage { Actions, Details, Cover }
 
@@ -80,7 +77,12 @@ internal fun LocalFileMenu(
                 onBack = { page = LocalMenuPage.Actions },
                 onClose = sheet::close,
             )
-            MediaDetailRows(details = localFileDetails(item))
+            // Fork: a song's Details is the same page the player's menu opens, with its path, every tag and share links.
+            if (item.isVideo) {
+                MediaDetailRows(details = localFileDetails(item))
+            } else {
+                SongSourceDetailsPage(remember(item) { LocalSong(item, localSongMetadata(item)).track })
+            }
             return@QuickActionsSheet
         }
         if (page == LocalMenuPage.Cover) {
@@ -174,17 +176,10 @@ internal fun LocalFileMenu(
     }
 }
 
-/** Track details MediaStore doesn't keep, read from the file when the Details page opens. */
-private data class TrackDetails(
-    val codec: String? = null,
-    val frameRate: Int? = null,
-    val bitrateKbps: Long? = null,
-)
-
 @Composable
 private fun localFileDetails(item: LocalMediaItem): List<Pair<String, String>> {
     val context = LocalContext.current
-    val track by produceState(TrackDetails(), item.contentUri) { value = readTrackDetails(context, Uri.parse(item.contentUri)) }
+    val track by produceState(MediaFileFormat(), item.contentUri) { value = readMediaFileFormat(context, Uri.parse(item.contentUri)) }
     val lines = mutableListOf<Pair<String, String?>>()
     lines += stringResource(R.string.title_label) to item.title
     lines += stringResource(R.string.local_detail_folder) to item.path.ifBlank { item.folderName }
@@ -204,57 +199,5 @@ private fun localFileDetails(item: LocalMediaItem): List<Pair<String, String>> {
         track.frameRate?.let { stringResource(R.string.local_detail_fps, it.toString()) }
     lines += stringResource(R.string.bitrate_label) to track.bitrateKbps?.let { "$it ${stringResource(R.string.kbps)}" }
     lines += stringResource(R.string.local_detail_added) to item.dateAddedMs.takeIf { it > 0 }?.let { formatYouTubeRelativeTime(it) }
-    if (!item.isVideo) {
-        val song = remember(item) { LocalSong(item, localSongMetadata(item)) }
-        val artistLabel = stringResource(R.string.artist_label)
-        val source =
-            song.artistSource
-                ?.let {
-                    " ${stringResource(
-                        R.string.metadata_separator,
-                    )} ${stringResource(it.detailLabel)}"
-                }.orEmpty()
-        lines += artistLabel + source to song.credits.joinToString(", ").takeIf(String::isNotBlank)
-        lines += stringResource(R.string.local_detail_album_artist) to song.albumArtist.takeIf(String::isNotBlank)
-        lines += stringResource(R.string.album_label) to item.album.takeIf(String::isNotBlank)
-        lines += stringResource(R.string.local_detail_disc) to item.discNumber.takeIf { it > 0 }?.toString()
-        lines +=
-            stringResource(R.string.local_detail_track) to
-            item.trackNumber.takeIf { it > 0 }?.let { number ->
-                if (item.trackTotal > 0) stringResource(R.string.local_detail_track_of, number, item.trackTotal) else number.toString()
-            }
-        lines += stringResource(R.string.local_detail_genre) to item.genre.takeIf(String::isNotBlank)
-        lines += stringResource(R.string.local_detail_raw_id) to song.rawIdentifier
-    }
     return lines.mapNotNull { (label, value) -> value?.let { label to it } }
-}
-
-private suspend fun readTrackDetails(
-    context: Context,
-    uri: Uri,
-): TrackDetails =
-    withContext(Dispatchers.IO) {
-        val extractor = MediaExtractor()
-        try {
-            extractor.setDataSource(context, uri, null)
-            val formats = (0 until extractor.trackCount).map(extractor::getTrackFormat)
-            val main =
-                formats.firstOrNull { it.getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }
-                    ?: formats.firstOrNull { it.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
-            TrackDetails(
-                codec = main?.getString(MediaFormat.KEY_MIME)?.substringAfter('/'),
-                frameRate = main?.numberOrNull(MediaFormat.KEY_FRAME_RATE)?.toInt(),
-                bitrateKbps = main?.numberOrNull(MediaFormat.KEY_BIT_RATE)?.toLong()?.let { it / 1_000L },
-            )
-        } catch (_: Exception) {
-            TrackDetails()
-        } finally {
-            extractor.release()
-        }
-    }
-
-/** Containers store rates as either an int or a float; read whichever this one used. */
-private fun MediaFormat.numberOrNull(key: String): Number? {
-    if (!containsKey(key)) return null
-    return runCatching { getInteger(key) }.getOrNull() ?: runCatching { getFloat(key) }.getOrNull()
 }
