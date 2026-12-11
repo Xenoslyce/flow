@@ -1,0 +1,64 @@
+# Encrypted backups (plan)
+
+Status: plan only. Building it needs two new stored settings, and those wait for Bandit's yes.
+
+## What it does
+
+- A switch on the Backup screen, "Encrypt backups", asks for a passphrase twice and says plainly that a
+  forgotten passphrase can't be recovered.
+- Every backup the app writes (data, brain, master, and the scheduled ones) goes out sealed while the switch is on.
+- A restore looks at the file's first bytes. A sealed file asks for its passphrase; a plain file restores as today.
+  So every backup made before this still restores, and turning the switch off changes nothing already written.
+
+## What is stored, and where
+
+- The passphrase is never stored. Bandit's rule: store keys or tokens, not passwords.
+- Scheduled backups run with nobody there to type it, so the switch stores the key derived from the passphrase
+  and its salt, sealed with `KeystoreSecretBox` (an AES-GCM key that never leaves the Android Keystore). Copying
+  the preferences file off the phone gives nothing usable.
+- Two new preference keys: the switch, and the sealed key with its salt. Nothing else changes and the Room schema
+  is untouched.
+
+## File format
+
+One envelope wraps any backup file, so the zip and JSON layouts inside stay exactly as they are.
+
+```
+magic      8 bytes   "FLOWENC" 0x01
+kdf        1 byte    1 = Argon2id
+memory     4 bytes   KiB (65536)
+passes     1 byte    3
+lanes      1 byte    1
+salt      16 bytes
+prefix     7 bytes   random per file
+chunks...            AES-256-GCM, 64 KiB of plaintext each, 16-byte tag
+```
+
+- Chunk nonce: the 7-byte prefix, a 4-byte chunk counter and one byte that is 1 only on the last chunk.
+  The header is the additional data of every chunk. A truncated, reordered or spliced file fails to open
+  instead of restoring part of a backup.
+- Chunking keeps memory flat: a large brain or master backup never sits whole in memory to check one tag.
+- Argon2id comes from Bouncy Castle, already a dependency; AES-GCM is `SyncCrypto.seal` and `SyncCrypto.open`.
+  No new library.
+
+## Where it plugs in
+
+- Writing: `BackupRepository` (data, brain, master and the folder variants) and `ProfileSlices.exportMaster`
+  open their output through one `BackupSeal.output(stream)` that returns the stream itself when the switch is off.
+- Reading: every restore path already opens one input stream (or copies to `master_restore.zip`). It goes through
+  `BackupSeal.input(stream, passphrase)` first, which returns the plain stream for a plain file.
+- The restore screen gets one passphrase prompt, shown only for a sealed file. Strings go at the end of strings.xml.
+
+## Tests (new files only)
+
+- Round trip at 0, 1, 64 KiB, 64 KiB + 1 and 5 MiB.
+- A flipped byte, a dropped last chunk, two chunks swapped and a wrong passphrase each fail to open.
+- A plain backup made by the current code still restores through the new reader.
+- The stored key opens nothing without the Keystore (Robolectric fake keystore).
+
+## Open questions for Bandit
+
+- OK to add the two preference keys?
+- Should a sealed backup also carry the sign-in secrets (scrobble accounts, WebDAV) so a new phone keeps them?
+  Those are sealed to this phone's Keystore today, so they can't travel as they are. Default plan: no, they stay
+  on the phone.
