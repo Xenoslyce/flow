@@ -93,7 +93,8 @@ enum class ArtistQueue { SHUFFLE, RADIO }
 fun ArtistHero(
     artist: ArtistDetails,
     startingQueue: ArtistQueue?,
-    onFollowClick: () -> Unit,
+    // Fork: null for a page with nothing to follow (the device's, SoundCloud's, Bandcamp's).
+    onFollowClick: (() -> Unit)?,
     onPlayClick: () -> Unit,
     onShuffleClick: () -> Unit,
     onRadioClick: (() -> Unit)?,
@@ -150,28 +151,32 @@ fun ArtistHero(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedToggleButton(
-                checked = artist.isSubscribed,
-                onCheckedChange = { onFollowClick() },
-                shapes = ToggleButtonDefaults.shapesFor(ButtonDefaults.MinHeight),
-                colors =
-                    OutlinedToggleButtonDefaults.colors(
-                        checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ),
-                modifier = Modifier.weight(1f, fill = false),
-            ) {
-                Icon(
-                    imageVector = if (artist.isSubscribed) Icons.Rounded.Check else Icons.Rounded.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(ButtonDefaults.IconSize),
-                )
-                Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-                Text(
-                    text = stringResource(if (artist.isSubscribed) R.string.subscribed else R.string.subscribe),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            if (onFollowClick == null) {
+                Spacer(modifier = Modifier.weight(1f))
+            } else {
+                OutlinedToggleButton(
+                    checked = artist.isSubscribed,
+                    onCheckedChange = { onFollowClick() },
+                    shapes = ToggleButtonDefaults.shapesFor(ButtonDefaults.MinHeight),
+                    colors =
+                        OutlinedToggleButtonDefaults.colors(
+                            checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                    modifier = Modifier.weight(1f, fill = false),
+                ) {
+                    Icon(
+                        imageVector = if (artist.isSubscribed) Icons.Rounded.Check else Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(ButtonDefaults.IconSize),
+                    )
+                    Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+                    Text(
+                        text = stringResource(if (artist.isSubscribed) R.string.subscribed else R.string.subscribe),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
 
             Row(

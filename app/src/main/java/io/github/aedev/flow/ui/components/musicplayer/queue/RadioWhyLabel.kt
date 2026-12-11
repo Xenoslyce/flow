@@ -14,7 +14,7 @@ import io.github.aedev.flow.player.radio.RadioWhy
  */
 @Composable
 internal fun radioWhyLabel(why: RadioWhy): String {
-    val lane = stringResource(why.lane.labelRes)
+    val lane = stringResource(if (why.fromDownload) R.string.radio_lane_downloads else why.lane.labelRes)
     val picked =
         when {
             why.signal == RadioSignal.STATION && why.about.isNotBlank() -> stringResource(R.string.radio_why_station_from, why.about)

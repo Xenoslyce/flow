@@ -3,10 +3,12 @@ package io.github.aedev.flow.data.recommendation.music.station
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.local.LikedVideosRepository
+import io.github.aedev.flow.data.localmedia.FlowDownloadFiles
 import io.github.aedev.flow.data.localmedia.LocalMediaItem
 import io.github.aedev.flow.data.localmedia.LocalMediaRepository
 import io.github.aedev.flow.data.localmedia.LocalSongOrigins
 import io.github.aedev.flow.data.model.toMusicTrack
+import io.github.aedev.flow.data.music.DownloadManager
 import io.github.aedev.flow.data.music.PlaylistRepository
 import io.github.aedev.flow.data.music.YouTubeMusicService
 import io.github.aedev.flow.data.music.model.ArtistDetails
@@ -36,9 +38,14 @@ class AppStationSources
         private val graph: MusicGraphStore,
         private val relatedGraph: MusicRelatedGraph,
         private val origins: LocalSongOrigins,
+        private val downloads: DownloadManager,
     ) : StationSources {
-        override suspend fun localMusic(): List<LocalMediaItem> =
-            withTimeoutOrNull(LOCAL_WAIT_MS) { localMedia.library.first().music }.orEmpty()
+        /** The device's songs without Flow's own downloads, which the station knows as the YouTube songs they are. */
+        override suspend fun localMusic(): List<LocalMediaItem> {
+            val files = withTimeoutOrNull(LOCAL_WAIT_MS) { localMedia.library.first().music }.orEmpty()
+            val flowFiles = withTimeoutOrNull(LOCAL_WAIT_MS) { downloads.downloadedTracks.first() }.orEmpty()
+            return FlowDownloadFiles(flowFiles).viewersOwn(files)
+        }
 
         override suspend fun liked(): List<MusicTrack> = likes.getLikedMusicFlow().first().map { it.toMusicTrack() }
 

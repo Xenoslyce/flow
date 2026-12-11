@@ -12,7 +12,8 @@ import kotlin.random.Random
  * album, its artist, then the genres its files are tagged with. A seed from YouTube or elsewhere
  * takes its genres from the files of the same artist, when there are any. Each group is shuffled,
  * and the groups take turns (two artist or album songs to one genre song) so a long album does
- * not play front to back.
+ * not play front to back. A file that is one of Flow's own downloads ([downloadOf] names the
+ * song it came from) is picked as that song, so it plays, and is liked, as the one song it is.
  */
 internal object FileRadio {
     fun around(
@@ -20,12 +21,14 @@ internal object FileRadio {
         files: List<LocalMediaItem>,
         limit: Int,
         random: Random = Random.Default,
+        downloadOf: (LocalMediaItem) -> MusicTrack? = { null },
     ): List<RadioPick> {
         if (files.isEmpty() || limit <= 0) return emptyList()
-        val seedFile = files.firstOrNull { it.mediaId == seed.videoId }
+        val isSeed = { file: LocalMediaItem -> file.mediaId == seed.videoId || downloadOf(file)?.videoId == seed.videoId }
+        val seedFile = files.firstOrNull(isSeed)
         val artist = seedFile?.let { it.artist.ifBlank { it.albumArtist } } ?: seed.artist
         val album = (seedFile?.album ?: seed.album).fold()
-        val byArtist = files.filter { it.mediaId != seed.videoId && artist.isNotBlank() && sharesArtist(it, artist) }
+        val byArtist = files.filter { !isSeed(it) && artist.isNotBlank() && sharesArtist(it, artist) }
         val genres =
             (seedFile?.let(::genresOf) ?: byArtist.flatMap(::genresOf))
                 .groupingBy { it }
@@ -41,8 +44,16 @@ internal object FileRadio {
             if (genres.isEmpty()) {
                 emptyList()
             } else {
-                files.filter { it.mediaId != seed.videoId && it.id !in artistIds && genresOf(it).any(genres::contains) }
+                files.filter { !isSeed(it) && it.id !in artistIds && genresOf(it).any(genres::contains) }
             }
+        val pick = { file: LocalMediaItem, signal: RadioSignal, about: String ->
+            val download = downloadOf(file)
+            RadioPick(
+                download ?: file.toMusicTrack(),
+                RadioWhy(RadioLane.FILES, signal, about, fromDownload = download != null),
+                file.genre,
+            )
+        }
         val near =
             sameAlbum.shuffled(random).map { pick(it, RadioSignal.SAME_ALBUM, it.album) } +
                 sameArtist.shuffled(random).map { pick(it, RadioSignal.SAME_ARTIST, artist) }
@@ -77,12 +88,6 @@ internal object FileRadio {
         }
         return out
     }
-
-    private fun pick(
-        file: LocalMediaItem,
-        signal: RadioSignal,
-        about: String,
-    ) = RadioPick(file.toMusicTrack(), RadioWhy(RadioLane.FILES, signal, about), file.genre)
 
     private fun sharesArtist(
         file: LocalMediaItem,

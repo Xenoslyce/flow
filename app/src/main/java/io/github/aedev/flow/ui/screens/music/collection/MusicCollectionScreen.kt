@@ -66,7 +66,7 @@ class MusicCollectionCallbacks(
     val onCollectionClick: (String) -> Unit,
     val onPlayNext: (List<MusicTrack>) -> Unit,
     val onAddToQueue: (List<MusicTrack>) -> Unit,
-    // Fork: opens one of the album's copies in the device library; null plays it in place.
+    // Fork: opens one of the album's copies in the device library; null opens it on the album page.
     val onOpenDeviceAlbum: ((String) -> Unit)? = null,
 )
 
@@ -229,7 +229,10 @@ private fun CollectionContent(
             onSaveToggle = viewModel::toggleSaved,
             onDownload = { viewModel.download() },
             onShare = {
-                if (state.sharesAsFile) {
+                val source = state.source
+                if (source != null) {
+                    shareLink(context, source.pageUrl, details.title, shareLinkOnly)
+                } else if (state.sharesAsFile) {
                     scope.launch {
                         val file = viewModel.shareableFile()
                         if (file != null) sharePlaylistFile(context, file, details.title) else quickActions.announce(shareFailed)
@@ -300,7 +303,7 @@ private fun CollectionContent(
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
                 val toggle: (String) -> Unit = { key -> selectedKeys = selected.orEmpty().let { if (key in it) it - key else it + key } }
-                val deviceRows = rememberDeviceCopiesRows(details, state.kind, isSearching, callbacks)
+                val deviceRows = rememberDeviceCopiesRows(details, state, isSearching, callbacks)
                 val list: @Composable (header: (@Composable () -> Unit)?) -> Unit = { header ->
                     MusicCollectionList(
                         tracks = shown,

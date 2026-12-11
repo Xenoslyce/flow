@@ -22,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.music.pages.SourcePage
 import io.github.aedev.flow.ui.components.layout.navigation.LocalMediaNavigator
 import io.github.aedev.flow.ui.components.shared.ArtworkThumbnail
 import io.github.aedev.flow.ui.components.shared.FlowNavRow
@@ -58,6 +59,9 @@ fun MusicCollectionQuickActionsSheet(
     LaunchedEffect(item.id) { viewModel.loadSaved(item.id) }
     val announce: (Int) -> Unit = { quickActions.announce(it) }
     var stationOpen by rememberSaveable(item.id) { mutableStateOf(false) }
+    // Fork: a device, SoundCloud or Bandcamp album is never saved, has no YouTube station, and
+    // shares its own site's page, which a device album has none of.
+    val source = SourcePage.parse(item.id)
 
     QuickActionsSheet(
         onDismiss = onDismiss,
@@ -71,7 +75,7 @@ fun MusicCollectionQuickActionsSheet(
                     queue,
                     sourceName = item.title,
                     asRadio = asRadio,
-                    radioPlaylistId = item.id.takeIf { asRadio && !item.isAlbum },
+                    radioPlaylistId = item.id.takeIf { asRadio && !item.isAlbum && source == null },
                 )
             }
         }
@@ -124,19 +128,23 @@ fun MusicCollectionQuickActionsSheet(
             title = null,
             rows =
                 listOfNotNull(
-                    QuickActionRow("library") { shape ->
-                        FlowNavRow(
-                            title = if (isSaved) savedLabel else stringResource(R.string.add_to_library),
-                            leadingIcon = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                            onClick = { viewModel.toggleSaved(item, announce) },
-                            showChevron = false,
-                            stateDescription = if (isSaved) savedLabel else null,
-                            shape = shape,
-                        )
+                    if (source == null) {
+                        QuickActionRow("library") { shape ->
+                            FlowNavRow(
+                                title = if (isSaved) savedLabel else stringResource(R.string.add_to_library),
+                                leadingIcon = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                                onClick = { viewModel.toggleSaved(item, announce) },
+                                showChevron = false,
+                                stateDescription = if (isSaved) savedLabel else null,
+                                shape = shape,
+                            )
+                        }
+                    } else {
+                        null
                     },
                     // A station needs songs the album can name, so a playlist keeps only its radio.
                     // Fork: the album's radio and its station are one Start radio, picked here.
-                    if (item.isAlbum) {
+                    if (item.isAlbum && source == null) {
                         QuickActionRow("station") { shape ->
                             FlowNavRow(
                                 title = stringResource(R.string.radio_options),
@@ -149,9 +157,17 @@ fun MusicCollectionQuickActionsSheet(
                     } else {
                         null
                     },
-                    actionRow("share", Icons.Outlined.Share, stringResource(R.string.share)) {
-                        shareLink(context, item.shareUrl, item.title, shareLinkOnly)
-                        sheet.close()
+                    if (source?.onDevice != true) {
+                        actionRow("share", Icons.Outlined.Share, stringResource(R.string.share)) {
+                            if (source == null) {
+                                shareLink(context, item.shareUrl, item.title, shareLinkOnly)
+                            } else {
+                                viewModel.shareSourcePage(item, announce) { shareLink(context, it, item.title, shareLinkOnly) }
+                            }
+                            sheet.close()
+                        }
+                    } else {
+                        null
                     },
                     QuickActionRow("open") { shape ->
                         FlowNavRow(

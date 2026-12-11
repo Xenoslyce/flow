@@ -19,6 +19,8 @@ import io.github.aedev.flow.data.music.DownloadManager
 import io.github.aedev.flow.data.music.YouTubeMusicService
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.PlaylistDetails
+import io.github.aedev.flow.data.music.pages.SourcePage
+import io.github.aedev.flow.data.music.pages.SourcePageRepository
 import io.github.aedev.flow.data.playlist.PlaylistFileCodec
 import io.github.aedev.flow.data.playlist.PlaylistTransfer
 import io.github.aedev.flow.data.recommendation.music.DailyMixStore
@@ -76,6 +78,8 @@ class MusicCollectionViewModel
         private val queuer: BackgroundDownloadQueuer,
         private val collections: DownloadedCollections,
         private val syncState: SavedPlaylistSyncStore,
+        // Fork: device, SoundCloud and Bandcamp albums and playlists; last, so tests can leave it out.
+        private val sourcePages: SourcePageRepository? = null,
     ) : ViewModel() {
         val collectionId: String = checkNotNull(savedStateHandle[MUSIC_COLLECTION_ARG])
 
@@ -184,6 +188,7 @@ class MusicCollectionViewModel
         fun toggleSaved() {
             val state = _state.value
             if (state.isOwn || state.kind == MusicCollectionKind.DAILY_MIX || state.kind == MusicCollectionKind.LIKED) return
+            if (state.source != null) return
             viewModelScope.launch(PerformanceDispatcher.networkIO) {
                 runCatching {
                     if (state.isSaved) {
@@ -373,9 +378,38 @@ class MusicCollectionViewModel
                     when {
                         collectionId == PlaylistRepository.LIKED_MUSIC_ID -> observeLiked()
                         collectionId.startsWith(MusicViewModel.DAILY_MIX_ID_PREFIX) -> loadDailyMix()
+                        SourcePage.isSourcePage(collectionId) -> observeSource()
                         else -> loadStoredOrRemote()
                     }
                 }
+        }
+
+        /**
+         * A device album follows the library as files come and go; a SoundCloud or Bandcamp one is
+         * read once. Neither is saved, downloaded or taught to the music graph.
+         */
+        private suspend fun observeSource() {
+            val page = SourcePage.parse(collectionId)
+            val pages = sourcePages
+            if (page == null || pages == null) {
+                _state.update { it.copy(isLoading = false, failed = true) }
+                return
+            }
+            pages.collection(page).collect { found ->
+                _state.update {
+                    if (found == null) {
+                        it.copy(isLoading = false, failed = true)
+                    } else {
+                        it.copy(
+                            kind = if (found.isAlbum) MusicCollectionKind.ALBUM else MusicCollectionKind.PLAYLIST,
+                            details = found.details,
+                            source = SourceCollection(found.origin, found.pageUrl, found.label),
+                            isLoading = false,
+                            failed = false,
+                        )
+                    }
+                }
+            }
         }
 
         /** Liked music, live: newest like first, with the details the favorites store kept. */

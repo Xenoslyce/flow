@@ -3,11 +3,9 @@ package io.github.aedev.flow.ui.screens.music
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import io.github.aedev.flow.data.localmedia.LocalMediaPreferences
-import io.github.aedev.flow.data.localmedia.LocalMediaRepository
+import io.github.aedev.flow.data.localmedia.DeviceMusic
 import io.github.aedev.flow.data.localmedia.LocalMusicLibrary
 import io.github.aedev.flow.data.localmedia.LocalSong
-import io.github.aedev.flow.data.localmedia.hiddenReason
 import io.github.aedev.flow.data.localmedia.localSearchStates
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.sources.BandcampClient
@@ -83,17 +81,13 @@ data class MusicSourcesResults(
 class MusicSourcesSearchViewModel
     @Inject
     constructor(
-        localRepository: LocalMediaRepository,
-        localPreferences: LocalMediaPreferences,
+        deviceMusic: DeviceMusic,
         private val soundCloud: SoundCloudClient,
         private val bandcamp: BandcampClient,
     ) : ViewModel() {
         private val submitted = MutableStateFlow("")
 
-        private val library: Flow<LocalMusicLibrary> =
-            combine(localRepository.library, localPreferences.settings) { library, settings ->
-                LocalMusicLibrary.fromItems(library.music.filter { it.hiddenReason(settings) == null }, settings.pinnedArtistNames)
-            }
+        private val library: Flow<LocalMusicLibrary> = deviceMusic.library
 
         private val deviceSongs: Flow<Pair<String, List<MusicTrack>>> =
             localSearchStates(library, submitted.map { if (ExternalMusicIds.linkKind(it.trim()) != null) "" else it }, debounceMs = 0L)

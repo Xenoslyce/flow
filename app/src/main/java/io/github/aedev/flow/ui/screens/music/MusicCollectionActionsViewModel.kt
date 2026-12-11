@@ -8,11 +8,14 @@ import io.github.aedev.flow.data.local.PlaylistRepository
 import io.github.aedev.flow.data.music.YouTubeMusicService
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.PlaylistDetails
+import io.github.aedev.flow.data.music.pages.SourcePage
+import io.github.aedev.flow.data.music.pages.SourcePageRepository
 import io.github.aedev.flow.ui.components.music.sheet.MusicCollectionActionItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
@@ -31,12 +34,15 @@ class MusicCollectionActionsViewModel
     @Inject
     constructor(
         private val playlistRepository: PlaylistRepository,
+        // Fork: device, SoundCloud and Bandcamp albums and playlists, which are never saved.
+        private val sourcePages: SourcePageRepository? = null,
     ) : ViewModel() {
         private val _isSaved = MutableStateFlow(false)
         val isSaved: StateFlow<Boolean> = _isSaved.asStateFlow()
 
         fun loadSaved(collectionId: String) {
             _isSaved.value = false
+            if (SourcePage.isSourcePage(collectionId)) return
             viewModelScope.launch { _isSaved.value = playlistRepository.isExternalPlaylistSaved(collectionId) }
         }
 
@@ -76,8 +82,31 @@ class MusicCollectionActionsViewModel
             }
         }
 
+        /** Shares a SoundCloud or Bandcamp release's own page, read when asked; [announce] says when it can't. */
+        fun shareSourcePage(
+            item: MusicCollectionActionItem,
+            announce: (Int) -> Unit,
+            share: (url: String) -> Unit,
+        ) {
+            viewModelScope.launch {
+                runAction(announce) {
+                    val page = checkNotNull(SourcePage.parse(item.id))
+                    val url = withTimeoutOrNull(FETCH_TIMEOUT_MS) { sourcePages?.collection(page)?.first()?.pageUrl }
+                    check(!url.isNullOrEmpty()) { "No page for ${item.id}" }
+                    share(url)
+                }
+            }
+        }
+
         private suspend fun fetch(item: MusicCollectionActionItem): PlaylistDetails? =
-            withTimeoutOrNull(FETCH_TIMEOUT_MS) { YouTubeMusicService.fetchPlaylistDetails(item.id) }
+            withTimeoutOrNull(FETCH_TIMEOUT_MS) {
+                val page = SourcePage.parse(item.id)
+                if (page != null) {
+                    sourcePages?.collection(page)?.first()?.details
+                } else {
+                    YouTubeMusicService.fetchPlaylistDetails(item.id)
+                }
+            }
 
         private suspend fun runAction(
             announce: (Int) -> Unit,

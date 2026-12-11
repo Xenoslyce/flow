@@ -14,7 +14,8 @@ name: Fork sync and build
 # A run with nothing new on either side skips the build unless forced.
 #
 # The unit tests and the APK build run side by side on two runners, and the
-# release is only updated once both pass.
+# release is only updated once both pass. With apk off, only the unit tests run
+# (they compile the whole app), and nothing is published.
 
 on:
   # Started by hand only: the Actions tab, or
@@ -37,6 +38,10 @@ on:
         description: Also upload the app's compile and test classpath, for compiling and testing before a push.
         type: boolean
         default: false
+      apk:
+        description: Build the APK too. Off compiles and runs the unit tests only, for checking a branch nobody will install.
+        type: boolean
+        default: true
 
 concurrency:
   group: fork-sync
@@ -137,7 +142,8 @@ jobs:
       # Both parts run to the end, so one run shows every error. A failure in either still publishes nothing.
       fail-fast: false
       matrix:
-        part: [test, apk]
+        # A check-only run (apk off) skips the APK runner entirely.
+        part: ${{ fromJSON(inputs.apk && '["test", "apk"]' || '["test"]') }}
 
     steps:
       # Both parts merge the upstream commit the prepare job saw, so they build the same tree.
@@ -285,7 +291,7 @@ jobs:
   publish:
     name: Publish to the nightly release
     needs: [prepare, build]
-    if: needs.prepare.outputs.build == 'true' && inputs.branch == 'bandit' && inputs.upstream
+    if: needs.prepare.outputs.build == 'true' && inputs.branch == 'bandit' && inputs.upstream && inputs.apk
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

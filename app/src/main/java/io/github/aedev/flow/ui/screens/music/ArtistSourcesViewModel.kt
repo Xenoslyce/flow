@@ -4,12 +4,10 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.aedev.flow.data.localmedia.DeviceMusic
 import io.github.aedev.flow.data.localmedia.LocalAlbum
-import io.github.aedev.flow.data.localmedia.LocalMediaPreferences
-import io.github.aedev.flow.data.localmedia.LocalMediaRepository
 import io.github.aedev.flow.data.localmedia.LocalMusicLibrary
 import io.github.aedev.flow.data.localmedia.LocalSong
-import io.github.aedev.flow.data.localmedia.hiddenReason
 import io.github.aedev.flow.data.localmedia.localArtistKey
 import io.github.aedev.flow.data.music.identity.SongIdentity
 import io.github.aedev.flow.data.music.model.MusicTrack
@@ -66,7 +64,8 @@ data class ArtistSources(
 )
 
 /**
- * One artist across every source: what the device library files under them, and the SoundCloud
+ * One artist across every source: what the device library files under them (Flow's own downloads
+ * left out, since they are the YouTube songs the page already shows), and the SoundCloud
  * uploads and Bandcamp tracks that credit them. The device part follows the library as it changes.
  * The web part is read once, the first time its shelves scroll into view, and keeps only songs
  * whose credit names this artist, so a namesake's or a fan's upload with the name in its title
@@ -76,8 +75,7 @@ data class ArtistSources(
 class ArtistSourcesViewModel
     @Inject
     constructor(
-        localRepository: LocalMediaRepository,
-        localPreferences: LocalMediaPreferences,
+        deviceMusic: DeviceMusic,
         private val soundCloud: SoundCloudClient,
         private val bandcamp: BandcampClient,
         private val catalog: FavouriteArtistCatalog,
@@ -93,13 +91,8 @@ class ArtistSourcesViewModel
         private var webWanted = false
 
         private val device =
-            combine(localRepository.library, localPreferences.settings, ask) { library, settings, asked ->
+            combine(deviceMusic.library, ask) { music, asked ->
                 if (asked.name.isBlank() && asked.deviceKey == null) return@combine DeviceArtist()
-                val music =
-                    LocalMusicLibrary.fromItems(
-                        library.music.filter { it.hiddenReason(settings) == null },
-                        settings.pinnedArtistNames,
-                    )
                 deviceArtist(music, asked.deviceKey ?: localArtistKey(asked.name))
             }.flowOn(Dispatchers.Default)
 

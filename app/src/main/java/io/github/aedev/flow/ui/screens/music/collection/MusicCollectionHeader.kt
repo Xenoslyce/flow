@@ -93,6 +93,7 @@ internal data class CollectionHeaderState(
     val downloadProgress: Float?,
     /** Saved as a downloaded collection; downloading again picks up only what is new. */
     val isDownloaded: Boolean = false,
+    val canDownload: Boolean = true,
 )
 
 /** One entry of the header's ⋮ menu. */
@@ -426,14 +427,16 @@ private fun CollectionSecondaryActions(
             }
         }
         val progress = state.downloadProgress
-        IconButton(onClick = actions.onDownload, enabled = progress == null) {
-            if (progress != null) {
-                CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(DownloadProgressSize))
-            } else {
-                Icon(
-                    imageVector = if (state.isDownloaded) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
-                    contentDescription = stringResource(if (state.isDownloaded) R.string.downloaded else R.string.download_all),
-                )
+        if (state.canDownload) {
+            IconButton(onClick = actions.onDownload, enabled = progress == null) {
+                if (progress != null) {
+                    CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(DownloadProgressSize))
+                } else {
+                    Icon(
+                        imageVector = if (state.isDownloaded) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                        contentDescription = stringResource(if (state.isDownloaded) R.string.downloaded else R.string.download_all),
+                    )
+                }
             }
         }
         if (state.canShare) {

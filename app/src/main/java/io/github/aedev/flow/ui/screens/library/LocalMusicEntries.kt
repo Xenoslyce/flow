@@ -1,10 +1,12 @@
 package io.github.aedev.flow.ui.screens.library
 
 import androidx.compose.runtime.Immutable
+import io.github.aedev.flow.data.localmedia.FlowDownloadFiles
 import io.github.aedev.flow.data.localmedia.LocalArtwork
 import io.github.aedev.flow.data.localmedia.LocalMediaItem
 import io.github.aedev.flow.data.localmedia.LocalMediaSettings
 import io.github.aedev.flow.data.localmedia.LocalSong
+import io.github.aedev.flow.data.localmedia.fileKey
 import io.github.aedev.flow.data.localmedia.hiddenReason
 import io.github.aedev.flow.data.localmedia.localSongMetadata
 import io.github.aedev.flow.data.localmedia.localSortKey
@@ -101,12 +103,7 @@ internal fun visibleDeviceMusic(
     settings: LocalMediaSettings,
 ): List<LocalMediaItem> {
     val visible = device.filter { it.hiddenReason(settings) == null }
-    val downloadedFiles = downloads.mapNotNullTo(HashSet(), DownloadedTrack::fileKey)
-    val downloadedNames =
-        downloads
-            .filter { it.fileSize <= 0 }
-            .mapNotNullTo(HashSet()) { it.fileKey()?.substringBefore(':')?.takeIf(String::isNotBlank) }
-    return visible.filterNot { it.fileKey() in downloadedFiles || it.fileName.lowercase() in downloadedNames }
+    return FlowDownloadFiles(downloads).viewersOwn(visible)
 }
 
 private fun entryOrder(
@@ -196,13 +193,4 @@ internal fun untaggedDownloadCount(
     if (downloads.isEmpty()) return 0
     val keys = downloads.mapNotNullTo(HashSet()) { it.fileKey() }
     return music.count { it.artist.isBlank() && it.fileKey() in keys }
-}
-
-private fun LocalMediaItem.fileKey(): String = "${fileName.lowercase()}:$sizeBytes"
-
-private fun DownloadedTrack.fileKey(): String? {
-    val raw = filePath.substringAfterLast('/')
-    val decoded = runCatching { java.net.URLDecoder.decode(raw, Charsets.UTF_8.name()) }.getOrDefault(raw)
-    val name = decoded.substringAfterLast('/')
-    return name.takeIf(String::isNotBlank)?.lowercase()?.let { "$it:$fileSize" }
 }

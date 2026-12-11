@@ -6226,4 +6226,8 @@
     <string name="local_open_on_youtube_music">Open on YouTube Music</string>
     <string name="local_album_more_by">More by %1$s</string>
     <string name="album_on_device_subtitle">Your files of this album</string>
+    <string name="radio_lane_downloads">Your downloads</string>
+    <string name="source_followers_template">%1$s followers</string>
+    <string name="source_uploads">Uploads</string>
+    <string name="source_kind_single">Single</string>
 </resources>

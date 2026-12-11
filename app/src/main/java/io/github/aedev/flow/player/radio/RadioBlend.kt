@@ -66,13 +66,15 @@ enum class RadioSignal {
 /**
  * Why a radio song is playing: the [lane] and [signal] that picked it and what they started from
  * ([about]: a song title, an artist or a genre). [playedFrom] names another lane when a better
- * copy of the same song plays in its place.
+ * copy of the same song plays in its place. [fromDownload] marks a files pick that is one of Flow's
+ * own downloads, which plays as the YouTube song it came from and is named as a download.
  */
 data class RadioWhy(
     val lane: RadioLane,
     val signal: RadioSignal,
     val about: String = "",
     val playedFrom: RadioLane? = null,
+    val fromDownload: Boolean = false,
 )
 
 /** A radio song, why it plays, and [tags]: its genre and tags where the source gave them, for tune chips. */
@@ -191,7 +193,8 @@ internal object RadioBlend {
             if (skip(pick.track) || !taken.offer(pick.track, turn)) continue
             val best = songs.best(pick.track)
             out +=
-                if (best == null || best.second == turn) {
+                // The same song id is no other copy: a download the files lane found plays as itself.
+                if (best == null || best.second == turn || best.first.videoId == pick.track.videoId) {
                     pick
                 } else {
                     RadioPick(best.first, pick.why.copy(playedFrom = best.second))

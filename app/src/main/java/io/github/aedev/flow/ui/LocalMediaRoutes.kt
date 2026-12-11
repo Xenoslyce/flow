@@ -1,10 +1,11 @@
 package io.github.aedev.flow.ui
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
+import androidx.navigation.compose.composable
 import io.github.aedev.flow.R
-import io.github.aedev.flow.data.localmedia.toMusicTrack
 import io.github.aedev.flow.data.localmedia.toVideo
 import io.github.aedev.flow.ui.components.layout.navigation.LOCAL_ALBUM_ROUTE
 import io.github.aedev.flow.ui.components.layout.navigation.LOCAL_ARTIST_ROUTE
@@ -15,8 +16,6 @@ import io.github.aedev.flow.ui.components.layout.navigation.localAlbumRoute
 import io.github.aedev.flow.ui.components.layout.navigation.localArtistRoute
 import io.github.aedev.flow.ui.components.settings.SettingsDestination
 import io.github.aedev.flow.ui.components.settings.SettingsTarget
-import io.github.aedev.flow.ui.screens.library.LocalAlbumScreen
-import io.github.aedev.flow.ui.screens.library.LocalArtistScreen
 import io.github.aedev.flow.ui.screens.library.LocalMediaScreen
 import io.github.aedev.flow.ui.screens.library.LocalMediaViewModel
 import io.github.aedev.flow.ui.screens.library.sharedLocalMediaViewModel
@@ -63,38 +62,14 @@ internal fun NavGraphBuilder.localMediaRoutes(
         }
     }
 
+    // Fork: a device artist or album opens on the music artist and album pages now. These routes only
+    // forward there, for a back stack saved while they still drew their own pages.
     listOf(LOCAL_ARTIST_ROUTE, LOCAL_ALBUM_ROUTE).forEach { route ->
-        page(route) {
-            val key = it.arguments?.getString("key").orEmpty()
-            val musicPlayerViewModel = sharedMusicPlayerViewModel()
-            val localTitle = stringResource(R.string.local_media_title)
-            val onPlay: (io.github.aedev.flow.ui.screens.library.LocalPlayRequest) -> Unit = { request ->
-                val tracks = request.songs.map { song -> song.item.toMusicTrack() }
-                if (tracks.isNotEmpty()) {
-                    musicPlayerViewModel.loadAndPlayTrack(tracks[request.index.coerceIn(tracks.indices)], tracks, localTitle)
-                    onMusicStarted()
-                }
-            }
-            if (route == LOCAL_ARTIST_ROUTE) {
-                LocalArtistScreen(
-                    artistKey = key,
-                    onBack = { navController.popBackStack() },
-                    onPlay = onPlay,
-                    onOpenAlbum = { albumKey -> navController.navigate(localAlbumRoute(albumKey)) },
-                    onOpenYouTubeArtist = { channelId -> musicArtistRoute(channelId)?.let { navController.navigate(it) } },
-                    onPlayTracks = { track, queue ->
-                        musicPlayerViewModel.loadAndPlayTrack(track, queue)
-                        onMusicStarted()
-                    },
-                )
-            } else {
-                LocalAlbumScreen(
-                    albumKey = key,
-                    onBack = { navController.popBackStack() },
-                    onPlay = onPlay,
-                    onOpenArtist = { artistKey -> navController.navigate(localArtistRoute(artistKey)) },
-                    onOpenYouTubeAlbum = { albumId -> musicCollectionRoute(albumId)?.let { navController.navigate(it) } },
-                )
+        composable(route) { entry ->
+            val key = entry.arguments?.getString("key").orEmpty()
+            LaunchedEffect(key) {
+                val target = if (route == LOCAL_ARTIST_ROUTE) localArtistRoute(key) else localAlbumRoute(key)
+                navController.navigate(target) { popUpTo(entry.destination.id) { inclusive = true } }
             }
         }
     }
