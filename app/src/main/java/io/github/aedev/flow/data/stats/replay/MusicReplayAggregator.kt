@@ -1,5 +1,7 @@
 package io.github.aedev.flow.data.stats.replay
 
+import io.github.aedev.flow.data.music.identity.SongPlays
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.stats.LedgerTime
 import io.github.aedev.flow.data.stats.RecapPeriod
 import java.time.Instant
@@ -36,11 +38,15 @@ object MusicReplayAggregator {
         val artistArt = HashMap<String, String>()
         val trackTitles = HashMap<String, String>()
         val trackArt = HashMap<String, String>()
+        val trackArtists = HashMap<String, String>()
+        val trackSongs = HashMap<String, String>()
         months.forEach { (_, month) ->
             artistNames.putAll(month.artistNames)
             artistArt.putAll(month.artistArt)
             trackTitles.putAll(month.trackTitles)
             trackArt.putAll(month.trackArt)
+            trackArtists.putAll(month.trackArtists)
+            trackSongs.putAll(month.trackSongs)
         }
 
         val trackCounts = HashMap<String, Int>()
@@ -55,7 +61,7 @@ object MusicReplayAggregator {
         val recognitions = input.recognitions.filter { listen -> listen.month(zone)?.let(period::contains) == true }
 
         val topTracks =
-            trackCounts.ranked(TOP_LIMIT) { id, count ->
+            SongPlays.fold(trackCounts, trackSongs::get, trackArtists::get) { !MusicIds.isOffYouTube(it) }.ranked(TOP_LIMIT) { id, count ->
                 ReplayItem(
                     id = id,
                     name = trackTitles[id].orEmpty().ifBlank { id },

@@ -36,6 +36,8 @@ data class ReplayMonth(
     val dayMs: Map<Int, Long> = emptyMap(),
     val trackArt: Map<String, String> = emptyMap(),
     val artistArt: Map<String, String> = emptyMap(),
+    val trackArtists: Map<String, String> = emptyMap(),
+    val trackSongs: Map<String, String> = emptyMap(),
 )
 
 enum class ReplayMaturity { COLD, WARMING, MATURE }

@@ -7,13 +7,16 @@ import io.github.aedev.flow.data.local.entity.MusicGraphArtistEntity
 import io.github.aedev.flow.data.local.entity.MusicGraphEdgeEntity
 import io.github.aedev.flow.data.local.entity.MusicGraphPlaylistEntity
 import io.github.aedev.flow.data.local.entity.MusicGraphTrackEntity
+import io.github.aedev.flow.data.music.identity.SongIdentity
 import io.github.aedev.flow.data.music.model.ArtistDetails
 import io.github.aedev.flow.data.music.model.MusicArtist
 import io.github.aedev.flow.data.music.model.MusicPlaylist
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.PlaylistDetails
 import io.github.aedev.flow.data.music.model.RelatedMusic
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.stats.TrackAlbum
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -80,6 +83,33 @@ class MusicGraphStore
                         seedArtistId?.let { dao.albumsFrom(it, MusicGraphEdgeType.ARTIST_ALBUM.name) }.orEmpty().map { it.toPlaylist() },
                 )
             }
+
+        /**
+         * The YouTube copy of [track], a SoundCloud, Bandcamp or device song, among the tracks the
+         * app has already seen: a song release before a video, then the most recently seen.
+         */
+        suspend fun youTubeCopy(track: MusicTrack): MusicTrack? =
+            withContext(Dispatchers.IO) {
+                try {
+                    SongIdentity
+                        .readings(track.title, track.artist)
+                        .firstNotNullOfOrNull { (title, artist) ->
+                            val word = SongIdentity.searchWord(title, artist) ?: return@firstNotNullOfOrNull null
+                            val credit = SongIdentity.creditWord(artist)?.let(::like) ?: "%"
+                            dao
+                                .tracksLike(like(word), credit)
+                                .filter { !MusicIds.isOffYouTube(it.videoId) && SongIdentity.sameSong(it.title, it.artist, title, artist) }
+                                .maxWithOrNull(compareBy<MusicGraphTrackEntity> { !it.isVideo }.thenBy { it.lastSeenAt })
+                        }?.toTrack()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "youTubeCopy failed: ${e.message}")
+                    null
+                }
+            }
+
+        private fun like(word: String) = "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
         suspend fun recordRelated(
             seedId: String,

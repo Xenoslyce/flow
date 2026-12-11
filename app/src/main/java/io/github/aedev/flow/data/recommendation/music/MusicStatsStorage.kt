@@ -39,6 +39,8 @@ internal class MusicStatsStorage(
         val blockedArtists: Map<String, Long> = emptyMap(),
         val trackArt: Map<String, String> = emptyMap(),
         val artistArt: Map<String, String> = emptyMap(),
+        val trackArtists: Map<String, String> = emptyMap(),
+        val trackSongs: Map<String, String> = emptyMap(),
     )
 
     @Serializable
@@ -101,6 +103,8 @@ private fun MonthListening.toSerializable() =
         blockedArtists = blockedArtists.toMap(),
         trackArt = trackArt.toMap(),
         artistArt = artistArt.toMap(),
+        trackArtists = trackArtists.toMap(),
+        trackSongs = trackSongs.toMap(),
     )
 
 internal fun MusicStatsLedger.toSerializable(): MusicStatsStorage.SerializableStats =
@@ -133,6 +137,8 @@ internal fun MusicStatsStorage.SerializableStats.toLedger(): MusicStatsLedger {
                 blockedArtists = HashMap(m.blockedArtists),
                 trackArt = HashMap(m.trackArt),
                 artistArt = HashMap(m.artistArt),
+                trackArtists = HashMap(m.trackArtists),
+                trackSongs = HashMap(m.trackSongs),
             )
     }
     return ledger

@@ -45,6 +45,19 @@ interface MusicGraphDao {
     @Query("SELECT * FROM music_graph_track WHERE videoId IN (:videoIds)")
     suspend fun tracks(videoIds: List<String>): List<MusicGraphTrackEntity>
 
+    /** Tracks whose title holds [titleLike] and whose artist or title holds [creditLike]: one song's possible copies. */
+    @Query(
+        """
+        SELECT * FROM music_graph_track
+        WHERE title LIKE :titleLike ESCAPE '\' AND (artist LIKE :creditLike ESCAPE '\' OR title LIKE :creditLike ESCAPE '\')
+        LIMIT 100
+        """,
+    )
+    suspend fun tracksLike(
+        titleLike: String,
+        creditLike: String,
+    ): List<MusicGraphTrackEntity>
+
     @Query("SELECT * FROM music_graph_artist WHERE browseId = :browseId")
     suspend fun artist(browseId: String): MusicGraphArtistEntity?
 

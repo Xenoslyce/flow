@@ -48,7 +48,7 @@ class SourceJsonTest {
     @Test
     fun `search keeps playable tracks and reads the publisher's artist`() {
         val songs = SoundCloudJson.songs(SC_SEARCH)
-        assertThat(songs.map { it.id }).containsExactly("soundcloud_101", "soundcloud_103").inOrder()
+        assertThat(songs.map { it.id }).containsExactly("soundcloud_101", "soundcloud_103", "soundcloud_105").inOrder()
         val first = songs.first()
         assertThat(first.title).isEqualTo("See You Again")
         assertThat(first.artist).isEqualTo("Tyler, The Creator")
@@ -59,6 +59,9 @@ class SourceJsonTest {
         // No publisher artist: the uploader stands in, and the avatar stands in for missing artwork.
         assertThat(songs[1].artist).isEqualTo("someuploader")
         assertThat(songs[1].artworkUrl).isEqualTo("https://i1.sndcdn.com/avatars-x-t500x500.jpg")
+        // A label's upload with no credit names the artist in its title.
+        assertThat(songs[2].artist).isEqualTo("Night Owl")
+        assertThat(songs[2].title).isEqualTo("Midnight Run")
     }
 
     @Test
@@ -131,6 +134,8 @@ class SourceJsonTest {
                 {"kind":"track","id":103,"title":"Bedroom demo","streamable":true,"policy":"ALLOW","duration":95000,
                  "created_at":"2024-01-02T00:00:00Z","artwork_url":null,"permalink_url":"https://soundcloud.com/u/demo",
                  "user":{"username":"someuploader","avatar_url":"https://i1.sndcdn.com/avatars-x-large.jpg"}},
+                {"kind":"track","id":105,"title":"Night Owl - Midnight Run","streamable":true,"policy":"ALLOW","duration":200000,
+                 "user":{"username":"somelabel"}},
                 {"kind":"playlist","id":104,"title":"A set"}
                ],"next_href":null}"""
 

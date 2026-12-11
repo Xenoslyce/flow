@@ -24,6 +24,8 @@ internal fun MusicStatsStorage.SerializableStats.toReplayMonths(): Map<String, R
             dayMs = RecapAggregates.musicDayMs(month),
             trackArt = month.trackArt,
             artistArt = month.artistArt,
+            trackArtists = month.trackArtists,
+            trackSongs = month.trackSongs,
         )
     }
 

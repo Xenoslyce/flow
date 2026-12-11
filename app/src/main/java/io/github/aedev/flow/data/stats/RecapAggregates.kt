@@ -1,5 +1,7 @@
 package io.github.aedev.flow.data.stats
 
+import io.github.aedev.flow.data.music.identity.SongPlays
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.recommendation.music.MusicStatsStorage
 import io.github.aedev.flow.utils.ThumbnailUrlResolver
 import java.time.LocalDate
@@ -196,12 +198,19 @@ internal object RecapAggregates {
         val trackTitles = HashMap<String, String>()
         val trackArt = HashMap<String, String>()
         val artistArt = HashMap<String, String>()
+        val trackArtists = HashMap<String, String>()
+        val trackSongs = HashMap<String, String>()
         months.forEach { (_, m) ->
             artistNames.putAll(m.artistNames)
             trackTitles.putAll(m.trackTitles)
             trackArt.putAll(m.trackArt)
             artistArt.putAll(m.artistArt)
+            trackArtists.putAll(m.trackArtists)
+            trackSongs.putAll(m.trackSongs)
         }
+
+        // One song played from YouTube, SoundCloud, Bandcamp or a file is one row, on its YouTube id.
+        fun sameSongs(counts: Map<String, Int>) = SongPlays.fold(counts, trackSongs::get, trackArtists::get) { !MusicIds.isOffYouTube(it) }
 
         fun artist(key: String) = artistNames[key].orEmpty().ifBlank { key }
 
@@ -221,7 +230,7 @@ internal object RecapAggregates {
             kind = RankedKind.TRACK,
         )
 
-        val trackPlays = months.sumCounts { it.trackPlays }
+        val trackPlays = sameSongs(months.sumCounts { it.trackPlays })
 
         fun datedArtists(pick: (MusicStatsStorage.SerializableMonth) -> Map<String, Long>) =
             months
@@ -253,7 +262,7 @@ internal object RecapAggregates {
                     .toSet()
                     .associateWith { artistPlays[it] ?: 0 }
                     .ranked(TOP_COUNT * 3, ::artistItem),
-            skippedTracks = months.sumCounts { it.trackSkips }.ranked(TOP_COUNT, ::trackItem),
+            skippedTracks = sameSongs(months.sumCounts { it.trackSkips }).ranked(TOP_COUNT, ::trackItem),
             skippedArtists = months.sumCounts { it.artistSkips }.ranked(TOP_COUNT, ::artistItem),
             dislikedArtists = datedArtists { it.dislikedArtists },
             blockedArtists = datedArtists { it.blockedArtists },

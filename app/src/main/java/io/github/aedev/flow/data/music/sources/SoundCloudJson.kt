@@ -1,5 +1,6 @@
 package io.github.aedev.flow.data.music.sources
 
+import io.github.aedev.flow.data.music.identity.SongIdentity
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -50,13 +51,16 @@ internal object SoundCloudJson {
                 .ifEmpty { return null }
         val user = track.obj("user")
         val publisher = track.obj("publisher_metadata")
-        val artist = publisher?.string("artist")?.takeIf(String::isNotBlank) ?: user?.string("username").orEmpty()
+        val credited = publisher?.string("artist")?.takeIf(String::isNotBlank)
+        val uploader = user?.string("username").orEmpty()
+        // A label's or a fan's upload with no credit names the artist in its title: "Artist - Song".
+        val (artist, song) = credited?.let { it to title } ?: SongIdentity.titleCredit(title, uploader) ?: (uploader to title)
         val artwork = (track.string("artwork_url") ?: user?.string("avatar_url")).orEmpty().replace("-large.", "-t500x500.")
         val durationMs = track.long("full_duration") ?: track.long("duration") ?: 0L
         val year = (track.string("release_date") ?: track.string("created_at"))?.take(4)?.toIntOrNull()
         return SourceSong(
             id = ExternalMusicIds.soundCloud(id),
-            title = title,
+            title = song,
             artist = artist,
             artworkUrl = artwork,
             durationSeconds = (durationMs / MS_PER_SECOND).toInt(),

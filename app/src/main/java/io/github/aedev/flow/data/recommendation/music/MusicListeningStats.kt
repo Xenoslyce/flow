@@ -6,6 +6,7 @@
 
 package io.github.aedev.flow.data.recommendation.music
 
+import io.github.aedev.flow.data.music.identity.SongIdentity
 import io.github.aedev.flow.data.stats.LedgerTime
 import java.time.ZoneId
 
@@ -47,6 +48,9 @@ class MonthListening(
     /** Artwork URLs seen with a play, for the recap's portraits; never fetched just for it. */
     val trackArt: MutableMap<String, String> = HashMap(),
     val artistArt: MutableMap<String, String> = HashMap(),
+    /** Each track's credit and song key ([SongIdentity.titleKey]): one song from several sources counts once. */
+    val trackArtists: MutableMap<String, String> = HashMap(),
+    val trackSongs: MutableMap<String, String> = HashMap(),
 )
 
 class MusicStatsLedger {
@@ -153,6 +157,10 @@ object MusicStatsLedgerOps {
     ) {
         if (artistName.isNotBlank()) month.artistNames[artistKey] = artistName
         if (trackTitle.isNotBlank()) month.trackTitles[trackId] = trackTitle
+        if (trackTitle.isNotBlank() && artistName.isNotBlank()) {
+            month.trackArtists[trackId] = artistName
+            month.trackSongs[trackId] = SongIdentity.titleKey(trackTitle, artistName)
+        }
     }
 
     fun prune(ledger: MusicStatsLedger) {
@@ -174,6 +182,8 @@ object MusicStatsLedgerOps {
             capNamed(month.trackPlays, MusicStatsParams.TRACKS_PER_MONTH, month.trackTitles, month.trackSkips)
             month.trackArt.keys.retainAll(month.trackPlays.keys)
             month.artistArt.keys.retainAll(month.artistPlays.keys)
+            month.trackArtists.keys.retainAll(month.trackTitles.keys)
+            month.trackSongs.keys.retainAll(month.trackTitles.keys)
         }
     }
 

@@ -16,6 +16,7 @@ import io.github.aedev.flow.data.music.model.MusicArtist
 import io.github.aedev.flow.data.music.model.MusicPlaylist
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.sources.MusicIds
+import io.github.aedev.flow.data.recommendation.music.graph.MusicGraphStore
 import io.github.aedev.flow.data.recommendation.musictitles.ForkMusicTitleSeeding
 import io.github.aedev.flow.data.recommendation.musictitles.MusicTitleTopicOverlay
 import io.github.aedev.flow.player.MusicBlendSnapshot
@@ -51,6 +52,7 @@ class MusicBrainEngine
         private val backfill: MusicBrainBackfill,
         private val aiList: AiListRepository,
         private val titleSeeding: ForkMusicTitleSeeding,
+        private val graph: MusicGraphStore,
     ) {
         companion object {
             private const val TAG = "MusicBrainEngine"
@@ -134,15 +136,18 @@ class MusicBrainEngine
          * Milestones are crossed once from zero — a relisten is simply a new session.
          */
         suspend fun onListenSession(
-            track: MusicTrack,
+            played: MusicTrack,
             playedFraction: Double,
             genre: String? = null,
             playedMs: Long = 0L,
         ) {
-            if (track.videoId.isBlank() || MusicIds.isOffYouTube(track.videoId)) return
+            if (played.videoId.isBlank()) return
             val pct = playedFraction.coerceIn(0.0, 1.0)
             if (playerPreferences.isDeepFlowCurrentlyActive()) return
             ensureInitialized()
+            val track = sameSong(played)
+            // A song known only off YouTube still counts in the recap; the brain learns YouTube songs.
+            val learns = !MusicIds.isOffYouTube(track.videoId)
 
             val signal =
                 track
@@ -157,9 +162,11 @@ class MusicBrainEngine
             val crossed = MusicBrainLearn.newlyCrossed(0.0, pct)
             val now = System.currentTimeMillis()
             mutex.withLock {
-                val wasNewArtist = signal.artistKey !in brain.seenArtists
+                val wasNewArtist = learns && signal.artistKey !in brain.seenArtists
                 var counted = false
-                if (crossed.isNotEmpty()) {
+                if (!learns) {
+                    counted = crossed.any { it >= MusicBrainParams.COUNT_MILESTONE }
+                } else if (crossed.isNotEmpty()) {
                     val previous = lastCounted?.takeIf { now - it.atMs < MusicBrainParams.SESSION_GAP_MS }
                     val coArtist = previous?.artistKey?.takeIf { it != signal.artistKey }
                     val coTrack = previous?.trackId?.takeIf { it != signal.trackId }
@@ -204,6 +211,10 @@ class MusicBrainEngine
             scheduleDebouncedSave()
         }
 
+        /** [track] itself, or for a SoundCloud, Bandcamp or device play the YouTube copy the app has seen. */
+        private suspend fun sameSong(track: MusicTrack): MusicTrack =
+            if (MusicIds.isOffYouTube(track.videoId)) graph.youTubeCopy(track) ?: track else track
+
         /**
          * Fire-and-forget wrapper for callers whose own scope may already be dead
          * (e.g. a Service's lifecycleScope during onDestroy). Runs on the engine's
@@ -225,10 +236,12 @@ class MusicBrainEngine
         }
 
         /** An explicit like counts as a full play regardless of progress and floors the score at 0.8. */
-        suspend fun onExplicitLike(track: MusicTrack) {
-            if (track.videoId.isBlank() || MusicIds.isOffYouTube(track.videoId)) return
+        suspend fun onExplicitLike(liked: MusicTrack) {
+            if (liked.videoId.isBlank()) return
             if (playerPreferences.isDeepFlowCurrentlyActive()) return
             ensureInitialized()
+            val track = sameSong(liked)
+            if (MusicIds.isOffYouTube(track.videoId)) return
 
             val signal = track.toMusicSignal(0.0).copy(isExplicitLike = true)
             if (signal.artistKey.isEmpty()) return
@@ -564,9 +577,11 @@ class MusicBrainEngine
          * and the artist takes the usual reversible cooldown. A second tap escalates in
          * [MusicBrainLearn.applyDislike], exactly as before.
          */
-        suspend fun notInterestedInTrack(track: MusicTrack) {
-            if (track.videoId.isBlank() || MusicIds.isOffYouTube(track.videoId)) return
+        suspend fun notInterestedInTrack(rejected: MusicTrack) {
+            if (rejected.videoId.isBlank()) return
             ensureInitialized()
+            val track = sameSong(rejected)
+            if (MusicIds.isOffYouTube(track.videoId)) return
             val primary = track.artists.firstOrNull()
             val artistName = primary?.name ?: track.artist
             val key = musicArtistKey(primary?.id ?: track.channelId.takeIf { it.isNotBlank() }, artistName)
