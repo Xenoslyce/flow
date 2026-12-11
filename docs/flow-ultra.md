@@ -6,8 +6,8 @@ context resets.
 
 The gate was met at `e385b1dc3` on `omega` (fork CI run 105 green). It is tagged
 `flow-features-done` locally; this environment can't push tags, so the tag exists on GitHub only
-once someone pushes it by hand (`git push fork flow-features-done`). Branch `ultra` starts from
-that commit.
+once someone creates it from their own clone (`git tag flow-features-done e385b1dc3` then
+`git push origin flow-features-done`). Branch `ultra` starts from that commit.
 
 ## Gate: what has to be true before Flow Ultra starts
 
