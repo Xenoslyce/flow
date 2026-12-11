@@ -137,3 +137,46 @@ against 31.4 s. Ultra's cold start came out 3,592 ms to first display against th
 17,897 KiB. Those gaps are bigger than the boot gap, and ultra carries the Dec 11 features, so
 startup is the next thing to measure with both builds on the same emulator
 (`bench_baseline_ref`), before any startup claim either way.
+
+### Run 137: after the second omega merge, startup on one emulator
+
+Fork CI run 137 measured `ultra` at `735a9d8d2`: run 128's speedups plus the second omega merge
+(divergence log entry 6: copies played from your own file, file loudness, radio leaning, source
+pages). The bench job now takes its emulator classes per run (`bench_classes`) and has 150
+minutes, so this run measured startup only, with `ultra-baseline` installed and measured first on
+the same emulator.
+
+Startup, same emulator, baseline first (median):
+
+| Measure | Baseline | Ultra | Ratio |
+|---|---|---|---|
+| Cold start, first display | 2,907 ms | 3,078 ms | 0.94x |
+| Cold start, fully drawn | 3,836 ms | 4,172 ms | 0.92x |
+| Warm start, first display | 618 ms | 656 ms | 0.94x |
+| Warm start, fully drawn | 895 ms | 899 ms | 1.00x |
+| Hot start, first display | 358 ms | 384 ms | 0.93x |
+
+So ultra starts about 6 to 8% slower than the baseline cold. None of the speedups so far touch
+startup, and ultra carries every Dec 9 to 11 feature, so this is the features' cost, and startup
+is where the work goes next. Ultra's cold start breakdown (median): binding the application
+471 ms, its injection 108 ms, the activity's start 165 ms, its resume 39 ms, the first frame
+43 ms, together about 830 ms of the 3,078.
+
+JVM, same runner, baseline first:
+
+| Measure | Baseline | Ultra | Ratio |
+|---|---|---|---|
+| Rank, median | 24.3 ms | 16.2 ms | 1.50x |
+| Library build, 10,000 songs | 181 ms | 91 ms | 1.99x |
+| Fold for search, 10,000 songs | 39.6 ms | 25.4 ms | 1.56x |
+| Slowest search | 54.7 ms | 16.1 ms | 3.39x |
+| File radio around a song | 103 ms | 13.8 ms | 7.47x |
+| Radio, mix five lanes into a batch | 9,153 µs | 1,173 µs | 7.81x |
+| APK, universal | n/a | 20,504 KiB | |
+
+The microsecond radio rows are runner noise, not code. Taking a station batch, writing and reading
+a station row and a song's first key run the same code in runs 128, 133 and 137 (nothing under
+the station package, `SongIdentity`, `MusicRadioPlanner` or the benchmark changed between 133 and
+137), and they came out at 2.17x, 1.01x and 0.38x for the batch, 1.20x, 0.98x and 0.69x for the
+row write, 0.76x, 1.03x and 0.88x for the row read, and 0.99x, 1.58x and 0.60x for the key. No
+claim is made from them either way until they are measured with enough repeats to hold still.
