@@ -50,6 +50,7 @@ import io.github.aedev.flow.sync2.service.LinkedProfiles
 import io.github.aedev.flow.sync2.service.LinkedSync
 import io.github.aedev.flow.sync2.service.syncAtStart
 import io.github.aedev.flow.ui.screens.home.HomeFeedLanguageReset
+import io.github.aedev.flow.ui.startup.StartupTheme
 import io.github.aedev.flow.utils.ActivityCreationBreadcrumbs
 import io.github.aedev.flow.utils.AppLanguageManager
 import io.github.aedev.flow.utils.FlowCrashHandler
@@ -84,6 +85,10 @@ class FlowApplication :
     SingletonImageLoader.Factory {
     @Inject
     lateinit var imageLoader: ImageLoader
+
+    // Fork (Flow Ultra): injecting it starts reading the stored theme before any activity exists.
+    @Inject
+    lateinit var startupTheme: StartupTheme
 
     @Inject
     lateinit var okHttpClient: OkHttpClient

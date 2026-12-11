@@ -25,7 +25,6 @@ import io.github.aedev.flow.applock.AppLock
 import io.github.aedev.flow.applock.hideFromRecentsWhenAsked
 import io.github.aedev.flow.data.contentfilter.aislist.AiListRepository
 import io.github.aedev.flow.data.local.AppFontPreferences
-import io.github.aedev.flow.data.local.LocalDataManager
 import io.github.aedev.flow.data.local.WatchProgressStore
 import io.github.aedev.flow.data.playlist.PlaylistTransfer
 import io.github.aedev.flow.data.recognition.odesli.StreamingLinkResolver
@@ -52,8 +51,7 @@ import io.github.aedev.flow.ui.components.shared.LocalHardwareKeyboard
 import io.github.aedev.flow.ui.components.shared.LocalTextTranslator
 import io.github.aedev.flow.ui.startup.FlowRoot
 import io.github.aedev.flow.ui.startup.SplashController
-import io.github.aedev.flow.ui.startup.ThemeSettings
-import io.github.aedev.flow.ui.startup.themeSettings
+import io.github.aedev.flow.ui.startup.StartupTheme
 import io.github.aedev.flow.utils.AppLanguageManager
 import io.github.aedev.flow.utils.FlowCrashHandler
 import io.github.aedev.flow.utils.UltraTrace
@@ -61,7 +59,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -95,6 +92,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var appFontPreferences: AppFontPreferences
+
+    @Inject
+    lateinit var startupTheme: StartupTheme
 
     @Inject
     lateinit var appLock: AppLock
@@ -210,8 +210,6 @@ class MainActivity : ComponentActivity() {
             FlowNeuroEngine.initialize(applicationContext)
         }
 
-        val dataManager = LocalDataManager(applicationContext)
-
         lifecycleScope.launch {
             io.github.aedev.flow.widget.core.FlowWidgets
                 .observeThemeChanges(applicationContext)
@@ -223,9 +221,9 @@ class MainActivity : ComponentActivity() {
 
         incomingIntents.handleWhenUnlocked(intent, isRestoringState = incomingIntents.isRestoring(savedInstanceState))
 
-        // Read now, alongside the rest of startup, so the theme is usually known by the first composition.
-        val storedTheme = MutableStateFlow<ThemeSettings?>(null)
-        lifecycleScope.launch { dataManager.themeSettings(appFontPreferences).collect { storedTheme.value = it } }
+        // Fork (Flow Ultra): read since the application started, so the theme is usually known before
+        // this activity is made rather than half a second after it (StartupTheme).
+        val storedTheme = startupTheme.settings
 
         setContent {
             CompositionLocalProvider(LocalHardwareKeyboard provides hardwareKeyboard, LocalTextTranslator provides textTranslator) {

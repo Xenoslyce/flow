@@ -193,3 +193,18 @@ upstream files touched, the upstream PR and its status, and how to re-apply or d
 - **Upstream PR:** none planned; the sections serve the fork's benchmarks.
 - **Re-apply or drop:** revert its commit. A startup change that follows from these numbers is
   its own entry.
+
+### 8. Read the stored theme from application start
+
+- **Change:** a `@Singleton` `StartupTheme` holds the stored theme as one `StateFlow`, started when
+  the application is injected. `MainActivity` hands that flow to `FlowRoot` instead of starting
+  its own read in onCreate. Same flow (`themeSettings`), same values, same updates; it now
+  outlives an activity, and a profile switch still restarts the process.
+- **Why:** the splash holds until the theme is known, and run 138 measured that at 539 ms after
+  the activity was made, on top of 474 ms of binding the application before it. Starting the
+  read with the application gives it that head start.
+- **Gain:** measured against `f433b763a` on the same emulator; see benchmarks.md (run 139).
+- **Upstream files:** `FlowApplication.kt`, `MainActivity.kt` (under
+  `app/src/main/java/io/github/aedev/flow/`); new `ui/startup/StartupTheme.kt`.
+- **Upstream PR:** a candidate once the gain holds on a phone.
+- **Re-apply or drop:** revert its commit, which puts the read back in `MainActivity.onCreate`.
