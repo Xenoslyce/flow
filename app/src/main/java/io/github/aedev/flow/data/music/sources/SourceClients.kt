@@ -1,6 +1,9 @@
 package io.github.aedev.flow.data.music.sources
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -85,6 +88,22 @@ class SoundCloudClient
                 SoundCloudJson.songs(http.fetch(url.toString())).singleOrNull()
             }
 
+        /** SoundCloud's own "related tracks" for [trackId], the list its player keeps going with. */
+        suspend fun related(
+            trackId: Long,
+            limit: Int = RELATED_LIMIT,
+        ): List<SourceSong> =
+            withClientId { id ->
+                val url =
+                    "$API/tracks/$trackId/related"
+                        .toHttpUrl()
+                        .newBuilder()
+                        .addQueryParameter("limit", limit.toString())
+                        .addQueryParameter("client_id", id)
+                        .build()
+                SoundCloudJson.songs(http.fetch(url.toString()))
+            }
+
         /** Where [trackId] streams from right now: SoundCloud signs each address for a short while. */
         suspend fun stream(trackId: Long): SourceStream =
             withClientId { id ->
@@ -125,6 +144,7 @@ class SoundCloudClient
             const val SITE = "https://soundcloud.com/"
             const val API = "https://api-v2.soundcloud.com"
             const val SEARCH_LIMIT = 30
+            const val RELATED_LIMIT = 20
             const val MAX_SCRIPTS = 8
         }
     }
@@ -147,6 +167,24 @@ class BandcampClient
                 BandcampJson.pageSong(http.fetch(link), link)
             }
 
+        /**
+         * Bandcamp's "you may also like" for the release at [pageUrl]: each recommended release's
+         * featured track, or its first track Bandcamp lets anyone hear.
+         */
+        suspend fun recommended(
+            pageUrl: String,
+            limit: Int = RECOMMENDED_LIMIT,
+        ): List<SourceSong> =
+            withContext(Dispatchers.IO) {
+                val links = BandcampJson.recommendedLinks(http.fetch(pageUrl), pageUrl).take(limit)
+                coroutineScope {
+                    links
+                        .map { link -> async { runCatching { BandcampJson.featuredSong(http.fetch(link), link) }.getOrNull() } }
+                        .awaitAll()
+                        .filterNotNull()
+                }
+            }
+
         suspend fun stream(
             bandId: Long,
             trackId: Long,
@@ -160,5 +198,6 @@ class BandcampClient
 
         private companion object {
             const val SEARCH = "https://bandcamp.com/api/bcsearch_public_api/1/autocomplete_elastic"
+            const val RECOMMENDED_LIMIT = 6
         }
     }

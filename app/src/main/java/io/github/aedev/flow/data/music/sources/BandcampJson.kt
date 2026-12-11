@@ -18,6 +18,8 @@ internal object BandcampJson {
     private val json = Json { ignoreUnknownKeys = true }
     private val TRALBUM = Regex("""data-tralbum="([^"]*)"""")
     private val BAND = Regex("""data-band="([^"]*)"""")
+    private val RECOMMENDATIONS = Regex("""recommended-album|recommendations[-_]container|id="recommendations""", RegexOption.IGNORE_CASE)
+    private val RELEASE_LINK = Regex("""href="(https://[a-z0-9-]+\.bandcamp\.com/(?:album|track)/[^"?#]+)""")
 
     /** The track rows of a search answer. */
     fun searchSongs(body: String): List<SourceSong> {
@@ -87,13 +89,7 @@ internal object BandcampJson {
         html: String,
         pageUrl: String,
     ): SourceSong? {
-        val tralbum =
-            TRALBUM
-                .find(html)
-                ?.groupValues
-                ?.get(1)
-                ?.let(::unescape)
-                ?.let(::parse) as? JsonObject ?: return null
+        val tralbum = tralbumOf(html) ?: return null
         if (tralbum.string("item_type") != "track") return null
         val current = tralbum.obj("current")
         val info = (tralbum["trackinfo"] as? JsonArray)?.firstOrNull() as? JsonObject
@@ -114,6 +110,65 @@ internal object BandcampJson {
             durationSeconds = info?.long("duration")?.toInt() ?: 0,
             pageUrl = pageUrl,
             year = current?.string("release_date")?.let(::yearOfDate),
+        )
+    }
+
+    /**
+     * The releases a page recommends ("you may also like", "fans also bought"), as their page
+     * addresses: every Bandcamp album or track link after the page's recommendations begin, without
+     * the page itself, each once. Bandcamp tags those links with a `from` parameter, dropped here.
+     */
+    fun recommendedLinks(
+        html: String,
+        pageUrl: String,
+    ): List<String> {
+        val start = RECOMMENDATIONS.find(html)?.range?.first ?: return emptyList()
+        val own = pageUrl.substringBefore('?').trimEnd('/')
+        return RELEASE_LINK
+            .findAll(html, start)
+            .map { unescape(it.groupValues[1]).trimEnd('/') }
+            .filter { it != own }
+            .distinct()
+            .toList()
+    }
+
+    /**
+     * The track a release page offers first: a track page's own song, or an album's featured
+     * track, else its first track with a free stream. Null when the page lets nothing play.
+     */
+    fun featuredSong(
+        html: String,
+        pageUrl: String,
+    ): SourceSong? {
+        pageSong(html, pageUrl)?.let { return it }
+        val tralbum = tralbumOf(html) ?: return null
+        if (tralbum.string("item_type") != "album") return null
+        val band =
+            BAND
+                .find(html)
+                ?.groupValues
+                ?.get(1)
+                ?.let(::unescape)
+                ?.let(::parse) as? JsonObject
+        val bandId = tralbum.obj("current")?.long("band_id") ?: band?.long("id") ?: return null
+        val playable =
+            (tralbum["trackinfo"] as? JsonArray)
+                .orEmpty()
+                .mapNotNull { it as? JsonObject }
+                .filter { info -> (info["file"] as? JsonObject)?.string(MP3_128) != null }
+        val featured = tralbum.long("featured_track_id")
+        val info = playable.firstOrNull { (it.long("track_id") ?: it.long("id")) == featured } ?: playable.firstOrNull() ?: return null
+        val trackId = info.long("track_id") ?: info.long("id") ?: return null
+        val path = info.string("title_link")
+        return SourceSong(
+            id = ExternalMusicIds.bandcamp(bandId, trackId),
+            title = info.string("title").orEmpty().ifEmpty { return null },
+            artist = info.string("artist")?.takeIf(String::isNotBlank) ?: tralbum.string("artist") ?: band?.string("name").orEmpty(),
+            artworkUrl = artUrl(tralbum.long("art_id")),
+            durationSeconds = info.long("duration")?.toInt() ?: 0,
+            pageUrl = if (path != null && path.startsWith("/")) pageUrl.substringBefore("/album/") + path else pageUrl,
+            album = tralbum.obj("current")?.string("title").orEmpty(),
+            year = tralbum.obj("current")?.string("release_date")?.let(::yearOfDate),
         )
     }
 
@@ -145,6 +200,14 @@ internal object BandcampJson {
 
     private fun yearOfEpochSeconds(seconds: Long): Int? =
         seconds.takeIf { it > 0 }?.let { Instant.ofEpochSecond(it).atZone(ZoneOffset.UTC).year }
+
+    private fun tralbumOf(html: String): JsonObject? =
+        TRALBUM
+            .find(html)
+            ?.groupValues
+            ?.get(1)
+            ?.let(::unescape)
+            ?.let(::parse) as? JsonObject
 
     private fun parse(body: String): JsonElement? = runCatching { json.parseToJsonElement(body) }.getOrNull()
 

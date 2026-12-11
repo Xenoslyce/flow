@@ -122,6 +122,47 @@ class SourceJsonTest {
         assertThat(BandcampJson.unescape("&amp;quot;")).isEqualTo("&quot;")
     }
 
+    @Test
+    fun `a page's recommendations are the release links after they begin`() {
+        val html =
+            """<a href="https://someband.bandcamp.com/album/older">discography</a>
+               <ol class="recommendations-container">
+               <li class="recommended-album"><a class="album-link" href="https://other.bandcamp.com/album/blue-hour?from=footer-cc-a1">x</a></li>
+               <li class="recommended-album"><a href="https://other.bandcamp.com/album/blue-hour?from=footer-cc-a1">again</a></li>
+               <li class="recommended-album"><a href="https://third.bandcamp.com/track/one-song?from=fa">y</a></li>
+               <li><a href="https://someband.bandcamp.com/track/night-drive">self</a></li>
+               <li><a href="https://bandcamp.com/discover">not a release</a></li>
+               </ol>"""
+        assertThat(BandcampJson.recommendedLinks(html, "https://someband.bandcamp.com/track/night-drive"))
+            .containsExactly("https://other.bandcamp.com/album/blue-hour", "https://third.bandcamp.com/track/one-song")
+            .inOrder()
+        assertThat(BandcampJson.recommendedLinks("""<a href="https://other.bandcamp.com/album/a">a</a>""", "x")).isEmpty()
+    }
+
+    @Test
+    fun `an album page offers its featured track, else its first free one`() {
+        val tralbum =
+            """{"item_type":"album","id":77,"artist":"Other Band","art_id":321,"featured_track_id":12,
+               "current":{"band_id":444,"title":"Blue Hour","release_date":"01 Jan 2019 00:00:00 GMT"},
+               "trackinfo":[
+                 {"track_id":11,"title":"Locked","duration":100,"file":null},
+                 {"track_id":12,"title":"Featured","duration":201.2,"title_link":"/track/featured","file":{"mp3-128":"https://t4.bcbits.com/x"}},
+                 {"track_id":13,"title":"Later","duration":150,"file":{"mp3-128":"https://t4.bcbits.com/y"}}]}"""
+        val page = "https://other.bandcamp.com/album/blue-hour"
+        val html = """<div data-tralbum="${tralbum.replace("&", "&amp;").replace("\"", "&quot;")}"></div>"""
+        val song = BandcampJson.featuredSong(html, page)!!
+        assertThat(song.id).isEqualTo("bandcamp_444_12")
+        assertThat(song.title).isEqualTo("Featured")
+        assertThat(song.artist).isEqualTo("Other Band")
+        assertThat(song.pageUrl).isEqualTo("https://other.bandcamp.com/track/featured")
+        assertThat(song.album).isEqualTo("Blue Hour")
+
+        val noFeature = BandcampJson.featuredSong(html.replace("featured_track_id", "x"), page)!!
+        assertThat(noFeature.id).isEqualTo("bandcamp_444_12")
+        val nothingFree = html.replace("mp3-128", "mp3-v0")
+        assertThat(BandcampJson.featuredSong(nothingFree, page)).isNull()
+    }
+
     private companion object {
         val SC_SEARCH =
             """{"collection":[
