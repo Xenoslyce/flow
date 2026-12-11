@@ -549,6 +549,30 @@ class MusicBrainEngine
             return mutex.withLock { trackIds.mapNotNull { trackFromMeta(it) } }
         }
 
+        /**
+         * Fork: the brain's memory around [seed] for the radio's "your listening" lane, no network.
+         * Null when the brain has nothing to draw on.
+         */
+        suspend fun wildPool(
+            seed: MusicTrack,
+            limit: Int,
+        ): MusicWildPool? {
+            if (seed.videoId.isBlank()) return null
+            ensureInitialized()
+            val known = sameSong(seed)
+            return mutex.withLock {
+                val ids = MusicBrainWild.ids(brain, known.videoId, System.currentTimeMillis(), limit)
+                if (ids.songs.isEmpty()) return@withLock null
+                val remembered = trackFromMeta(known.videoId)
+                val filled =
+                    seed.copy(
+                        album = seed.album.ifBlank { remembered?.album.orEmpty() },
+                        year = seed.year ?: remembered?.year,
+                    )
+                MusicWildPool(filled, ids.songs.mapNotNull(::trackFromMeta), ids.after, ids.with, ids.thisHour)
+            }
+        }
+
         /** Must run with the mutex held. */
         private fun trackFromMeta(trackId: String): MusicTrack? {
             val meta = brain.trackMeta[trackId] ?: return null

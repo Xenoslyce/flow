@@ -484,7 +484,9 @@ internal class MusicRadioSession(
             val job =
                 scope.launch(Dispatchers.IO) {
                     try {
-                        stash(lane, tasteOrder(lanes.fetch(lane, seed, feed.youTubeSeedId, count)), generation)
+                        val picks = lanes.fetch(lane, seed, feed.youTubeSeedId, count)
+                        // Your listening's order is its reasons taking turns; the brain only leaves out what it hides.
+                        stash(lane, if (lane == RadioLane.LISTENING) unhidden(picks) else tasteOrder(picks), generation)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -538,6 +540,13 @@ internal class MusicRadioSession(
         if (picks.isEmpty()) return picks
         val byId = picks.associateBy { it.track.videoId }
         return brain.rankTracks(picks.map { it.track }, MusicBrainRanker.SURFACE_RADIO).mapNotNull { byId[it.videoId] }
+    }
+
+    /** [picks] in their own order, less the ones the music brain hides from radio. */
+    private suspend fun unhidden(picks: List<RadioPick>): List<RadioPick> {
+        if (picks.isEmpty()) return picks
+        val shown = brain.rankTracks(picks.map { it.track }, MusicBrainRanker.SURFACE_RADIO).mapTo(HashSet()) { it.videoId }
+        return picks.filter { it.track.videoId in shown }
     }
 
     /** The mixed batch spread so no artist bunches up after [after]. */
@@ -631,6 +640,6 @@ internal class MusicRadioSession(
         const val REFILL_BATCH = 25
         const val LANE_SLACK = 4
         const val LANE_WAIT_MS = 1_500L
-        val YOUTUBE_MUSIC_ONLY = RadioShares(youTubeMusic = 1, youTubeVideo = 0, files = 0, soundCloud = 0, bandcamp = 0)
+        val YOUTUBE_MUSIC_ONLY = RadioShares(youTubeMusic = 1, youTubeVideo = 0, files = 0, soundCloud = 0, bandcamp = 0, listening = 0)
     }
 }

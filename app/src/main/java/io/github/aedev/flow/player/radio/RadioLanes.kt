@@ -13,6 +13,7 @@ import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.music.sources.SoundCloudClient
 import io.github.aedev.flow.data.music.sources.SourceSong
 import io.github.aedev.flow.data.music.sources.toMusicTrack
+import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
 import io.github.aedev.flow.data.repository.YouTubeRepository
 import io.github.aedev.flow.data.scrobble.override.MusicHeuristics
 import kotlinx.coroutines.CancellationException
@@ -27,6 +28,7 @@ import javax.inject.Singleton
  * - your files: [FileRadio]
  * - SoundCloud: its related tracks for the same song on SoundCloud
  * - Bandcamp: its "you may also like" for the same release on Bandcamp
+ * - your listening: [WildRadio] over what Flow remembers of your plays, covers coloured by [CoverColours]
  *
  * When SoundCloud or Bandcamp has no copy of the song, a search for its artist stands in. A lane
  * that fails or takes too long gives nothing, and the others carry the radio.
@@ -41,6 +43,8 @@ class RadioLanes
         private val localPreferences: LocalMediaPreferences,
         private val soundCloud: SoundCloudClient,
         private val bandcamp: BandcampClient,
+        private val brain: MusicBrainEngine,
+        private val covers: CoverColours,
     ) {
         suspend fun fetch(
             lane: RadioLane,
@@ -55,6 +59,7 @@ class RadioLanes
                     RadioLane.FILES -> files(seed, limit)
                     RadioLane.SOUNDCLOUD -> soundCloud(seed, limit)
                     RadioLane.BANDCAMP -> bandcamp(seed, limit)
+                    RadioLane.LISTENING -> listening(seed, limit)
                 }
             }
 
@@ -121,6 +126,16 @@ class RadioLanes
             return bandcamp.detailed(songs).map { it.pick(RadioLane.BANDCAMP, RadioSignal.ARTIST, seed.artist) }
         }
 
+        private suspend fun listening(
+            seed: MusicTrack,
+            limit: Int,
+        ): List<RadioPick> {
+            val pool = brain.wildPool(seed, WILD_POOL) ?: return emptyList()
+            val colours = covers.of(listOf(pool.seed) + pool.songs)
+            val song = { track: MusicTrack -> WildSong(track, colours[track.videoId]) }
+            return WildRadio.picks(song(pool.seed), pool.songs.map(song), WildLinks(pool.after, pool.with, pool.thisHour), limit)
+        }
+
         /** The search hit that is the seed's own song, if the source has it. */
         private fun twin(
             seed: MusicTrack,
@@ -171,5 +186,8 @@ class RadioLanes
             const val TAG = "RadioLanes"
             const val LANE_TIMEOUT_MS = 12_000L
             const val TWIN_SEARCH = 10
+
+            /** How many remembered songs your listening chooses from. */
+            const val WILD_POOL = 400
         }
     }

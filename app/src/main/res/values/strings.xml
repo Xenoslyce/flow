@@ -6202,4 +6202,12 @@
     <string name="radio_range_related_desc">Artists listed as related to where it starts</string>
     <string name="radio_range_wider_desc">The artists around those, one step further out</string>
     <string name="radio_range_explore_desc">Neighbours in its genre, from your tags and a search</string>
+    <string name="radio_lane_listening">Your listening</string>
+    <string name="radio_copy_listening">playing the copy you played</string>
+    <string name="radio_why_played_after">%1$s: you often play it after %2$s</string>
+    <string name="radio_why_played_with">%1$s: you play it in the same sittings as %2$s</string>
+    <string name="radio_why_same_year">%1$s: also from %2$s</string>
+    <string name="radio_why_title_echo">%1$s: its name also says \"%2$s\"</string>
+    <string name="radio_why_cover_colour">%1$s: a cover in the colours of %2$s</string>
+    <string name="radio_why_this_hour">%1$s: what you play around this time</string>
 </resources>

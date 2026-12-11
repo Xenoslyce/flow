@@ -1,0 +1,290 @@
+package io.github.aedev.flow.player.radio
+
+import io.github.aedev.flow.data.music.identity.SongIdentity
+import io.github.aedev.flow.data.music.model.MusicTrack
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.random.Random
+
+/**
+ * A cover's main colour: [hue] in degrees, [saturation] and [lightness] from 0 to 1. Black, white
+ * and grey covers have no hue worth the name, so they only meet each other, by how light they are.
+ */
+data class CoverColour(
+    val hue: Float,
+    val saturation: Float,
+    val lightness: Float,
+) {
+    private val grey: Boolean get() = saturation < GREY_SATURATION || lightness < DARKEST || lightness > LIGHTEST
+
+    /** How far apart two covers look, or null when they would not pass for the same colours. */
+    fun distance(other: CoverColour): Float? {
+        val light = abs(lightness - other.lightness)
+        if (grey || other.grey) return light.takeIf { grey && other.grey && it <= GREY_LIGHTNESS }
+        val turn = abs(hue - other.hue) % FULL_TURN
+        val hueGap = min(turn, FULL_TURN - turn)
+        val saturationGap = abs(saturation - other.saturation)
+        if (hueGap > HUE_GAP || saturationGap > SATURATION_GAP || light > LIGHTNESS_GAP) return null
+        return hueGap / HUE_GAP + saturationGap + light
+    }
+
+    private companion object {
+        const val FULL_TURN = 360f
+        const val HUE_GAP = 18f
+        const val SATURATION_GAP = 0.35f
+        const val LIGHTNESS_GAP = 0.25f
+        const val GREY_SATURATION = 0.15f
+        const val GREY_LIGHTNESS = 0.12f
+        const val DARKEST = 0.1f
+        const val LIGHTEST = 0.92f
+    }
+}
+
+/** A song the listener has played, and its cover's colour when the cover is on the phone. */
+data class WildSong(
+    val track: MusicTrack,
+    val colour: CoverColour? = null,
+)
+
+/** What the listener's own history ties to the seed: songs played right [after] it, [with] it, and at [thisHour]. */
+data class WildLinks(
+    val after: List<String> = emptyList(),
+    val with: List<String> = emptyList(),
+    val thisHour: List<String> = emptyList(),
+)
+
+/**
+ * The radio's "your listening" lane: songs from the listener's own history, each tied to the seed
+ * by one reason. What they actually do comes first (played right after it, played in the same
+ * sittings, played at this hour), then the looser links a big service would never show: another
+ * artist's song from the same year, one whose name or album shares a word with the seed's, and
+ * one whose cover is in the seed's colours. The reasons take turns, the played-after one first and
+ * the rest in a fresh order each time, so two radios from one song differ; no artist comes more
+ * than twice in a batch. The year, word, colour and hour links leave the seed's own artist out:
+ * they are there to go somewhere else.
+ */
+internal object WildRadio {
+    fun picks(
+        seed: WildSong,
+        songs: List<WildSong>,
+        links: WildLinks,
+        limit: Int,
+        random: Random = Random.Default,
+    ): List<RadioPick> {
+        if (limit <= 0) return emptyList()
+        val seedTrack = seed.track
+        val isSeed = { song: WildSong ->
+            song.track.videoId == seedTrack.videoId ||
+                SongIdentity.sameSong(seedTrack.title, seedTrack.artist, song.track.title, song.track.artist)
+        }
+        val byId = songs.filterNot(isSeed).associateBy { it.track.videoId }
+        val elsewhere = byId.values.filterNot { SongIdentity.sameArtist(it.track.artist, seedTrack.artist) }
+        val reasons = LinkedHashMap<RadioSignal, ArrayDeque<RadioPick>>()
+
+        fun offer(
+            signal: RadioSignal,
+            found: List<Pair<WildSong, String>>,
+        ) {
+            if (found.isNotEmpty()) reasons[signal] = ArrayDeque(found.map { (song, about) -> pick(song, signal, about) })
+        }
+
+        offer(RadioSignal.PLAYED_AFTER, links.after.mapNotNull(byId::get).map { it to seedTrack.title })
+        val others = LinkedHashMap<RadioSignal, List<Pair<WildSong, String>>>()
+        others[RadioSignal.PLAYED_WITH] = links.with.mapNotNull(byId::get).map { it to seedTrack.title }
+        val awayIds = elsewhere.mapTo(HashSet()) { it.track.videoId }
+        others[RadioSignal.THIS_HOUR] =
+            links.thisHour
+                .filter { it in awayIds }
+                .mapNotNull(byId::get)
+                .map { it to "" }
+        others[RadioSignal.SAME_YEAR] =
+            seedTrack.year
+                ?.let { year -> elsewhere.filter { it.track.year == year }.shuffled(random).map { it to year.toString() } }
+                .orEmpty()
+        others[RadioSignal.TITLE_ECHO] = echoes(seedTrack, elsewhere).shuffled(random)
+        others[RadioSignal.COVER_COLOUR] =
+            seed.colour
+                ?.let { colour ->
+                    elsewhere
+                        .mapNotNull { song -> song.colour?.let(colour::distance)?.let { song to it } }
+                        .sortedBy { it.second }
+                        .map { it.first to seedTrack.title }
+                }.orEmpty()
+        others.keys.shuffled(random).forEach { offer(it, others.getValue(it)) }
+        return takeTurns(reasons, limit)
+    }
+
+    /** Each song that shares a word of its name or album with the seed's, with the longest word they share. */
+    private fun echoes(
+        seed: MusicTrack,
+        songs: List<WildSong>,
+    ): List<Pair<WildSong, String>> {
+        val seedWords = words(seed.title) + words(seed.album)
+        if (seedWords.isEmpty()) return emptyList()
+        return songs.mapNotNull { song ->
+            (words(song.track.title) + words(song.track.album))
+                .filter { it in seedWords }
+                .maxWithOrNull(compareBy<String> { it.length }.thenBy { it })
+                ?.let { song to it }
+        }
+    }
+
+    /** The reasons take turns until [limit] songs are in, each song once and no artist more than [PER_ARTIST] times. */
+    private fun takeTurns(
+        reasons: LinkedHashMap<RadioSignal, ArrayDeque<RadioPick>>,
+        limit: Int,
+    ): List<RadioPick> {
+        val out = ArrayList<RadioPick>(limit)
+        val taken = HashSet<String>()
+        val artists = ArrayList<String>()
+        while (out.size < limit && reasons.isNotEmpty()) {
+            val iterator = reasons.values.iterator()
+            while (iterator.hasNext() && out.size < limit) {
+                val queue = iterator.next()
+                val next = generateSequence { queue.removeFirstOrNull() }.firstOrNull { fits(it, taken, artists, out) }
+                if (next == null) {
+                    iterator.remove()
+                    continue
+                }
+                out += next
+                taken += next.track.videoId
+                artists += next.track.artist
+            }
+        }
+        return out
+    }
+
+    private fun fits(
+        pick: RadioPick,
+        taken: Set<String>,
+        artists: List<String>,
+        out: List<RadioPick>,
+    ): Boolean {
+        val track = pick.track
+        if (track.videoId in taken) return false
+        if (artists.count { SongIdentity.sameArtist(it, track.artist) } >= PER_ARTIST) return false
+        return out.none { SongIdentity.sameSong(it.track.title, it.track.artist, track.title, track.artist) }
+    }
+
+    private fun pick(
+        song: WildSong,
+        signal: RadioSignal,
+        about: String,
+    ) = RadioPick(song.track, RadioWhy(RadioLane.LISTENING, signal, about))
+
+    /** The words of a name worth echoing: three letters or more, with the words every other song has left out. */
+    internal fun words(text: String): Set<String> =
+        text
+            .lowercase()
+            .replace(BRACKETS, " ")
+            .split(NOT_A_WORD)
+            .filter { it.length >= MIN_WORD && it.any(Char::isLetter) && it !in COMMON }
+            .toSet()
+
+    private const val PER_ARTIST = 2
+    private const val MIN_WORD = 3
+    private val BRACKETS = Regex("""[(\[][^)\]]*[)\]]""")
+    private val NOT_A_WORD = Regex("""[^\p{L}\p{N}]+""")
+
+    /** Words that say nothing about a song: the small words, and what labels and uploaders add to names. */
+    private val COMMON =
+        setOf(
+            "the",
+            "and",
+            "you",
+            "your",
+            "for",
+            "with",
+            "from",
+            "that",
+            "this",
+            "are",
+            "not",
+            "all",
+            "but",
+            "was",
+            "what",
+            "when",
+            "just",
+            "like",
+            "don",
+            "can",
+            "cant",
+            "get",
+            "got",
+            "one",
+            "out",
+            "now",
+            "how",
+            "who",
+            "why",
+            "its",
+            "ain",
+            "aint",
+            "let",
+            "yeah",
+            "she",
+            "her",
+            "him",
+            "his",
+            "they",
+            "them",
+            "our",
+            "off",
+            "too",
+            "into",
+            "feat",
+            "featuring",
+            "prod",
+            "remix",
+            "mix",
+            "edit",
+            "version",
+            "live",
+            "official",
+            "audio",
+            "video",
+            "lyric",
+            "lyrics",
+            "visualizer",
+            "type",
+            "beat",
+            "instrumental",
+            "explicit",
+            "clean",
+            "radio",
+            "single",
+            "album",
+            "original",
+            "extended",
+            "demo",
+            "acoustic",
+            "intro",
+            "outro",
+            "interlude",
+            "part",
+            "remaster",
+            "remastered",
+            "deluxe",
+            "edition",
+            "greatest",
+            "hits",
+            "best",
+            "collection",
+            "vol",
+            "volume",
+            "songs",
+            "music",
+            "song",
+            "mixtape",
+            "freestyle",
+            "slowed",
+            "reverb",
+            "sped",
+            "nightcore",
+            "bonus",
+            "track",
+            "tape",
+            "cover",
+        )
+}
