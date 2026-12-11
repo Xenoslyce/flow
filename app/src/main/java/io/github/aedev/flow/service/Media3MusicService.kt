@@ -262,6 +262,9 @@ class Media3MusicService : MediaLibraryService() {
 
     private var waitingForNetwork = false
 
+    /** Fork: the song a retry is pending for; moving to any other song drops that retry. */
+    private var failedMediaId: String? = null
+
     @Inject
     lateinit var playbackErrorLog: PlaybackErrorLog
 
@@ -765,6 +768,7 @@ class Media3MusicService : MediaLibraryService() {
                         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) failureStreak.reset()
                     }
                     applyLoudnessGain()
+                    mediaItem?.mediaId?.let(::leaveFailedSongFor)
 
                     mediaItem?.let { item ->
                         radio.onTransition(
@@ -1098,6 +1102,7 @@ class Media3MusicService : MediaLibraryService() {
         }
         val mediaId = failed.mediaId
         recoveringListenId = videoSwitch.listenId(mediaId)
+        failedMediaId = mediaId
 
         Log.e(TAG, "Playback error for $mediaId: ${error.errorCodeName} (code=${error.errorCode})", error)
         // Fork: a SoundCloud or Bandcamp song shows what stopped it on its Details page.
@@ -1442,6 +1447,22 @@ class Media3MusicService : MediaLibraryService() {
     private fun retryJobCancel() {
         pendingRetryJob?.cancel()
         pendingRetryJob = null
+    }
+
+    /**
+     * Fork: the listener moved from a song that failed to [mediaId]. The failed song's retry would
+     * seek back to it and pull them away from what they picked, so it is dropped, and the song they
+     * picked is prepared because the failure left the player idle.
+     */
+    private fun leaveFailedSongFor(mediaId: String) {
+        val failed = failedMediaId ?: return
+        if (mediaId == failed) return
+        Log.d(TAG, "Moved from failed $failed to $mediaId, dropping its retry")
+        failedMediaId = null
+        retryJobCancel()
+        pendingNetworkRetry = null
+        waitingForNetwork = false
+        if (player.playbackState == Player.STATE_IDLE && player.playerError != null) player.prepare()
     }
 
     private fun scheduleRetry(
