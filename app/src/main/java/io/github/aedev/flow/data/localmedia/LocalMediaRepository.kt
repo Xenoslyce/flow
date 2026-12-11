@@ -8,6 +8,8 @@ import android.os.Looper
 import android.provider.MediaStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.utils.PerformanceDispatcher
+import io.github.aedev.flow.utils.UltraTrace
+import io.github.aedev.flow.utils.traced
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
@@ -56,9 +58,10 @@ private class MediaStoreSource(
 ) : LocalMediaSource {
     private val store = LocalMediaStore(context.contentResolver)
 
-    override suspend fun read(): LocalLibrary = embeddedTags.withKnown(LocalLibrary(videos = store.videos(), music = store.music()))
+    override suspend fun read(): LocalLibrary =
+        traced(UltraTrace.LOCAL_READ) { embeddedTags.withKnown(LocalLibrary(videos = store.videos(), music = store.music())) }
 
-    override suspend fun complete(read: LocalLibrary): LocalLibrary = embeddedTags.withAll(read)
+    override suspend fun complete(read: LocalLibrary): LocalLibrary = traced(UltraTrace.LOCAL_TAGS) { embeddedTags.withAll(read) }
 
     // Before Android 10 the scanner indexes a folder path as one file instead of walking it.
     override suspend fun reindex() {

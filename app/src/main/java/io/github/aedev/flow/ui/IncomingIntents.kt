@@ -23,6 +23,7 @@ import io.github.aedev.flow.ui.components.settings.SettingsTarget
 import io.github.aedev.flow.ui.screens.update.UPDATE_ROUTE
 import io.github.aedev.flow.utils.PLAYLIST_FILE_MIME_TYPE
 import io.github.aedev.flow.utils.StreamingLink
+import io.github.aedev.flow.utils.UltraTrace
 import io.github.aedev.flow.utils.parseStreamingLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -118,7 +119,10 @@ internal class IncomingIntents(
         }
         val audioFile = OpenedAudioFile.uriIn(activity.contentResolver, intent)
         if (audioFile != null) {
-            if (!isRestoringState) links.openRoute(openAudioFileRoute(audioFile))
+            if (!isRestoringState) {
+                UltraTrace.tapped()
+                links.openRoute(openAudioFileRoute(audioFile))
+            }
             return
         }
         val notificationVideoId = intent.getStringExtra("notification_video_id") ?: intent.getStringExtra("video_id")
