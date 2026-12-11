@@ -100,6 +100,13 @@ benchmarks again on the same machine and uses those instead.
 | File radio around a song (JVM) | 199 ms |
 | Radio, mix five lanes into a batch (JVM) | 15,688 µs |
 
-Tap to audio and the library read are not in it yet: in run 111 the playback benchmark couldn't
-find a song to open and skipped itself. The fix (`f46564590`) is on `ultra-baseline` too
-(`0743205fb`), with no app code changed, and its numbers join the file once measured there.
+Tap to audio and the file read come from run 127 instead: in run 111 the playback benchmark
+couldn't find a song to open and skipped itself. The fix (`f46564590`) is on `ultra-baseline` too
+(`0743205fb`), with no app code changed, and run 127 measured it there.
+
+| Measure | Baseline (run 127) |
+|---|---|
+| Open a song file, tap to audio | 5,603 ms |
+| Player start to audio | 2,197 ms |
+| Open the file | 317 ms |
+| First read of the file | 147 ms |

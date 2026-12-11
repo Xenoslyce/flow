@@ -234,6 +234,26 @@
   "unit": "KiB",
   "value": 182364.0
  },
+ "device.UltraPlaybackBenchmark.coldOpenSongToAudio.local.openFileFirstMs": {
+  "label": "UltraPlaybackBenchmark.coldOpenSongToAudio local.openFileFirstMs (median)",
+  "unit": "ms",
+  "value": 317.227189
+ },
+ "device.UltraPlaybackBenchmark.coldOpenSongToAudio.local.readFirstMs": {
+  "label": "UltraPlaybackBenchmark.coldOpenSongToAudio local.readFirstMs (median)",
+  "unit": "ms",
+  "value": 146.620275
+ },
+ "device.UltraPlaybackBenchmark.coldOpenSongToAudio.music.startToAudioFirstMs": {
+  "label": "UltraPlaybackBenchmark.coldOpenSongToAudio music.startToAudioFirstMs (median)",
+  "unit": "ms",
+  "value": 2197.271605
+ },
+ "device.UltraPlaybackBenchmark.coldOpenSongToAudio.music.tapToAudioFirstMs": {
+  "label": "UltraPlaybackBenchmark.coldOpenSongToAudio music.tapToAudioFirstMs (median)",
+  "unit": "ms",
+  "value": 5602.97104
+ },
  "jvm.neuro-benchmark/rank-cost.median_ms": {
   "label": "neuro-benchmark/rank-cost: median ms",
   "unit": "",
