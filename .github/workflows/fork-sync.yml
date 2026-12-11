@@ -45,6 +45,10 @@ on:
         description: A committed benchmark results file to compare against, such as docs/ultra/baseline.json.
         type: string
         default: ""
+      bench_baseline_ref:
+        description: A commit or branch whose JVM benchmarks run first on the same runner, as the before column (such as ultra-baseline).
+        type: string
+        default: ""
 
 concurrency:
   group: fork-sync
@@ -372,6 +376,7 @@ jobs:
         env:
           PART: ${{ matrix.part }}
           BENCH_BASELINE: ${{ inputs.bench_baseline }}
+          BENCH_BASELINE_REF: ${{ inputs.bench_baseline_ref }}
           # Startup and memory only: on a software-rendered emulator, frame times measure the
           # renderer, so scrolling and navigation are measured on a real phone.
           BENCH_CLASSES: io.github.aedev.flow.benchmark.StartupBenchmark,io.github.aedev.flow.benchmark.UltraMemoryBenchmark,io.github.aedev.flow.benchmark.UltraPlaybackBenchmark

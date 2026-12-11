@@ -4,6 +4,8 @@
 #   scripts/ultra/bench.sh                  everything: jvm, apk, and device when adb sees one
 #   scripts/ultra/bench.sh jvm apk          only some parts
 #   BENCH_BASELINE=docs/ultra/baseline.json scripts/ultra/bench.sh   adds a before/after column
+#   BENCH_BASELINE_REF=ultra-baseline scripts/ultra/bench.sh jvm    also runs the JVM benchmarks of
+#                                           that commit first, on the same machine, as the before column
 #
 # device runs the :benchmark macrobenchmarks on the one connected phone or emulator.
 # BENCH_CLASSES limits them (comma-separated class names), and BENCH_SUPPRESS passes
@@ -23,6 +25,19 @@ gradle=(./gradlew -Pflow.prBuild=true --stacktrace)
 
 songs_on_device() {
   adb shell content query --uri content://media/external/audio/media --projection _id | grep -c '^Row:' || true
+}
+
+# The JVM benchmarks of another commit, built in a worktree beside this one, so before and after
+# are timed on the same machine minutes apart: CI runners differ by tens of percent between runs.
+baseline_jvm() {
+  local ref=$1 src=build/ultra-baseline-src
+  git rev-parse --verify -q "$ref^{commit}" >/dev/null || ref="origin/$ref"
+  git worktree remove --force "$src" 2>/dev/null || rm -rf "$src"
+  git worktree prune
+  git worktree add --detach "$src" "$ref"
+  (cd "$src" && rm -rf app/build/reports/*-benchmark && "${gradle[@]}" :app:testGithubDebugUnitTest --tests '*BenchmarkTest')
+  python3 "$src/scripts/ultra/bench_report.py" --out "$out/baseline-jvm" >/dev/null
+  echo "Measured the JVM benchmarks of $ref ($(git rev-parse --short "$ref")) as the before column."
 }
 
 # Pushes the made-up library and waits until the media store lists every song.
@@ -62,6 +77,7 @@ fill_fake_music() {
 for part in "${parts[@]}"; do
   case "$part" in
     jvm)
+      [ -z "${BENCH_BASELINE_REF:-}" ] || baseline_jvm "$BENCH_BASELINE_REF"
       rm -rf app/build/reports/*-benchmark
       "${gradle[@]}" :app:testGithubDebugUnitTest --tests '*BenchmarkTest'
       ;;
@@ -87,4 +103,16 @@ for part in "${parts[@]}"; do
   esac
 done
 
-python3 scripts/ultra/bench_report.py --out "$out" ${BENCH_BASELINE:+--baseline "$BENCH_BASELINE"}
+baseline=${BENCH_BASELINE:-}
+if [ -f "$out/baseline-jvm/results.json" ]; then
+  # Same-machine JVM numbers replace a committed file's, which came from another runner.
+  python3 - "$out/baseline-jvm/results.json" "$baseline" "$out/baseline.json" <<'PY'
+import json, os, sys
+same, committed, merged = sys.argv[1:]
+values = json.load(open(committed)) if committed and os.path.exists(committed) else {}
+values.update(json.load(open(same)))
+json.dump(values, open(merged, "w"), indent=1, sort_keys=True)
+PY
+  baseline="$out/baseline.json"
+fi
+python3 scripts/ultra/bench_report.py --out "$out" ${baseline:+--baseline "$baseline"}
