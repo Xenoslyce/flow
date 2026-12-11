@@ -371,6 +371,16 @@ internal data class ScoringParams(
     val preparedShorts by lazy { NeuroVectorMath.PreparedVector(brain.shortsVector) }
     val preparedContext by lazy { NeuroVectorMath.PreparedVector(timeContextVector) }
 
+    /**
+     * brain.globalVector.topics by topic with its domain tag stripped, the first entry winning, built once
+     * per rank() so the probation check reads one map instead of scanning the taste profile per candidate.
+     */
+    val globalTopicsByBase: Map<String, Double> by lazy {
+        val byBase = HashMap<String, Double>(brain.globalVector.topics.size * 2)
+        brain.globalVector.topics.forEach { (key, score) -> byBase.putIfAbsent(NeuroScoring.stripDomainTag(key), score) }
+        byBase
+    }
+
     /** brain.topicAffinities as topic → (other topic → weight), built once per rank(). */
     val affinityNeighbours: Map<String, Map<String, Double>> by lazy {
         val neighbours = HashMap<String, HashMap<String, Double>>()

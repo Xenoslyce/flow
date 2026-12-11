@@ -14,6 +14,7 @@ import org.tartarus.snowball.ext.italianStemmer
 import org.tartarus.snowball.ext.portugueseStemmer
 import org.tartarus.snowball.ext.russianStemmer
 import org.tartarus.snowball.ext.spanishStemmer
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Stage 8 of [NeuroKeySpec] 2: a word's key is its Snowball stem, so "croquetas" and "croqueta" or
@@ -89,10 +90,27 @@ internal object NeuroStemmer {
     // Snowball stemmers keep state between calls, so each thread has its own.
     private val stemmers = ThreadLocal.withInitial { HashMap<String, SnowballStemmer>() }
 
+    // A word's key under one profile never changes, and every rank tokenizes the same titles again, so
+    // the answers are kept: stemming twice per word was most of a rank's tokenizing. Cleared when full.
+    private val memo = ConcurrentHashMap<String, ConcurrentHashMap<String, String>>()
+    private const val MEMO_LIMIT = 8_192
+
     fun isUnstemmed(word: String): Boolean = word in unstemmed
 
     /** [word], already folded and lemmatized, as a key spec 2 key under [profile]. */
     fun key(
+        word: String,
+        profile: String,
+    ): String {
+        val known = memo.getOrPut(profile) { ConcurrentHashMap() }
+        known[word]?.let { return it }
+        val key = stemmed(word, profile)
+        if (known.size >= MEMO_LIMIT) known.clear()
+        known[word] = key
+        return key
+    }
+
+    private fun stemmed(
         word: String,
         profile: String,
     ): String {
