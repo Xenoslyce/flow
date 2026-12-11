@@ -14,6 +14,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.data.contentfilter.aislist.AiVerdict
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.ui.components.music.sheet.LocalMusicMenus
 import io.github.aedev.flow.ui.components.shared.quickactions.sharedQuickActionsViewModel
 
 /** The artist page for [channelId] through its loading and error states, as every shell opens it. */
@@ -29,10 +30,16 @@ internal fun ArtistRoute(
     onStartRadio: (MusicTrack) -> Unit,
     musicViewModel: MusicViewModel = sharedMusicViewModel(),
     downloads: ArtistDownloadsViewModel = hiltViewModel(),
+    // Fork: the artist's device albums open these; null plays a device album in place.
+    onOpenDeviceAlbum: ((String) -> Unit)? = null,
+    onOpenDeviceArtist: ((String) -> Unit)? = null,
+    otherSources: ArtistSourcesViewModel = hiltViewModel(),
 ) {
     val uiState by musicViewModel.uiState.collectAsStateWithLifecycle()
     val aiMatcher by musicViewModel.aiMatcher.collectAsStateWithLifecycle()
     val downloadProgress by downloads.progress.collectAsStateWithLifecycle()
+    val sources by otherSources.sources.collectAsStateWithLifecycle()
+    val musicMenus = LocalMusicMenus.current
     val quickActions = sharedQuickActionsViewModel()
     val context = LocalContext.current
     LaunchedEffect(downloads) {
@@ -54,6 +61,7 @@ internal fun ArtistRoute(
         )
     } else {
         uiState.artistDetails?.let { details ->
+            LaunchedEffect(details.name) { otherSources.show(details.name) }
             val aiNotice =
                 remember(aiMatcher, details.channelId) {
                     val verdict = aiMatcher.artistVerdict(details.channelId)
@@ -82,6 +90,16 @@ internal fun ArtistRoute(
                 topSongsProgress = downloadProgress[details.channelId],
                 onDownloadTopSongs = {
                     downloads.downloadTopSongs(details.channelId, details.topTracks, uiState.downloadedTrackIds)
+                },
+                otherSources = {
+                    artistOtherSources(
+                        sources = sources,
+                        onOpenDeviceAlbum = onOpenDeviceAlbum,
+                        onOpenDeviceArtist = onOpenDeviceArtist,
+                        onWebShown = otherSources::loadWeb,
+                        onTrackClick = onTrackClick,
+                        onTrackMenu = musicMenus::openSong,
+                    )
                 },
             )
         }

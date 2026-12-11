@@ -6215,4 +6215,14 @@
     <string name="music_home_soundcloud_subtitle">What\'s climbing on SoundCloud right now</string>
     <string name="music_home_bandcamp">Bandcamp: Best selling</string>
     <string name="music_home_bandcamp_subtitle">Each best seller\'s featured track</string>
+    <string name="artist_on_device">On your phone</string>
+    <string name="artist_on_device_subtitle">Albums in your files, released or not</string>
+    <string name="artist_device_songs">Songs on your phone</string>
+    <string name="artist_device_songs_subtitle">Features and loose tracks in your files</string>
+    <string name="artist_on_soundcloud">On SoundCloud</string>
+    <string name="artist_on_soundcloud_subtitle">Uploads that credit them</string>
+    <string name="artist_on_bandcamp">On Bandcamp</string>
+    <string name="artist_on_bandcamp_subtitle">Tracks that credit them</string>
+    <string name="local_open_on_youtube_music">Open on YouTube Music</string>
+    <string name="local_album_more_by">More by %1$s</string>
 </resources>

@@ -1,0 +1,127 @@
+package io.github.aedev.flow.ui.screens.music
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import io.github.aedev.flow.R
+import io.github.aedev.flow.data.localmedia.LocalAlbum
+import io.github.aedev.flow.data.localmedia.LocalSong
+import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.ui.components.music.header.MusicSectionAction
+import io.github.aedev.flow.ui.components.music.item.MusicCollectionCard
+import io.github.aedev.flow.ui.components.music.section.MusicShelf
+import io.github.aedev.flow.ui.components.music.section.MusicShelfContentType
+import io.github.aedev.flow.ui.components.music.section.MusicTrackCardShelf
+
+/**
+ * The artist's albums on this device, released or not, beside the ones a streaming page lists.
+ * A card opens the device album when [onOpenAlbum] is given, and plays it otherwise. See all opens
+ * the device artist when [onOpenArtist] is given.
+ */
+internal fun LazyListScope.deviceAlbumShelf(
+    device: DeviceArtist,
+    onOpenAlbum: ((String) -> Unit)?,
+    onOpenArtist: ((String) -> Unit)?,
+    onTrackClick: (MusicTrack, List<MusicTrack>) -> Unit,
+) {
+    if (device.albums.isEmpty()) return
+    item(key = "device_albums", contentType = MusicShelfContentType.Collections) {
+        MusicShelf(
+            title = stringResource(R.string.artist_on_device),
+            subtitle = stringResource(R.string.artist_on_device_subtitle),
+            items = device.albums,
+            key = { "device_album:${it.key}" },
+            action = device.key?.let { key -> onOpenArtist?.let { open -> MusicSectionAction.SeeAll { open(key) } } },
+        ) { album ->
+            MusicCollectionCard(
+                title = album.title,
+                subtitle = album.cardSubtitle(),
+                thumbnailUrl = album.artworkUri,
+                onClick = {
+                    if (onOpenAlbum != null) {
+                        onOpenAlbum(album.key)
+                    } else {
+                        val tracks = album.songs.map(LocalSong::track)
+                        tracks.firstOrNull()?.let { onTrackClick(it, tracks) }
+                    }
+                },
+            )
+        }
+    }
+}
+
+/** The artist's device songs outside the albums above: features on other albums, and loose tracks. */
+internal fun LazyListScope.deviceSongShelf(
+    device: DeviceArtist,
+    onTrackClick: (MusicTrack, List<MusicTrack>) -> Unit,
+    onTrackMenu: (MusicTrack) -> Unit,
+) {
+    if (device.songs.isEmpty()) return
+    item(key = "device_songs", contentType = MusicShelfContentType.TrackCards) {
+        MusicTrackCardShelf(
+            title = stringResource(R.string.artist_device_songs),
+            subtitle = stringResource(R.string.artist_device_songs_subtitle),
+            tracks = device.songs,
+            keyNamespace = "device_songs",
+            onTrackClick = { onTrackClick(it, device.songs) },
+            onTrackMenu = onTrackMenu,
+        )
+    }
+}
+
+/**
+ * The artist's SoundCloud uploads and Bandcamp tracks. Both sites are read the first time this
+ * part of the page scrolls into view, so a visit that never gets this far reads neither; a site
+ * with nothing credited to the artist shows no shelf.
+ */
+internal fun LazyListScope.artistWebShelves(
+    sources: ArtistSources,
+    onShown: () -> Unit,
+    onTrackClick: (MusicTrack, List<MusicTrack>) -> Unit,
+    onTrackMenu: (MusicTrack) -> Unit,
+) {
+    item(key = "artist_web", contentType = MusicShelfContentType.Discovery) {
+        LaunchedEffect(Unit) { onShown() }
+        Column {
+            MusicTrackCardShelf(
+                title = stringResource(R.string.artist_on_soundcloud),
+                subtitle = stringResource(R.string.artist_on_soundcloud_subtitle),
+                tracks = sources.soundCloud,
+                keyNamespace = "artist_soundcloud",
+                onTrackClick = { onTrackClick(it, sources.soundCloud) },
+                onTrackMenu = onTrackMenu,
+            )
+            MusicTrackCardShelf(
+                title = stringResource(R.string.artist_on_bandcamp),
+                subtitle = stringResource(R.string.artist_on_bandcamp_subtitle),
+                tracks = sources.bandcamp,
+                keyNamespace = "artist_bandcamp",
+                onTrackClick = { onTrackClick(it, sources.bandcamp) },
+                onTrackMenu = onTrackMenu,
+            )
+        }
+    }
+}
+
+/** Every source beside YouTube on a YouTube Music artist page: the device first, then the web. */
+internal fun LazyListScope.artistOtherSources(
+    sources: ArtistSources,
+    onOpenDeviceAlbum: ((String) -> Unit)?,
+    onOpenDeviceArtist: ((String) -> Unit)?,
+    onWebShown: () -> Unit,
+    onTrackClick: (MusicTrack, List<MusicTrack>) -> Unit,
+    onTrackMenu: (MusicTrack) -> Unit,
+) {
+    deviceAlbumShelf(sources.device, onOpenDeviceAlbum, onOpenDeviceArtist, onTrackClick)
+    deviceSongShelf(sources.device, onTrackClick, onTrackMenu)
+    artistWebShelves(sources, onWebShown, onTrackClick, onTrackMenu)
+}
+
+@Composable
+private fun LocalAlbum.cardSubtitle(): String {
+    val songs = pluralStringResource(R.plurals.songs_count_template, songCount, songCount)
+    return listOfNotNull(year?.toString(), songs).joinToString(stringResource(R.string.list_separator_dot))
+}
