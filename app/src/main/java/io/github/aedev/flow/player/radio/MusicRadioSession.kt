@@ -317,7 +317,7 @@ internal class MusicRadioSession(
                     manager.setRadioStationActive(true)
                     if (picks.isNotEmpty()) {
                         manager.updateAutomixItems(picks.map { it.track })
-                        manager.addRadioReasons(picks.associate { it.track.videoId to it.why })
+                        manager.addRadioReasons(brain.radioReasons(picks, current))
                         remember(picks.map { it.track })
                         withContext(Dispatchers.Main) {
                             applyTunedPool()
@@ -567,7 +567,7 @@ internal class MusicRadioSession(
         if (picks.isEmpty()) return
         val tracks = picks.map { it.track }
         if (replace) manager.updateAutomixItems(tracks, artistCap) else manager.appendAutomixItems(tracks, artistCap)
-        manager.addRadioReasons(picks.associate { it.track.videoId to it.why })
+        manager.addRadioReasons(brain.radioReasons(picks, manager.currentTrack.value))
         // The queue may already be short, or ended, by the time the songs arrive.
         withContext(Dispatchers.Main) { maybeExtend() }
     }

@@ -6230,4 +6230,13 @@
     <string name="source_followers_template">%1$s followers</string>
     <string name="source_uploads">Uploads</string>
     <string name="source_kind_single">Single</string>
+    <string name="radio_note_shared_guest">%1$s is on both songs</string>
+    <string name="radio_note_back_again">A favourite you haven\'t played lately</string>
+    <plurals name="radio_note_on_repeat">
+        <item quantity="one">You\'ve played it once</item>
+        <item quantity="other">You\'ve played it %1$d times</item>
+    </plurals>
+    <string name="radio_note_new_from_liked">New to you, by an artist you like</string>
+    <string name="radio_note_new_to_you">New to you</string>
+    <string name="radio_note_new_artist">New artist for you</string>
 </resources>

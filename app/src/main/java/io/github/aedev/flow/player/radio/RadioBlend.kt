@@ -75,6 +75,9 @@ data class RadioWhy(
     val about: String = "",
     val playedFrom: RadioLane? = null,
     val fromDownload: Boolean = false,
+    /** What Flow knows of the song beside the reason ([RadioNotes]), with [noteAbout] its detail. */
+    val note: RadioNote? = null,
+    val noteAbout: String = "",
 )
 
 /** A radio song, why it plays, and [tags]: its genre and tags where the source gave them, for tune chips. */
