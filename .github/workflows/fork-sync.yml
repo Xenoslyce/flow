@@ -50,6 +50,10 @@ on:
         description: A commit or branch whose benchmarks run first on the same runner (the JVM ones, and the macrobenchmarks on the same emulator), as the before column (such as ultra-baseline).
         type: string
         default: ""
+      bench_classes:
+        description: The macrobenchmark classes to run on the emulator, comma-separated, in place of the usual four (such as io.github.aedev.flow.benchmark.StartupBenchmark), so a same-emulator before and after fits in the job's time.
+        type: string
+        default: ""
       apk:
         description: Build the APK too. Off compiles and runs the unit tests only, for checking a branch nobody will install.
         type: boolean
@@ -308,7 +312,8 @@ jobs:
     needs: prepare
     if: inputs.bench
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    # A same-emulator before and after builds and measures two apps, which ran past 90 minutes.
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
@@ -385,7 +390,7 @@ jobs:
           BENCH_BASELINE_REF: ${{ inputs.bench_baseline_ref }}
           # Startup and memory only: on a software-rendered emulator, frame times measure the
           # renderer, so scrolling and navigation are measured on a real phone.
-          BENCH_CLASSES: io.github.aedev.flow.benchmark.StartupBenchmark,io.github.aedev.flow.benchmark.UltraMemoryBenchmark,io.github.aedev.flow.benchmark.UltraPlaybackBenchmark,io.github.aedev.flow.benchmark.UltraStartupBenchmark
+          BENCH_CLASSES: ${{ inputs.bench_classes || 'io.github.aedev.flow.benchmark.StartupBenchmark,io.github.aedev.flow.benchmark.UltraMemoryBenchmark,io.github.aedev.flow.benchmark.UltraPlaybackBenchmark,io.github.aedev.flow.benchmark.UltraStartupBenchmark' }}
           # Tap to audio and the library scan read a made-up library of silent songs.
           BENCH_FAKE_MUSIC: '1000'
           BENCH_SUPPRESS: EMULATOR
