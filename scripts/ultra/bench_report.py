@@ -47,6 +47,12 @@ QUALITY = {
     ("neuro-benchmark/learning", "REJECTION", "phonk after 4 not-interested"): "lower",
     ("neuro-benchmark/learning", "REJECTION", "profileShare (top 20)"): "higher",
     ("neuro-benchmark/learning", "THIN TIME BUCKET", "profileShare"): "higher",
+    ("ultra-benchmark/rare-word", "HISTORY", "tournamentShare"): "lower",
+    ("ultra-benchmark/rare-word", "HISTORY", "minecraftShare"): "higher",
+    ("ultra-benchmark/rare-word", "ACCIDENTAL TAPS", "taps"): "lower",
+    ("ultra-benchmark/rare-word", "ACCIDENTAL TAPS", "tournamentShare"): "lower",
+    ("ultra-benchmark/rare-word", "ACCIDENTAL TAPS", "minecraftShare"): "higher",
+    ("ultra-benchmark/rare-word", "MEANT", "chessShare after"): "higher",
     ("music-benchmark/report", "", "quick_picks hitRate@10"): "higher",
     ("music-benchmark/report", "", "blocked leaks"): "lower",
 }
