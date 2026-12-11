@@ -21,7 +21,7 @@ gh workflow run fork-sync.yml -R Xenoslyce/flow -f branch=ultra -f upstream=fals
 
 | Part | What | How |
 |---|---|---|
-| `jvm` | Engine and data paths: recommendation rank and text cost, Home seed drift, shorts feed, Replay ledger, queue save, and the music and Neuro quality floors | The `*BenchmarkTest` unit tests, JVM wall time on a desktop CPU. They compare code with code, not a phone. Quality reports are shown, never counted as speed. |
+| `jvm` | Engine and data paths: recommendation rank and text cost, Home seed drift, shorts feed, Replay ledger, queue save, the device library (build, fold for search, search over 10,000 songs), the radio's own work per batch, and the music and Neuro quality floors | The `*BenchmarkTest` unit tests, JVM wall time on a desktop CPU. They compare code with code, not a phone. Quality reports are shown, never counted as speed. |
 | `apk` | Download size, and what takes the room: dex, native libraries, resources, assets | `:app:assembleGithubNightly`, read from the APK itself |
 | `device` | Cold, warm and hot startup (first frame and Home drawn), the engine's own start, memory from a cold start to Home sitting idle (peak and settled: heap, anonymous and file RSS), and on a real phone the scroll and navigation frame times | The `:benchmark` macrobenchmarks (`StartupBenchmark`, `UltraMemoryBenchmark`, `FeedScrollBenchmark`, `NavigationBenchmark`, `HomeRefreshBenchmark`) |
 
@@ -38,7 +38,7 @@ gh workflow run fork-sync.yml -R Xenoslyce/flow -f branch=ultra -f upstream=fals
 
 ## Still to add before the baseline is complete
 
-Tap to audio (local file and YouTube Music), library scan, local search and the radio's batch
-building need trace sections in the app and journeys of their own. Each is added in its own
-commit before any optimization touches that path, so its baseline is measured on code nobody
-has optimized yet.
+Tap to audio (local file and YouTube Music) and the library scan on a phone need trace sections
+in the app and journeys of their own; until then the JVM numbers above cover the library's and
+the radio's own work. Each is added in its own commit before any optimization touches that
+path, so its baseline is measured on code nobody has optimized yet.

@@ -13,7 +13,8 @@ upstream files touched, the upstream PR and its status, and how to re-apply or d
 - `scripts/ultra/bench.sh`, `scripts/ultra/bench_report.py`: the one-command benchmarks.
 - The `bench` job and inputs in `.github/workflows/fork-sync.yml`: run them on fork CI. A new
   workflow file can't be started from a branch other than the default one, so it lives there.
-- `benchmark/src/main/java/io/github/aedev/flow/benchmark/UltraMemoryBenchmark.kt`.
+- `benchmark/src/main/java/io/github/aedev/flow/benchmark/UltraMemoryBenchmark.kt`, and the
+  `Ultra*BenchmarkTest` JVM benchmarks under `app/src/test`.
 
 ## Entries
 
