@@ -19,6 +19,8 @@ internal object BandcampJson {
     private val TRALBUM = Regex("""data-tralbum="([^"]*)"""")
     private val BAND = Regex("""data-band="([^"]*)"""")
     private val RECOMMENDATIONS = Regex("""recommended-album|recommendations[-_]container|id="recommendations""", RegexOption.IGNORE_CASE)
+    private val SUBDOMAIN = Regex("""[a-z0-9][a-z0-9-]*""")
+    private val SLUG = Regex("""[A-Za-z0-9][A-Za-z0-9_-]*""")
     private val RELEASE_LINK = Regex("""href="(https://[a-z0-9-]+\.bandcamp\.com/(?:album|track)/[^"?#]+)""")
 
     /** The track rows of a search answer. */
@@ -142,6 +144,30 @@ internal object BandcampJson {
             .distinct()
             .toList()
     }
+
+    /**
+     * The release pages Bandcamp's discover list names, in its order: each row's `url_hints` give
+     * the artist's subdomain, the release's slug and whether it is an album or a track, as Camper
+     * reads them. Rows on a custom domain or without hints are skipped.
+     */
+    fun discoverLinks(body: String): List<String> {
+        val items = (parse(body) as? JsonObject)?.get("items") as? JsonArray ?: return emptyList()
+        return items
+            .mapNotNull { row ->
+                val hints = (row as? JsonObject)?.obj("url_hints") ?: return@mapNotNull null
+                val subdomain = hints.string("subdomain")?.takeIf { SUBDOMAIN.matches(it) } ?: return@mapNotNull null
+                val slug = hints.string("slug")?.takeIf { SLUG.matches(it) } ?: return@mapNotNull null
+                val kind = if (hints.string("item_type") == "t") "track" else "album"
+                "https://$subdomain.bandcamp.com/$kind/$slug"
+            }.distinct()
+    }
+
+    /** Bandcamp's discover list address; [sort] is "top" (best selling), "new" or "rec" (staff picks). */
+    fun discoverUrl(
+        sort: String,
+        genre: String = "all",
+        page: Int = 0,
+    ): String = "https://bandcamp.com/api/discover/2/get?g=$genre&s=$sort&p=$page&f=all&w=0"
 
     /**
      * The track a release page offers first: a track page's own song, or an album's featured

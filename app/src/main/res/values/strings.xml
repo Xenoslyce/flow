@@ -6210,4 +6210,9 @@
     <string name="radio_why_title_echo">%1$s: its name also says \"%2$s\"</string>
     <string name="radio_why_cover_colour">%1$s: a cover in the colours of %2$s</string>
     <string name="radio_why_this_hour">%1$s: what you play around this time</string>
+    <string name="music_home_device_subtitle">Newest on your phone</string>
+    <string name="music_home_soundcloud">SoundCloud: New &amp; hot</string>
+    <string name="music_home_soundcloud_subtitle">What\'s climbing on SoundCloud right now</string>
+    <string name="music_home_bandcamp">Bandcamp: Best selling</string>
+    <string name="music_home_bandcamp_subtitle">Each best seller\'s featured track</string>
 </resources>

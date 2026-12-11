@@ -143,6 +143,27 @@ class SoundCloudClient
                 SoundCloudJson.songs(http.fetch(url.toString()))
             }
 
+        /**
+         * SoundCloud's own charts, all genres: [kind] "trending" is the site's New & hot list and
+         * "top" its Top 50. The endpoint and its row shape are the ones NewPipe's charts page reads.
+         */
+        suspend fun charts(
+            kind: String = CHART_TRENDING,
+            limit: Int = CHART_LIMIT,
+        ): List<SourceSong> =
+            withClientId { id ->
+                val url =
+                    "$API/charts"
+                        .toHttpUrl()
+                        .newBuilder()
+                        .addQueryParameter("genre", CHART_ALL_GENRES)
+                        .addQueryParameter("kind", kind)
+                        .addQueryParameter("limit", limit.toString())
+                        .addQueryParameter("client_id", id)
+                        .build()
+                SoundCloudJson.chartSongs(http.fetch(url.toString()))
+            }
+
         /** Where [trackId] streams from right now: SoundCloud signs each address for a short while. */
         suspend fun stream(trackId: Long): SourceStream =
             withClientId { id ->
@@ -189,13 +210,17 @@ class SoundCloudClient
             }
         }
 
-        private companion object {
-            const val SITE = "https://soundcloud.com/"
-            const val PHONE_SITE = "https://m.soundcloud.com/"
-            const val API = "https://api-v2.soundcloud.com"
-            const val SEARCH_LIMIT = 30
-            const val RELATED_LIMIT = 20
-            const val MAX_SCRIPTS = 8
+        companion object {
+            const val CHART_TRENDING = "trending"
+            const val CHART_TOP = "top"
+            private const val CHART_ALL_GENRES = "soundcloud:genres:all-music"
+            private const val CHART_LIMIT = 30
+            private const val SITE = "https://soundcloud.com/"
+            private const val PHONE_SITE = "https://m.soundcloud.com/"
+            private const val API = "https://api-v2.soundcloud.com"
+            private const val SEARCH_LIMIT = 30
+            private const val RELATED_LIMIT = 20
+            private const val MAX_SCRIPTS = 8
         }
     }
 
@@ -250,16 +275,32 @@ class BandcampClient
             limit: Int = RECOMMENDED_LIMIT,
         ): List<SourceSong> =
             withContext(Dispatchers.IO) {
-                val links = BandcampJson.recommendedLinks(http.fetch(pageUrl), pageUrl).take(limit)
-                val songs =
-                    coroutineScope {
-                        links
-                            .map { link -> async { runCatching { BandcampJson.featuredSong(http.fetch(link), link) }.getOrNull() } }
-                            .awaitAll()
-                            .filterNotNull()
-                    }
-                remember(songs)
+                featuredSongs(BandcampJson.recommendedLinks(http.fetch(pageUrl), pageUrl).take(limit))
             }
+
+        /**
+         * Bandcamp's discover list, as songs: each release's featured track, read from its page.
+         * [sort] is "top" for best selling, "new" for new arrivals, "rec" for staff picks.
+         */
+        suspend fun discover(
+            sort: String = DISCOVER_TOP,
+            limit: Int = DISCOVER_LIMIT,
+        ): List<SourceSong> =
+            withContext(Dispatchers.IO) {
+                featuredSongs(BandcampJson.discoverLinks(http.fetch(BandcampJson.discoverUrl(sort))).take(limit))
+            }
+
+        /** Each release page's featured song, read side by side; pages that let nothing play are left out. */
+        private suspend fun featuredSongs(links: List<String>): List<SourceSong> {
+            val songs =
+                coroutineScope {
+                    links
+                        .map { link -> async { runCatching { BandcampJson.featuredSong(http.fetch(link), link) }.getOrNull() } }
+                        .awaitAll()
+                        .filterNotNull()
+                }
+            return remember(songs)
+        }
 
         suspend fun stream(
             bandId: Long,
@@ -323,12 +364,15 @@ class BandcampClient
             return songs
         }
 
-        private companion object {
-            const val SEARCH = "https://bandcamp.com/api/bcsearch_public_api/1/autocomplete_elastic"
-            const val RECOMMENDED_LIMIT = 6
-            const val DETAILED_ROWS = 10
+        companion object {
+            const val DISCOVER_TOP = "top"
+            const val DISCOVER_NEW = "new"
+            private const val DISCOVER_LIMIT = 12
+            private const val SEARCH = "https://bandcamp.com/api/bcsearch_public_api/1/autocomplete_elastic"
+            private const val RECOMMENDED_LIMIT = 6
+            private const val DETAILED_ROWS = 10
 
             /** Less than the minutes a details stream address stays signed for. */
-            const val STREAM_FRESH_MS = 10 * 60_000L
+            private const val STREAM_FRESH_MS = 10 * 60_000L
         }
     }

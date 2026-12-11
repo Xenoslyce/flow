@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.music.model.MusicTrack
@@ -63,9 +64,19 @@ internal fun MusicSearchBody(
     onMoodsSeeAll: () -> Unit,
     dismissSearchInput: () -> Unit,
     onSuggestionPicked: () -> Unit,
+    sourcesViewModel: MusicSourcesSearchViewModel = hiltViewModel(),
 ) {
     val query by viewModel.query.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val sources by sourcesViewModel.results.collectAsStateWithLifecycle()
+    // Fork: each submitted search also asks the device, SoundCloud and Bandcamp; leaving the results clears them.
+    LaunchedEffect(uiState.isSearching, uiState.isLoading) {
+        if (!uiState.isSearching) {
+            sourcesViewModel.search("")
+        } else if (uiState.isLoading) {
+            sourcesViewModel.search(query)
+        }
+    }
     val history by viewModel.matchingHistory.collectAsStateWithLifecycle()
     var showAllHistory by rememberSaveable { mutableStateOf(false) }
     val moods by viewModel.moods.collectAsStateWithLifecycle()
@@ -105,6 +116,15 @@ internal fun MusicSearchBody(
                 onPlaylistClick(item.id)
             }
         }
+    }
+
+    fun playSourceSong(
+        track: MusicTrack,
+        queue: List<MusicTrack>,
+        source: String?,
+    ) {
+        dismissSearchInput()
+        onTrackClick(track, queue, source)
     }
 
     fun playArtistTracks(
@@ -193,9 +213,10 @@ internal fun MusicSearchBody(
             }
 
         val error = uiState.error
+        val sourcesShown = uiState.activeFilter == null && sources.shows
         if (uiState.isLoading) {
             FlowLoadingIndicator()
-        } else if (!hasResults && error != null) {
+        } else if (!hasResults && !sourcesShown && error != null) {
             FlowErrorState(
                 error = error,
                 onRetry = {
@@ -203,7 +224,7 @@ internal fun MusicSearchBody(
                     if (filter == null) viewModel.performSearch(query) else viewModel.applyFilter(filter)
                 },
             )
-        } else if (!hasResults) {
+        } else if (!hasResults && !sourcesShown) {
             FlowEmptyState(
                 title = stringResource(R.string.music_search_no_results, query),
                 icon = Icons.Rounded.SearchOff,
@@ -213,7 +234,12 @@ internal fun MusicSearchBody(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = flowBottomContentPadding()),
             ) {
-                if (uiState.activeFilter == null && summaries != null) {
+                if (uiState.activeFilter == null) {
+                    sourcesLeadResults(sources, ::playSourceSong, musicMenus::openSong)
+                }
+                if (uiState.activeFilter == null && (summaries == null || !hasResults)) {
+                    sourcesWebResults(sources, ::playSourceSong, musicMenus::openSong)
+                } else if (uiState.activeFilter == null && summaries != null) {
                     summaries.forEachIndexed { index, summary ->
                         item(key = "summary_header_$index") {
                             MusicSectionHeader(title = searchSummaryTitle(summary))
@@ -255,6 +281,7 @@ internal fun MusicSearchBody(
                                 isDownloaded = isDownloaded(item),
                             )
                         }
+                        if (index == 0) sourcesWebResults(sources, ::playSourceSong, musicMenus::openSong)
                     }
                 } else {
                     items(uiState.filteredResults, key = { it.stableLazyKey("filtered") }) { item ->

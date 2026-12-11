@@ -77,10 +77,8 @@ fun EnhancedMusicScreen(
     onReplayClick: () -> Unit = {},
     onPodcastsClick: () -> Unit = {},
     onAlbumClick: (String) -> Unit = {},
-    /** Opens a device album at its own page; null keeps the row without an album link. */
-    onOpenDeviceAlbum: ((String) -> Unit)? = null,
-    /** Opens a device artist at its own page; null keeps the row without an artist link. */
-    onOpenDeviceArtist: ((String) -> Unit)? = null,
+    /** Opens the whole device music library; null leaves the device shelf without a See all. */
+    onOpenDeviceMusic: (() -> Unit)? = null,
     onMoodsClick: (MoodAndGenres.Item?) -> Unit = {},
     onPlaylistClick: (String) -> Unit = {},
     onAllPlaylistsClick: () -> Unit = {},
@@ -88,13 +86,23 @@ fun EnhancedMusicScreen(
     showRecognize: Boolean = true,
     viewModel: MusicViewModel = sharedMusicViewModel(),
     libraryViewModel: MusicHomeLibraryViewModel = hiltViewModel(),
-    sourceViewModel: MusicSourceViewModel = hiltViewModel(),
+    shelvesViewModel: MusicSourceShelvesViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val musicSource by sourceViewModel.source.collectAsStateWithLifecycle()
-    val onDevice by sourceViewModel.onDevice.collectAsStateWithLifecycle()
-    val deviceQuery by sourceViewModel.query.collectAsStateWithLifecycle()
-    val deviceSearch by sourceViewModel.searchState.collectAsStateWithLifecycle()
+    val deviceSongs by shelvesViewModel.deviceSongs.collectAsStateWithLifecycle()
+    val soundCloudCharts by shelvesViewModel.soundCloudCharts.collectAsStateWithLifecycle()
+    val bandcampTop by shelvesViewModel.bandcampTop.collectAsStateWithLifecycle()
+    val sourceShelves =
+        remember(deviceSongs, soundCloudCharts, bandcampTop, onOpenDeviceMusic) {
+            MusicSourceShelfState(
+                device = deviceSongs,
+                soundCloud = soundCloudCharts,
+                bandcamp = bandcampTop,
+                onOpenDevice = onOpenDeviceMusic,
+                onSoundCloudShown = shelvesViewModel::loadSoundCloud,
+                onBandcampShown = shelvesViewModel::loadBandcamp,
+            )
+        }
     val context = LocalContext.current
     val topBarHideOnScroll by remember(context) { PlayerPreferences(context) }
         .topBarHideOnScroll
@@ -237,112 +245,94 @@ fun EnhancedMusicScreen(
                 )
             },
         ) { topPadding ->
-            if (musicSource == MusicSource.WEB) {
-                WebMusicSource(
-                    onSelectSource = sourceViewModel::selectSource,
-                    onTrackPlay = onSongClick,
-                    onLongPressTrack = musicMenus::openSong,
-                    topPadding = topPadding,
-                )
-            } else if (musicSource == MusicSource.ON_DEVICE) {
-                OnDeviceMusicPane(
-                    source = musicSource,
-                    onSelectSource = sourceViewModel::selectSource,
-                    music = onDevice,
-                    query = deviceQuery,
-                    onQueryChange = sourceViewModel::setQuery,
-                    search = deviceSearch,
-                    onTrackPlay = onSongClick,
-                    onLongPressTrack = musicMenus::openSong,
-                    topPadding = topPadding,
-                    onOpenAlbum = { album -> onOpenDeviceAlbum?.invoke(album) },
-                    onOpenArtist = { artist -> onOpenDeviceArtist?.invoke(artist) },
-                )
-            } else {
-                val isInitialLoading = uiState.isLoading && uiState.trendingSongs.isEmpty() && uiState.dynamicSections.isEmpty()
+            val isInitialLoading = uiState.isLoading && uiState.trendingSongs.isEmpty() && uiState.dynamicSections.isEmpty()
 
-                when {
-                    isInitialLoading -> {
-                        MusicScreenShimmerLoading(Modifier.padding(top = topPadding))
+            when {
+                isInitialLoading -> {
+                    MusicScreenShimmerLoading(Modifier.padding(top = topPadding))
+                }
+
+                uiState.error != null && uiState.trendingSongs.isEmpty() -> {
+                    // Fork: with YouTube down, the device's and the web sources' shelves still show under its error.
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = topPadding, bottom = flowBottomContentPadding(FeedBottomClearance)),
+                    ) {
+                        item(key = "youtube_error") {
+                            FlowErrorState(
+                                error = uiState.error ?: stringResource(R.string.error_occurred),
+                                onRetry = { viewModel.retry() },
+                            )
+                        }
+                        deviceShelf(sourceShelves, uiState.downloadedTrackIds, onSongClick, musicMenus::openSong)
+                        webSourceShelves(sourceShelves, onSongClick, musicMenus::openSong)
                     }
+                }
 
-                    uiState.error != null && uiState.trendingSongs.isEmpty() -> {
-                        FlowErrorState(
-                            error = uiState.error ?: stringResource(R.string.error_occurred),
-                            onRetry = { viewModel.retry() },
-                            modifier = Modifier.padding(top = topPadding),
-                        )
-                    }
+                else -> {
+                    val popularArtists =
+                        remember(uiState.trendingSongs, uiState.newReleases) {
+                            (uiState.trendingSongs + uiState.newReleases)
+                                .distinctBy { it.artist }
+                                .take(10)
+                        }
 
-                    else -> {
-                        val popularArtists =
-                            remember(uiState.trendingSongs, uiState.newReleases) {
-                                (uiState.trendingSongs + uiState.newReleases)
-                                    .distinctBy { it.artist }
-                                    .take(10)
-                            }
+                    // Raw concatenation is only the placeholder until the VM's
+                    // brain-ranked speed dial lands.
+                    val fallbackSpeedDial =
+                        remember(uiState.history, uiState.forYouTracks, uiState.listenAgain) {
+                            (uiState.history + uiState.forYouTracks + uiState.listenAgain)
+                                .audioMusicOnly()
+                                .take(26)
+                        }
+                    val speedDialTracks = uiState.speedDialTracks.ifEmpty { fallbackSpeedDial }
+                    val quickPickTracks =
+                        remember(uiState.forYouTracks) {
+                            uiState.forYouTracks.audioMusicOnly().take(20)
+                        }
+                    val pullState = rememberPullToRefreshState()
 
-                        // Raw concatenation is only the placeholder until the VM's
-                        // brain-ranked speed dial lands.
-                        val fallbackSpeedDial =
-                            remember(uiState.history, uiState.forYouTracks, uiState.listenAgain) {
-                                (uiState.history + uiState.forYouTracks + uiState.listenAgain)
-                                    .audioMusicOnly()
-                                    .take(26)
-                            }
-                        val speedDialTracks = uiState.speedDialTracks.ifEmpty { fallbackSpeedDial }
-                        val quickPickTracks =
-                            remember(uiState.forYouTracks) {
-                                uiState.forYouTracks.audioMusicOnly().take(20)
-                            }
-                        val pullState = rememberPullToRefreshState()
-
-                        FlowPullToRefreshBox(
-                            isRefreshing = uiState.isRefreshing || uiState.homeChipPage?.status == MusicHomeChipStatus.REFRESHING,
-                            onRefresh = { viewModel.refresh() },
-                            state = pullState,
-                            indicatorTopPadding = topPadding,
+                    FlowPullToRefreshBox(
+                        isRefreshing = uiState.isRefreshing || uiState.homeChipPage?.status == MusicHomeChipStatus.REFRESHING,
+                        onRefresh = {
+                            viewModel.refresh()
+                            shelvesViewModel.refresh()
+                        },
+                        state = pullState,
+                        indicatorTopPadding = topPadding,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        LazyColumn(
+                            state = musicListState,
                             modifier = Modifier.fillMaxSize(),
+                            contentPadding =
+                                PaddingValues(
+                                    top = topPadding,
+                                    bottom = flowBottomContentPadding(FeedBottomClearance),
+                                ),
                         ) {
-                            LazyColumn(
-                                state = musicListState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding =
-                                    PaddingValues(
-                                        top = topPadding,
-                                        bottom = flowBottomContentPadding(FeedBottomClearance),
-                                    ),
-                            ) {
-                                musicHomeFeed(
-                                    uiState = uiState,
-                                    sectionOrder = sectionOrder,
-                                    quickPickTracks = quickPickTracks,
-                                    speedDialTracks = speedDialTracks,
-                                    popularArtists = popularArtists,
-                                    library = library,
-                                    quickPicksGridState = quickPicksGridState,
-                                    onSongClick = onSongClick,
-                                    onVideoClick = onVideoClick,
-                                    onArtistClick = onArtistClick,
-                                    onAlbumClick = onAlbumClick,
-                                    onMoodsClick = onMoodsClick,
-                                    onChipToggle = { viewModel.setHomeChip(it) },
-                                    onTrackMenu = musicMenus::openSong,
-                                    onCollectionMenu = musicMenus::openCollection,
-                                    onLoadMore = { viewModel.loadMoreHomeContent() },
-                                    onChipRetry = { viewModel.retryHomeChip() },
-                                    onChipLoadMore = { viewModel.loadMoreHomeChip() },
-                                    header = {
-                                        item(key = "music_source_chips") {
-                                            MusicSourceChips(
-                                                source = musicSource,
-                                                onSelect = sourceViewModel::selectSource,
-                                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                                            )
-                                        }
-                                    },
-                                )
-                            }
+                            musicHomeFeed(
+                                uiState = uiState,
+                                sectionOrder = sectionOrder,
+                                quickPickTracks = quickPickTracks,
+                                speedDialTracks = speedDialTracks,
+                                popularArtists = popularArtists,
+                                library = library,
+                                quickPicksGridState = quickPicksGridState,
+                                onSongClick = onSongClick,
+                                onVideoClick = onVideoClick,
+                                onArtistClick = onArtistClick,
+                                onAlbumClick = onAlbumClick,
+                                onMoodsClick = onMoodsClick,
+                                onChipToggle = { viewModel.setHomeChip(it) },
+                                onTrackMenu = musicMenus::openSong,
+                                onCollectionMenu = musicMenus::openCollection,
+                                onLoadMore = { viewModel.loadMoreHomeContent() },
+                                onChipRetry = { viewModel.retryHomeChip() },
+                                onChipLoadMore = { viewModel.loadMoreHomeChip() },
+                                mine = { deviceShelf(sourceShelves, uiState.downloadedTrackIds, onSongClick, musicMenus::openSong) },
+                                discover = { webSourceShelves(sourceShelves, onSongClick, musicMenus::openSong) },
+                            )
                         }
                     }
                 }

@@ -13,8 +13,6 @@ import io.github.aedev.flow.data.music.model.toMusicTrack
 import io.github.aedev.flow.data.music.model.toVideo
 import io.github.aedev.flow.ui.components.layout.navigation.FlowTab
 import io.github.aedev.flow.ui.components.layout.navigation.MediaNavigator
-import io.github.aedev.flow.ui.components.layout.navigation.localAlbumRoute
-import io.github.aedev.flow.ui.components.layout.navigation.localArtistRoute
 import io.github.aedev.flow.ui.screens.music.EnhancedMusicScreen
 import io.github.aedev.flow.ui.screens.music.MusicRadioBuilderScreen
 import io.github.aedev.flow.ui.screens.music.MusicViewModel
@@ -58,12 +56,7 @@ internal fun NavGraphBuilder.musicRoutes(
             onReplayClick = {
                 navController.navigate("musicReplay")
             },
-            onOpenDeviceAlbum = { key ->
-                if (key.isNotBlank()) navController.navigate(localAlbumRoute(key))
-            },
-            onOpenDeviceArtist = { key ->
-                if (key.isNotBlank()) navController.navigate(localArtistRoute(key))
-            },
+            onOpenDeviceMusic = { navController.openLocalMusic() },
             onPodcastsClick = {
                 navController.navigate("podcasts")
             },

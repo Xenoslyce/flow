@@ -44,6 +44,15 @@ internal object SoundCloudJson {
         return items.mapNotNull { (it as? JsonObject)?.let(::song) }
     }
 
+    /**
+     * The playable songs of a charts page: each row holds its song under `track`, as NewPipe's
+     * charts extractor reads it. Rows without one are skipped.
+     */
+    fun chartSongs(body: String): List<SourceSong> {
+        val rows = (parse(body) as? JsonObject)?.get("collection") as? JsonArray ?: return emptyList()
+        return rows.mapNotNull { row -> (row as? JsonObject)?.obj("track")?.let(::song) }
+    }
+
     /** A track object as one song; null for anything else, or a song that cannot play in full. */
     fun song(track: JsonObject): SourceSong? {
         if (track.string("kind") != null && track.string("kind") != "track") return null
