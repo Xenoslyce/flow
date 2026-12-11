@@ -65,6 +65,8 @@ internal fun OkHttpClient.redirectTarget(
         }
         if (response.code == 401 || response.code == 403) throw SourceRefusedException("${response.code} from ${request.url.host}")
         if (!response.isSuccessful) throw IOException("${response.code} from ${request.url.host}")
+        // Fork: a check page is no song, and the player would only fail to read it.
+        if (response.body.contentType()?.subtype == "html") throw IOException("${request.url.host} sent a web page, not the song")
         return url
     }
 }

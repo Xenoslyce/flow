@@ -16,6 +16,7 @@ import io.github.aedev.flow.data.music.sources.ExternalMusicIds
 import io.github.aedev.flow.data.music.sources.MusicSourceKind
 import io.github.aedev.flow.data.music.sources.SoundCloudClient
 import io.github.aedev.flow.data.music.sources.SourceStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -64,6 +65,12 @@ class WebMusicStreams
                 } catch (e: IOException) {
                     noteProblem(id, e.message ?: e.javaClass.simpleName)
                     throw e
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Fork: any other failure is still the site's answer, shown on Details and read by the player as one.
+                    noteProblem(id, e.message ?: e.javaClass.simpleName)
+                    throw IOException(e.message, e)
                 }
             resolved[id] = stream to now + keepFor(kind)
             opened[id] = withoutQuery(stream.url)
