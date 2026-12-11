@@ -1,5 +1,6 @@
 package io.github.aedev.flow.player.radio
 
+import io.github.aedev.flow.data.localmedia.LocalSongOrigins
 import io.github.aedev.flow.data.music.YouTubeMusicService
 import io.github.aedev.flow.data.music.identity.SongIdentity
 import io.github.aedev.flow.data.music.model.MusicTrack
@@ -24,6 +25,7 @@ class YouTubeRadioFeed
     @Inject
     constructor(
         private val graph: MusicGraphStore,
+        private val origins: LocalSongOrigins,
     ) {
         /** A page of the radio: its songs as YouTube ordered them, and the tune chips that came with it. */
         data class Page(
@@ -188,14 +190,16 @@ class YouTubeRadioFeed
 
         /**
          * A local file or a SoundCloud or Bandcamp song has no watch page, so its radio starts from
-         * the YouTube Music copy of the same song: the one the music graph already knows, else the
-         * best search match. Null when no close enough match exists.
+         * the YouTube Music copy of the same song: the one a downloaded file's tags name, the one the
+         * music graph already knows, else the best search match. Null when no close enough match exists.
          */
         private suspend fun streamingSeedFor(
             rawSeedId: String,
             current: MusicTrack?,
         ): String? {
             if (!MusicIds.isOffYouTube(rawSeedId)) return rawSeedId
+            // A download names the YouTube song it came from in its own tags.
+            origins.youTubeId(rawSeedId)?.let { return it }
             val track = current?.takeIf { it.videoId == rawSeedId } ?: return null
             graph.youTubeCopy(track)?.let { return it.videoId }
             val title = track.displayTitle.ifBlank { return null }

@@ -32,6 +32,24 @@ class StationPoolBuilderTest {
         }
 
     @Test
+    fun aDownloadFollowsTheYouTubeSongItCameFrom() =
+        runTest {
+            val download = localFile(7, "Tagged Artist", title = "Prey")
+            val sources =
+                FakeStationSources(
+                    local = listOf(download),
+                    graph = mapOf("ytPrey" to related(song("r1", "Ash"), song("r2", "Birch"))),
+                    twins = mapOf(download.mediaId to "ytPrey"),
+                )
+
+            val pool = StationPoolBuilder(sources).gather(listOf(StationSeed.track(download.toMusicTrack())), StationDepth.RELATED)
+
+            assertThat(pool.localOnly).isFalse()
+            assertThat(pool.gaps).doesNotContainKey(1)
+            assertThat(sources.relatedCalls).contains("ytPrey")
+        }
+
+    @Test
     fun offlineWithNothingStoredStopsAtTheSeedsOwnSongs() =
         runTest {
             val pool =

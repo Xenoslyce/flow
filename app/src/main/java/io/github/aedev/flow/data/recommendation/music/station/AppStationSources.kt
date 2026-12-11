@@ -5,6 +5,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.local.LikedVideosRepository
 import io.github.aedev.flow.data.localmedia.LocalMediaItem
 import io.github.aedev.flow.data.localmedia.LocalMediaRepository
+import io.github.aedev.flow.data.localmedia.LocalSongOrigins
 import io.github.aedev.flow.data.model.toMusicTrack
 import io.github.aedev.flow.data.music.PlaylistRepository
 import io.github.aedev.flow.data.music.YouTubeMusicService
@@ -34,6 +35,7 @@ class AppStationSources
         private val playlists: PlaylistRepository,
         private val graph: MusicGraphStore,
         private val relatedGraph: MusicRelatedGraph,
+        private val origins: LocalSongOrigins,
     ) : StationSources {
         override suspend fun localMusic(): List<LocalMediaItem> =
             withTimeoutOrNull(LOCAL_WAIT_MS) { localMedia.library.first().music }.orEmpty()
@@ -62,6 +64,13 @@ class AppStationSources
             if (online() && query.isNotBlank()) YouTubeMusicService.searchMusic(query, SEARCH_LIMIT) else emptyList()
 
         override fun online(): Boolean = NetworkState.isOnline(context)
+
+        override suspend fun youTubeTwin(seed: StationSeed): String? =
+            origins.youTubeId(seed.id)
+                ?: graph
+                    .youTubeCopy(
+                        MusicTrack(videoId = seed.id, title = seed.name, artist = seed.artist, thumbnailUrl = "", duration = 0),
+                    )?.videoId
 
         /** Whether the graph already holds a related list or a channel page for these: disk only, never a fetch. */
         suspend fun hasStoredGraph(
