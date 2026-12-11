@@ -3,10 +3,11 @@ package io.github.aedev.flow.data.backup
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.InputStream
 import java.io.OutputStream
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
-import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
@@ -105,20 +106,40 @@ object SealedBundle {
     fun read(
         bundle: File,
         masterOut: File,
-    ): SealedManifest =
-        ZipFile(bundle).use { zip ->
-            val manifestEntry = zip.getEntry(MANIFEST) ?: throw unreadable("The sealed backup has no manifest.")
-            val manifest =
-                zip.getInputStream(manifestEntry).use { input ->
-                    json.decodeFromString(SealedManifest.serializer(), input.readBytes().toString(Charsets.UTF_8))
+    ): SealedManifest = bundle.inputStream().use { read(it, masterOut) }
+
+    /**
+     * Reads a bundle from [input], which stays open, giving back its manifest and copying its master backup to
+     * [masterOut]. Streamed, so the sign-ins in the manifest are only ever in memory, never in a file.
+     */
+    fun read(
+        input: InputStream,
+        masterOut: File,
+    ): SealedManifest {
+        // Not closed: closing it would close [input], which the caller still reads to its end.
+        val zip = ZipInputStream(input)
+        var manifest: SealedManifest? = null
+        var master = false
+        while (true) {
+            val entry = zip.nextEntry ?: break
+            when (entry.name) {
+                MANIFEST -> {
+                    val read = json.decodeFromString(SealedManifest.serializer(), zip.readBytes().toString(Charsets.UTF_8))
+                    if (read.version > VERSION) {
+                        throw SealedBackupException(SealedBackupException.Reason.NEWER, "The sealed backup was made by a newer app.")
+                    }
+                    manifest = read
                 }
-            if (manifest.version > VERSION) {
-                throw SealedBackupException(SealedBackupException.Reason.NEWER, "The sealed backup was made by a newer app.")
+
+                MASTER -> {
+                    masterOut.outputStream().use { zip.copyTo(it) }
+                    master = true
+                }
             }
-            val masterEntry = zip.getEntry(MASTER) ?: throw unreadable("The sealed backup has no master backup.")
-            zip.getInputStream(masterEntry).use { input -> masterOut.outputStream().use { input.copyTo(it) } }
-            manifest
         }
+        if (!master) throw unreadable("The sealed backup has no master backup.")
+        return manifest ?: throw unreadable("The sealed backup has no manifest.")
+    }
 
     private fun unreadable(message: String) = SealedBackupException(SealedBackupException.Reason.NOT_SEALED, message)
 

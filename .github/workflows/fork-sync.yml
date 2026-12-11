@@ -51,7 +51,7 @@ on:
         type: string
         default: ""
       bench_classes:
-        description: The macrobenchmark classes to run on the emulator, comma-separated, in place of the usual four (such as io.github.aedev.flow.benchmark.StartupBenchmark), so a same-emulator before and after fits in the job's time. "none" skips the emulator and the APK size, for JVM-only measures such as the recommendation engine's.
+        description: The macrobenchmark classes to run on the emulator, comma-separated, in place of the usual four (such as io.github.aedev.flow.benchmark.StartupBenchmark), so a same-emulator before and after fits in the job's time. "none" skips the emulator and the APK size, for JVM-only measures such as the recommendation engine's. "roundtrip" runs only the sealed backup round trip on the emulator (scripts/ultra/roundtrip.sh).
         type: string
         default: ""
       bench_profile:
@@ -321,7 +321,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.bench_classes == 'none' && '["jvm"]' || '["jvm", "device"]') }}
+        part: ${{ fromJSON(inputs.bench_classes == 'none' && '["jvm"]' || inputs.bench_classes == 'roundtrip' && '["device"]' || '["jvm", "device"]') }}
     steps:
       - name: Check out the branch
         uses: actions/checkout@v7
@@ -412,7 +412,9 @@ jobs:
           BENCH_FAKE_MUSIC: '1000'
           BENCH_SUPPRESS: EMULATOR
         run: |
-          if [ "$PART" = device ]; then
+          if [ "$PART" = device ] && [ "$BENCH_CLASSES" = roundtrip ]; then
+            scripts/ultra/roundtrip.sh
+          elif [ "$PART" = device ]; then
             scripts/ultra/bench.sh device
           elif [ "$BENCH_CLASSES" = none ]; then
             scripts/ultra/bench.sh jvm
@@ -424,6 +426,7 @@ jobs:
         if: always()
         run: |
           cat build/ultra-bench/report.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          cat build/ultra-bench/roundtrip.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
           echo "== results.json"
           cat build/ultra-bench/results.json 2>/dev/null || true
           echo "== end results.json"
@@ -437,6 +440,8 @@ jobs:
           path: |
             build/ultra-bench/
             benchmark/build/outputs/connected_android_test_additional_output/
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
           if-no-files-found: ignore
           retention-days: 14
 

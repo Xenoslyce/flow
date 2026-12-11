@@ -78,7 +78,8 @@ class SealedBackups
 
         /**
          * Opens the sealed backup in [uri] into [masterOut] and returns its manifest. Every chunk is checked before
-         * this returns, so a wrong passphrase or a damaged file fails here, before anything on the phone changes.
+         * this returns, so a wrong passphrase or a damaged or cut file fails here, before anything on the phone
+         * changes. The sign-ins are only ever in memory; the plain master backup is the one file written.
          */
         suspend fun open(
             uri: Uri,
@@ -86,27 +87,31 @@ class SealedBackups
             masterOut: File,
         ): Result<SealedManifest> =
             withContext(Dispatchers.IO) {
-                val bundle = File(context.cacheDir, PLAIN_BUNDLE)
                 try {
                     val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Could not read $uri")
-                    input.use { source ->
-                        val header = BackupSeal.readHeader(source)
-                        val key = withContext(Dispatchers.Default) { BackupSeal.deriveKey(passphrase, header.salt, header.kdf) }
-                        try {
-                            BackupSeal.opening(source, header, key).use { plain -> bundle.outputStream().use { plain.copyTo(it) } }
-                        } finally {
-                            key.fill(0)
+                    val manifest =
+                        input.use { source ->
+                            val header = BackupSeal.readHeader(source)
+                            val key = withContext(Dispatchers.Default) { BackupSeal.deriveKey(passphrase, header.salt, header.kdf) }
+                            try {
+                                BackupSeal.opening(source, header, key).use { plain ->
+                                    SealedBundle.read(plain, masterOut).also {
+                                        // The last chunk is only checked once it is read, so a cut file fails here.
+                                        val rest = ByteArray(DRAIN_BUFFER)
+                                        while (plain.read(rest) != -1) Unit
+                                    }
+                                }
+                            } finally {
+                                key.fill(0)
+                            }
                         }
-                    }
-                    Result.success(SealedBundle.read(bundle, masterOut))
+                    Result.success(manifest)
                 } catch (e: CancellationException) {
                     masterOut.delete()
                     throw e
                 } catch (e: Exception) {
                     masterOut.delete()
                     Result.failure(e)
-                } finally {
-                    bundle.delete()
                 }
             }
 
@@ -176,6 +181,6 @@ class SealedBackups
         companion object {
             /** The plain master backup while it is being sealed or restored; it never leaves the app's cache. */
             const val PLAIN_MASTER = "sealed_master_plain.zip"
-            private const val PLAIN_BUNDLE = "sealed_bundle_plain.zip"
+            private const val DRAIN_BUFFER = 8 * 1024
         }
     }

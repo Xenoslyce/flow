@@ -178,3 +178,5 @@ no_backup_dir	profiles/<id>/pending_restore.zip	main:data/profile/ProfileSlices.
 cache_dir	held_link/	main:data/profile/SwitchIntentQueue.kt	CACHE	-	A playlist file shared during a switch, kept for the next profile to open; replaced by the next one.
 files_dir	profile_avatars/	main:data/profile/ProfileAvatarPhotos.kt	DEVICE	-	Avatar photos of every profile, named by profile id, beside the registry that lists them; backed up with it and deleted with the profile.
 cache_dir	master_live_slice.zip	main:data/profile/ProfileSlices.kt	CACHE	-	The running profile exported while a master backup is put together; deleted once the backup is written.
+cache_dir	sealed_master_plain.zip	main:data/backup/SealedBackups.kt	CACHE	-	Fork only: the plain master backup while a sealed backup is made; deleted once it is sealed. The sign-ins never go in a file.
+cache_dir	sealed_master_plain.zip	main:data/backup/BackupCoordinator.kt	CACHE	-	Fork only: the opened master backup of a sealed restore; deleted once it is restored.
