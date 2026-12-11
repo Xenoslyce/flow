@@ -40,6 +40,7 @@ import io.github.aedev.flow.platform.DeviceFormFactorDetector
 import io.github.aedev.flow.player.GlobalPlayerState
 import io.github.aedev.flow.ui.FlowApp
 import io.github.aedev.flow.ui.IncomingLinks
+import io.github.aedev.flow.ui.components.applock.AppLockPendingCover
 import io.github.aedev.flow.ui.components.applock.AppLockScreen
 import io.github.aedev.flow.ui.components.profiles.ProfileSwitchingOverlay
 import io.github.aedev.flow.ui.components.shared.AppHaptics
@@ -75,12 +76,14 @@ internal fun FlowRoot(
     onUiRoot: (AppUiRoot) -> Unit,
 ) {
     // Nothing is composed until the theme is known: the splash covers the wait, and the app
-    // composes once in the right theme instead of twice. The same for the app lock, so nothing
-    // shows for a frame before it.
+    // composes once in the right theme instead of twice.
     val theme = storedTheme.collectAsState().value ?: return
     SideEffect { splashController.themeKnown() }
-    val locked = appLock.locked.collectAsState().value ?: return
-    SideEffect { splashController.lockKnown() }
+    // Fork (Flow Ultra): the app composes while the lock's setting is still being read, hidden and
+    // covered as if locked, and the splash waits for the lock too, so nothing shows before it is
+    // known. Null is never shown as unlocked; links already wait for the unlock (IncomingIntents).
+    val locked = appLock.locked.collectAsState().value
+    if (locked != null) SideEffect { splashController.lockKnown() }
     val isInPip by GlobalPlayerState.isInPipMode.collectAsState()
 
     val context = LocalContext.current
@@ -117,7 +120,11 @@ internal fun FlowRoot(
                     report = pendingCrashLog!!,
                     onContinue = { pendingCrashLog = null },
                 )
-                if (locked) AppLockScreen(appLock)
+                when (locked) {
+                    true -> AppLockScreen(appLock)
+                    null -> AppLockPendingCover()
+                    false -> Unit
+                }
             }
         }
         return
@@ -149,8 +156,8 @@ internal fun FlowRoot(
                                     .semantics { testTagsAsResourceId = true },
                         ) {
                             // PiP shows only what is already playing, so the lock waits for the full app.
-                            val showLock = locked && !isInPip
-                            Box(Modifier.fillMaxSize().hiddenBehindLock(showLock)) {
+                            val showLock = locked == true && !isInPip
+                            Box(Modifier.fillMaxSize().hiddenBehindLock(showLock || locked == null)) {
                                 if (appUiRoot == AppUiRoot.MOBILE) PreAndroid9FocusHolder()
                                 // 1. MAIN APP (Home/NavHost)
                                 // This loads *behind* the splash screen immediately.
@@ -209,7 +216,11 @@ internal fun FlowRoot(
                                     },
                                 )
                             }
-                            if (showLock) AppLockScreen(appLock)
+                            if (showLock) {
+                                AppLockScreen(appLock)
+                            } else if (locked == null) {
+                                AppLockPendingCover()
+                            }
                         }
                     }
                 }

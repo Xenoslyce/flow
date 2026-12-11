@@ -27,18 +27,31 @@ class SplashController(
     var contentReady: Boolean = false
         set(value) {
             field = value
-            if (value) hold.end()
+            releaseIfReady()
         }
+
+    // Fork (Flow Ultra): the app composes behind the splash while the app lock's setting is still
+    // being read, so the splash also waits for the lock to be known before it lets go.
+    @Volatile
+    private var lockReady = false
 
     private val startedAt = SystemClock.uptimeMillis()
 
     fun install(splash: SplashScreen) {
-        splash.setKeepOnScreenCondition { !contentReady && SystemClock.uptimeMillis() - startedAt < MAX_HOLD_MS }
+        splash.setKeepOnScreenCondition { !(contentReady && lockReady) && SystemClock.uptimeMillis() - startedAt < MAX_HOLD_MS }
     }
 
     fun themeKnown() = toTheme.end()
 
-    fun lockKnown() = toLock.end()
+    fun lockKnown() {
+        toLock.end()
+        lockReady = true
+        releaseIfReady()
+    }
+
+    private fun releaseIfReady() {
+        if (contentReady && lockReady) hold.end()
+    }
 
     /** Opens the next launch on [tone] with the art of [iconSuffix]; Android 13 and later only. */
     fun rememberTheme(

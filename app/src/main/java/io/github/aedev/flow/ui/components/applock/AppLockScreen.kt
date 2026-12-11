@@ -111,3 +111,13 @@ internal fun AppLockScreen(
         }
     }
 }
+
+/**
+ * Fork (Flow Ultra): what covers the app while the lock's setting is still being read at start, so the
+ * app can compose underneath without showing. Blank and blocking touches; it asks for nothing, since
+ * the lock may turn out to be off.
+ */
+@Composable
+internal fun AppLockPendingCover(modifier: Modifier = Modifier) {
+    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {}
+}
