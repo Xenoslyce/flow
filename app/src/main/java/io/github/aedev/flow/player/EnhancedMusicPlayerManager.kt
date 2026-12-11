@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -188,6 +189,22 @@ object EnhancedMusicPlayerManager {
     // Player state flows
     private val _playerState = MutableStateFlow(MusicPlayerState())
     val playerState: StateFlow<MusicPlayerState> = _playerState.asStateFlow()
+
+    private val abLoopRunner =
+        MusicAbLoop(
+            scope = scope,
+            positionMs = { player?.takeIf { PlaybackTarget.current == null && it.mediaItemCount > 0 }?.currentPosition },
+            currentId = { _currentTrack.value?.videoId },
+            playing = _playerState.map { it.isPlaying },
+            speed = { _playbackSpeed.value },
+            seekTo = ::seekTo,
+        )
+
+    /** The playing song's A-B loop, if one is set; see [advanceAbLoop]. */
+    val abLoop: StateFlow<AbLoop?> get() = abLoopRunner.state
+
+    /** One tap of the A-B button: the first sets A, the second B, the third stops the loop. */
+    fun advanceAbLoop() = abLoopRunner.advance()
 
     private val _currentPosition = MutableStateFlow(0L)
     val currentPosition: StateFlow<Long> = _currentPosition.asStateFlow()

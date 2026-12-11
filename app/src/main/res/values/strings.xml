@@ -2737,6 +2737,12 @@
     <string name="music_smart_loudness_title">Raise quiet songs</string>
     <string name="music_smart_loudness_desc">Normalize volume also turns quiet songs up, by up to 6 dB, and softens peaks instead of clipping them</string>
     <string name="music_smart_loudness_needs_normalize">Turn on Normalize volume to raise quiet songs too</string>
+    <string name="ab_loop_label">A-B</string>
+    <string name="ab_loop_pick_end">A %1$s, tap for B</string>
+    <string name="ab_loop_on">Loop %1$s to %2$s</string>
+    <string name="ab_loop_cd_start">Start an A-B loop here</string>
+    <string name="ab_loop_cd_end">End the A-B loop here</string>
+    <string name="ab_loop_cd_clear">Stop the A-B loop</string>
     <string name="replaygain_section">Files on this device</string>
     <string name="replaygain_title">ReplayGain</string>
     <string name="replaygain_needs_normalize">Turn on Normalize volume above to use the ReplayGain tags of your own files</string>

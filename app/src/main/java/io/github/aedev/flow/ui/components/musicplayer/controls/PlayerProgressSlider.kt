@@ -36,6 +36,7 @@ fun PlayerProgressSlider(
     onSeekTo: (Long) -> Unit,
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
+    centerLabel: (@Composable () -> Unit)? = null,
 ) {
     val currentPosition = positionProvider()
     val interactionSource = remember { MutableInteractionSource() }
@@ -194,6 +195,7 @@ fun PlayerProgressSlider(
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 formatTime(displayedPositionMs),
@@ -201,6 +203,7 @@ fun PlayerProgressSlider(
                 color = if (isEmphasized) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                 fontWeight = if (isEmphasized) FontWeight.Bold else FontWeight.Medium,
             )
+            centerLabel?.invoke()
             Text(
                 formatTime(duration),
                 style = MaterialTheme.typography.labelSmall,

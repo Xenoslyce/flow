@@ -38,6 +38,7 @@ import io.github.aedev.flow.ui.components.music.common.rememberTrackFacts
 import io.github.aedev.flow.ui.components.music.common.shownArtist
 import io.github.aedev.flow.ui.components.music.common.shownTitle
 import io.github.aedev.flow.ui.components.musicplayer.common.PlayerBackdropColors
+import io.github.aedev.flow.ui.components.musicplayer.controls.AbLoopButton
 import io.github.aedev.flow.ui.components.musicplayer.controls.PlayerProgressSlider
 import io.github.aedev.flow.ui.components.musicplayer.lyrics.DEFAULT_LYRICS_TEXT_SIZE
 import io.github.aedev.flow.ui.components.musicplayer.lyrics.LARGE_LYRICS_TEXT_SIZE
@@ -301,6 +302,7 @@ internal fun FullMusicPlayerContent(
                             // when nobody can see them; they otherwise burn a frame budget for the whole session.
                             isPlaying = uiState.isPlaying && isPlayerSheetExpanded && !showLyricsSheet && !queueCoversArtwork,
                             modifier = modifier,
+                            centerLabel = { AbLoopButton(uiState.currentTrack?.videoId) },
                         )
                     }
                 },
