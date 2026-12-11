@@ -175,7 +175,7 @@ object BackupSeal {
             .allocate(SyncCrypto.NONCE_LEN)
             .put(prefix)
             .putInt(index.toInt())
-            .put(if (last) 1 else 0)
+            .put((if (last) 1 else 0).toByte())
             .array()
     }
 

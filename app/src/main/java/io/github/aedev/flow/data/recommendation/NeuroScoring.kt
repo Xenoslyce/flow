@@ -140,9 +140,6 @@ internal object NeuroScoring {
     // Below this specificity-weighted overlap a video shares nothing but common words with the viewer (#907).
     const val UNRELATED_SIMILARITY = 0.002
 
-    // Twice what one video plants: a topic learned more strongly than this has more than one video behind it (#2735).
-    const val HUNCH_MAX_SCORE = 2 * TOPIC_ACQUISITION_FLOOR
-
     // A channel the viewer has taken to more than once; one click on a padded card moves it to only 0.525 (#907).
     const val KNOWN_CHANNEL_SCORE = 0.6
 
@@ -182,6 +179,10 @@ internal object NeuroScoring {
     // ── Topic acquisition floor (strong signals plant new interests) ──
     const val TOPIC_ACQUISITION_FLOOR = 0.05
     const val TOPIC_ACQUISITION_TOP_K = 3
+
+    // Twice what one video plants: a topic learned more strongly than this has more than one video behind it (#2735).
+    // Declared after the floor because a const can't read one declared below it.
+    const val HUNCH_MAX_SCORE = 2 * TOPIC_ACQUISITION_FLOOR
 
     // ── Tag co-occurrence edges (from opened videos' real tags) ──
     const val TAG_AFFINITY_TOKENS = 6
