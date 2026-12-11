@@ -5,6 +5,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.ViewHistory
+import io.github.aedev.flow.data.podcasts.PodcastStore
 import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -18,7 +19,8 @@ import javax.inject.Singleton
  * Saves where podcasts and other long tracks stop, on the player's own events: a pause, leaving the
  * track, and the service going away. No timer runs, and nothing is written while the setting is off.
  * A video played from a video list in the car (#1657) is saved to the watch history whatever its length,
- * as the video player would save it.
+ * as the video player would save it. A podcast episode keeps its place in the podcast store, whatever
+ * its length or the setting, so it resumes from the podcast list even after that screen is gone.
  */
 @Singleton
 class MusicResumeTracker
@@ -26,10 +28,14 @@ class MusicResumeTracker
     constructor(
         private val viewHistory: ViewHistory,
         private val preferences: PlayerPreferences,
+        private val podcasts: PodcastStore,
     ) {
         // Outlives the service, so the save from onDestroy still lands.
         private val writes = SupervisorJob()
         private val scope = CoroutineScope(writes + PerformanceDispatcher.diskIO)
+
+        /** A podcast episode, not a song: the listen is not music taste or a scrobble. */
+        fun isPodcastEpisode(mediaId: String?): Boolean = mediaId != null && podcasts.isEpisode(mediaId)
 
         /** Waits for saves still being written, before a profile switch restarts the process. */
         suspend fun awaitWrites() = writes.children.toList().joinAll()
@@ -79,6 +85,10 @@ class MusicResumeTracker
                         channelName = metadata.artist?.toString().orEmpty(),
                     )
                 }
+                return
+            }
+            if (podcasts.isEpisode(item.mediaId)) {
+                scope.launch { podcasts.keepPlace(item.mediaId, positionMs.coerceIn(0L, durationMs), durationMs) }
                 return
             }
             if (!MusicResumePolicy.isLongTrack(durationMs)) return

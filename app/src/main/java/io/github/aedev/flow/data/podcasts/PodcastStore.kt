@@ -9,17 +9,21 @@ import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.profile.ProfileFiles
 import io.github.aedev.flow.data.profile.StoreScope
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -39,6 +43,9 @@ internal data class StoredPodcastLibrary(
 /**
  * Followed feeds and their resume positions in one profile-private JSON DataStore. This deliberately
  * avoids a Room schema change: the type is small, read as a whole, and never queried or synced.
+ *
+ * An episode has a position from the moment it starts playing, so the player can tell an episode
+ * from a song by its id ([isEpisode]) and keep its place on its own events, wherever the listener is.
  */
 @Singleton
 class PodcastStore
@@ -46,6 +53,34 @@ class PodcastStore
     constructor(
         @ApplicationContext private val appContext: Context,
     ) {
+        /** Episode ids this run has seen a place for; only grows, so a finished episode stays an episode. */
+        private val episodes: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+        /** Whether [mediaId] is a podcast episode rather than a song: no history, taste or scrobble as music. */
+        fun isEpisode(mediaId: String): Boolean = mediaId in episodes
+
+        /** [episode] starts playing from [startPositionMs]: from now on the player keeps its place. */
+        suspend fun startEpisode(
+            episode: PodcastEpisode,
+            startPositionMs: Long,
+        ) {
+            episodes += episode.id
+            savePosition(PlaybackPosition(episode.id, startPositionMs, episode.durationMs, System.currentTimeMillis()))
+        }
+
+        /** Where an episode stopped, from the player; played to the end, its place goes so it starts over. */
+        suspend fun keepPlace(
+            episodeId: String,
+            positionMs: Long,
+            durationMs: Long,
+        ) {
+            val position = PodcastResumePolicy.capture(episodeId, durationMs, positionMs, System.currentTimeMillis())
+            when {
+                position != null -> savePosition(position)
+                positionMs > 0L && durationMs > 0L -> clearPosition(episodeId)
+            }
+        }
+
         fun subscriptions(): Flow<List<PodcastSubscription>> =
             store.data
                 .map { it.subscriptions }
@@ -109,6 +144,18 @@ class PodcastStore
                 corruptionHandler = ReplaceFileCorruptionHandler { StoredPodcastLibrary() },
                 produceFile = { ProfileFiles.dataStore(appContext, StoreScope.PROFILE_PRIVATE, FILE_NAME) },
             )
+        }
+
+        init {
+            // After [store] exists: one read, so a queue restored after a relaunch knows its episodes before the first listen ends.
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                runCatching {
+                    episodes +=
+                        store.data
+                            .first()
+                            .positions.keys
+                }
+            }
         }
 
         private suspend fun update(transform: (StoredPodcastLibrary) -> StoredPodcastLibrary) {

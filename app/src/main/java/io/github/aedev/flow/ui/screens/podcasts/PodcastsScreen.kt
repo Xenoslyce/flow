@@ -152,6 +152,7 @@ fun PodcastsScreen(
                                                 .firstOrNull { it.feedUrl == state.selectedFeedUrl }
                                                 ?.title
                                                 .orEmpty()
+                                        viewModel.startEpisode(episode, startPositionMs)
                                         onPlayEpisode(episode, startPositionMs, showTitle)
                                     },
                                 )

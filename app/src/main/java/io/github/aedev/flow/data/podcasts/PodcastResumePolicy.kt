@@ -15,27 +15,21 @@ object PodcastResumePolicy {
             resumeAllowed = true,
         )
 
-    /** Whether the saved position is close enough to the end to count as finished. */
-    fun isFinished(
-        saved: PlaybackPosition?,
-        episode: PodcastEpisode,
-    ): Boolean = saved != null && PlaybackResumePolicy.shouldRestartCompletedPlayback(saved.positionMs, episode.durationMs)
-
     /**
      * The position to persist after playback stops, or null when none should be kept. The caller
      * injects [nowMillis] so this stays pure and unit-testable without a clock.
      */
     fun capture(
-        episode: PodcastEpisode,
+        episodeId: String,
+        durationMs: Long,
         positionMs: Long,
         nowMillis: Long,
     ): PlaybackPosition? {
         if (positionMs <= 0L) return null
-        val durationMs = episode.durationMs
         val kept = if (durationMs > 0L) positionMs.coerceAtMost(durationMs) else positionMs
         if (durationMs > 0L && PlaybackResumePolicy.shouldRestartCompletedPlayback(kept, durationMs)) return null
         return PlaybackPosition(
-            episodeId = episode.id,
+            episodeId = episodeId,
             positionMs = kept,
             durationMs = durationMs,
             updatedAtMillis = nowMillis,

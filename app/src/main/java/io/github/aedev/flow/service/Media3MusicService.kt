@@ -363,6 +363,8 @@ class Media3MusicService : MediaLibraryService() {
                         override val player: Player? get() = playerOrNull()
 
                         override fun listenId(mediaId: String): String = videoSwitch.listenId(mediaId)
+
+                        override fun isPodcastEpisode(mediaId: String): Boolean = musicResume.isPodcastEpisode(mediaId)
                     },
             )
 
@@ -1001,8 +1003,10 @@ class Media3MusicService : MediaLibraryService() {
         learnGenre =
             io.github.aedev.flow.player.EnhancedMusicPlayerManager
                 .playContextGenre
+        // A podcast episode is no more a song than a video from a video list: neither is music taste.
         learnFromVideoList =
-            ::player.isInitialized && player.currentMediaItem?.takeIf { it.mediaId == mediaId }?.isVideoListItem == true
+            (::player.isInitialized && player.currentMediaItem?.takeIf { it.mediaId == mediaId }?.isVideoListItem == true) ||
+            musicResume.isPodcastEpisode(mediaId)
         learnDurationMs = 0L
         learnPlayedMs = 0L
         learnStartedAtMs = System.currentTimeMillis()

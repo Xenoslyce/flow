@@ -5,42 +5,35 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.aedev.flow.data.podcasts.PodcastEpisode
 import io.github.aedev.flow.data.podcasts.PodcastFeed
-import io.github.aedev.flow.data.podcasts.PodcastFeedParser
-import io.github.aedev.flow.data.podcasts.PodcastResumePolicy
+import io.github.aedev.flow.data.podcasts.PodcastFeeds
 import io.github.aedev.flow.data.podcasts.PodcastStore
 import io.github.aedev.flow.data.podcasts.PodcastSubscription
 import io.github.aedev.flow.data.podcasts.youtube.YouTubePodcastRef
-import io.github.aedev.flow.data.podcasts.youtube.YouTubePodcastSource
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
-import io.github.aedev.flow.utils.PerformanceDispatcher
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import javax.inject.Inject
 
+/**
+ * The podcast list: followed feeds, the selected feed's episodes and where each one stopped. The
+ * player keeps an episode's place itself ([PodcastStore.keepPlace]), so leaving this screen loses nothing.
+ */
 @HiltViewModel
 class PodcastsViewModel
     @Inject
     constructor(
         private val store: PodcastStore,
-        private val httpClient: OkHttpClient,
+        private val feeds: PodcastFeeds,
     ) : ViewModel() {
         private val view = MutableStateFlow(PodcastViewState())
-        private val feedCache = mutableMapOf<String, PodcastFeed>()
         private val inFlight = mutableSetOf<String>()
         private val isPlaying = EnhancedMusicPlayerManager.playerState.map { it.isPlaying }.distinctUntilChanged()
 
@@ -67,19 +60,15 @@ class PodcastsViewModel
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PodcastsUiState())
 
-        init {
-            // Keeps the place of the episode playing from this list, so it resumes next time.
-            combine(EnhancedMusicPlayerManager.currentTrack, EnhancedMusicPlayerManager.currentPosition, ::Pair)
-                .sample(PROGRESS_SAVE_INTERVAL_MS)
-                .onEach { (track, positionMs) ->
-                    val episode =
-                        view.value.feed.episodes
-                            .firstOrNull { it.id == track?.videoId } ?: return@onEach
-                    saveProgress(episode, positionMs)
-                }.launchIn(viewModelScope)
-        }
-
         fun togglePlayPause() = EnhancedMusicPlayerManager.togglePlayPause()
+
+        /** [episode] is about to play from [startPositionMs]: the player keeps its place from here on. */
+        fun startEpisode(
+            episode: PodcastEpisode,
+            startPositionMs: Long,
+        ) {
+            viewModelScope.launch { store.startEpisode(episode, startPositionMs) }
+        }
 
         fun subscribe(rawInput: String) {
             val input = rawInput.trim()
@@ -105,16 +94,12 @@ class PodcastsViewModel
             viewModelScope.launch {
                 val feed =
                     try {
-                        fetchFeed(key)
+                        feeds.load(key, refresh = true)
                     } finally {
                         inFlight -= key
                     }
-                view.update { it.copy(subscribing = false) }
-                if (feed == null) {
-                    view.update { it.copy(subscribeFailed = true) }
-                    return@launch
-                }
-                feedCache[key] = feed
+                view.update { it.copy(subscribing = false, subscribeFailed = feed == null) }
+                if (feed == null) return@launch
                 store.subscribe(
                     PodcastSubscription(
                         feedUrl = key,
@@ -155,7 +140,7 @@ class PodcastsViewModel
 
         fun unsubscribe(feedUrl: String) {
             viewModelScope.launch { store.unsubscribe(feedUrl) }
-            feedCache.remove(feedUrl)
+            feeds.forget(feedUrl)
             if (view.value.selectedFeedUrl == feedUrl) {
                 view.update {
                     it.copy(
@@ -177,42 +162,20 @@ class PodcastsViewModel
             if (view.value.subscribeFailed) view.update { it.copy(subscribeFailed = false) }
         }
 
-        fun saveProgress(
-            episode: PodcastEpisode,
-            positionMs: Long,
-        ) {
-            val position = PodcastResumePolicy.capture(episode, positionMs, System.currentTimeMillis())
-            viewModelScope.launch {
-                when {
-                    position != null -> store.savePosition(position)
-
-                    // Played to the end: drop the old place so it starts from the top next time.
-                    positionMs > 0L && episode.durationMs > 0L -> store.clearPosition(episode.id)
-                }
-            }
-        }
-
-        fun clearProgress(episodeId: String) {
-            viewModelScope.launch { store.clearPosition(episodeId) }
-        }
-
         private fun loadFeed(
             feedUrl: String,
             force: Boolean = false,
         ) {
-            if (!force) {
-                feedCache[feedUrl]?.let { cached ->
-                    view.update { it.copy(feed = cached, loadingFeed = false, feedFailed = false) }
-                    return
-                }
-            }
             if (feedUrl in inFlight || view.value.selectedFeedUrl != feedUrl) return
             inFlight += feedUrl
             view.update { it.copy(loadingFeed = true, feedFailed = false) }
             viewModelScope.launch {
-                val feed = fetchFeed(feedUrl)
-                inFlight -= feedUrl
-                if (feed != null) feedCache[feedUrl] = feed
+                val feed =
+                    try {
+                        feeds.load(feedUrl, refresh = force)
+                    } finally {
+                        inFlight -= feedUrl
+                    }
                 if (view.value.selectedFeedUrl == feedUrl) {
                     view.update {
                         it.copy(
@@ -224,34 +187,9 @@ class PodcastsViewModel
                 }
             }
         }
-
-        private suspend fun fetchFeed(feedUrl: String): PodcastFeed? =
-            withContext(PerformanceDispatcher.networkIO) {
-                val youtubeRef = YouTubePodcastRef.fromKey(feedUrl)
-                if (youtubeRef != null) {
-                    YouTubePodcastSource.load(youtubeRef)
-                } else {
-                    try {
-                        val request = Request.Builder().url(feedUrl).build()
-                        httpClient.newCall(request).execute().use { response ->
-                            if (!response.isSuccessful) {
-                                null
-                            } else {
-                                PodcastFeedParser.parse(response.body?.string().orEmpty()).takeIf { it.episodes.isNotEmpty() }
-                            }
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
-                    }
-                }
-            }
     }
 
 private data class ResolvedFeed(
     val key: String,
     val titleFallback: String = "",
 )
-
-private const val PROGRESS_SAVE_INTERVAL_MS = 15_000L

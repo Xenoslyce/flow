@@ -48,6 +48,9 @@ internal class MusicRadioSession(
 
         /** The song a queue entry plays, the same across the Song/Video switch. */
         fun listenId(mediaId: String): String
+
+        /** A podcast episode, which no music radio follows. */
+        fun isPodcastEpisode(mediaId: String): Boolean = false
     }
 
     private val manager get() = EnhancedMusicPlayerManager
@@ -95,8 +98,7 @@ internal class MusicRadioSession(
 
     /** The endless radio setting. Switching it on mid-song takes effect at once. */
     fun setAutoplay(enabled: Boolean) {
-        val was = autoplay
-        autoplay = enabled
+        val was = autoplay.also { autoplay = enabled }
         if (enabled && !was) maybeExtend()
     }
 
@@ -183,6 +185,7 @@ internal class MusicRadioSession(
             ?.let { remember(listOf(it)) }
         resumeWhenAppended = false
         manager.setRadioStationActive(context.explicit)
+        if (host.isPodcastEpisode(currentId)) return endStation()
         when {
             context.explicit && stationSeedId == currentId && explicitPlaylistId == null -> {
                 claimStation(resumed = false)
@@ -226,8 +229,8 @@ internal class MusicRadioSession(
     fun maybeExtend() {
         if (!autoplay && !manager.radioStationActive.value) return
         val player = host.player ?: return
-        // Repeat already makes the queue endless.
-        if (player.repeatMode != Player.REPEAT_MODE_OFF) return
+        // Repeat already makes the queue endless; a podcast episode has no music radio after it.
+        if (player.repeatMode != Player.REPEAT_MODE_OFF || player.currentMediaItem?.mediaId?.let(host::isPodcastEpisode) == true) return
         val ended = player.playbackState == Player.STATE_ENDED
         // Shuffle means "shuffle MY queue" while it plays; once the shuffled queue is done the radio carries on.
         if (manager.shuffleEnabled.value && !ended) return
@@ -569,11 +572,9 @@ internal class MusicRadioSession(
         if (tracks.isEmpty()) return
         synchronized(served) {
             tracks.forEach { served.add(MusicRadioPlanner.keyOf(it)) }
-            val overflow = served.size - MusicRadioPlanner.MAX_STATION_HISTORY
-            if (overflow > 0) {
-                val iterator = served.iterator()
-                repeat(overflow) {
-                    if (!iterator.hasNext()) return@repeat
+            val iterator = served.iterator()
+            repeat(served.size - MusicRadioPlanner.MAX_STATION_HISTORY) {
+                if (iterator.hasNext()) {
                     iterator.next()
                     iterator.remove()
                 }
