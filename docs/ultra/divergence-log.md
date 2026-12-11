@@ -8,6 +8,23 @@ are listed once below and need no entry each.
 Each entry: what changed and why, the measured gain (from `docs/ultra/benchmarks.md`), the
 upstream files touched, the upstream PR and its status, and how to re-apply or drop it.
 
+## Next upstream merge
+
+Held until upstream's next full release (Bandit, Dec 11): upstream was still pushing changes.
+
+What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) into `ultra` showed:
+
+- 150 upstream commits since the merge base `7b24be1b4`, and 48 conflicting files (47 content,
+  1 added on both sides), mostly the music player, settings, recognition and scrobbling screens,
+  plus `strings.xml`, `StartupWarmups.kt`, `FlowApplication.kt` and some tests.
+- **Both sides made Room version 35, and they differ.** The fork's 35 (`4a983ce5d`, Dec 9, in
+  build 136 on Bandit's phone) is 34 plus the tables `music_station` and
+  `music_station_feedback`. Upstream's 35 (`870e10c5f`, Dec 11, #2744) is 34 plus the column
+  `playlists.customCover`. A merge needs a version 36 holding both, with one migration from 35
+  that adds whichever half a phone lacks (the column, or the two tables with
+  `CREATE TABLE IF NOT EXISTS`), so a phone on either 35 upgrades without losing anything. That
+  is a schema change, so it waits for Bandit's yes before it is written.
+
 ## Fork-only files
 
 - `scripts/ultra/bench.sh`, `scripts/ultra/bench_report.py`: the one-command benchmarks.
@@ -131,7 +148,8 @@ upstream files touched, the upstream PR and its status, and how to re-apply or d
 - **Upstream files:** `data/recommendation/` `NeuroStemmer.kt`, `NeuroTokenizer.kt`,
   `FlowNeuroEngine.kt`, `NeuroModels.kt`, `NeuroScoring.kt`, `NeuroVectorMath.kt` (under
   `app/src/main/java/io/github/aedev/flow/`). Commit `1fb407fa4`.
-- **Upstream PR:** to draft after Bandit has seen draft 1.
+- **Upstream PR:** drafted in `docs/ultra/upstream-prs/02-home-rank-memo.md`, not opened. Applies
+  cleanly to upstream `main` at `1ee128fc8` (Dec 11).
 - **Re-apply or drop:** revert `1fb407fa4`; each part stands alone. If upstream changes how keys
   are made, the memos must key on whatever else the key reads (today: word and profile for the
   stemmer, key language and profile for title sets, keySpec being fixed per tokenizer).
