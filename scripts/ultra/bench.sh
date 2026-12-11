@@ -40,6 +40,16 @@ baseline_jvm() {
   echo "Measured the JVM benchmarks of $ref ($(git rev-parse --short "$ref")) as the before column."
 }
 
+# What the device said while the benchmarks ran, kept for when a measure comes back empty: whether
+# an opened song file reached the app, the player and the library read, and anything that crashed.
+playback_log() {
+  adb logcat -d -v time 2>/dev/null |
+    grep -E "START u0 .*(audio|media)|EnhancedMusicPlayer|IncomingIntents|OpenedAudio|LocalMedia|AndroidRuntime|FATAL|ANR in" |
+    tail -n 200 > "$out/device-log.txt" || true
+  echo "Device log for the benchmarks ($(wc -l < "$out/device-log.txt") lines): $out/device-log.txt"
+  tail -n 80 "$out/device-log.txt" || true
+}
+
 # Pushes the made-up library and waits until the media store lists every song.
 fill_fake_music() {
   local count=$1 dir=/sdcard/Music/UltraBench
@@ -94,7 +104,11 @@ for part in "${parts[@]}"; do
       args=(-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark)
       [ -z "${BENCH_CLASSES:-}" ] || args+=("-Pandroid.testInstrumentationRunnerArguments.class=$BENCH_CLASSES")
       [ -z "${BENCH_SUPPRESS:-}" ] || args+=("-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=$BENCH_SUPPRESS")
-      "${gradle[@]}" --no-configuration-cache :benchmark:connectedBenchmarkReleaseAndroidTest "${args[@]}"
+      adb logcat -c 2>/dev/null || true
+      status=0
+      "${gradle[@]}" --no-configuration-cache :benchmark:connectedBenchmarkReleaseAndroidTest "${args[@]}" || status=$?
+      playback_log
+      [ "$status" -eq 0 ] || exit "$status"
       ;;
     *)
       echo "Unknown part: $part (use jvm, apk or device)" >&2
