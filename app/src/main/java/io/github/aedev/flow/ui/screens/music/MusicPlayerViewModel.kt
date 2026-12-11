@@ -166,7 +166,12 @@ class MusicPlayerViewModel
                 EnhancedMusicPlayerManager.playerEvents.collect { event ->
                     when (event) {
                         is EnhancedMusicPlayerManager.PlayerEvent.RequestPlayTrack -> {
-                            loadAndPlayTrack(event.track, _uiState.value.queue)
+                            // Fork: an entry of the queue playing, from a queue tap or a skip that had to rebuild.
+                            loadAndPlayTrack(
+                                event.track,
+                                EnhancedMusicPlayerManager.queue.value.ifEmpty { _uiState.value.queue },
+                                fromQueue = true,
+                            )
                         }
 
                         is EnhancedMusicPlayerManager.PlayerEvent.RequestToggleLike -> {
@@ -352,6 +357,9 @@ class MusicPlayerViewModel
             startPositionMs: Long? = null,
             radioPlaylistId: String? = null,
             keepMixedQueue: Boolean = false,
+            // Fork: an entry of the queue playing. The queue stays whole, streamed songs around a device
+            // file included, under the name it has, so the radio's Up next stays where it was.
+            fromQueue: Boolean = false,
         ) {
             // Tapping the song that is already loaded, from any list, keeps it going instead of
             // fetching and restarting it; a paused one resumes. The queue is left as it is.
@@ -365,8 +373,9 @@ class MusicPlayerViewModel
                 PlaybackTarget.current?.release()
                 val localUris = (queue + track).mapNotNull { t -> LocalMediaIds.audioUri(t.videoId)?.let { t.videoId to it } }.toMap()
                 // A saved queue or a station keeps its online songs around the device files, and its name.
-                val startQueue = if (keepMixedQueue) queue else queue.filter { isLocalMediaId(it.videoId) }
-                playLocalMusic(track, startQueue, localUris, asRadio = asRadio, sourceName = sourceName.takeIf { keepMixedQueue })
+                val startQueue = if (keepMixedQueue || fromQueue) queue else queue.filter { isLocalMediaId(it.videoId) }
+                val label = if (fromQueue) EnhancedMusicPlayerManager.playingFrom.value else sourceName.takeIf { keepMixedQueue }
+                playLocalMusic(track, startQueue, localUris, asRadio = asRadio, sourceName = label)
                 return
             }
             // A SoundCloud or Bandcamp song plays here: another device would look its id up on YouTube.
@@ -380,17 +389,22 @@ class MusicPlayerViewModel
             // context for this queue and is stripped from the display label.
             // Any non-tagged queue start clears the previous context.
             val contextGenre =
-                sourceName
-                    ?.trim()
-                    ?.takeIf { it.startsWith(MUSIC_GENRE_SOURCE_PREFIX) }
-                    ?.removePrefix(MUSIC_GENRE_SOURCE_PREFIX)
-                    ?.trim()
-                    ?.takeIf { it.isNotEmpty() }
+                if (fromQueue) {
+                    EnhancedMusicPlayerManager.playContextGenre
+                } else {
+                    sourceName
+                        ?.trim()
+                        ?.takeIf { it.startsWith(MUSIC_GENRE_SOURCE_PREFIX) }
+                        ?.removePrefix(MUSIC_GENRE_SOURCE_PREFIX)
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                }
             EnhancedMusicPlayerManager.playContextGenre = contextGenre
             val displaySourceName = contextGenre ?: sourceName
+            val queueName = EnhancedMusicPlayerManager.playingFrom.value.takeIf { fromQueue }
             loadTrackJob =
                 viewModelScope.launch {
-                    val finalSourceName = musicSourceLabel(context, displaySourceName, track)
+                    val finalSourceName = queueName ?: musicSourceLabel(context, displaySourceName, track)
                     val activeQueue = if (queue.isNotEmpty()) queue else listOf(track)
                     // A download wins over a feed episode's own address.
                     val localUriOverrides = MusicPlayStart.directAudioUris(activeQueue) + playStart.downloadedUris(activeQueue)

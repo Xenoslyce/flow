@@ -800,7 +800,8 @@ object EnhancedMusicPlayerManager {
         clearPendingPlayNext()
         // A new queue ends a named station even when it shares tracks with it, which the service
         // would read as the same session. Start radio re-marks it from its pending seed.
-        _radioStationActive.value = false
+        // Fork: the same queue rebuilt around another of its songs (a queue tap, a skip) keeps it.
+        if (queue.map { it.videoId } != _queue.value.map { it.videoId }) _radioStationActive.value = false
 
         _playerState.value = _playerState.value.copy(isPreparing = false)
 
