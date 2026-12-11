@@ -54,6 +54,10 @@ on:
         description: The macrobenchmark classes to run on the emulator, comma-separated, in place of the usual four (such as io.github.aedev.flow.benchmark.StartupBenchmark), so a same-emulator before and after fits in the job's time.
         type: string
         default: ""
+      bench_profile:
+        description: Generate a fresh baseline profile on the emulator before this build is measured, in place of the committed one (never committed). With bench_baseline_ref set to the same commit, the before and after differ only by the profile.
+        type: boolean
+        default: false
       apk:
         description: Build the APK too. Off compiles and runs the unit tests only, for checking a branch nobody will install.
         type: boolean
@@ -400,6 +404,7 @@ jobs:
           PART: ${{ matrix.part }}
           BENCH_BASELINE: ${{ inputs.bench_baseline }}
           BENCH_BASELINE_REF: ${{ inputs.bench_baseline_ref }}
+          BENCH_PROFILE: ${{ inputs.bench_profile && '1' || '' }}
           # Startup and memory only: on a software-rendered emulator, frame times measure the
           # renderer, so scrolling and navigation are measured on a real phone.
           BENCH_CLASSES: ${{ inputs.bench_classes || 'io.github.aedev.flow.benchmark.StartupBenchmark,io.github.aedev.flow.benchmark.UltraMemoryBenchmark,io.github.aedev.flow.benchmark.UltraPlaybackBenchmark,io.github.aedev.flow.benchmark.UltraStartupBenchmark' }}

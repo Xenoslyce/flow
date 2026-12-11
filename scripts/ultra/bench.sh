@@ -14,6 +14,7 @@
 # androidx.benchmark.suppressErrors, which an emulator needs (EMULATOR).
 # BENCH_FAKE_MUSIC=N first fills the device's Music folder with N silent tagged songs
 # (scripts/ultra/fake_music.py) for the playback and library benchmarks: for an emulator only.
+# BENCH_PROFILE=1 generates a fresh baseline profile on the emulator before this build is measured.
 # BENCH_TRACE_PYTHON names a python with the perfetto package, for the startup trace breakdown
 # (build/ultra-bench/startup-traces.md); BENCH_TRACE_MATCH picks its traces (a file name regex).
 # Results land in build/ultra-bench/ (results.json and report.md) and the report is printed.
@@ -96,6 +97,34 @@ baseline_device() {
   fresh_flow
 }
 
+# A baseline profile generated on this emulator for this build (BaselineProfileGenerator), in place
+# of the committed one, before this build is measured. With BENCH_BASELINE_REF set to the same
+# commit, before and after then differ only by the profile. The new profile is kept in $out and
+# never committed. Emulator only, like the same-device baseline.
+fresh_profile() {
+  if ! on_emulator; then
+    echo "A fresh profile is generated on an emulator only, so this build keeps the committed one."
+    return 0
+  fi
+  local dir=app/src/main/generated/baselineProfiles task=:app:generateBaselineProfile tasks
+  # One variant is enough: every shipped variant reads the one merged into main.
+  tasks=$("${gradle[@]}" -q :app:tasks --all 2>/dev/null || true)
+  grep -q '^generateGithubReleaseBaselineProfile' <<< "$tasks" && task=:app:generateGithubReleaseBaselineProfile
+  local args=()
+  [ -z "${BENCH_SUPPRESS:-}" ] || args+=("-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=$BENCH_SUPPRESS")
+  fresh_flow
+  if "${gradle[@]}" --no-configuration-cache "$task" "${args[@]}"; then
+    mkdir -p "$out/profile"
+    cp "$dir"/*.txt "$out/profile/"
+    echo "Generated a fresh baseline profile on this emulator ($task): $(wc -l < "$dir/baseline-prof.txt") lines, $(wc -l < "$dir/startup-prof.txt") startup lines."
+    git diff --stat -- "$dir" | tail -n 3
+  else
+    echo "::warning::Generating a fresh baseline profile failed, so this build is measured with the committed one."
+    git checkout -- "$dir"
+  fi
+  fresh_flow
+}
+
 # What the device said while the benchmarks ran, kept for when a measure comes back empty: whether
 # an opened song file reached the app, the player and the library read, and anything that crashed.
 playback_log() {
@@ -173,6 +202,7 @@ for part in "${parts[@]}"; do
       args=(-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark)
       [ -z "${BENCH_SUPPRESS:-}" ] || args+=("-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=$BENCH_SUPPRESS")
       [ -z "${BENCH_BASELINE_REF:-}" ] || baseline_device "$BENCH_BASELINE_REF" "${args[@]}"
+      [ -z "${BENCH_PROFILE:-}" ] || fresh_profile
       [ -z "${BENCH_CLASSES:-}" ] || args+=("-Pandroid.testInstrumentationRunnerArguments.class=$BENCH_CLASSES")
       adb logcat -c 2>/dev/null || true
       status=0
