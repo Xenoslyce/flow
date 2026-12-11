@@ -8,6 +8,8 @@
 # device runs the :benchmark macrobenchmarks on the one connected phone or emulator.
 # BENCH_CLASSES limits them (comma-separated class names), and BENCH_SUPPRESS passes
 # androidx.benchmark.suppressErrors, which an emulator needs (EMULATOR).
+# BENCH_FAKE_MUSIC=N first fills the device's Music folder with N silent tagged songs
+# (scripts/ultra/fake_music.py) for the playback and library benchmarks: for an emulator only.
 # Results land in build/ultra-bench/ (results.json and report.md) and the report is printed.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -18,6 +20,27 @@ mkdir -p "$out"
 parts=("$@")
 [ ${#parts[@]} -gt 0 ] || parts=(jvm apk device)
 gradle=(./gradlew -Pflow.prBuild=true --stacktrace)
+
+songs_on_device() {
+  adb shell content query --uri content://media/external/audio/media --projection _id | grep -c '^Row:' || true
+}
+
+# Pushes the made-up library and waits until the media store lists every song.
+fill_fake_music() {
+  local count=$1 dir=/sdcard/Music/UltraBench
+  rm -rf "$out/fake-music"
+  python3 scripts/ultra/fake_music.py "$out/fake-music" "$count"
+  adb shell rm -rf "$dir"
+  adb push "$out/fake-music" "$dir" >/dev/null
+  adb shell content call --uri content://media/ --method scan_volume --arg external_primary >/dev/null || true
+  local found=0
+  for _ in $(seq 1 60); do
+    found=$(songs_on_device)
+    [ "$found" -ge "$count" ] && break
+    sleep 2
+  done
+  echo "The media store lists $found songs after pushing $count."
+}
 
 for part in "${parts[@]}"; do
   case "$part" in
@@ -33,6 +56,7 @@ for part in "${parts[@]}"; do
         echo "No phone or emulator is connected, so the macrobenchmarks were skipped." | tee "$out/device-skipped.txt"
         continue
       fi
+      [ -z "${BENCH_FAKE_MUSIC:-}" ] || fill_fake_music "$BENCH_FAKE_MUSIC"
       rm -rf benchmark/build/outputs/connected_android_test_additional_output
       args=(-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark)
       [ -z "${BENCH_CLASSES:-}" ] || args+=("-Pandroid.testInstrumentationRunnerArguments.class=$BENCH_CLASSES")

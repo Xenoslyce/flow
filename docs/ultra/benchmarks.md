@@ -23,11 +23,11 @@ gh workflow run fork-sync.yml -R Xenoslyce/flow -f branch=ultra -f upstream=fals
 |---|---|---|
 | `jvm` | Engine and data paths: recommendation rank and text cost, Home seed drift, shorts feed, Replay ledger, queue save, the device library (build, fold for search, search over 10,000 songs), the radio's own work per batch, and the music and Neuro quality floors | The `*BenchmarkTest` unit tests, JVM wall time on a desktop CPU. They compare code with code, not a phone. Quality reports are shown, never counted as speed. |
 | `apk` | Download size, and what takes the room: dex, native libraries, resources, assets | `:app:assembleGithubNightly`, read from the APK itself |
-| `device` | Cold, warm and hot startup (first frame and Home drawn), the engine's own start, memory from a cold start to Home sitting idle (peak and settled: heap, anonymous and file RSS), and on a real phone the scroll and navigation frame times | The `:benchmark` macrobenchmarks (`StartupBenchmark`, `UltraMemoryBenchmark`, `FeedScrollBenchmark`, `NavigationBenchmark`, `HomeRefreshBenchmark`) |
+| `device` | Cold, warm and hot startup (first frame and Home drawn), the engine's own start, memory from a cold start to Home sitting idle (peak and settled: heap, anonymous and file RSS), tap to audio and the library scan from a cold open of a song file, and on a real phone the scroll and navigation frame times | The `:benchmark` macrobenchmarks (`StartupBenchmark`, `UltraMemoryBenchmark`, `UltraPlaybackBenchmark`, `FeedScrollBenchmark`, `NavigationBenchmark`, `HomeRefreshBenchmark`) |
 
 ## Limits of the CI numbers
 
-- CI's emulator renders in software, so it runs only startup and memory. Frame times there would
+- CI's emulator renders in software, so it runs startup, memory and tap to audio. Frame times there would
   measure the emulator's renderer, so scrolling and navigation are measured on a real phone:
   connect one and run `scripts/ultra/bench.sh device`.
 - Battery can't be measured on an emulator. Macrobenchmark's power metric needs a phone with
@@ -36,9 +36,25 @@ gh workflow run fork-sync.yml -R Xenoslyce/flow -f branch=ultra -f upstream=fals
   from a phone. Startup to first frame doesn't depend on it; Home drawn does.
 - Before and after are always measured in the same place: CI against CI, phone against phone.
 
-## Still to add before the baseline is complete
+## Tap to audio and the library scan
 
-Tap to audio (local file and YouTube Music) and the library scan on a phone need trace sections
-in the app and journeys of their own; until then the JVM numbers above cover the library's and
-the radio's own work. Each is added in its own commit before any optimization touches that
-path, so its baseline is measured on code nobody has optimized yet.
+`UltraPlaybackBenchmark` cold-starts the app the way a file manager opens a song (an `ACTION_VIEW`
+of the first song the media store lists) and reads sections the app marks with `UltraTrace`:
+
+| Section | From | To |
+|---|---|---|
+| `music.tapToAudio` | the app handling the opened file | the song first playing |
+| `music.startToAudio` | the player being asked for the song | the song first playing |
+| `local.openFile` | reading the library for the opened file | its folder's queue built |
+| `local.read` | the media store read behind the library | the read done |
+
+`local.tags` (reading tags the media store left out) is marked too, for a Perfetto trace, but not
+measured: it runs after the library shows, and may not run at all.
+
+On CI, `BENCH_FAKE_MUSIC=1000` first fills the emulator with 1,000 silent tagged songs from
+`scripts/ultra/fake_music.py` (the same files every run), so the scan has a library to read. On a
+phone it plays the first song on the phone and pushes nothing. YouTube Music's tap to audio
+waits on the network, so it is measured by hand on a phone, never on CI.
+
+The sections went in before any optimization touched those paths, and the baseline for them was
+measured on the commit before the first speedup with only the sections added (see Baseline).

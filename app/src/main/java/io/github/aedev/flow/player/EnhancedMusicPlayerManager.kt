@@ -34,6 +34,7 @@ import io.github.aedev.flow.player.musicvideo.MusicVideoPlanner
 import io.github.aedev.flow.player.radio.RadioWhy
 import io.github.aedev.flow.service.Media3MusicService
 import io.github.aedev.flow.utils.MusicPlayerUtils
+import io.github.aedev.flow.utils.UltraTrace
 import io.github.aedev.flow.utils.await
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -178,6 +179,10 @@ object EnhancedMusicPlayerManager {
 
     /** A song started before the controller connected, such as a link opening the app; sent on connect. */
     private var playBeforeConnect: (() -> Unit)? = null
+
+    /** Flow Ultra: from a play request to the first moment audio plays (docs/ultra/benchmarks.md). */
+    private var toAudio: UltraTrace.Span? = null
+    private var keepToAudio = false
 
     /** Counts started queues, so a saved queue read meanwhile knows a newer one replaced it. */
     private var queueStarts = 0
@@ -444,6 +449,9 @@ object EnhancedMusicPlayerManager {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     updatePlayerState()
                     if (isPlaying) {
+                        toAudio?.end()
+                        toAudio = null
+                        UltraTrace.heard()
                         _isRestoredQueue.value = false
                         startPositionUpdates()
                     } else if (!controller.playWhenReady && controller.mediaItemCount > 0) {
@@ -775,6 +783,13 @@ object EnhancedMusicPlayerManager {
         sourceName: String? = null,
         localUriOverrides: Map<String, Uri> = emptyMap(),
     ) {
+        // A replay after connecting keeps the span its first request opened, so the wait to connect counts.
+        if (keepToAudio) {
+            keepToAudio = false
+        } else {
+            toAudio?.end()
+            toAudio = UltraTrace.begin(UltraTrace.START_TO_AUDIO)
+        }
         dropPendingSkip()
         val context = appContext
         if (player == null && controllerFuture == null && context != null && !connectController(context)) {
@@ -783,7 +798,10 @@ object EnhancedMusicPlayerManager {
         }
         queueStarts++
         if (player == null && controllerFuture != null) {
-            playBeforeConnect = { playTrack(track, audioUrl, queue, startIndex, startPositionMs, sourceName, localUriOverrides) }
+            playBeforeConnect = {
+                keepToAudio = true
+                playTrack(track, audioUrl, queue, startIndex, startPositionMs, sourceName, localUriOverrides)
+            }
         }
         val restoredStart = resumePosition?.takeIf { (id, _) -> id == track.videoId && startPositionMs == 0L }?.second
         resumePosition = null

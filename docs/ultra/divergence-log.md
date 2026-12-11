@@ -13,8 +13,11 @@ upstream files touched, the upstream PR and its status, and how to re-apply or d
 - `scripts/ultra/bench.sh`, `scripts/ultra/bench_report.py`: the one-command benchmarks.
 - The `bench` job and inputs in `.github/workflows/fork-sync.yml`: run them on fork CI. A new
   workflow file can't be started from a branch other than the default one, so it lives there.
-- `benchmark/src/main/java/io/github/aedev/flow/benchmark/UltraMemoryBenchmark.kt`, and the
-  `Ultra*BenchmarkTest` JVM benchmarks under `app/src/test`.
+- `benchmark/src/main/java/io/github/aedev/flow/benchmark/UltraMemoryBenchmark.kt` and
+  `UltraPlaybackBenchmark.kt`, and the `Ultra*BenchmarkTest` JVM benchmarks under `app/src/test`.
+- `scripts/ultra/fake_music.py`: the silent library CI's emulator scans.
+- `app/src/main/java/io/github/aedev/flow/utils/UltraTrace.kt`: the trace sections the device
+  benchmarks read. The calls into it from upstream files are entry 2.
 
 ## Entries
 
@@ -33,3 +36,18 @@ upstream files touched, the upstream PR and its status, and how to re-apply or d
 - **Re-apply or drop:** the whole change is the first line of `foldForSearch()`. If upstream
   rewrites the function, drop ours and keep theirs; `SongIdentityKeysTest` and
   `FilterBySearchTest` say whether results still match.
+
+### 2. Trace sections for tap to audio and the library scan
+
+- **Change:** one-line calls into `UltraTrace` (fork-only) mark when an opened song file is
+  handled, when the player is asked for a song, when it first plays, and the media store read and
+  tag pass behind the local library. Tracing that is off makes each a cheap no-op.
+- **Why:** the brief asks for tap to audio and the library scan to be measured before anything on
+  those paths is optimized; no existing section covered them.
+- **Gain:** none; it is measurement.
+- **Upstream files:** `player/EnhancedMusicPlayerManager.kt` (`playTrack`, `onIsPlayingChanged`
+  and two fields), `data/localmedia/LocalMediaRepository.kt` (`read`, `complete`),
+  `ui/IncomingIntents.kt` (the opened audio file branch).
+- **Upstream PR:** none planned unless upstream wants the benchmarks too.
+- **Re-apply or drop:** search the three files for `UltraTrace`. Dropping them only loses the
+  `UltraPlaybackBenchmark` numbers; the app behaves the same.

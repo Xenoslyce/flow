@@ -27,6 +27,8 @@ import io.github.aedev.flow.ui.screens.library.MediaAccess
 import io.github.aedev.flow.ui.screens.library.musicAccess
 import io.github.aedev.flow.ui.screens.music.sharedMusicPlayerViewModel
 import io.github.aedev.flow.ui.screens.player.VideoPlayerViewModel
+import io.github.aedev.flow.utils.UltraTrace
+import io.github.aedev.flow.utils.traced
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -98,7 +100,7 @@ internal fun NavGraphBuilder.openAudioFileRoutes(
         val opener: OpenAudioFileViewModel = hiltViewModel()
         val context = LocalContext.current
         LaunchedEffect(uri) {
-            val queue = uri?.let { opener.queue(it) }
+            val queue = uri?.let { traced(UltraTrace.OPEN_FILE) { opener.queue(it) } }
             if (queue == null) {
                 Toast.makeText(context, R.string.open_audio_file_not_found, Toast.LENGTH_LONG).show()
             } else {

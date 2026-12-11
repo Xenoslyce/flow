@@ -1,0 +1,55 @@
+package io.github.aedev.flow.utils
+
+import androidx.tracing.Trace
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * Flow Ultra (fork only, docs/ultra/benchmarks.md): the trace sections the device benchmarks read.
+ * Each is an async section, since it starts and ends on different threads or frames. Tracing that is
+ * off makes each call a cheap no-op, so these stay in release builds, as the startup sections do.
+ */
+object UltraTrace {
+    /** From the app handling an opened audio file to the first moment that song plays. */
+    const val TAP_TO_AUDIO = "music.tapToAudio"
+
+    /** From the player being asked for a song to the first moment it plays. */
+    const val START_TO_AUDIO = "music.startToAudio"
+
+    /** Reading the library and building the queue around an opened file. */
+    const val OPEN_FILE = "local.openFile"
+
+    /** The media store read behind the local library. */
+    const val LOCAL_READ = "local.read"
+
+    /** Reading the embedded tags the media store left out. */
+    const val LOCAL_TAGS = "local.tags"
+
+    private val cookies = AtomicInteger()
+    private val tap = AtomicReference<Span?>()
+
+    fun begin(section: String): Span = Span(section, cookies.incrementAndGet()).also { Trace.beginAsyncSection(section, it.cookie) }
+
+    /** An opened file starts the wait a person feels; a newer one replaces an older one that never played. */
+    fun tapped() {
+        tap.getAndSet(begin(TAP_TO_AUDIO))?.end()
+    }
+
+    /** Audio started, which ends the wait an opened file began. */
+    fun heard() {
+        tap.getAndSet(null)?.end()
+    }
+
+    class Span internal constructor(
+        private val section: String,
+        internal val cookie: Int,
+    ) {
+        private var ended = false
+
+        fun end() {
+            if (ended) return
+            ended = true
+            Trace.endAsyncSection(section, cookie)
+        }
+    }
+}
