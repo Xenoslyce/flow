@@ -100,23 +100,37 @@ data class LocalSong(
 
     internal val albumArtistKey: String? get() = known.albumArtistKey
 
+    // What this copy works out from [names], kept in plain fields rather than lazy delegates: a
+    // library holds one copy per song, and a delegate costs two objects. Two threads may both work
+    // a value out; they get the same one.
+    @Volatile private var displayArtistCache: String? = null
+
+    @Volatile private var effectiveArtistCache: String? = null
+
+    @Volatile private var artworkCache: LocalArtwork? = null
+
+    @Volatile private var displaySubtitleCache: String? = null
+
     /** What the track row shows: every credited artist, each in the library's one spelling. */
-    val displayArtist: String by lazy {
-        val keys = known.creditKeyList
-        credits
-            .mapIndexed { i, credit -> names.display(keys[i], localCreditName(credit)) }
-            .distinct()
-            .joinToString(CREDIT_SEPARATOR)
-            .ifEmpty { albumArtistKey?.let { names.display(it, localCreditName(albumArtist)) }.orEmpty() }
-            .ifEmpty { UNKNOWN_ARTIST }
-    }
+    val displayArtist: String
+        get() =
+            displayArtistCache ?: run {
+                val keys = known.creditKeyList
+                val shown = credits.mapIndexed { i, credit -> names.display(keys[i], localCreditName(credit)) }.distinct()
+                // One credit is the common case: show the library's own string rather than a copy of it.
+                (shown.singleOrNull() ?: shown.joinToString(CREDIT_SEPARATOR))
+                    .ifEmpty { albumArtistKey?.let { names.display(it, localCreditName(albumArtist)) }.orEmpty() }
+                    .ifEmpty { UNKNOWN_ARTIST }
+            }.also { displayArtistCache = it }
 
     /** The artist an album groups under: its album artist, otherwise the first credited artist. */
-    val effectiveArtist: String by lazy {
-        albumArtistKey?.let { names.display(it, localCreditName(albumArtist)) }
-            ?: credits.firstOrNull()?.let { names.display(known.creditKeyList.first(), localCreditName(it)) }
-            ?: UNKNOWN_ARTIST
-    }
+    val effectiveArtist: String
+        get() =
+            effectiveArtistCache ?: (
+                albumArtistKey?.let { names.display(it, localCreditName(albumArtist)) }
+                    ?: credits.firstOrNull()?.let { names.display(known.creditKeyList.first(), localCreditName(it)) }
+                    ?: UNKNOWN_ARTIST
+            ).also { effectiveArtistCache = it }
 
     /** The album artist when tagged, else the first credited artist; never a joined credit or a folder. */
     val artistKey: String get() = known.artistKey
@@ -158,7 +172,8 @@ data class LocalSong(
     internal val sharesAlbumArtwork: Boolean get() = known.sharesAlbumArtwork(joinedAlbumKey)
 
     /** The cover this song's rows load: its album's when it shares one, else its own file's. */
-    val artwork: LocalArtwork? by lazy { albumArtwork ?: LocalArtwork.ofSong(this) }
+    val artwork: LocalArtwork?
+        get() = artworkCache ?: (albumArtwork ?: LocalArtwork.ofSong(this))?.also { artworkCache = it }
 
     val genre: String get() = known.genre
 
@@ -183,7 +198,8 @@ data class LocalSong(
     val titleKey: String get() = known.titleKey
 
     /** One line when artist and album are the same text; otherwise the two distinct lines joined. */
-    val displaySubtitle: String by lazy { localDisplaySubtitle(displayArtist, album) }
+    val displaySubtitle: String
+        get() = displaySubtitleCache ?: localDisplaySubtitle(displayArtist, album).also { displaySubtitleCache = it }
 
     val sortKey: String get() = known.sortKey
 }

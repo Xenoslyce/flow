@@ -114,6 +114,7 @@ internal class LocalKeys {
     private val names = ConcurrentHashMap<String, String>()
     private val folders = ConcurrentHashMap<String, String>()
     private val identities = ConcurrentHashMap<String, String>()
+    private val albums = ConcurrentHashMap<String, String>()
 
     fun artist(name: String): String = artists.getOrPut(name) { localArtistKey(name) }
 
@@ -122,6 +123,9 @@ internal class LocalKeys {
     fun folder(path: String): String = folders.getOrPut(path) { localFolderIdentity(path) }
 
     fun identity(value: String): String = identities.getOrPut(value) { localIdentityKey(value) }
+
+    /** One shared copy of each album identity, so an album's songs hold one string and compare by reference. */
+    fun album(key: String): String = albums.putIfAbsent(key, key) ?: key
 }
 
 /**
@@ -147,15 +151,17 @@ internal fun localAlbumIdentity(
     keys: LocalKeys?,
 ): String {
     val folder = keys?.folder(folderPath) ?: localFolderIdentity(folderPath)
-    return when {
-        album.isBlank() -> "folder\u0000$folder"
+    val key =
+        when {
+            album.isBlank() -> "folder\u0000$folder"
 
-        albumArtist.isNotBlank() -> "artist\u0000${keys?.artist(
-            albumArtist,
-        ) ?: localArtistKey(albumArtist)}\u0000${keys?.name(album) ?: localNameKey(album)}"
+            albumArtist.isNotBlank() -> "artist\u0000${keys?.artist(
+                albumArtist,
+            ) ?: localArtistKey(albumArtist)}\u0000${keys?.name(album) ?: localNameKey(album)}"
 
-        else -> "album\u0000${keys?.name(album) ?: localNameKey(album)}\u0000$folder"
-    }
+            else -> "album\u0000${keys?.name(album) ?: localNameKey(album)}\u0000$folder"
+        }
+    return keys?.album(key) ?: key
 }
 
 /** One spelling of an artist seen in the library, with where it came from and on how many rows. */
