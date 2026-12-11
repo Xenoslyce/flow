@@ -1,7 +1,13 @@
 # Flow Ultra (queued)
 
-Status: **queued, not started.** Any agent or person picking this fork up reads this file first.
-Bandit gave these instructions on 2026-12-11; they are kept here so they survive context resets.
+Status: **started 2026-12-11 on branch `ultra`.** Any agent or person picking this fork up reads
+this file first. Bandit gave these instructions on 2026-12-11; they are kept here so they survive
+context resets.
+
+The gate was met at `e385b1dc3` on `omega` (fork CI run 105 green). It is tagged
+`flow-features-done` locally; this environment can't push tags, so the tag exists on GitHub only
+once someone pushes it by hand (`git push fork flow-features-done`). Branch `ultra` starts from
+that commit.
 
 ## Gate: what has to be true before Flow Ultra starts
 
