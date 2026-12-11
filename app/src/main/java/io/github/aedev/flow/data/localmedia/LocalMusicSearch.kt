@@ -145,30 +145,19 @@ fun searchLocalMusic(
     val artists = index.artists.ranked(needle, words)
     val albums = index.albums.ranked(needle, words)
     val songs = index.songs.ranked(needle, words)
-    val artistOrder = compareBy<LocalSearchHit<LocalArtist>> { it.rank }.thenBy { it.value.sortKey }.thenBy { it.value.name }
-    val albumOrder =
-        compareBy<LocalSearchHit<LocalAlbum>> { it.rank }
-            .thenBy { it.value.year ?: Int.MAX_VALUE }
-            .thenBy { it.value.sortKey }
-            .thenBy { it.value.title }
-    val songOrder =
-        compareBy<LocalSearchHit<LocalSong>> { it.rank }
-            .thenBy { index.albumYear(it.value.albumKey) ?: Int.MAX_VALUE }
-            .thenBy { it.value.sortKey }
-            .thenBy { it.value.title }
     // Album titles can qualify an artist for the Artists section, but the top result compares the
     // entity's own name so an album query does not make its artist outrank the album.
     val topArtist =
         artists
             .filter { it.ownRank != null }
-            .minWithOrNull(compareBy<LocalSearchHit<LocalArtist>> { it.ownRank }.thenBy { it.value.sortKey })
-    val topAlbum = albums.minWithOrNull(albumOrder)
+            .minWithOrNull(compareBy<LocalSearchHit<LocalArtist>> { it.ownRank }.thenBy { it.entry.sortKey })
+    val topAlbum = albums.minByOrNull { it.rank }
     return LocalMusicSearchResults(
         query = query,
         topResult = bestTopResult(topArtist, topAlbum),
-        artists = artists.sortedWith(artistOrder).map { it.value },
-        albums = albums.sortedWith(albumOrder).map { it.value },
-        songs = songs.sortedWith(songOrder).map { it.value },
+        artists = artists.inRankOrder(),
+        albums = albums.inRankOrder(),
+        songs = songs.inRankOrder(),
     )
 }
 
@@ -190,50 +179,115 @@ fun normalizeLocalQuery(query: String): String = query.foldForSearch().trim()
 
 /**
  * Every searchable field of a library, folded once when the library is built instead of on each
- * keystroke. Reading a row's display text here also settles it before any row is drawn.
+ * keystroke, with what each row sorts by among equal ranks. Reading a row's display text here also
+ * settles it before any row is drawn.
  */
 class LocalSearchIndex internal constructor(
     internal val artists: List<LocalSearchEntry<LocalArtist>>,
     internal val albums: List<LocalSearchEntry<LocalAlbum>>,
     internal val songs: List<LocalSearchEntry<LocalSong>>,
-    private val albumYears: Map<String, Int?>,
 ) {
-    internal fun albumYear(key: String): Int? = albumYears[key]
-
     companion object {
-        internal fun of(library: LocalMusicLibrary): LocalSearchIndex =
-            LocalSearchIndex(
+        internal fun of(library: LocalMusicLibrary): LocalSearchIndex {
+            // Albums, artists and genres repeat across thousands of rows: fold each spelling once.
+            val folded = HashMap<String, String>()
+            val fold = { text: String -> folded.getOrPut(text) { foldSearchField(text) } }
+            val albumYears = library.albums.associate { it.key to it.year }
+            return LocalSearchIndex(
                 artists =
-                    library.artists.map { artist ->
-                        val albumTitles = library.albumsByArtist(artist.key).map(LocalAlbum::title)
-                        LocalSearchEntry(artist, (listOf(artist.name) + albumTitles).map(::foldSearchField), ownFields = 1)
-                    },
+                    library.artists
+                        .map { artist ->
+                            val albumTitles = library.albumsByArtist(artist.key).map(LocalAlbum::title)
+                            val fields = (listOf(artist.name) + albumTitles).map(fold)
+                            LocalSearchEntry(artist, fields, ownFields = 1, year = 0, sortKey = artist.sortKey, name = artist.name)
+                        }.let(::inEntryOrder),
                 albums =
-                    library.albums.map { album ->
-                        LocalSearchEntry(album, listOf(album.title, album.artist).map(::foldSearchField), ownFields = 2)
-                    },
+                    library.albums
+                        .map { album ->
+                            val fields = listOf(album.title, album.artist).map(fold)
+                            val year = album.year ?: Int.MAX_VALUE
+                            LocalSearchEntry(album, fields, ownFields = 2, year = year, sortKey = album.sortKey, name = album.title)
+                        }.let(::inEntryOrder),
                 songs =
-                    library.songs.map { song ->
-                        val fields = listOf(song.title, song.displayArtist, song.albumArtist, song.album, song.genre, song.fileName)
-                        LocalSearchEntry(song, fields.map(::foldSearchField), ownFields = fields.size)
-                    },
-                albumYears = library.albums.associate { it.key to it.year },
+                    library.songs
+                        .map { song ->
+                            val fields =
+                                listOf(
+                                    foldSearchField(song.title),
+                                    fold(song.displayArtist),
+                                    fold(song.albumArtist),
+                                    fold(song.album),
+                                    fold(song.genre),
+                                    foldSearchField(song.fileName),
+                                )
+                            val year = albumYears[song.albumKey] ?: Int.MAX_VALUE
+                            LocalSearchEntry(song, fields, ownFields = fields.size, year = year, sortKey = song.sortKey, name = song.title)
+                        }.let(::inEntryOrder),
             )
+        }
     }
 }
 
-/** One row's folded fields; the first [ownFields] name the row itself, the rest only qualify it. */
+/**
+ * One row's folded fields; the first [ownFields] name the row itself, the rest only qualify it.
+ * Rows of equal rank sort by [year] (oldest first, undated last; artists have none), then [sortKey],
+ * then [name]: a song by its album's year and its title, an album by its own, an artist by name.
+ * The index holds its rows in that order, so a search only has to group its hits by rank.
+ */
 internal class LocalSearchEntry<T>(
     val value: T,
     val fields: List<String>,
     val ownFields: Int,
-)
+    val year: Int,
+    val sortKey: String,
+    val name: String,
+) {
+    companion object {
+        val Order =
+            Comparator<LocalSearchEntry<*>> { a, b ->
+                if (a.year != b.year) a.year.compareTo(b.year) else NameOrder.compare(a, b)
+            }
+    }
+}
 
 private class LocalSearchHit<T>(
-    val value: T,
+    val entry: LocalSearchEntry<T>,
     val rank: Int,
     val ownRank: Int?,
-)
+) {
+    val value: T get() = entry.value
+}
+
+/**
+ * [entries] in [LocalSearchEntry.Order]. A built library already lists its rows by sort key and
+ * name, so only their years are left to order: grouped by year, each group keeps that order.
+ */
+private fun <T> inEntryOrder(entries: List<LocalSearchEntry<T>>): List<LocalSearchEntry<T>> {
+    val byName = (1 until entries.size).all { NameOrder.compare(entries[it - 1], entries[it]) <= 0 }
+    if (!byName) return entries.sortedWith(LocalSearchEntry.Order)
+    return entries
+        .groupBy(LocalSearchEntry<T>::year)
+        .toSortedMap()
+        .values
+        .flatten()
+}
+
+private val NameOrder =
+    Comparator<LocalSearchEntry<*>> { a, b ->
+        a.sortKey.compareTo(b.sortKey).takeIf { it != 0 }
+            ?: a.name.compareTo(b.name)
+    }
+
+/** The hits best rank first; within a rank they keep the index's order, which is already the tie order. */
+private fun <T> List<LocalSearchHit<T>>.inRankOrder(): List<T> {
+    val counts = IntArray(RANK_ALL_WORDS + 2)
+    forEach { counts[it.rank + 1]++ }
+    for (rank in 1 until counts.size) counts[rank] += counts[rank - 1]
+    val ordered = arrayOfNulls<Any>(size)
+    forEach { ordered[counts[it.rank]++] = it.value }
+    @Suppress("UNCHECKED_CAST")
+    return ordered.asList() as List<T>
+}
 
 /** Each entry's best rank for [needle]; [words] (two or more, else empty) can still match it across fields, ranked last. */
 private fun <T> List<LocalSearchEntry<T>>.ranked(
@@ -250,11 +304,11 @@ private fun <T> List<LocalSearchEntry<T>>.ranked(
         }
         when {
             best != Int.MAX_VALUE -> {
-                LocalSearchHit(entry.value, best, own.takeIf { it != Int.MAX_VALUE })
+                LocalSearchHit(entry, best, own.takeIf { it != Int.MAX_VALUE })
             }
 
             words.isNotEmpty() && words.all { word -> entry.fields.any { it.contains(word) } } -> {
-                LocalSearchHit(entry.value, RANK_ALL_WORDS, ownRank = null)
+                LocalSearchHit(entry, RANK_ALL_WORDS, ownRank = null)
             }
 
             else -> {
