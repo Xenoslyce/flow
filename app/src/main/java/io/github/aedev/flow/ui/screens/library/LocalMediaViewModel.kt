@@ -20,6 +20,10 @@ import io.github.aedev.flow.data.localmedia.hiddenReason
 import io.github.aedev.flow.data.localmedia.localSearchStates
 import io.github.aedev.flow.data.music.DownloadManager
 import io.github.aedev.flow.data.music.PlaylistRepository
+import io.github.aedev.flow.data.music.sources.MusicIds
+import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
+import io.github.aedev.flow.data.recommendation.music.OffYouTubeLikes
+import io.github.aedev.flow.data.recommendation.music.station.StationEngine
 import io.github.aedev.flow.ui.components.search.SUGGESTION_DEBOUNCE_MS
 import io.github.aedev.flow.ui.components.shared.MediaKind
 import io.github.aedev.flow.utils.PerformanceDispatcher
@@ -111,6 +115,9 @@ class LocalMediaViewModel
         private val likedVideos: LikedVideosRepository,
         private val playlists: PlaylistRepository,
         viewHistory: ViewHistory,
+        private val brain: MusicBrainEngine,
+        private val stations: StationEngine,
+        private val offYouTubeLikes: OffYouTubeLikes,
     ) : ViewModel() {
         private val selection = MutableStateFlow(LocalMediaSelection())
 
@@ -239,6 +246,8 @@ class LocalMediaViewModel
             val entry = uiState.value.musicEntries.firstOrNull { it.id == entryId } ?: return
             viewModelScope.launch(PerformanceDispatcher.diskIO) {
                 val liked = likedVideos.getLikeState(entryId).first() == "LIKED"
+                // Fork: the like reaches the station and the engine as the player's own like does.
+                stations.recordLike(entry.track, !liked)
                 if (liked) {
                     playlists.removeFromFavorites(entryId)
                     likedVideos.removeLikeState(entryId)
@@ -255,6 +264,7 @@ class LocalMediaViewModel
                             durationSeconds = (entry.durationMs / 1_000L).toInt(),
                         ),
                     )
+                    if (MusicIds.isOffYouTube(entry.id)) offYouTubeLikes.learn(entry.track) else brain.onExplicitLike(entry.track)
                 }
             }
         }

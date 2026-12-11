@@ -68,13 +68,14 @@ internal fun PlayerTrackHeader(
     modifier: Modifier = Modifier,
     titleAlign: MusicPlayerTitleAlign = MusicPlayerTitleAlign.START,
 ) {
+    // Fork: every song can be liked; only a YouTube song ([showLibraryActions]) downloads or goes in a playlist.
     val actions: @Composable () -> Unit = {
         PlayerMainActionButtons(
             isLiked = isLiked,
             isDownloaded = isDownloaded,
             onLikeClick = onLikeClick,
-            onDownloadClick = onDownloadClick,
-            onAddToPlaylist = onAddToPlaylist,
+            onDownloadClick = onDownloadClick.takeIf { showLibraryActions },
+            onAddToPlaylist = onAddToPlaylist.takeIf { showLibraryActions },
         )
     }
     if (titleAlign == MusicPlayerTitleAlign.CENTER) {
@@ -90,13 +91,11 @@ internal fun PlayerTrackHeader(
                 centered = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (showLibraryActions) {
-                Row(
-                    modifier = Modifier.padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) { actions() }
-            }
+            Row(
+                modifier = Modifier.padding(top = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) { actions() }
         }
     } else {
         Row(
@@ -112,10 +111,8 @@ internal fun PlayerTrackHeader(
                 centered = false,
                 modifier = Modifier.weight(1f).padding(end = 12.dp),
             )
-            if (showLibraryActions) {
-                Spacer(modifier = Modifier.width(12.dp))
-                actions()
-            }
+            Spacer(modifier = Modifier.width(12.dp))
+            actions()
         }
     }
 }

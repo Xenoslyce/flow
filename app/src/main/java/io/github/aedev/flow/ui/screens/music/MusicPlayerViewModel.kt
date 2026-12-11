@@ -31,6 +31,7 @@ import io.github.aedev.flow.data.music.sources.ExternalMusicIds
 import io.github.aedev.flow.data.newmusic.InnertubeMusicService
 import io.github.aedev.flow.data.newmusic.MusicArtistLookup
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
+import io.github.aedev.flow.data.recommendation.music.OffYouTubeLikes
 import io.github.aedev.flow.data.recommendation.music.onRepeatShelf
 import io.github.aedev.flow.data.recommendation.music.station.StationDepth
 import io.github.aedev.flow.data.recommendation.music.station.StationEngine
@@ -80,6 +81,7 @@ class MusicPlayerViewModel
         private val artistLookup: MusicArtistLookup,
         private val videoSwitch: MusicVideoSwitch,
         private val stationEngine: StationEngine,
+        private val offYouTubeLikes: OffYouTubeLikes,
         localLyrics: LocalLyricsReader,
         videoLyricsTiming: MusicVideoLyricsTiming,
     ) : ViewModel() {
@@ -726,7 +728,13 @@ class MusicPlayerViewModel
             val track = _uiState.value.currentTrack
             val liked = !_uiState.value.isLiked
             trackActions.toggleLike()
-            if (track != null) viewModelScope.launch(PerformanceDispatcher.diskIO) { stationEngine.recordLike(track, liked) }
+            if (track != null) {
+                viewModelScope.launch(PerformanceDispatcher.diskIO) {
+                    stationEngine.recordLike(track, liked)
+                    // Fork: a file's or a web song's like teaches the engine through its YouTube copy.
+                    if (liked) offYouTubeLikes.learn(track)
+                }
+            }
         }
 
         fun notInterested(track: MusicTrack) {
