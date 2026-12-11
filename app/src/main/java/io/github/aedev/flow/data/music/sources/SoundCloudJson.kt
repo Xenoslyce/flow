@@ -74,6 +74,9 @@ internal object SoundCloudJson {
             pageUrl = track.string("permalink_url").orEmpty(),
             album = publisher?.string("album_title").orEmpty(),
             year = year,
+            plays = track.long("playback_count") ?: 0L,
+            likes = track.long("likes_count") ?: track.long("favoritings_count") ?: 0L,
+            tags = listOfNotNull(track.string("genre"), track.string("tag_list")).joinToString(" ").trim(),
         )
     }
 

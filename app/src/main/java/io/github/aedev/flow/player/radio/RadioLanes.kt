@@ -152,7 +152,7 @@ class RadioLanes
             lane: RadioLane,
             signal: RadioSignal,
             about: String,
-        ) = RadioPick(toMusicTrack(), RadioWhy(lane, signal, about))
+        ) = RadioPick(toMusicTrack(), RadioWhy(lane, signal, about), tags)
 
         private suspend fun guarded(
             lane: RadioLane,

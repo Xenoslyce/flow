@@ -69,6 +69,10 @@ data class SourceSong(
     val pageUrl: String,
     val album: String = "",
     val year: Int? = null,
+    /** The site's own play and like counts, where it shows them, and its genre and tags as one line. */
+    val plays: Long = 0,
+    val likes: Long = 0,
+    val tags: String = "",
 )
 
 /** Where a song's audio is right now: a plain file, or an HLS playlist. */

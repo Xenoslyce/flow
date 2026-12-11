@@ -2007,7 +2007,9 @@ class Media3MusicService : MediaLibraryService() {
         ): ListenableFuture<SessionResult> {
             if (customCommand.customAction == ACTION_APPLY_RADIO_FILTER) {
                 val playlistId = args.getString(EXTRA_RADIO_FILTER_PLAYLIST_ID)
-                if (!playlistId.isNullOrBlank()) radio.tune(playlistId, args.getString(EXTRA_RADIO_FILTER_PARAMS))
+                if (!playlistId.isNullOrBlank()) {
+                    radio.tune(playlistId, args.getString(EXTRA_RADIO_FILTER_PARAMS), args.getString(EXTRA_RADIO_FILTER_TITLE))
+                }
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
 

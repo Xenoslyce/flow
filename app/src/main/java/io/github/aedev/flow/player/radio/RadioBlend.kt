@@ -55,9 +55,11 @@ data class RadioWhy(
     val playedFrom: RadioLane? = null,
 )
 
+/** A radio song, why it plays, and [tags]: its genre and tags where the source gave them, for tune chips. */
 data class RadioPick(
     val track: MusicTrack,
     val why: RadioWhy,
+    val tags: String = "",
 )
 
 /**

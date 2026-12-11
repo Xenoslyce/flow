@@ -235,4 +235,18 @@ class SourceJsonTest {
                "tracks":[{"track_id":9001,"title":"Night Drive","duration":245.5,"is_streamable":true,
                           "streaming_url":{"mp3-128":"https://t4.bcbits.com/stream/abc/mp3-128/9001?p=0&ts=1&t=x"}}]}"""
     }
+
+    @Test
+    fun `a SoundCloud song keeps its plays, likes and tags for the radio's tune chips`() {
+        val body =
+            """{"collection":[{"kind":"track","id":5,"title":"Night Drive","streamable":true,
+               "user":{"username":"Producer"},"duration":180000,"permalink_url":"https://soundcloud.com/p/night-drive",
+               "playback_count":123456,"likes_count":789,"genre":"Lo-Fi","tag_list":"chill \"late night\""}]}"""
+        val song = SoundCloudJson.songs(body).single()
+        assertThat(song.plays).isEqualTo(123_456L)
+        assertThat(song.likes).isEqualTo(789L)
+        assertThat(song.tags).contains("Lo-Fi")
+        assertThat(song.tags).contains("chill")
+        assertThat(song.toMusicTrack().views).isEqualTo(123_456L)
+    }
 }
