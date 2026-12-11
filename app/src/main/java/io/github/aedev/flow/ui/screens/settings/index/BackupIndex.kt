@@ -32,6 +32,18 @@ internal object BackupIndex {
             destination = page,
         )
 
+    /** Flow Ultra: the full backup sealed with a passphrase (docs/ultra/encrypted-backups.md). */
+    val sealedExport =
+        SettingEntry(
+            key = "backup.export.sealed",
+            title = R.string.sealed_backup_export_title,
+            summary = R.string.sealed_backup_export_desc,
+            keywords = R.string.settings_keywords_backup,
+            section = R.string.settings_backup_tab_export,
+            tab = SettingsTabs.BACKUP_EXPORT,
+            destination = page,
+        )
+
     private fun auto(
         key: String,
         title: Int,
@@ -52,5 +64,6 @@ internal object BackupIndex {
     val backUpNow = auto("now", R.string.auto_backup_run_now)
 
     val all: List<SettingEntry> =
-        ExportKind.entries.map(::exportEntry) + ImportKind.entries.map(::importEntry) + listOf(schedule, type, folder, lastRun, backUpNow)
+        ExportKind.entries.map(::exportEntry) + sealedExport + ImportKind.entries.map(::importEntry) +
+            listOf(schedule, type, folder, lastRun, backUpNow)
 }

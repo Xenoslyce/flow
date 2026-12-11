@@ -1,0 +1,152 @@
+package io.github.aedev.flow.data.backup
+
+import android.content.Context
+import android.net.Uri
+import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.aedev.flow.data.profile.ActiveProfile
+import io.github.aedev.flow.data.profile.ProfileSlices
+import io.github.aedev.flow.data.scrobble.AudioscrobblerKeys
+import io.github.aedev.flow.data.scrobble.ScrobbleAccount
+import io.github.aedev.flow.data.scrobble.ScrobbleService
+import io.github.aedev.flow.data.scrobble.ScrobbleStore
+import io.github.aedev.flow.data.scrobble.ScrobbleWebhook
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import java.io.PushbackInputStream
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Sealed full backups (docs/ultra/encrypted-backups.md): the master backup and the open profile's scrobble sign-ins,
+ * sealed with a passphrase by [BackupSeal]. The passphrase is never stored. Plain backups are untouched by this.
+ */
+@Singleton
+class SealedBackups
+    @Inject
+    constructor(
+        @ApplicationContext private val context: Context,
+        private val slices: ProfileSlices,
+        private val scrobbles: ScrobbleStore,
+    ) {
+        /** Whether the file at [uri] is a sealed backup; false for a plain one or a file that can't be read. */
+        suspend fun isSealed(uri: Uri): Boolean =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        BackupSeal.isSealed(PushbackInputStream(input, BackupSeal.SNIFF_BYTES))
+                    } ?: false
+                }.getOrDefault(false)
+            }
+
+        /**
+         * Seals a full backup into [uri]. Returns the profiles the master backup can't hold yet, as
+         * [ProfileSlices.exportMaster] does. The plain master backup only ever exists in this app's own cache.
+         */
+        suspend fun export(
+            uri: Uri,
+            passphrase: CharArray,
+        ): Result<List<String>> =
+            withContext(Dispatchers.IO) {
+                val master = File(context.cacheDir, PLAIN_MASTER)
+                try {
+                    val missing = slices.exportMaster(Uri.fromFile(master)).getOrElse { return@withContext Result.failure(it) }
+                    val manifest = SealedManifest(signIns = signInsNow())
+                    val salt = BackupSeal.newSalt()
+                    val key = withContext(Dispatchers.Default) { BackupSeal.deriveKey(passphrase, salt) }
+                    try {
+                        val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Could not open $uri")
+                        BackupSeal.sealing(out, key, salt).use { sealed -> SealedBundle.write(sealed, manifest, master) }
+                    } finally {
+                        key.fill(0)
+                    }
+                    Result.success(missing)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
+                } finally {
+                    master.delete()
+                }
+            }
+
+        /**
+         * Opens the sealed backup in [uri] into [masterOut] and returns its manifest. Every chunk is checked before
+         * this returns, so a wrong passphrase or a damaged file fails here, before anything on the phone changes.
+         */
+        suspend fun open(
+            uri: Uri,
+            passphrase: CharArray,
+            masterOut: File,
+        ): Result<SealedManifest> =
+            withContext(Dispatchers.IO) {
+                val bundle = File(context.cacheDir, PLAIN_BUNDLE)
+                try {
+                    val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Could not read $uri")
+                    input.use { source ->
+                        val header = BackupSeal.readHeader(source)
+                        val key = withContext(Dispatchers.Default) { BackupSeal.deriveKey(passphrase, header.salt, header.kdf) }
+                        try {
+                            BackupSeal.opening(source, header, key).use { plain -> bundle.outputStream().use { plain.copyTo(it) } }
+                        } finally {
+                            key.fill(0)
+                        }
+                    }
+                    Result.success(SealedBundle.read(bundle, masterOut))
+                } catch (e: CancellationException) {
+                    masterOut.delete()
+                    throw e
+                } catch (e: Exception) {
+                    masterOut.delete()
+                    Result.failure(e)
+                } finally {
+                    bundle.delete()
+                }
+            }
+
+        /** Puts [signIns] back when they belong to the open profile; false when they belong to another one. */
+        suspend fun restoreSignIns(signIns: SealedSignIns): Boolean {
+            val running = ActiveProfile.get(context)
+            if (!signIns.belongsTo(running.id, running.isDefault)) return false
+            signIns.accounts.forEach { account ->
+                val service = ScrobbleService.entries.firstOrNull { it.name == account.service } ?: return@forEach
+                scrobbles.setAccount(service, ScrobbleAccount(userName = account.userName, secret = account.secret))
+            }
+            if (signIns.ownApiKey.isNotBlank() || signIns.ownSecret.isNotBlank()) {
+                scrobbles.setOwnKeys(signIns.ownKeyEnabled, AudioscrobblerKeys(signIns.ownApiKey, signIns.ownSecret))
+            }
+            scrobbles.setNowPlaying(signIns.nowPlaying)
+            scrobbles.setScrobbleLocal(signIns.scrobbleLocal)
+            scrobbles.setSendLikes(signIns.sendLikes)
+            signIns.webhooks.forEach { scrobbles.saveWebhook(ScrobbleWebhook(id = it.id, name = it.name, url = it.url)) }
+            return true
+        }
+
+        private suspend fun signInsNow(): SealedSignIns {
+            val running = ActiveProfile.get(context)
+            val settings = scrobbles.current()
+            return SealedSignIns(
+                profileId = running.id,
+                wasDefault = running.isDefault,
+                accounts =
+                    settings.accounts.map { (service, account) ->
+                        SealedSignIns.Account(service = service.name, userName = account.userName, secret = account.secret)
+                    },
+                ownKeyEnabled = settings.ownKeyEnabled,
+                ownApiKey = settings.ownKeys.apiKey,
+                ownSecret = settings.ownKeys.secret,
+                nowPlaying = settings.nowPlaying,
+                scrobbleLocal = settings.scrobbleLocal,
+                sendLikes = settings.sendLikes,
+                webhooks = settings.webhooks.map { SealedSignIns.Webhook(id = it.id, name = it.name, url = it.url) },
+            )
+        }
+
+        companion object {
+            /** The plain master backup while it is being sealed or restored; it never leaves the app's cache. */
+            const val PLAIN_MASTER = "sealed_master_plain.zip"
+            private const val PLAIN_BUNDLE = "sealed_bundle_plain.zip"
+        }
+    }

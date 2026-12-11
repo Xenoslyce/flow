@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -30,11 +31,15 @@ import io.github.aedev.flow.ui.components.settings.toggleGroup
 import io.github.aedev.flow.ui.components.shared.FlowToggleOption
 import io.github.aedev.flow.ui.screens.settings.index.BackupIndex
 
-internal fun SettingsListScope.exportPage(onExport: (ExportKind) -> Unit) {
+internal fun SettingsListScope.exportPage(
+    onSealedExport: () -> Unit,
+    onExport: (ExportKind) -> Unit,
+) {
     group(key = "backup.export.full", header = R.string.settings_backup_full) {
         nav(BackupIndex.exportEntry(ExportKind.MASTER), onClick = {
             onExport(ExportKind.MASTER)
         }, icon = Icons.Outlined.CloudUpload, showChevron = false)
+        nav(BackupIndex.sealedExport, onClick = onSealedExport, icon = Icons.Outlined.Lock, showChevron = false)
     }
     group(key = "backup.export.individual", header = R.string.settings_backup_individual) {
         ExportKind.entries.filter { it != ExportKind.MASTER }.forEach { kind ->

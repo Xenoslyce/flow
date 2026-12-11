@@ -6259,4 +6259,23 @@
     <string name="replaygain_untagged_unmeasured_desc">For a file with no ReplayGain tags, until Flow has measured it</string>
     <string name="radio_why_you_added">%1$s: because you added %2$s</string>
     <string name="radio_why_you_replayed">%1$s: because you played %2$s again</string>
+    <string name="sealed_backup_export_title">Encrypted full backup</string>
+    <string name="sealed_backup_export_desc">Everything a full backup holds, plus your scrobbling sign-ins, locked with a passphrase</string>
+    <string name="sealed_backup_set_title">Choose a passphrase</string>
+    <string name="sealed_backup_set_text">You\'ll need it to restore this backup, on this phone or another. It isn\'t saved anywhere, so a forgotten passphrase can\'t be recovered.</string>
+    <string name="sealed_backup_passphrase">Passphrase</string>
+    <string name="sealed_backup_passphrase_again">Passphrase again</string>
+    <string name="sealed_backup_too_short">Use at least %1$d characters</string>
+    <string name="sealed_backup_mismatch">The passphrases don\'t match</string>
+    <string name="sealed_backup_set_confirm">Continue</string>
+    <string name="sealed_backup_open_title">Encrypted backup</string>
+    <string name="sealed_backup_open_text">Enter the passphrase this backup was made with.</string>
+    <string name="sealed_backup_open_confirm">Restore</string>
+    <string name="sealed_backup_restoring">Restoring encrypted backup</string>
+    <string name="sealed_backup_export_failed">Couldn\'t make the encrypted backup</string>
+    <string name="sealed_backup_wrong_or_damaged">Wrong passphrase, or the backup is damaged. Nothing was changed.</string>
+    <string name="sealed_backup_cut_short">The backup file is incomplete. Nothing was changed.</string>
+    <string name="sealed_backup_newer">This backup is from a newer version of the app. Nothing was changed.</string>
+    <string name="sealed_backup_unreadable">This file can\'t be opened as an encrypted backup. Nothing was changed.</string>
+    <string name="sealed_backup_signins_elsewhere">%1$s Scrobbling sign-ins weren\'t restored, because they belong to another profile.</string>
 </resources>

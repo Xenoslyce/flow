@@ -39,6 +39,7 @@ import io.github.aedev.flow.data.backup.BackupOperation
 import io.github.aedev.flow.data.backup.ImportKind
 import io.github.aedev.flow.ui.components.shared.FlowConfirmDialog
 import io.github.aedev.flow.ui.components.shared.FlowMaxContentWidth
+import io.github.aedev.flow.ui.screens.settings.backup.SealedRestorePrompt
 import io.github.aedev.flow.ui.utils.LocalWindowSizeClass
 import io.github.aedev.flow.ui.utils.isExpandedWidth
 import kotlinx.coroutines.launch
@@ -68,6 +69,8 @@ fun OnboardingScreen(
             onDismiss = viewModel::cancelImport,
         )
     }
+
+    SealedRestorePrompt(importOperation, onOpen = viewModel::openSealed, onDismiss = viewModel::cancelImport)
 
     LaunchedEffect(importOperation) {
         val message =

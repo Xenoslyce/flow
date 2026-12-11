@@ -13,11 +13,23 @@ import java.nio.ByteBuffer
 import java.nio.CharBuffer
 import java.security.GeneralSecurityException
 
-/** A sealed backup that would not open: the wrong passphrase, a damaged or cut file, or a header this app can't read. */
+/** A sealed backup that would not open, and [reason] why, for the screen to say in the viewer's language. */
 class SealedBackupException(
+    val reason: Reason,
     message: String,
     cause: Throwable? = null,
-) : IOException(message, cause)
+) : IOException(message, cause) {
+    enum class Reason {
+        /** A tag didn't verify: the wrong passphrase, or a changed, reordered or spliced file. GCM can't tell which. */
+        WRONG_OR_DAMAGED,
+        CUT_SHORT,
+        NOT_SEALED,
+        NEWER,
+
+        /** The header asks for a key cost outside the bounds this app runs. */
+        KEY_COST,
+    }
+}
 
 /**
  * The envelope around a sealed backup (docs/ultra/encrypted-backups.md). It wraps any backup file byte for byte,
@@ -145,14 +157,28 @@ object BackupSeal {
     /** Reads a sealed backup's header from [input], which must be at its first byte. */
     fun readHeader(input: InputStream): Header {
         val bytes = ByteArray(HEADER_BYTES)
-        if (input.readNBytesCompat(bytes) != HEADER_BYTES) throw SealedBackupException("The file is too short to be a sealed backup.")
+        if (input.readNBytesCompat(bytes) !=
+            HEADER_BYTES
+        ) {
+            throw SealedBackupException(SealedBackupException.Reason.CUT_SHORT, "The file is too short to be a sealed backup.")
+        }
         val buffer = ByteBuffer.wrap(bytes)
         val magic = ByteArray(MAGIC.size).also { buffer.get(it) }
-        if (!magic.contentEquals(MAGIC)) throw SealedBackupException("Not a sealed backup.")
-        if (buffer.get() != KDF_ARGON2ID) throw SealedBackupException("The backup was sealed by a newer app.")
+        if (!magic.contentEquals(MAGIC)) throw SealedBackupException(SealedBackupException.Reason.NOT_SEALED, "Not a sealed backup.")
+        if (buffer.get() !=
+            KDF_ARGON2ID
+        ) {
+            throw SealedBackupException(SealedBackupException.Reason.NEWER, "The backup was sealed by a newer app.")
+        }
         val kdf =
             runCatching { Kdf(memoryKib = buffer.int, passes = buffer.get().toInt(), lanes = buffer.get().toInt()) }
-                .getOrElse { throw SealedBackupException("The backup asks for a key cost this app won't run.", it) }
+                .getOrElse {
+                    throw SealedBackupException(
+                        SealedBackupException.Reason.KEY_COST,
+                        "The backup asks for a key cost this app won't run.",
+                        it,
+                    )
+                }
         val salt = ByteArray(SALT_BYTES).also { buffer.get(it) }
         val prefix = ByteArray(PREFIX_BYTES).also { buffer.get(it) }
         return Header(kdf, salt, prefix)
@@ -263,7 +289,11 @@ object BackupSeal {
         private fun nextChunk() {
             val sealed = ByteArray(CHUNK + SyncCrypto.TAG_LEN)
             val got = input.readNBytesCompat(sealed)
-            if (got < SyncCrypto.TAG_LEN) throw SealedBackupException("The sealed backup is cut short.")
+            if (got <
+                SyncCrypto.TAG_LEN
+            ) {
+                throw SealedBackupException(SealedBackupException.Reason.CUT_SHORT, "The sealed backup is cut short.")
+            }
             val next = input.read()
             val last = next == -1
             if (!last) input.unread(next)
@@ -271,7 +301,11 @@ object BackupSeal {
                 try {
                     SyncCrypto.open(key, nonce(header.prefix, index, last), sealed.copyOf(got), header.bytes)
                 } catch (e: GeneralSecurityException) {
-                    throw SealedBackupException("Wrong passphrase, or the backup is damaged.", e)
+                    throw SealedBackupException(
+                        SealedBackupException.Reason.WRONG_OR_DAMAGED,
+                        "Wrong passphrase, or the backup is damaged.",
+                        e,
+                    )
                 }
             at = 0
             index++

@@ -193,6 +193,14 @@ class OnboardingViewModel
 
         fun confirmImport() = backup.confirm()
 
+        /** Restores the sealed full backup the viewer picked, once its passphrase is in (Flow Ultra). */
+        fun openSealed(
+            uri: Uri,
+            passphrase: CharArray,
+        ) {
+            if (!backup.importSealed(uri, passphrase)) pendingSource = null
+        }
+
         fun cancelImport() {
             pendingSource = null
             backup.cancelConfirmation()

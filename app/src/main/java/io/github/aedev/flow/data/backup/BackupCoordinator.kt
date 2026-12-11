@@ -56,6 +56,11 @@ sealed interface BackupOperation {
     data class Confirming(
         val message: String,
     ) : BackupOperation
+
+    /** The full backup picked to restore is sealed: waiting for its passphrase (Flow Ultra, encrypted backups). */
+    data class NeedsPassphrase(
+        val uri: Uri,
+    ) : BackupOperation
 }
 
 /**
@@ -75,6 +80,8 @@ class BackupCoordinator
         private val linkedReset: LinkedReset,
         private val slices: ProfileSlices,
         private val playlistTransfer: PlaylistTransfer,
+        // Flow Ultra's sealed backups; null only where a test builds the coordinator without them.
+        private val sealed: SealedBackups? = null,
     ) {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val _operation = MutableStateFlow<BackupOperation>(BackupOperation.Idle)
@@ -129,6 +136,63 @@ class BackupCoordinator
 
         fun exportMaster(uri: Uri) = exportTo(uri, R.string.master_backup_export_failed) { slices.exportMaster(uri).map(::masterMessage) }
 
+        /** A full backup sealed with [passphrase], which is wiped once the backup is written. */
+        fun exportSealed(
+            uri: Uri,
+            passphrase: CharArray,
+        ): Boolean {
+            val sealed = sealed
+            if (sealed == null) {
+                passphrase.fill(Char.MIN_VALUE)
+                return false
+            }
+            val started =
+                exportTo(uri, R.string.sealed_backup_export_failed) {
+                    try {
+                        sealed.export(uri, passphrase).map(::masterMessage)
+                    } finally {
+                        passphrase.fill(Char.MIN_VALUE)
+                    }
+                }
+            if (!started) passphrase.fill(Char.MIN_VALUE)
+            return started
+        }
+
+        /**
+         * Restores the sealed full backup in [uri]. Every byte is checked against [passphrase] before anything on the
+         * phone changes; then the master backup restores as a plain one does, and the sign-ins go back last.
+         */
+        fun importSealed(
+            uri: Uri,
+            passphrase: CharArray,
+        ): Boolean {
+            val sealed = sealed
+            if (sealed == null) {
+                passphrase.fill(Char.MIN_VALUE)
+                return false
+            }
+            val started =
+                run(context.getString(R.string.sealed_backup_restoring)) {
+                    val master = java.io.File(context.cacheDir, SealedBackups.PLAIN_MASTER)
+                    try {
+                        val manifest = sealed.open(uri, passphrase, master).getOrElse { return@run sealedFailed(it) }
+                        passphrase.fill(Char.MIN_VALUE)
+                        val outcome = restoreMaster(Uri.fromFile(master))
+                        val signIns = manifest.signIns
+                        when {
+                            outcome !is BackupOperation.Succeeded || signIns == null -> outcome
+                            sealed.restoreSignIns(signIns) -> outcome
+                            else -> BackupOperation.Succeeded(context.getString(R.string.sealed_backup_signins_elsewhere, outcome.message))
+                        }
+                    } finally {
+                        passphrase.fill(Char.MIN_VALUE)
+                        master.delete()
+                    }
+                }
+            if (!started) passphrase.fill(Char.MIN_VALUE)
+            return started
+        }
+
         /** Writes the automatic backup now, into the chosen folder, and records when it ran. */
         fun backUpNow(
             type: LocalDataManager.AutoBackupType,
@@ -169,6 +233,7 @@ class BackupCoordinator
         /** A backup from before profiles is confirmed first when there is more than one profile it could go into. */
         fun importMaster(uri: Uri) =
             run(context.getString(R.string.master_backup_title)) {
+                if (sealed?.isSealed(uri) == true) return@run BackupOperation.NeedsPassphrase(uri)
                 val target = slices.oldMasterTarget(uri)
                 if (target == null) {
                     restoreMaster(uri)
@@ -187,7 +252,8 @@ class BackupCoordinator
 
         fun cancelConfirmation() {
             confirmed = null
-            if (_operation.value is BackupOperation.Confirming) _operation.value = BackupOperation.Idle
+            val waiting = _operation.value
+            if (waiting is BackupOperation.Confirming || waiting is BackupOperation.NeedsPassphrase) _operation.value = BackupOperation.Idle
         }
 
         private suspend fun restoreMaster(uri: Uri): BackupOperation =
@@ -432,6 +498,18 @@ class BackupCoordinator
             templateRes: Int,
             error: Throwable,
         ) = BackupOperation.Failed(context.getString(templateRes, error.message ?: context.getString(R.string.unknown_error)))
+
+        private fun sealedFailed(error: Throwable): BackupOperation {
+            val message =
+                when ((error as? SealedBackupException)?.reason) {
+                    SealedBackupException.Reason.WRONG_OR_DAMAGED -> R.string.sealed_backup_wrong_or_damaged
+                    SealedBackupException.Reason.CUT_SHORT -> R.string.sealed_backup_cut_short
+                    SealedBackupException.Reason.NEWER -> R.string.sealed_backup_newer
+                    SealedBackupException.Reason.NOT_SEALED, SealedBackupException.Reason.KEY_COST -> R.string.sealed_backup_unreadable
+                    null -> return failed(R.string.import_failed_template, error)
+                }
+            return BackupOperation.Failed(context.getString(message))
+        }
 
         private fun importErrorMessage(error: Throwable): String =
             when (error.message) {

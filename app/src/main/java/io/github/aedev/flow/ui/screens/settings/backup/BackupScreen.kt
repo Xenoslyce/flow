@@ -80,6 +80,14 @@ internal fun BackupScreen(
         }
     LaunchedEffect(viewModel) { viewModel.csvMessages.collect { snackbarHostState.showSnackbar(it) } }
 
+    val sealedExport = rememberSealedExportState()
+    SealedExportHost(sealedExport, viewModel.coordinator, start)
+    SealedRestorePrompt(
+        operation = operation,
+        onOpen = { uri, passphrase -> start(viewModel.coordinator.importSealed(uri, passphrase)) },
+        onDismiss = viewModel.coordinator::cancelConfirmation,
+    )
+
     (operation as? BackupOperation.Confirming)?.let { confirming ->
         FlowConfirmDialog(
             title = stringResource(R.string.master_restore_confirm_title),
@@ -227,7 +235,7 @@ internal fun BackupScreen(
             }
 
             else -> {
-                exportPage { kind ->
+                exportPage(onSealedExport = sealedExport::start) { kind ->
                     pendingExport = kind
                     if (kind.mimeType == "application/zip") zipExport.launch(kind.fileName()) else jsonExport.launch(kind.fileName())
                 }
