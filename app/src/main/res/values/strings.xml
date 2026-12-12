@@ -6260,4 +6260,5 @@
     <string name="radio_why_you_added">%1$s: because you added %2$s</string>
     <string name="radio_why_you_replayed">%1$s: because you played %2$s again</string>
     <string name="stats_startup">Tap to picture</string>
+    <string name="stats_autoplay_picture">Autoplay picture</string>
 </resources>

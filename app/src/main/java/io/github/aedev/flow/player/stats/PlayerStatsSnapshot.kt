@@ -3,6 +3,7 @@ package io.github.aedev.flow.player.stats
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import io.github.aedev.flow.R
+import io.github.aedev.flow.player.analytics.AutoplayPictureTrace
 import io.github.aedev.flow.player.analytics.VideoStartupTrace
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -36,6 +37,8 @@ internal data class PlayerStatsSnapshot(
     val renderedFrames: Int,
     /** How long this video took from the tap to its first frame, when it was opened by a tap. */
     val startup: VideoStartupTrace.Legs? = null,
+    /** What happened to this video's picture, when the player moved to it by itself. */
+    val autoplayPicture: AutoplayPictureTrace.Report? = null,
 ) {
     @Immutable
     data class VideoStats(
@@ -84,7 +87,33 @@ internal object PlayerStatsFormatter {
             PlayerStatLine(R.string.stats_viewport, viewport(snapshot)),
             PlayerStatLine(R.string.stats_dropped_frames, "${snapshot.droppedFrames} / ${snapshot.renderedFrames}"),
             PlayerStatLine(R.string.stats_startup, snapshot.startup?.let(::startup) ?: UNKNOWN),
+            PlayerStatLine(R.string.stats_autoplay_picture, snapshot.autoplayPicture?.let(::autoplayPicture) ?: UNKNOWN),
         )
+
+    /**
+     * "0.04 s, gapless; first 3 s: drawn 180, fed 182, ..." for a picture that came by itself, and
+     * the same with what was done about it ("resync") for one that didn't.
+     */
+    private fun autoplayPicture(report: AutoplayPictureTrace.Report): String {
+        val head = (report.pictureMs?.let(::seconds) ?: "no picture yet") + ", " + report.path
+        val outcome =
+            when (report.outcome) {
+                AutoplayPictureTrace.Outcome.ON_TIME -> null
+                AutoplayPictureTrace.Outcome.MARKED -> "frames were under the thumbnail"
+                AutoplayPictureTrace.Outcome.RESYNC -> "resync"
+                AutoplayPictureTrace.Outcome.RELOAD -> "reload"
+                AutoplayPictureTrace.Outcome.NOTHING -> "nothing to fix it with"
+            }
+        val evidence =
+            report.evidence?.let { e ->
+                val c = e.counts
+                "first 3 s: drawn ${c.drawn}, fed ${c.fed}, skipped ${c.skipped}, dropped ${c.dropped}, " +
+                    "to keyframe ${c.toKeyframe}, decoder starts ${c.decoderStarts}, " +
+                    "video ${if (e.videoSelected) "on" else "off"}, surface ${if (e.surfaceValid) "ok" else "none"}" +
+                    if (e.markOnAnotherVideo) ", frame marked for another video" else ""
+            }
+        return listOfNotNull(listOfNotNull(head, outcome).joinToString(", "), evidence).joinToString("; ")
+    }
 
     /** "1.84 s: streams 1.21 s, setup 0.03 s, picture 0.60 s", each leg left out when it wasn't seen. */
     private fun startup(legs: VideoStartupTrace.Legs): String {

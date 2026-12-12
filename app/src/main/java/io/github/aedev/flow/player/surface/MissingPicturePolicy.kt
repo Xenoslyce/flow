@@ -60,4 +60,65 @@ internal object MissingPicturePolicy {
         requested: Any?,
         attached: Any?,
     ): Boolean = attached != null && (requested == null || requested == attached)
+
+    /**
+     * Whether [watchedVideoId]'s picture is already on screen with only its first-frame mark
+     * missing: since it started playing, the decoder has drawn frames to a live surface, so the
+     * stage's thumbnail is the one thing hiding them and taking it down needs no recovery at all.
+     *
+     * @param drawnSincePlaying frames the video decoder released to the surface since [watchedVideoId] started playing.
+     */
+    fun pictureIsUp(
+        watchedVideoId: String,
+        currentVideoId: String?,
+        firstFrameVideoId: String?,
+        playing: Boolean,
+        videoOff: Boolean,
+        surfaceValid: Boolean,
+        drawnSincePlaying: Int,
+    ): Boolean =
+        currentVideoId == watchedVideoId &&
+            firstFrameVideoId != watchedVideoId &&
+            playing &&
+            !videoOff &&
+            surfaceValid &&
+            drawnSincePlaying >= MIN_DRAWN_FRAMES
+
+    /** More than one, so a single frame left over from a surface swap doesn't count as a picture. */
+    const val MIN_DRAWN_FRAMES = 2
+}
+
+/**
+ * What the video decoder had done by one moment, from the player's decoder counters. The player
+ * starts new counters when it turns the video renderer back on, so a later reading is only
+ * comparable with an earlier one taken from the same counters.
+ */
+internal data class FrameCounts(
+    /** Samples handed to the decoder. */
+    val fed: Int = 0,
+    /** Frames released to the surface. */
+    val drawn: Int = 0,
+    /** Samples and frames passed over on purpose, as before a seek target or a keyframe. */
+    val skipped: Int = 0,
+    /** Frames dropped for arriving too late to show. */
+    val dropped: Int = 0,
+    /** Times the renderer fell so far behind that it dropped everything up to the next keyframe. */
+    val toKeyframe: Int = 0,
+    /** Times a decoder was set up, which a stream change or a lost surface can force mid-video. */
+    val decoderStarts: Int = 0,
+) {
+    /** What happened between [earlier] and this; with no earlier reading from the same counters, all of it. */
+    fun since(earlier: FrameCounts?): FrameCounts =
+        if (earlier == null) {
+            this
+        } else {
+            FrameCounts(
+                fed = fed - earlier.fed,
+                drawn = drawn - earlier.drawn,
+                skipped = skipped - earlier.skipped,
+                dropped = dropped - earlier.dropped,
+                toKeyframe = toKeyframe - earlier.toKeyframe,
+                decoderStarts = decoderStarts - earlier.decoderStarts,
+            )
+        }
 }
