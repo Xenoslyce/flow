@@ -6259,4 +6259,5 @@
     <string name="replaygain_untagged_unmeasured_desc">For a file with no ReplayGain tags, until Flow has measured it</string>
     <string name="radio_why_you_added">%1$s: because you added %2$s</string>
     <string name="radio_why_you_replayed">%1$s: because you played %2$s again</string>
+    <string name="stats_startup">Tap to picture</string>
 </resources>

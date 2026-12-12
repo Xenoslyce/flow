@@ -3,6 +3,7 @@ package io.github.aedev.flow.player.stats
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import io.github.aedev.flow.R
+import io.github.aedev.flow.player.analytics.VideoStartupTrace
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale
@@ -33,6 +34,8 @@ internal data class PlayerStatsSnapshot(
     val viewportHeight: Int,
     val droppedFrames: Int,
     val renderedFrames: Int,
+    /** How long this video took from the tap to its first frame, when it was opened by a tap. */
+    val startup: VideoStartupTrace.Legs? = null,
 ) {
     @Immutable
     data class VideoStats(
@@ -80,7 +83,27 @@ internal object PlayerStatsFormatter {
             PlayerStatLine(R.string.stats_buffered, String.format(Locale.US, "%.1f s", snapshot.bufferedMs / MS_PER_SECOND)),
             PlayerStatLine(R.string.stats_viewport, viewport(snapshot)),
             PlayerStatLine(R.string.stats_dropped_frames, "${snapshot.droppedFrames} / ${snapshot.renderedFrames}"),
+            PlayerStatLine(R.string.stats_startup, snapshot.startup?.let(::startup) ?: UNKNOWN),
         )
+
+    /** "1.84 s: streams 1.21 s, setup 0.03 s, picture 0.60 s", each leg left out when it wasn't seen. */
+    private fun startup(legs: VideoStartupTrace.Legs): String {
+        val setup =
+            if (legs.resolveMs != null && legs.prepareToFrameMs != null) {
+                (legs.totalMs - legs.resolveMs - legs.prepareToFrameMs).coerceAtLeast(0L)
+            } else {
+                null
+            }
+        val parts =
+            listOfNotNull(
+                legs.resolveMs?.let { "streams ${seconds(it)}" },
+                setup?.let { "setup ${seconds(it)}" },
+                legs.prepareToFrameMs?.let { "picture ${seconds(it)}" },
+            )
+        return seconds(legs.totalMs) + if (parts.isEmpty()) "" else ": " + parts.joinToString(", ")
+    }
+
+    private fun seconds(ms: Long): String = String.format(Locale.US, "%.2f s", ms / MS_PER_SECOND)
 
     private fun viewport(snapshot: PlayerStatsSnapshot): String =
         if (snapshot.viewportWidth > 0 && snapshot.viewportHeight > 0) {
