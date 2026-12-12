@@ -36,7 +36,10 @@ builds behave as before.
 
 1. Read upstream's release. If it ships its own version 36 or later, this becomes one past theirs,
    and the upgrade grows whatever they added.
-2. Take `36.json` from the CI run that builds this branch (its "Print new Room schemas" step).
+2. `36.json` is committed, taken from fork CI run 177's "Print new Room schemas" step, where the
+   unit tests, `Migration35To36Test` among them, passed. Against 35 it differs only by the version,
+   the identity hash and the `customCover` column, and its `playlists` table matches upstream's 35
+   exactly. If step 1 changes the version, take the new file from that branch's run instead.
 3. Bandit confirms.
 
 A build at 36 can't be replaced by one at 35: Room won't open a newer file, and the app doesn't
