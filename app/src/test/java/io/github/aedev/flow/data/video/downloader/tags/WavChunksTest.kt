@@ -1,17 +1,27 @@
 package io.github.aedev.flow.data.video.downloader.tags
 
+import android.app.Application
 import androidx.media3.extractor.metadata.id3.Id3Decoder
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
+/**
+ * Runs under Robolectric because Media3's ParsableByteArray reads Build.FINGERPRINT when it first
+ * loads, and that is null on the plain JVM, so every ID3 decode there fails before it starts.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class WavChunksTest {
     @get:Rule
     val folder = TemporaryFolder()
