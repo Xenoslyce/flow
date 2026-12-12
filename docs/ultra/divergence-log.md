@@ -604,3 +604,27 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Re-apply or drop:** set `AppearanceDefaults.FLOW_NEXT_UI` back to `false`. Phones that never
   touched the switch go back to the old look; nothing stored changes either way.
 - **Not changed:** the pref key, what Flow Next draws, and the backup format.
+
+### 21. Twitch and Kick live streams from a link, on Dec 12
+
+- **Change:** sharing or pasting a `twitch.tv/<channel>` or `kick.com/<channel>` link opens a live
+  screen that plays the stream with its read-only chat and 7TV, BetterTTV and FrankerFaceZ emotes.
+  Nothing is stored. Design, sources and the (unbuilt) login options are in `docs/live-streams.md`.
+- **Why:** the owner asked for it on Dec 12, tried test build 183 on their phone (both platforms
+  played with chat and emotes) and chose to merge it into `ultra`.
+- **Merge:** a plain merge of `live-links`. The upstream lines are small seams, so an upstream
+  conflict there is a few lines to put back.
+- **Gain:** none; a feature.
+- **Fork files:** `data/live/`, `ui/screens/live/`, their tests under `app/src/test/`,
+  `docs/live-streams.md`.
+- **Upstream files:** `ui/FlowNavigation.kt` (one route line), `ui/IncomingIntents.kt` (three lines
+  that send a Twitch or Kick link to the live route), `ui/MediaNavigation.kt` and
+  `ui/components/layout/navigation/MediaNavigator.kt` (an `openLiveStream` method with a `false`
+  default), `ui/screens/search/SearchResultsBody.kt` (a pasted Twitch or Kick link opens the live
+  screen instead of searching), `res/values/strings.xml` (`live_stream_*` strings at the end).
+- **Upstream PR:** none drafted. It could go upstream as a self-contained feature if the owner
+  wants; upstream may not want third-party streaming sites.
+- **Re-apply or drop:** to drop it, remove the five seams and the `live_stream_*` strings and
+  delete the fork files; nothing stored changes. To re-apply after a conflict, put the seams back
+  from this entry's merge commit.
+- **Not changed:** Room, settings, the music player service, downloads and existing tests.
