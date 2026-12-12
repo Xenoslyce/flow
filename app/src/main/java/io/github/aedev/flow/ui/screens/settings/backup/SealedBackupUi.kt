@@ -3,6 +3,7 @@ package io.github.aedev.flow.ui.screens.settings.backup
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,10 +23,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.backup.BackupCoordinator
 import io.github.aedev.flow.data.backup.BackupOperation
 import io.github.aedev.flow.ui.components.shared.FlowAlertDialog
+import kotlinx.coroutines.flow.StateFlow
 import java.time.Instant
 
 /** Shorter than this, a passphrase is too easy to guess for a file that may leave the phone. */
@@ -81,6 +84,17 @@ internal fun SealedExportHost(
     }
 }
 
+/** The passphrase dialog that turns Encrypt backups on, while [asking]; [onSet] takes the passphrase and wipes it. */
+@Composable
+internal fun EncryptBackupsHost(
+    asking: StateFlow<Boolean>,
+    onSet: (CharArray) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val open by asking.collectAsStateWithLifecycle()
+    if (open) SealPassphraseDialog(onSeal = onSet, onDismiss = onDismiss, message = R.string.encrypt_backups_set_text)
+}
+
 /** The passphrase prompt for a sealed full backup picked to restore, on any screen that restores one. */
 @Composable
 internal fun SealedRestorePrompt(
@@ -112,6 +126,7 @@ internal fun SealedRestorePrompt(
 private fun SealPassphraseDialog(
     onSeal: (CharArray) -> Unit,
     onDismiss: () -> Unit,
+    @StringRes message: Int = R.string.sealed_backup_set_text,
 ) {
     var first by remember { mutableStateOf("") }
     var second by remember { mutableStateOf("") }
@@ -121,7 +136,7 @@ private fun SealPassphraseDialog(
         title = { Text(stringResource(R.string.sealed_backup_set_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(FieldSpacing)) {
-                Text(stringResource(R.string.sealed_backup_set_text))
+                Text(stringResource(message))
                 PassphraseField(
                     value = first,
                     onValueChange = { first = it },

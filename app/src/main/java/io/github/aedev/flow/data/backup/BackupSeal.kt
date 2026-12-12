@@ -46,9 +46,9 @@ object BackupSeal {
     /** How many bytes [isSealed] looks at; give its PushbackInputStream at least this much room. */
     const val SNIFF_BYTES = 8
     private const val KDF_ARGON2ID: Byte = 1
-    private const val SALT_BYTES = 16
+    internal const val SALT_BYTES = 16
     private const val PREFIX_BYTES = 7
-    private const val KEY_BYTES = 32
+    internal const val KEY_BYTES = 32
     private val MAGIC = "FLOWENC".toByteArray(Charsets.US_ASCII) + byteArrayOf(1)
 
     init {

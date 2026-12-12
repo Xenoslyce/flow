@@ -180,3 +180,5 @@ files_dir	profile_avatars/	main:data/profile/ProfileAvatarPhotos.kt	DEVICE	-	Ava
 cache_dir	master_live_slice.zip	main:data/profile/ProfileSlices.kt	CACHE	-	The running profile exported while a master backup is put together; deleted once the backup is written.
 cache_dir	sealed_master_plain.zip	main:data/backup/SealedBackups.kt	CACHE	-	Fork only: the plain master backup while a sealed backup is made; deleted once it is sealed. The sign-ins never go in a file.
 cache_dir	sealed_master_plain.zip	main:data/backup/BackupCoordinator.kt	CACHE	-	Fork only: the opened master backup of a sealed restore; deleted once it is restored.
+prefs_datastore	fork_backup_encryption	main:data/backup/BackupEncryption.kt	DEVICE	-	Fork only (Flow Ultra): the Encrypt backups switch and its key, locked with this phone's Keystore; never backed up or synced.
+cache_dir	sealed_master_plain_auto.zip	main:data/backup/SealedBackups.kt	CACHE	-	Fork only (Flow Ultra): the plain master backup while an automatic backup is sealed with Encrypt backups on; deleted as soon as it is sealed.

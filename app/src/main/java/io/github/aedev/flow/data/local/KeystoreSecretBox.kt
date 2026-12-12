@@ -50,6 +50,31 @@ internal object KeystoreSecretBox {
         }
     }
 
+    /**
+     * [plain] sealed as [seal] seals a string, for a secret held as bytes so the caller can wipe it after use (the
+     * Encrypt backups switch's key, docs/ultra/encrypted-backups.md).
+     */
+    fun sealBytes(plain: ByteArray): String {
+        val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) }
+        return PREFIX + Base64.encodeToString(cipher.iv + cipher.doFinal(plain), Base64.NO_WRAP)
+    }
+
+    /** The bytes [sealBytes] sealed, or null when [stored] no longer opens here (the key was wiped, or another phone sealed it). */
+    fun openBytes(stored: String): ByteArray? {
+        if (!stored.startsWith(PREFIX)) return null
+        return runCatching {
+            val sealed = Base64.decode(stored.removePrefix(PREFIX), Base64.NO_WRAP)
+            val cipher =
+                Cipher.getInstance(TRANSFORMATION).apply {
+                    init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, sealed, 0, IV_BYTES))
+                }
+            cipher.doFinal(sealed, IV_BYTES, sealed.size - IV_BYTES)
+        }.getOrElse {
+            Log.w(TAG, "Stored secret could not be opened", it)
+            null
+        }
+    }
+
     private fun key(): SecretKey {
         val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
         (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }

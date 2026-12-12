@@ -19,6 +19,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.backup.BackupKeyLostException
+import io.github.aedev.flow.data.backup.SealedBackups
 import io.github.aedev.flow.data.local.BackupRepository
 import io.github.aedev.flow.data.local.LocalDataManager
 import io.github.aedev.flow.data.local.PlayerPreferences
@@ -46,6 +48,8 @@ interface AutoBackupEntryPoint {
     fun backupRepository(): BackupRepository
 
     fun profileSlices(): ProfileSlices
+
+    fun sealedBackups(): SealedBackups
 }
 
 class AutoBackupWorker(
@@ -143,8 +147,9 @@ class AutoBackupWorker(
             val backupRepo = dependencies.backupRepository()
 
             FlowCrashHandler.recordPhase("backup", "auto $type start")
+            // While Encrypt backups is on, the backup is a sealed full one whatever the type (Flow Ultra).
             val result =
-                when (type) {
+                dependencies.sealedBackups().exportToFolderIfOn(folderUri) ?: when (type) {
                     LocalDataManager.AutoBackupType.APP_DATA -> {
                         backupRepo.exportDataToFolder(folderUri)
                     }
@@ -163,6 +168,10 @@ class AutoBackupWorker(
                 ldm.setAutoBackupLastRun(System.currentTimeMillis())
                 showNotification(appContext, success = true)
                 Result.success()
+            } else if (result.exceptionOrNull() is BackupKeyLostException) {
+                // Retrying can't bring the key back, and nothing is written plain instead; the next period tries again.
+                showNotification(appContext, success = false, text = appContext.getString(R.string.encrypt_backups_key_lost))
+                Result.failure()
             } else {
                 showNotification(appContext, success = false)
                 Result.retry()
@@ -172,6 +181,7 @@ class AutoBackupWorker(
     private fun showNotification(
         context: Context,
         success: Boolean,
+        text: String? = null,
     ) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
@@ -191,6 +201,8 @@ class AutoBackupWorker(
                 .Builder(context, NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification_logo)
                 .setContentTitle(context.getString(titleRes))
+                .setContentText(text)
+                .setStyle(text?.let { NotificationCompat.BigTextStyle().bigText(it) })
                 .setAutoCancel(true)
                 .build()
 

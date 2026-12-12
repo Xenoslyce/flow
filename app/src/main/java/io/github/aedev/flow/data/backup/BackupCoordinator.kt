@@ -198,8 +198,9 @@ class BackupCoordinator
             type: LocalDataManager.AutoBackupType,
             folder: Uri,
         ) = run(context.getString(R.string.auto_backup_run_now), notify = false) {
+            // While Encrypt backups is on, the backup is a sealed full one whatever the type (Flow Ultra).
             val result =
-                when (type) {
+                sealed?.exportToFolderIfOn(folder) ?: when (type) {
                     LocalDataManager.AutoBackupType.APP_DATA -> {
                         repository.exportDataToFolder(folder)
                     }
@@ -215,6 +216,8 @@ class BackupCoordinator
             if (result.isSuccess) {
                 localDataManager.setAutoBackupLastRun(System.currentTimeMillis())
                 BackupOperation.Succeeded(context.getString(R.string.auto_backup_success))
+            } else if (result.exceptionOrNull() is BackupKeyLostException) {
+                BackupOperation.Failed(context.getString(R.string.encrypt_backups_key_lost))
             } else {
                 BackupOperation.Failed(context.getString(R.string.auto_backup_failed))
             }

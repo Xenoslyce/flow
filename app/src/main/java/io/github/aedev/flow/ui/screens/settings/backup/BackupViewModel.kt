@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.backup.BackupCoordinator
+import io.github.aedev.flow.data.backup.BackupEncryption
 import io.github.aedev.flow.data.local.LocalDataManager
 import io.github.aedev.flow.data.local.LocalDataManager.AutoBackupFrequency
 import io.github.aedev.flow.data.local.LocalDataManager.AutoBackupType
@@ -37,6 +38,7 @@ class BackupViewModel
         val coordinator: BackupCoordinator,
         private val preferences: PlayerPreferences,
         private val playlistTransfer: PlaylistTransfer,
+        private val encryption: BackupEncryption,
         localDataManager: LocalDataManager,
         profiles: ProfileRepository,
     ) : SettingsViewModel() {
@@ -45,6 +47,46 @@ class BackupViewModel
         val type = preferences.autoBackupType.asState(AutoBackupType.APP_DATA)
         val folder = preferences.autoBackupFolderUri.asState(null)
         val lastRun = localDataManager.autoBackupLastRun.asState(0L)
+
+        /** The Encrypt backups switch (Flow Ultra): while it is on, the automatic backup is a sealed full one. */
+        val encryptionStatus = encryption.status.asState(BackupEncryption.Status.OFF)
+
+        private val _askingPassphrase = MutableStateFlow(false)
+
+        /** True while the passphrase dialog that turns Encrypt backups on is open. */
+        val askingPassphrase: StateFlow<Boolean> = _askingPassphrase.asStateFlow()
+
+        private val _encryptionBusy = MutableStateFlow(false)
+
+        /** True while the key is being derived from the passphrase, which takes a moment on purpose. */
+        val encryptionBusy: StateFlow<Boolean> = _encryptionBusy.asStateFlow()
+
+        /** Turning it on asks for the passphrase first; turning it off forgets the key. */
+        fun setEncrypted(on: Boolean) {
+            if (on) _askingPassphrase.value = true else write { encryption.turnOff() }
+        }
+
+        fun cancelPassphrase() {
+            _askingPassphrase.value = false
+        }
+
+        /** Turns Encrypt backups on with [passphrase], which is wiped once the key is derived. */
+        fun turnOnEncryption(passphrase: CharArray) {
+            _askingPassphrase.value = false
+            if (_encryptionBusy.value) {
+                passphrase.fill(Char.MIN_VALUE)
+                return
+            }
+            _encryptionBusy.value = true
+            write {
+                try {
+                    encryption.turnOn(passphrase)
+                } finally {
+                    passphrase.fill(Char.MIN_VALUE)
+                    _encryptionBusy.value = false
+                }
+            }
+        }
 
         /** Two or more profiles: only a master backup holds them all, so the type is fixed. */
         val severalProfiles = profiles.state.map { it.profiles.size >= 2 }.asState(false)

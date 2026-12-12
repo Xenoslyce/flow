@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.aedev.flow.data.local.BackupRepository
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.profile.ActiveProfile
 import io.github.aedev.flow.data.profile.ProfileSlices
@@ -19,13 +20,15 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.io.PushbackInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
  * Sealed full backups (docs/ultra/encrypted-backups.md): the master backup and the open profile's sign-ins, sealed
- * with a passphrase by [BackupSeal]. The passphrase is never stored. Plain backups are untouched by this.
+ * with a passphrase by [BackupSeal]. The passphrase is never stored. Plain backups are untouched by this, except that
+ * the automatic backup is a sealed one while the Encrypt backups switch ([BackupEncryption]) is on.
  */
 @Singleton
 class SealedBackups
@@ -35,6 +38,8 @@ class SealedBackups
         private val slices: ProfileSlices,
         private val scrobbles: ScrobbleStore,
         private val preferences: PlayerPreferences,
+        private val repository: BackupRepository,
+        private val encryption: BackupEncryption,
     ) {
         /** Whether the file at [uri] is a sealed backup; false for a plain one or a file that can't be read. */
         suspend fun isSealed(uri: Uri): Boolean =
@@ -54,18 +59,75 @@ class SealedBackups
             uri: Uri,
             passphrase: CharArray,
         ): Result<List<String>> =
+            sealFull(
+                plainName = PLAIN_MASTER,
+                key = {
+                    val salt = BackupSeal.newSalt()
+                    val derived = withContext(Dispatchers.Default) { BackupSeal.deriveKey(passphrase, salt) }
+                    BackupKey(derived, salt, BackupSeal.Kdf.DEFAULT)
+                },
+                into = { write -> writeFile(uri, write) },
+            )
+
+        /**
+         * While the Encrypt backups switch is on, seals a full backup into [folder] with the key it keeps, in place of
+         * the plain automatic backup, and returns what [export] does; null while the switch is off. When the key no
+         * longer opens on this phone it fails with [BackupKeyLostException] and writes nothing, so an automatic backup
+         * never falls back to a plain file.
+         */
+        suspend fun exportToFolderIfOn(folder: Uri): Result<List<String>>? =
+            exportIfOn { write -> repository.writeToFolder(folder, FOLDER_FILE_NAME, SEALED_MIME, write) }
+
+        /** [exportToFolderIfOn] into the single file [uri], for the on-device test, which has no folder to pick. */
+        internal suspend fun exportToFileIfOn(uri: Uri): Result<List<String>>? = exportIfOn { write -> writeFile(uri, write) }
+
+        private suspend fun exportIfOn(into: suspend ((OutputStream) -> Unit) -> Result<Unit>): Result<List<String>>? =
+            when (val kept = encryption.kept()) {
+                KeptBackupKey.Off -> {
+                    null
+                }
+
+                KeptBackupKey.Lost -> {
+                    Result.failure(BackupKeyLostException())
+                }
+
+                is KeptBackupKey.Ready -> {
+                    try {
+                        sealFull(plainName = PLAIN_MASTER_AUTO, key = { kept.key }, into = into)
+                    } finally {
+                        kept.key.wipe()
+                    }
+                }
+            }
+
+        private fun writeFile(
+            uri: Uri,
+            write: (OutputStream) -> Unit,
+        ): Result<Unit> =
+            runCatching {
+                write(context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Could not open $uri"))
+            }
+
+        /** The master backup and the open profile's sign-ins, sealed under [key] and written by [into]. */
+        private suspend fun sealFull(
+            plainName: String,
+            key: suspend () -> BackupKey,
+            into: suspend ((OutputStream) -> Unit) -> Result<Unit>,
+        ): Result<List<String>> =
             withContext(Dispatchers.IO) {
-                val master = File(context.cacheDir, PLAIN_MASTER)
+                val master = File(context.cacheDir, plainName)
                 try {
                     val missing = slices.exportMaster(Uri.fromFile(master)).getOrElse { return@withContext Result.failure(it) }
                     val manifest = SealedManifest(signIns = signInsNow())
-                    val salt = BackupSeal.newSalt()
-                    val key = withContext(Dispatchers.Default) { BackupSeal.deriveKey(passphrase, salt) }
+                    val sealWith = key()
                     try {
-                        val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Could not open $uri")
-                        BackupSeal.sealing(out, key, salt).use { sealed -> SealedBundle.write(sealed, manifest, master) }
+                        into { out ->
+                            BackupSeal.sealing(out, sealWith.key, sealWith.salt, sealWith.kdf).use { sealed ->
+                                SealedBundle.write(sealed, manifest, master)
+                            }
+                        }.getOrThrow()
                     } finally {
-                        key.fill(0)
+                        sealWith.wipe()
                     }
                     Result.success(missing)
                 } catch (e: CancellationException) {
@@ -186,6 +248,13 @@ class SealedBackups
         companion object {
             /** The plain master backup while it is being sealed or restored; it never leaves the app's cache. */
             const val PLAIN_MASTER = "sealed_master_plain.zip"
+
+            /** The same for the automatic backup, which can run while a restore holds [PLAIN_MASTER]. */
+            private const val PLAIN_MASTER_AUTO = "sealed_master_plain_auto.zip"
+
+            /** The automatic backup's file while Encrypt backups is on; each one replaces the last, as plain ones do. */
+            const val FOLDER_FILE_NAME = "flow_encrypted_backup.flowenc"
+            private const val SEALED_MIME = "application/octet-stream"
             private const val DRAIN_BUFFER = 8 * 1024
             private const val TAG = "SealedBackups"
         }

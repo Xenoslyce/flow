@@ -6278,4 +6278,12 @@
     <string name="sealed_backup_newer">This backup is from a newer version of the app. Nothing was changed.</string>
     <string name="sealed_backup_unreadable">This file can\'t be opened as an encrypted backup. Nothing was changed.</string>
     <string name="sealed_backup_signins_elsewhere">%1$s Sign-ins weren\'t restored, because they belong to another profile.</string>
+    <string name="encrypt_backups_section">Encryption</string>
+    <string name="encrypt_backups_title">Encrypt backups</string>
+    <string name="encrypt_backups_desc">Save automatic backups as encrypted full backups, sign-ins included, locked with a passphrase</string>
+    <string name="encrypt_backups_set_text">Every automatic backup will be locked with it. You\'ll need it to restore one, on this phone or another. The passphrase itself isn\'t saved, so a forgotten one can\'t be recovered.</string>
+    <string name="encrypt_backups_footer">Unencrypted backups already in the folder stay there until you delete them.</string>
+    <string name="encrypt_backups_needs_passphrase">This phone can no longer open the key for encrypted backups, so none are being saved. Turn Encrypt backups off and on again to enter your passphrase.</string>
+    <string name="encrypt_backups_key_lost">Encrypted backups need your passphrase again. Turn Encrypt backups off and on in Backup settings. Nothing was saved unencrypted.</string>
+    <string name="auto_backup_type_encrypted">Encrypted backups are always full backups, so every profile and your sign-ins are included</string>
 </resources>

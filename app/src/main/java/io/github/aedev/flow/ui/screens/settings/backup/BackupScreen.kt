@@ -65,6 +65,8 @@ internal fun BackupScreen(
     val severalProfiles by viewModel.severalProfiles.collectAsStateWithLifecycle()
     val folder by viewModel.folder.collectAsStateWithLifecycle()
     val lastRun by viewModel.lastRun.collectAsStateWithLifecycle()
+    val encryption by viewModel.encryptionStatus.collectAsStateWithLifecycle()
+    val encryptionBusy by viewModel.encryptionBusy.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(tab ?: SettingsTabs.BACKUP_EXPORT) }
     var pendingExport by rememberSaveable { mutableStateOf<ExportKind?>(null) }
     var pendingImport by rememberSaveable { mutableStateOf<ImportKind?>(null) }
@@ -82,6 +84,7 @@ internal fun BackupScreen(
 
     val sealedExport = rememberSealedExportState()
     SealedExportHost(sealedExport, viewModel.coordinator, start)
+    EncryptBackupsHost(viewModel.askingPassphrase, viewModel::turnOnEncryption, viewModel::cancelPassphrase)
     SealedRestorePrompt(
         operation = operation,
         onOpen = { uri, passphrase -> start(viewModel.coordinator.importSealed(uri, passphrase)) },
@@ -144,6 +147,8 @@ internal fun BackupScreen(
             lastRun = lastRun.takeIf { it > 0 }?.let { stringResource(R.string.auto_backup_last_run, formatLastRun(it)) },
             running = operation is BackupOperation.Running,
             severalProfiles = severalProfiles,
+            encryption = encryption,
+            encryptionBusy = encryptionBusy,
             frequencyOptions =
                 listOf(
                     FlowToggleOption(AutoBackupFrequency.NONE, stringResource(R.string.auto_backup_frequency_none)),
@@ -229,6 +234,7 @@ internal fun BackupScreen(
                     state = autoState,
                     onFrequency = viewModel::setFrequency,
                     onType = viewModel::setType,
+                    onEncrypt = viewModel::setEncrypted,
                     onPickFolder = { folderPicker.launch(folder?.let(Uri::parse)) },
                     onBackUpNow = viewModel::backUpNow,
                 )

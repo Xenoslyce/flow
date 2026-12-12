@@ -58,6 +58,9 @@ internal object BackupIndex {
     )
 
     val schedule = auto("schedule", R.string.auto_backup_schedule_section, R.string.auto_backup_subtitle)
+
+    /** Flow Ultra: seal every automatic backup with a passphrase (docs/ultra/encrypted-backups.md). */
+    val encrypt = auto("encrypt", R.string.encrypt_backups_title, R.string.encrypt_backups_desc)
     val type = auto("type", R.string.auto_backup_type_section)
     val folder = auto("folder", R.string.auto_backup_folder_label)
     val lastRun = auto("last_run", R.string.auto_backup_last_run_label)
@@ -65,5 +68,5 @@ internal object BackupIndex {
 
     val all: List<SettingEntry> =
         ExportKind.entries.map(::exportEntry) + sealedExport + ImportKind.entries.map(::importEntry) +
-            listOf(schedule, type, folder, lastRun, backUpNow)
+            listOf(schedule, encrypt, type, folder, lastRun, backUpNow)
 }

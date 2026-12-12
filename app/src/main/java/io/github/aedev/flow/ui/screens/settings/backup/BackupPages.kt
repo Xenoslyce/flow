@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.backup.BackupEncryption
 import io.github.aedev.flow.data.backup.ExportKind
 import io.github.aedev.flow.data.backup.ImportKind
 import io.github.aedev.flow.data.backup.ImportSource
@@ -27,6 +28,7 @@ import io.github.aedev.flow.ui.components.settings.info
 import io.github.aedev.flow.ui.components.settings.nav
 import io.github.aedev.flow.ui.components.settings.notice
 import io.github.aedev.flow.ui.components.settings.option
+import io.github.aedev.flow.ui.components.settings.switch
 import io.github.aedev.flow.ui.components.settings.toggleGroup
 import io.github.aedev.flow.ui.components.shared.FlowToggleOption
 import io.github.aedev.flow.ui.screens.settings.index.BackupIndex
@@ -64,6 +66,8 @@ internal class AutoBackupState(
     val lastRun: String?,
     val running: Boolean,
     val severalProfiles: Boolean,
+    val encryption: BackupEncryption.Status,
+    val encryptionBusy: Boolean,
     val frequencyOptions: List<FlowToggleOption<AutoBackupFrequency>>,
     val typeLabels: Map<AutoBackupType, String>,
 )
@@ -72,17 +76,36 @@ internal fun SettingsListScope.autoBackupPage(
     state: AutoBackupState,
     onFrequency: (AutoBackupFrequency) -> Unit,
     onType: (AutoBackupType) -> Unit,
+    onEncrypt: (Boolean) -> Unit,
     onPickFolder: () -> Unit,
     onBackUpNow: () -> Unit,
 ) {
     group(key = "backup.auto.schedule.group", header = R.string.auto_backup_schedule_section) {
         toggleGroup(BackupIndex.schedule, state.frequencyOptions, state.frequency, onFrequency)
     }
-    val type = if (state.severalProfiles) AutoBackupType.MASTER else state.type
+    val encrypted = state.encryption != BackupEncryption.Status.OFF
+    group(
+        key = "backup.auto.encrypt.group",
+        header = R.string.encrypt_backups_section,
+        footer = R.string.encrypt_backups_footer.takeIf { encrypted },
+    ) {
+        switch(BackupIndex.encrypt, encrypted, onEncrypt, enabled = !state.encryptionBusy, icon = Icons.Outlined.Lock)
+    }
+    if (state.encryption == BackupEncryption.Status.NEEDS_PASSPHRASE) {
+        notice("backup.auto.encrypt.lost", text = { stringResource(R.string.encrypt_backups_needs_passphrase) }, icon = Icons.Outlined.Info)
+    }
+    // An encrypted backup is always a full one, as is the backup of two or more profiles.
+    val fixed = encrypted || state.severalProfiles
+    val type = if (fixed) AutoBackupType.MASTER else state.type
     group(
         key = BackupIndex.type.key,
         header = R.string.auto_backup_type_section,
-        footer = R.string.auto_backup_type_all_profiles.takeIf { state.severalProfiles },
+        footer =
+            when {
+                encrypted -> R.string.auto_backup_type_encrypted
+                state.severalProfiles -> R.string.auto_backup_type_all_profiles
+                else -> null
+            },
     ) {
         AutoBackupType.entries.forEach { option ->
             option(
@@ -90,7 +113,7 @@ internal fun SettingsListScope.autoBackupPage(
                 label = state.typeLabels.getValue(option),
                 selected = type == option,
                 onClick = { onType(option) },
-                enabled = !state.severalProfiles,
+                enabled = !fixed,
             )
         }
     }

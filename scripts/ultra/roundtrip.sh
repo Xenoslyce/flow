@@ -2,8 +2,9 @@
 # A sealed full backup made on one install and restored on a clean one (docs/ultra/encrypted-backups.md),
 # on the one connected phone or emulator. Runs SealedBackupRoundTripTest twice: phase=export seeds made-up
 # sign-ins and a setting and seals a backup, the app is uninstalled (its data and its Keystore keys go with
-# it), then phase=restore checks the new install starts empty and gets everything back. For an emulator:
-# it installs and uninstalls the debug app.
+# it), then phase=restore checks the new install starts empty and gets everything back. Last, on another clean
+# install, EncryptBackupsSwitchTest (phase=switch) checks the Encrypt backups switch against the real Keystore.
+# For an emulator: it installs and uninstalls the debug app.
 #
 #   scripts/ultra/roundtrip.sh
 #
@@ -16,11 +17,12 @@ mkdir -p "$out"
 report="$out/roundtrip.md"
 gradle=(./gradlew --stacktrace)
 test_class=io.github.aedev.flow.data.backup.SealedBackupRoundTripTest
+switch_class=io.github.aedev.flow.data.backup.EncryptBackupsSwitchTest
 app_id=io.github.aedev.flow.debug
 
 phase() {
   "${gradle[@]}" :app:connectedGithubDebugAndroidTest \
-    "-Pandroid.testInstrumentationRunnerArguments.class=$test_class" \
+    "-Pandroid.testInstrumentationRunnerArguments.class=${2:-$test_class}" \
     "-Pandroid.testInstrumentationRunnerArguments.phase=$1"
 }
 
@@ -55,7 +57,7 @@ if not failed:
     print("No test failed: it was skipped, so the phase argument did not reach it.")
 PYTHON
     echo '--- device log'
-    adb logcat -d 2>/dev/null | grep -E 'SealedRoundTrip|SealedBackups|BackupCoordinator|AndroidRuntime|TestRunner' | tail -n 60 || true
+    adb logcat -d 2>/dev/null | grep -E 'SealedRoundTrip|EncryptSwitch|SealedBackups|BackupCoordinator|AndroidRuntime|TestRunner' | tail -n 60 || true
     echo '```'
   } >> "$report"
 }
@@ -79,7 +81,8 @@ PYTHON
 
 # The test's own log lines for the phase just run (sizes and yes or no, never a secret).
 said() {
-  adb logcat -d -s SealedRoundTrip:I 2>/dev/null | grep 'SealedRoundTrip' | sed 's/^.*SealedRoundTrip: /  - The test says: /' >> "$report" || true
+  adb logcat -d -s SealedRoundTrip:I EncryptSwitch:I 2>/dev/null | grep -E 'SealedRoundTrip|EncryptSwitch' |
+    sed -E 's/^.*(SealedRoundTrip|EncryptSwitch): /  - The test says: /' >> "$report" || true
   adb logcat -c >/dev/null 2>&1 || true
 }
 
@@ -96,6 +99,14 @@ if phase export && ran; then
   if clean_install && phase restore && ran; then
     echo "- Uninstalled, installed clean, refused a wrong passphrase without changing anything, and restored every sign-in and the setting with the right one." >> "$report"
     said
+    if clean_install && phase switch "$switch_class" && ran; then
+      echo "- Encrypt backups switch: sealed a full backup with the kept key without asking for the passphrase, restored it with the passphrase alone, and wrote nothing once the Keystore lost the key." >> "$report"
+      said
+    else
+      echo "- **The Encrypt backups switch check failed.** See the test report under app/build/reports/androidTests." >> "$report"
+      why
+      status=1
+    fi
   else
     echo "- **The clean install's restore failed.** See the test report under app/build/reports/androidTests." >> "$report"
     why
