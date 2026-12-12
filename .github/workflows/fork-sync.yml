@@ -62,6 +62,10 @@ on:
         description: Build the APK too. Off compiles and runs the unit tests only, for checking a branch nobody will install.
         type: boolean
         default: true
+      upgrade_from_run:
+        description: The id of an earlier run whose APK this build should install over on an emulator, keeping its data (scripts/ultra/upgrade.sh). Needs apk on. Empty skips the check.
+        type: string
+        default: ""
 
 concurrency:
   group: fork-sync
@@ -453,6 +457,63 @@ jobs:
             benchmark/build/outputs/connected_android_test_additional_output/
             app/build/reports/androidTests/
             app/build/outputs/androidTest-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Flow Ultra's in-place upgrade check (scripts/ultra/upgrade.sh): installs an earlier run's APK on an
+  # emulator, gives it made-up data, installs this run's APK over it as an update and checks the data is
+  # still there. It only reads the two APKs; nothing is published.
+  upgrade:
+    name: Install over an earlier build
+    needs: [prepare, build]
+    if: needs.prepare.outputs.build == 'true' && inputs.apk && inputs.upgrade_from_run != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      # Reading another run's artifact needs actions: read.
+      actions: read
+      contents: read
+    steps:
+      - name: Check out the branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.branch }}
+
+      - name: Download this build's APK
+        uses: actions/download-artifact@v8
+        with:
+          name: flow-fork-apk
+          path: ${{ runner.temp }}/new
+
+      - name: Download the earlier build's APK
+        uses: actions/download-artifact@v8
+        with:
+          name: flow-fork-apk
+          path: ${{ runner.temp }}/old
+          run-id: ${{ inputs.upgrade_from_run }}
+          github-token: ${{ github.token }}
+
+      - name: Start an emulator
+        timeout-minutes: 25
+        run: .github/scripts/start-emulator.sh upgrade
+
+      - name: Check the upgrade
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          old=$(ls "$RUNNER_TEMP"/old/flow-nightly-*.apk)
+          new=$(ls "$RUNNER_TEMP"/new/flow-nightly-*.apk)
+          status=0
+          scripts/ultra/upgrade.sh "$old" "$new" build/ultra-upgrade || status=$?
+          cat build/ultra-upgrade/upgrade.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          exit "$status"
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ultra-upgrade
+          path: build/ultra-upgrade/
           if-no-files-found: ignore
           retention-days: 14
 
