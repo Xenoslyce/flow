@@ -90,7 +90,7 @@ import io.github.aedev.flow.data.profile.ProfileFiles
         AutoMigration(from = 33, to = 34),
         AutoMigration(from = 34, to = 35),
     ],
-    version = 35,
+    version = 36,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
