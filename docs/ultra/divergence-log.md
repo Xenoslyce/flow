@@ -302,3 +302,48 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream PR:** not planned; it is a fork feature unless Bandit wants it offered.
 - **Re-apply or drop:** revert its commits. Dropping it leaves plain backups as they were;
   sealed files already made can't be opened without it.
+
+### 12. One video is a hunch, not an interest in each word of its title (#2735)
+
+- **Change:** a weak topic (under 0.10, twice what one video plants) whose only evidence is one
+  video watched, with no like, pick or other explicit signal, is a hunch once the viewer is past
+  cold start (30 interactions). A hunch no longer counts as confirmed against the probation
+  penalty, is no reason for a discovery search, and doesn't make a candidate related in Home's
+  diversity pass. Topics the viewer picked, and every topic of a new viewer, keep the old reading.
+  `NeuroScoring.isOneVideoHunch` and `NeuroScoring.relatedInterests` hold it. Nothing new is
+  stored, so the brain's format doesn't change.
+- **Why:** upstream issue #2735. One Minecraft video titled "DOMINATING THIS TOURNAMENT" made
+  "tournament" an interest. The engine weighs a word by how rare it is in the viewer's own
+  history, so a word seen once weighs more than the subject they watch every day, and chess,
+  football and esports tournaments then counted as related and went out as discovery searches.
+  `UltraRareWordBenchmarkTest` (fork only) replays it: 60 Minecraft videos, 30 cooking, the one
+  tournament video, then 12 ranks of a pool with seven channels for each subject. The first bound
+  (0.20, the top of the probation band) also caught the eval suite's real weak tastes (chess at
+  0.18, woodworking at 0.12) and made serving repeats worse in run 144, so the bound became twice
+  the planting floor.
+- **Gain:** a quality fix. Run 147, against `e4d28e7e2` (the commit before it), position-weighted
+  shares of the top 20:
+
+  | Measure | Before | After |
+  |---|---|---|
+  | Off-subject tournaments after the history | 0.216 | 0.000 |
+  | Minecraft after the history | 0.512 | 0.722 |
+  | Accidental taps on a tournament in 5 days | 5 | 0 |
+  | Off-subject tournaments after those days | 0.236 | 0.000 |
+  | Chess after six chess videos watched through | 0.138 | 0.138 |
+
+  The last row is the control: a viewer who means it still gets the new subject as fast as
+  before. The learning, rejection and music quality floors are unchanged. The serving measures
+  moved both ways by under 0.01, and the same baseline commit gives different serving numbers
+  from one run to the next, so they are not counted. Its cost is at most 0.14 ms a rank on the
+  JVM, timed on its own (`UltraHunchCostBenchmarkTest`, run 158), about 3% of a warmed-up rank.
+  The whole-rank rows can't resolve a change that small (`benchmarks.md`, "Rare word fix").
+- **Upstream files:** `NeuroScoring.kt` (the two functions, `HUNCH_MAX_SCORE`, `topicScore` made
+  internal, the probation check), `NeuroDiscovery.kt` (`hasDiscoveryEvidence`) and
+  `FlowNeuroEngine.kt` (the diversity pass's viewer vector, in `rankTraced`), under
+  `app/src/main/java/io/github/aedev/flow/data/recommendation/`.
+- **Upstream PR:** draft 3, `docs/ultra/upstream-prs/03-rare-word-hunch.md`. Not opened.
+- **Re-apply or drop:** commits `2f60afe1c` and `9f6f48528`, and the `NeuroScoring.kt` part of
+  `f107a800f` (its `BackupSeal.kt` line belongs to entry 11). Upstream's `topicScore` takes no
+  topic map (that came with entry 5), so on upstream two calls drop their last argument; draft 3
+  has that port. Dropping the entry brings #2735 back.

@@ -296,3 +296,54 @@ its emulator job ended without numbers, and cold start work is tabled for now. B
 start is 1.33x faster (entry 8, run 139), and a cold start was about 6% slower than upstream after
 the omega features (run 137). The next step, when it is picked up again, is one same-emulator run
 of `StartupBenchmark` and `UltraStartupWaitsBenchmark` against `de4f3981c`, then a phone.
+
+### Rare word fix (#2735): what it changes and what it costs
+
+Divergence log entry 12. Four JVM probes, all fork only, came with it:
+
+| Probe | Report | What |
+|---|---|---|
+| `UltraRareWordBenchmarkTest` | `ultra-benchmark/rare-word.txt`, `rare-word-trace.txt` | Replays #2735 through the real engine: the shares of the top 20 after the history, after five days of accidental taps, and for a viewer who means a new subject; the trace shows one rank's top 20 and why each video got in. Compared as quality, better or worse. |
+| `UltraHunchCostBenchmarkTest` | `ultra-benchmark/hunch-cost.txt` | The fix's own work in one rank, timed alone: one `relatedInterests` and up to 2,400 hunch checks (four topics of each of 600 candidates), on a brain where every topic has evidence so every check does all its work. |
+| `UltraRankWarmCostBenchmarkTest` | `ultra-benchmark/rank-warm-cost.txt` | `NeuroRankCostBenchmarkTest`'s brain and pool after 200 warm-up ranks instead of 5. |
+| `UltraEngineMethodSizeBenchmarkTest` | `ultra-benchmark/engine-method-cost.txt` | The bytecode size of the engine's largest methods, and how many are over HotSpot's 8,000-byte limit, above which it never compiles a method. A size, not a speed. |
+
+Quality, run 147 against `e4d28e7e2`, the commit before the fix (run 150 repeated every row
+exactly):
+
+| Measure | Before | After |
+|---|---|---|
+| Off-subject tournaments after the history | 0.216 | 0.000 |
+| Minecraft after the history | 0.512 | 0.722 |
+| Accidental taps on a tournament in 5 days | 5 | 0 |
+| Chess after six chess videos watched through (the control) | 0.138 | 0.138 |
+
+The upstream learning, rejection and music floors didn't move. The serving measures did, both
+ways and by under 0.01, and they move by as much between two runs of the same baseline commit
+(its NDCG was 0.972 in run 147 and 0.988 in run 150), so they aren't counted.
+
+Cost. The whole-rank median, before and after, on the same runner:
+
+| Run | Before | After | What differs | Median | Ratio |
+|---|---|---|---|---|---|
+| 144 | `e4d28e7e2` | `2f60afe1c` | the fix, first bound | 10.2 to 16.9 ms | 0.60x |
+| 147 | `e4d28e7e2` | `f107a800f` | the fix | 10.5 to 23.6 ms | 0.44x |
+| 150 | `e4d28e7e2` | `8633530e0` | the fix, and backup code | 12.1 to 21.3 ms | 0.57x |
+| 155 | `2f4e441db` | `7fef6a61a` | the fix and backup code, both sides with the probes | 10.6 to 12.0 ms | 0.88x |
+| 158 | `8afa7877a` | `ae39ed772` | nothing in the engine | 14.7 to 12.9 ms | 1.14x |
+
+After 200 warm-ups, run 155 gave 3.5 to 4.5 ms (0.78x) and run 158, with the same engine on both
+sides, 5.1 to 3.6 ms (1.42x). Runs 139 and 140 changed nothing in the engine either and gave
+0.74x and 0.91x.
+
+What the probes show:
+
+- The fix's own work is at most 0.14 ms a rank: 28.5 µs for `relatedInterests` over 200 topics
+  and 45 ns a hunch check (run 158). That is about 3% of a warmed-up rank.
+- Rank's body is 3,940 bytes before and 3,948 after, and the only method over HotSpot's limit is
+  the tokenizer's constructor (14,959 bytes, run once), in both. So the JIT isn't refusing to
+  compile rank: that idea is rejected.
+- Every run with the fix still came out slower, by more than its own work explains, while the
+  same engine on both sides came out anywhere from 0.74x to 1.42x. So no speed claim is made
+  either way from these rows: the CI runner can't resolve a change this small, and what a
+  listener sees is for a phone to measure.
