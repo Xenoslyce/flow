@@ -448,3 +448,29 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream PR:** the stale detach is a candidate, since upstream main has the same
   `detachVideoSurface`. Not drafted; it waits with the other PR drafts for Bandit.
 - **Re-apply or drop:** take omega again, or revert `092253be9` on ultra to drop it.
+
+### 16. Tap to picture in Stats for nerds, and an APK size report that can't fail a build, merged in from omega on Dec 12
+
+- **Change:** omega `01a80e8a7` and `f784e585f`, merged into ultra as one plain merge.
+  - `VideoStartupTrace` keeps the last video's legs (tap to streams, setup, streams ready to first
+    frame) beside the message it already logs, and Stats for nerds shows them as a new "Tap to
+    picture" line after dropped frames, for the video on screen only. Its Copy button already copies
+    every line, so a few copied stats are a measurement of video start on a real phone and network.
+  - `apk-size-report.sh` no longer fails on `sort | head` under `pipefail`, every listing pipe ends
+    in `|| true`, and its step is `continue-on-error`, so the listing can never skip the APK upload
+    again (it did in run 173). With `apkanalyzer` it now splits the code by package, through the
+    R8 mapping, and with `aapt2` it counts the resource table's values and string translations.
+- **Why:** video speed is next on the brief, and the tap to picture time has to be measured on
+  Bandit's phone, since the network is most of it. The size split answers Bandit's question of
+  which libraries are worth replacing by hand.
+- **Merge:** one conflict in `strings.xml`, where both sides appended at the end; both kept.
+- **Gain:** none yet. This measures; nothing is faster.
+- **Fork files:** `PlayerStatsStartupLineTest`, and `.github/scripts/apk-size-report.sh` with its
+  step in `fork-sync.yml`.
+- **Upstream files:** `player/analytics/VideoStartupTrace.kt` (the kept legs),
+  `player/stats/PlayerStatsSnapshot.kt` (the line and its format), `player/stats/PlayerStatsReader.kt`
+  (reads the legs) and `res/values/strings.xml` (`stats_startup`).
+- **Upstream PR:** the Stats for nerds line could be offered upstream later. Not drafted; it waits
+  with the other PR drafts for Bandit.
+- **Re-apply or drop:** take omega again, or revert `f784e585f` on ultra to drop the line. The size
+  report only runs in CI and changes nothing that gets installed.

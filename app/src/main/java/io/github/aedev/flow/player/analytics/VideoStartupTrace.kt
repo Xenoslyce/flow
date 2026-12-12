@@ -16,6 +16,19 @@ object VideoStartupTrace {
     private val resolvedAt = ConcurrentHashMap<String, Long>()
     private val preparedAt = ConcurrentHashMap<String, Long>()
 
+    /** One video's legs from tap to first frame; a leg not seen for that video is null. */
+    data class Legs(
+        val videoId: String,
+        val totalMs: Long,
+        val resolveMs: Long?,
+        val prepareToFrameMs: Long?,
+    )
+
+    /** The last video that reached its first frame, kept so Stats for nerds can show it. */
+    @Volatile
+    var last: Legs? = null
+        private set
+
     fun onRequested(videoId: String) {
         requestedAt[videoId] = now()
         resolvedAt.remove(videoId)
@@ -37,9 +50,11 @@ object VideoStartupTrace {
         val resolved = resolvedAt.remove(id)
         val prepared = preparedAt.remove(id)
         val at = now()
+        val legs = Legs(id, at - requested, resolved?.let { it - requested }, prepared?.let { at - it })
+        last = legs
         report(
-            "$id FIRST FRAME total=${at - requested}ms resolve=${resolved?.let { it - requested } ?: -1}ms " +
-                "prepareToFrame=${prepared?.let { at - it } ?: -1}ms",
+            "$id FIRST FRAME total=${legs.totalMs}ms resolve=${legs.resolveMs ?: -1}ms " +
+                "prepareToFrame=${legs.prepareToFrameMs ?: -1}ms",
         )
     }
 

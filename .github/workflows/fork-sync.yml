@@ -301,7 +301,12 @@ jobs:
       # built files, so nothing that gets installed changes.
       - name: List what is inside the APK
         if: matrix.part == 'apk'
-        run: .github/scripts/apk-size-report.sh app/build/outputs/apk/github/nightly/app-github-arm64-v8a-nightly.apk app/build/outputs/apk/github/nightly/app-github-universal-nightly.apk
+        continue-on-error: true
+        run: >-
+          .github/scripts/apk-size-report.sh
+          --mapping app/build/outputs/mapping/githubNightly/mapping.txt
+          app/build/outputs/apk/github/nightly/app-github-arm64-v8a-nightly.apk
+          app/build/outputs/apk/github/nightly/app-github-universal-nightly.apk
 
       - name: Upload APK artifact
         if: matrix.part == 'apk'

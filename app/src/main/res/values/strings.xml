@@ -6286,4 +6286,5 @@
     <string name="encrypt_backups_needs_passphrase">This phone can no longer open the key for encrypted backups, so none are being saved. Turn Encrypt backups off and on again to enter your passphrase.</string>
     <string name="encrypt_backups_key_lost">Encrypted backups need your passphrase again. Turn Encrypt backups off and on in Backup settings. Nothing was saved unencrypted.</string>
     <string name="auto_backup_type_encrypted">Encrypted backups are always full backups, so every profile and your sign-ins are included</string>
+    <string name="stats_startup">Tap to picture</string>
 </resources>
