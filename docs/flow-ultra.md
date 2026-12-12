@@ -166,3 +166,7 @@ Each change is recorded with its before and after numbers.
 - 2026-12-12: the Flow Ultra goals, the owner's standing rules, fork CI and the rules for upstream
   pull requests are recorded in `AGENTS.md` (Flow Ultra section). The old handoff notes
   (`.github/HANDOFF.md`, `HANDOFF-local-music.txt`) moved to `docs/ultra/history/` as records.
+- 2026-12-12: Flow Next is the default look, as the brief says (the owner confirmed it the same
+  day). A fresh install, or a phone where nobody touched the switch, gets it; a switch someone set
+  by hand, or a backup that carries one, keeps its value (`docs/decisions/0009`). The before and
+  after capture that decision asks for comes with the README screenshots.

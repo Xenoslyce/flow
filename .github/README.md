@@ -28,7 +28,7 @@ keep coming in.
 | App id | `io.github.aedev.flow` | `io.github.aedev.flow.nightly.pr`, so it installs beside Flow, not over it |
 | Signed by | the Flow team | this fork's own key |
 | Updates from | Flow's releases | the `nightly` release of this repository |
-| Look | Material 3 Expressive | the same, plus Flow Next, a quieter look (off by default) |
+| Look | Material 3 Expressive | Flow Next by default, a quieter look you can switch off |
 | Code | upstream | upstream plus the changes listed in the [divergence log](../docs/ultra/divergence-log.md) |
 
 Every change Flow Ultra makes to Flow's own files is in the divergence log: what changed and why,
@@ -129,8 +129,9 @@ named here.
 
 ### Look
 
-- **Flow Next:** Settings > Appearance > Flow Next, a quieter look with calmer type, smaller
-  controls and colours from the theme. It is off by default.
+- **Flow Next:** a quieter look with calmer type, smaller controls and colours from the theme. It
+  is on out of the box; Settings > Appearance > Flow Next switches it off, and the app keeps that
+  choice.
 
 ### Updates
 

@@ -38,4 +38,7 @@ object AppearanceDefaults {
 
     /** Lyrics read from the leading edge, like every other block of text. */
     const val LYRICS_TEXT_ALIGN = LYRICS_ALIGN_LEFT
+
+    /** Flow Next, the quieter look, is how Flow Ultra looks out of the box (owner, Dec 12). */
+    const val FLOW_NEXT_UI = true
 }

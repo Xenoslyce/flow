@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.font.FontFamily
 import io.github.aedev.flow.data.local.AppFontPreferences
+import io.github.aedev.flow.data.local.AppearanceDefaults
 import io.github.aedev.flow.data.local.LoadingAnimation
 import io.github.aedev.flow.data.local.LocalDataManager
 import io.github.aedev.flow.ui.components.shared.LocalClassicLoadingIndicator
@@ -33,7 +34,7 @@ data class ThemeSettings(
     val loadingAnimation: LoadingAnimation = LoadingAnimation.PULSE,
     val marqueeEnabled: Boolean = true,
     val classicLoadingIndicator: Boolean = false,
-    val flowNextUi: Boolean = false,
+    val flowNextUi: Boolean = AppearanceDefaults.FLOW_NEXT_UI,
 )
 
 fun LocalDataManager.themeSettings(fonts: AppFontPreferences): Flow<ThemeSettings> =

@@ -50,9 +50,9 @@ These are permanent. Every change is judged against all six.
    it first, extend it consistently to every screen and feature, and don't redesign it. Cassette, a
    skin over the same UI changed only through theme tokens and a few shared renderers, is part of
    the goal but was dropped by the owner on 2026-12-11: build no theme switch until the owner brings
-   it back (`docs/flow-ultra.md`, Decisions). In the code today Flow Next is a switch, Settings >
-   Appearance > Flow Next, off by default; making it the default for fresh installs is the owner's
-   call, and it never overwrites a value the user stored (`docs/decisions/0009`).
+   it back (`docs/flow-ultra.md`, Decisions). Flow Next is on by default since 2026-12-12 (the
+   owner's call), through `AppearanceDefaults.FLOW_NEXT_UI`. The switch stays in Settings >
+   Appearance > Flow Next, and a value someone stored is never rewritten (`docs/decisions/0009`).
 6. **A mature, non-childish feel.** Expressive means purposeful motion, hierarchy and shape, not
    cartoonish roundness, oversized elements or decoration for its own sake. Function comes first:
    readable contrast, comfortable touch targets, and consistent loading, empty, error, pressed and

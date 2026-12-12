@@ -212,8 +212,8 @@ class LocalDataManager
             context.dataStore.edit { prefs -> prefs[CLASSIC_LOADING_INDICATOR] = enabled }
         }
 
-        /** The restrained Flow Next visual system, opt-in and off by default. */
-        val flowNextUi: Flow<Boolean> = context.dataStore.data.map { prefs -> prefs[FLOW_NEXT_UI] ?: false }
+        /** The restrained Flow Next visual system, on unless someone switched it off. */
+        val flowNextUi: Flow<Boolean> = context.dataStore.data.map { prefs -> prefs[FLOW_NEXT_UI] ?: AppearanceDefaults.FLOW_NEXT_UI }
 
         suspend fun setFlowNextUi(enabled: Boolean) {
             context.dataStore.edit { prefs -> prefs[FLOW_NEXT_UI] = enabled }

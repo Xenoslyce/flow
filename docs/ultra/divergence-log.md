@@ -583,3 +583,24 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `266cd0b59` to drop the name; the label is only a string, so nothing stored changes.
 - **Not changed:** the application ID, the signing key, the version, the launcher icon (new art
   is coming), `CONTRIBUTING.md` and the PR template (kept as upstream's for PRs sent back).
+
+### 20. Flow Next is the default look, on Dec 12
+
+- **Change:** with no stored value, Flow Next is on: `AppearanceDefaults.FLOW_NEXT_UI = true`,
+  read by `LocalDataManager.flowNextUi`, the Appearance screen's first value and
+  `ThemeSettings`. Before, a missing value meant off. The switch in Settings > Appearance stays.
+- **Why:** the Flow Ultra brief makes Flow Next the default look, and the owner confirmed it on
+  Dec 12.
+- **Merge:** clean; upstream has no Flow Next, so these lines are all the fork's.
+- **Gain:** none; a default.
+- **What existing installs see:** a phone where nobody touched the switch has no stored value, so
+  it changes to Flow Next on its next start. A phone where someone switched it on or off keeps
+  that, and so does a restored backup that carries the switch (`docs/decisions/0009`).
+  `FlowNextDefaultTest` checks all three.
+- **Fork files:** `AppearanceDefaults.kt`, `FlowNextDefaultTest`.
+- **Upstream files:** `LocalDataManager.kt`, `AppearanceViewModel.kt`, `ui/startup/ThemeSettings.kt`
+  (one line each).
+- **Upstream PR:** none; upstream has no Flow Next.
+- **Re-apply or drop:** set `AppearanceDefaults.FLOW_NEXT_UI` back to `false`. Phones that never
+  touched the switch go back to the old look; nothing stored changes either way.
+- **Not changed:** the pref key, what Flow Next draws, and the backup format.

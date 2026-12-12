@@ -109,7 +109,7 @@ class AppearanceViewModel
                 _appIcon.value = suffix
             }
 
-        val flowNextUi = localDataManager.flowNextUi.asState(false)
+        val flowNextUi = localDataManager.flowNextUi.asState(AppearanceDefaults.FLOW_NEXT_UI)
 
         val skeletonGradient = localDataManager.skeletonGradient.asState(false)
         val loadingAnimation = localDataManager.loadingAnimation.asState(LoadingAnimation.PULSE)
