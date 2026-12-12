@@ -159,7 +159,8 @@ class SealedBackupRoundTripTest {
         path: String,
         bytes: ByteArray,
     ) {
-        val (stdout, stdin) = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommandRw("sh -c 'cat > $path'")
+        // The shell command is split on spaces with no shell, so no quoting or redirection: dd writes its stdin to [path].
+        val (stdout, stdin) = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommandRw("dd of=$path")
         ParcelFileDescriptor.AutoCloseOutputStream(stdin).use { it.write(bytes) }
         ParcelFileDescriptor.AutoCloseInputStream(stdout).use { it.readBytes() }
         assertEquals(bytes.size, readAsShell(path).size)
