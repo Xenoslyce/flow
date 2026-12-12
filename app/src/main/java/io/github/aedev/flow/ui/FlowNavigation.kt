@@ -30,6 +30,7 @@ import io.github.aedev.flow.ui.screens.home.HomeScreen
 import io.github.aedev.flow.ui.screens.home.HomeViewModel
 import io.github.aedev.flow.ui.screens.library.LibraryScreen
 import io.github.aedev.flow.ui.screens.library.sharedLocalMediaViewModel
+import io.github.aedev.flow.ui.screens.live.liveStreamRoutes
 import io.github.aedev.flow.ui.screens.music.sharedMusicPlayerViewModel
 import io.github.aedev.flow.ui.screens.notifications.NotificationScreen
 import io.github.aedev.flow.ui.screens.onboarding.OnboardingScreen
@@ -540,6 +541,7 @@ fun NavGraphBuilder.flowAppGraph(
 
     widgetPlaybackRoutes(navController, defaultStartRoute, playerViewModel, onMusicStarted)
     openAudioFileRoutes(navController, defaultStartRoute, playerViewModel, onMusicStarted)
+    liveStreamRoutes(navController, playerViewModel)
 
     linkPlaybackRoutes(
         navController = navController,

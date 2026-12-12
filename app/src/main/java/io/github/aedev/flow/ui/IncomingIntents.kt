@@ -10,6 +10,7 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import io.github.aedev.flow.R
 import io.github.aedev.flow.applock.AppLock
+import io.github.aedev.flow.data.live.LiveLinks
 import io.github.aedev.flow.data.localmedia.OpenedAudioFile
 import io.github.aedev.flow.data.playlist.PlaylistImport
 import io.github.aedev.flow.data.playlist.PlaylistTransfer
@@ -147,6 +148,8 @@ internal class IncomingIntents(
         if (linkText != null) {
             val understood = links.openLink(linkText, isShared = intent.action == Intent.ACTION_SEND, isRestoring = isRestoringState)
             if (understood || isRestoringState) return
+            val live = LiveLinks.parse(linkText)
+            if (live != null) return links.openRoute(LiveLinks.route(live))
             val streaming = parseStreamingLink(linkText)
             if (streaming == null) {
                 Toast.makeText(activity, R.string.link_not_supported, Toast.LENGTH_LONG).show()

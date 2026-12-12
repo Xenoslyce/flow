@@ -2,6 +2,7 @@ package io.github.aedev.flow.ui.components.layout.navigation
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.staticCompositionLocalOf
+import io.github.aedev.flow.data.live.LiveChannel
 import io.github.aedev.flow.ui.components.settings.SettingsTarget
 import io.github.aedev.flow.utils.YouTubeLink
 
@@ -34,6 +35,9 @@ interface MediaNavigator {
 
     /** Searches for [query], which is how a hashtag opens: Flow has no hashtag page of its own. */
     fun openSearch(query: String) = Unit
+
+    /** Opens a Twitch or Kick channel's live stream page. False when this host has no such page, as on TV. */
+    fun openLiveStream(channel: LiveChannel): Boolean = false
 }
 
 private object NoOpMediaNavigator : MediaNavigator {

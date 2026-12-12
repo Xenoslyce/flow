@@ -3,6 +3,8 @@ package io.github.aedev.flow.ui
 import android.net.Uri
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
+import io.github.aedev.flow.data.live.LiveChannel
+import io.github.aedev.flow.data.live.LiveLinks
 import io.github.aedev.flow.data.local.SearchFilter
 import io.github.aedev.flow.data.shorts.queue.ShortsQueueSource
 import io.github.aedev.flow.ui.components.layout.navigation.MediaNavigator
@@ -127,6 +129,11 @@ internal class FlowMediaNavigator(
                 navController.openPage(destination.route)
             }
         }
+        return true
+    }
+
+    override fun openLiveStream(channel: LiveChannel): Boolean {
+        open(LiveLinks.route(channel))
         return true
     }
 
