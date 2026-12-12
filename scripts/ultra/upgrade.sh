@@ -11,13 +11,15 @@
 # 3. Adds made-up data through the app's own files (scripts/ultra/upgrade_data.py): a playlist holding one
 #    video, that video in the watch history, and one setting (video loop) turned on.
 # 4. Installs NEW_APK as an update (adb install -r), checks Android kept the first install time, opens it and
-#    checks it starts without a crash or a database error.
-# 5. Checks the made-up data is unchanged, no table and no file was lost, and the database is at the new
-#    build's schema version with Room's identity hash for it.
+#    checks it starts without a crash or a database error, and is still running when the earlier one was.
+# 5. Checks the made-up data is unchanged, no database or settings file was lost, and the database is at the
+#    new build's schema version with Room's identity hash for it.
 #
 # Sign-ins can't be made up here (they live in the Android Keystore of the phone that made them), so this
 # checks the files that hold everything else. The results land in OUT_DIR/upgrade.md (build/ultra-bench by
-# default) and are printed; the exit status is 0 only when every check passed.
+# default) and are printed, with what the system logged about the app when it wasn't running. The exit
+# status is 0 when every check passed, 1 when one failed, and 2 when neither build stayed open on the
+# emulator, so whether the new one runs wasn't settled.
 set -euo pipefail
 old_apk=$(realpath "$1")
 new_apk=$(realpath "$2")
@@ -74,9 +76,24 @@ prefs="$app_dir/files/datastore/player_preferences.preferences_pb"
 on_device() { adb shell "$1" | tr -d '\r'; }
 exists() { [ "$(on_device "[ -e '$1' ] && echo yes || echo no")" = yes ]; }
 package_field() { on_device "dumpsys package $pkg" | sed -n "s/^ *$1=//p" | head -n 1; }
+# Opens the app from its launcher entry and looks for its process every 5 seconds for [1] seconds. Prints
+# how many of those looks found it, out of how many; the log since it was last cleared goes to [2].
 open_app() {
-  adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-  sleep "$1"
+  local seconds=$1 log=$2 seen=0 looks=0
+  adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
+  adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 > "$log.monkey" 2>&1 || true
+  while [ "$looks" -lt $((seconds / 5)) ]; do
+    sleep 5
+    looks=$((looks + 1))
+    [ -z "$(on_device "pidof $pkg" || true)" ] || seen=$((seen + 1))
+  done
+  adb logcat -d -b main -b system -b crash -b events > "$log" 2>/dev/null || true
+  echo "$seen/$looks"
+}
+# What the system said about the app while it was open: its own lines, crashes, and the activity manager's.
+app_story() {
+  grep -E "$pkg|AndroidRuntime|Fatal signal|lowmemorykiller|lmkd|am_proc_died|am_crash|am_anr|am_kill|Force finishing|Process .* has died" "$1" |
+    tail -n 80 || true
 }
 # The app's files with the ones Android, SQLite or the WebView remake on their own left out.
 file_list() {
@@ -104,10 +121,11 @@ put() {
 }
 
 adb uninstall "$pkg" >/dev/null 2>&1 || true
+adb logcat -b all -c
 install_old=$(adb install "$old_apk" 2>&1 | tr -d '\r' | tail -n 1)
 [ "$install_old" = Success ] || { echo "The earlier build did not install: $install_old" >&2; exit 1; }
 first_install=$(package_field firstInstallTime)
-open_app 20
+old_alive=$(open_app 20 "$work/logcat-old.txt")
 adb shell am force-stop "$pkg"
 sleep 2
 
@@ -136,6 +154,7 @@ data counts "$work/before/flow_database" > "$work/counts-before.json"
 file_list > "$work/files-before.txt"
 
 # --- 4. The new build, as an update ------------------------------------------------------------------
+adb logcat -b all -c
 install_new=$(adb install -r "$new_apk" 2>&1 | tr -d '\r' | tail -n 1)
 [ "$install_new" = Success ] || fail "the new build did not install over the earlier one: $install_new"
 first_install_after=$(package_field firstInstallTime)
@@ -143,11 +162,16 @@ installed_code=$(package_field versionCode | awk '{print $1}')
 [ "$first_install_after" = "$first_install" ] || fail "Android treated it as a new install (first install time changed)"
 [ "$installed_code" = "$new_code" ] || fail "the installed versionCode is $installed_code, not $new_code"
 
-adb logcat -c
-open_app 25
+sleep 5 # the system's own after-update broadcast to the app goes first
+new_alive=$(open_app 25 "$work/logcat.txt")
 running=$(on_device "pidof $pkg" || true)
-[ -n "$running" ] || fail "the new build was not running 25 seconds after it opened"
-adb logcat -d > "$work/logcat.txt" 2>/dev/null || true
+# Judged against the earlier build on the same emulator: an app this emulator stops either way isn't the update's doing.
+inconclusive=
+if [ -z "$running" ] && [ "${old_alive%%/*}" -gt 0 ]; then
+  fail "the new build was not running 25 seconds after it opened, and the earlier one was"
+elif [ -z "$running" ]; then
+  inconclusive="Neither build stayed open on this emulator, so whether the new one runs after the update isn't checked."
+fi
 : > "$work/app-log.txt"
 [ -z "$running" ] || adb logcat -d --pid="$running" > "$work/app-log.txt" 2>/dev/null || true
 # A crash names its process on the line after FATAL EXCEPTION; other processes on the emulator don't count.
@@ -177,12 +201,24 @@ lost_data=$(echo "$lost_files" | grep -E '^\./(databases|shared_prefs|files/data
 [ "$(json "$work/pref.json" 'v.get("value")')" = True ] || fail "the video loop setting did not survive"
 [ -z "$lost_data" ] || fail "database or settings files gone after the update: $(echo "$lost_data" | tr '\n' ' ')"
 
+if [ ${#failures[@]} -gt 0 ] || [ -z "$running" ]; then
+  echo "== What the system said while the earlier build was open"
+  cat "$work/logcat-old.txt.monkey" 2>/dev/null || true
+  app_story "$work/logcat-old.txt"
+  echo "== What the system said while the new build was open"
+  cat "$work/logcat.txt.monkey" 2>/dev/null || true
+  app_story "$work/logcat.txt"
+  echo "== end"
+fi
+
 # --- Report ------------------------------------------------------------------------------------------
 yes_no() { [ "$1" = 0 ] && echo yes || echo no; }
 {
   echo "# In-place upgrade check"
   echo
-  if [ ${#failures[@]} -eq 0 ]; then
+  if [ ${#failures[@]} -eq 0 ] && [ -n "$inconclusive" ]; then
+    echo "Not settled: the new build installed over the earlier one as an update and the data was kept. $inconclusive"
+  elif [ ${#failures[@]} -eq 0 ]; then
     echo "Passed: the new build installed over the earlier one as an update and everything checked was still there."
   else
     echo "Failed:"
@@ -199,7 +235,7 @@ yes_no() { [ "$1" = 0 ] && echo yes || echo no; }
   echo "On an emulator with Android SDK $sdk."
   echo
   echo "- Installed as an update, first install time kept: $([ "$first_install_after" = "$first_install" ] && echo yes || echo no)"
-  echo "- Running 25 seconds after opening: $([ -n "$running" ] && echo yes || echo no); crashes in the log: $crashes; database errors in the log: $room_errors"
+  echo "- App process found, looking every 5 seconds after opening: earlier build $old_alive, new build $new_alive; crashes in the new build's log: $crashes; database errors in it: $room_errors"
   echo "- Database made by: $([ "$db_made_by" = app ] && echo "the earlier build itself" || echo "this check, at the shared schema, because the earlier build had not opened it yet")"
   echo "- Database after the update: version $(json "$work/check.json" 'v.get("version")'), identity hash $(json "$work/check.json" '"matches the new build" if v.get("expected") and v.get("identityHash") == v["expected"]["identityHash"] else v.get("identityHash")')"
   echo "- Made-up rows kept unchanged: $(json "$work/check.json" '", ".join(t + (" yes" if k else " no") for t, k in sorted(v.get("kept", {}).items()))')"
@@ -209,7 +245,8 @@ yes_no() { [ "$1" = 0 ] && echo yes || echo no; }
   echo
   echo "Sign-ins aren't covered: they are sealed with the Android Keystore of the phone that made them, so they can't be made up here, and an update keeps the Keystore as it is."
 } > "$report"
-cp "$work/check.json" "$work/logcat.txt" "$work/app-log.txt" "$out/" 2>/dev/null || true
+cp "$work/check.json" "$work/logcat.txt" "$work/logcat-old.txt" "$work/app-log.txt" "$out/" 2>/dev/null || true
 cat "$report"
 rm -rf "$work"
-[ ${#failures[@]} -eq 0 ]
+[ ${#failures[@]} -eq 0 ] || exit 1
+[ -z "$inconclusive" ] || exit 2

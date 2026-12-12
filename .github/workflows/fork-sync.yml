@@ -63,7 +63,11 @@ on:
         type: boolean
         default: true
       upgrade_from_run:
-        description: The id of an earlier run whose APK this build should install over on an emulator, keeping its data (scripts/ultra/upgrade.sh). Needs apk on. Empty skips the check.
+        description: The id of an earlier run whose APK this build should install over on an emulator, keeping its data (scripts/ultra/upgrade.sh). Needs apk on, or upgrade_to_run. Empty skips the check.
+        type: string
+        default: ""
+      upgrade_to_run:
+        description: With upgrade_from_run, the id of a later run whose APK is installed over it in place of this run's, so an APK already built can be checked again without building another. Empty uses this run's APK.
         type: string
         default: ""
 
@@ -466,7 +470,7 @@ jobs:
   upgrade:
     name: Install over an earlier build
     needs: [prepare, build]
-    if: needs.prepare.outputs.build == 'true' && inputs.apk && inputs.upgrade_from_run != ''
+    if: needs.prepare.outputs.build == 'true' && (inputs.apk || inputs.upgrade_to_run != '') && inputs.upgrade_from_run != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -480,10 +484,20 @@ jobs:
           ref: ${{ needs.prepare.outputs.branch }}
 
       - name: Download this build's APK
+        if: inputs.upgrade_to_run == ''
         uses: actions/download-artifact@v8
         with:
           name: flow-fork-apk
           path: ${{ runner.temp }}/new
+
+      - name: Download the later build's APK
+        if: inputs.upgrade_to_run != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: flow-fork-apk
+          path: ${{ runner.temp }}/new
+          run-id: ${{ inputs.upgrade_to_run }}
+          github-token: ${{ github.token }}
 
       - name: Download the earlier build's APK
         uses: actions/download-artifact@v8

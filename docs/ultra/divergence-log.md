@@ -38,8 +38,9 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - `app/src/main/java/io/github/aedev/flow/utils/UltraTrace.kt`: the trace sections the device
   benchmarks read. The calls into it from upstream files are entry 2.
 - `scripts/ultra/upgrade.sh`, `scripts/ultra/upgrade_data.py`, `.github/scripts/start-emulator.sh`
-  and the `upgrade` job and `upgrade_from_run` input in `fork-sync.yml`: the in-place upgrade check,
-  which installs a build over an earlier run's APK on an emulator and checks its data is kept.
+  and the `upgrade` job and `upgrade_from_run` and `upgrade_to_run` inputs in `fork-sync.yml`: the
+  in-place upgrade check, which installs a build over an earlier run's APK on an emulator and checks
+  its data is kept.
 
 ## Entries
 
