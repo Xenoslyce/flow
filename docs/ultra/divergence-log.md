@@ -382,5 +382,36 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `strings.xml`, two rows in `store_inventory.tsv` (the store and its cache file), and one line in
   `BackupRulesTest`'s install-only list naming the store (Bandit okayed that test edit on Dec 12, 2026).
 - **Upstream PR:** not planned; it rides on entry 11, a fork feature.
-- **Re-apply or drop:** revert commits `8acdd7a14` and `821757266`. Dropping it leaves automatic backups plain
+- **Re-apply or drop:** revert commits `8acdd7a14` and `821757266`, and take `fork_backup_encryption` back out of
+  `BackupRulesTest`'s install-only list (added in `f3a267ab5`). Dropping it leaves automatic backups plain
   again; sealed ones already written still open with entry 11 and the passphrase.
+
+### 14. Tags read from WAV files, merged in from omega on Dec 12
+
+- **Change:** omega from `8389e68e7` through `bb0f3d60a`, merged into ultra as one plain merge. A WAV
+  file now shows its own title, artist, album, genre, year, track and cover. Media3's WAV extractor
+  hands back no metadata and MediaStore titles a WAV by its file name, so the new `WavChunks` walks
+  the file's RIFF, RF64 or BW64 chunks, past the audio too, decodes its `id3 ` chunk with Media3's
+  own `Id3Decoder`, and maps the `LIST`/`INFO` fields onto the ID3 frames they match (`INAM` as
+  `TIT2`, `IART` as `TPE1`, `IPRD` as `TALB`, `IGNR` as `TCON`, `ICRD` as `TDRC`, `ITRK` or `IPRT` as
+  `TRCK`). Where a file has both, its ID3 frames win. The library's tag read, its cover lookup and
+  the download tag reader each try it first for a WAV. A WAV read before is read once more: its kept
+  read carries version 2 (other files keep version 1), and its cover is looked up again under a
+  new cache name.
+- **Why:** Bandit's Dec 12 report that WAV tags weren't read (an album showed file names, no artist
+  and no cover).
+- **Merge:** clean. Ultra hadn't changed these files since entry 6.
+- **Gain:** a fix, not a speed change. For a file that is neither Matroska nor WAV, the added work
+  is a 12-byte header read on the descriptor the Matroska check already opens. Fork CI run 170
+  (`bb0f3d60a`) built the APK and passed the unit tests, `WavChunksTest` included. That test runs
+  under Robolectric because Media3's `ParsableByteArray` reads `Build.FINGERPRINT` as it loads,
+  and that is null on the plain JVM, so every ID3 decode there fails before it starts.
+- **Fork files:** `data/video/downloader/tags/WavChunks.kt` and its `WavChunksTest`.
+- **Upstream files:** `data/localmedia/LocalEmbeddedTags.kt` (one descriptor for Matroska and WAV,
+  the WAV read version), `data/localmedia/LocalCovers.kt` (WAV chunks first, the new cache name)
+  and `data/video/downloader/tags/DownloadTagReader.kt` (WAV chunks first).
+- **Upstream PR:** a candidate, since upstream main has the same gap (nothing under its local media
+  or tag readers handles WAV). Not drafted; it waits with the other PR drafts for Bandit.
+- **Re-apply or drop:** as entry 4: take omega again, or revert `d7e902cdc`, `f1ff9baea`,
+  `8fe0119d5` and `bb0f3d60a` on ultra to drop it. Dropping it reads each WAV once more, since a
+  kept read at version 2 no longer matches version 1.
