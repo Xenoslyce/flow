@@ -287,7 +287,8 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Gain:** a feature, not a speed change. `BackupSealTest` and `SealedBundleTest` cover the
   round trip, a wrong passphrase, a cut file, a flipped byte and a newer format.
   `SealedBackupRoundTripTest`, run by `scripts/ultra/roundtrip.sh` on an emulator, makes a
-  sealed backup, uninstalls the app and restores it on a clean install.
+  sealed backup, uninstalls the app and restores it on a clean install, whose Keystore has none
+  of the first install's keys. It passed on fork CI runs 156 and 159.
 - **Fork files:** `data/backup/BackupSeal.kt`, `SealedBundle.kt`, `SealedBackups.kt`,
   `ui/screens/settings/backup/SealedBackupUi.kt` and `discord/DiscordSignInBackup.kt` (one in
   `app/src/github`, a stub in `app/src/foss`), with their tests, `scripts/ultra/roundtrip.sh`

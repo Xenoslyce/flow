@@ -72,7 +72,12 @@ chunks...            AES-256-GCM, 64 KiB of plaintext each, 16-byte tag
 - As built: `BackupSealTest` and `SealedBundleTest` on the JVM, and `SealedBackupRoundTripTest` on an emulator.
   `scripts/ultra/roundtrip.sh` runs that one in two phases: it seeds sign-ins and settings and seals a backup, the
   app is uninstalled, and a clean install restores the file, refusing a wrong passphrase first with nothing changed.
-  CI runs it with `bench_classes=roundtrip`.
+  CI runs it with `bench_classes=roundtrip`. The script fails a phase whose test was skipped, and quotes the test's
+  own log lines in its report.
+- Proven on fork CI run 159 (`4faecac34`, API 34 emulator): the first install sealed a 3,365-byte backup with made-up
+  sign-ins and none of them readable in it; after the uninstall the first install's Keystore key was gone, and the
+  clean install refused a wrong passphrase with nothing changed, then restored every sign-in and the setting. Run 156
+  passed the same way before the skip check existed.
 
 ## Sign-ins
 
