@@ -415,3 +415,36 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Re-apply or drop:** as entry 4: take omega again, or revert `d7e902cdc`, `f1ff9baea`,
   `8fe0119d5` and `bb0f3d60a` on ultra to drop it. Dropping it reads each WAV once more, since a
   kept read at version 2 no longer matches version 1.
+
+### 15. Autoplay videos that play sound with no picture, merged in from omega on Dec 12
+
+- **Change:** omega `092253be9`, merged into ultra as one plain merge. The player stage shows the
+  thumbnail until a video's first frame is drawn, and two things could leave it up over a video
+  that plays:
+  - `detachVideoSurface` wiped the first-frame mark whenever any surface was attached, even when
+    `SurfaceManager` ignored the call because the holder was stale. A late stale detach (the old
+    `PlayerView`'s `onDispose` after a new one attached) then put the thumbnail back for good. Now
+    only a detach that takes effect forgets the frame (`MissingPicturePolicy.detachForgetsFrame`).
+  - After a gapless advance, a service-layer load or picture being turned back on, the first frame
+    could simply never come. A watch now waits for the video to play, then gives its first frame 3
+    seconds. Without it, `MissingPicturePolicy.decide` picks a resync (the exact seek the surface
+    watchdog already uses) when a video track is selected and the stream isn't SABR, or a reload
+    from a fresh extraction at the current position, as a stream denial does, when no video track
+    is selected or it plays over SABR. One recovery per video, never when picture is off, paused,
+    or the surface is gone, and each logs the video, its tracks and the surface to the autoplay
+    diagnostics.
+- **Why:** Bandit's Dec 12 report that autoplay sometimes plays the next video with sound and a
+  frozen thumbnail until they leave and tap it again. Not reproduced here. Media3 1.11.0's own
+  source shows that a gapless stream change does report a first frame again, and that analytics
+  stamps it with the video renderer's period, so the mark itself is set for the right video.
+- **Merge:** clean.
+- **Gain:** a fix, not a speed change. The watch is two waits on flows the player already keeps,
+  so it adds no polling.
+- **Fork files:** `player/surface/MissingPicturePolicy.kt` and its `MissingPicturePolicyTest`, and
+  `.github/scripts/apk-size-report.sh` with its step in `fork-sync.yml`'s APK job, which prints
+  where the APK's size goes.
+- **Upstream files:** `player/EnhancedPlayerManager.kt` (the detach check, the watch, its three
+  arm points and two constants).
+- **Upstream PR:** the stale detach is a candidate, since upstream main has the same
+  `detachVideoSurface`. Not drafted; it waits with the other PR drafts for Bandit.
+- **Re-apply or drop:** take omega again, or revert `092253be9` on ultra to drop it.

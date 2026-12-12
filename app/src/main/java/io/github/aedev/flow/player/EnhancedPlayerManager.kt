@@ -105,6 +105,7 @@ import io.github.aedev.flow.player.stream.model.VideoStream
 import io.github.aedev.flow.player.subtitle.SubtitleAutoPolicy
 import io.github.aedev.flow.player.subtitle.SubtitleDelay
 import io.github.aedev.flow.player.subtitle.SubtitleTracks
+import io.github.aedev.flow.player.surface.MissingPicturePolicy
 import io.github.aedev.flow.player.surface.SurfaceManager
 import io.github.aedev.flow.player.surface.VideoSurfacePolicy
 import io.github.aedev.flow.player.tracker.PlaybackTracker
@@ -239,6 +240,8 @@ class EnhancedPlayerManager private constructor() {
     private val clearedMediaRecoveryState = ClearedMediaRecoveryState()
     private var pendingSurfaceFirstFrameStartedAtMs = 0L
     private var surfaceFirstFrameWatchdog: Job? = null
+    private var missingPictureWatch: Job? = null
+    private var missingPictureRecoveredId: String? = null
 
     // Queue management
     private val queue = PlaybackQueueController()
@@ -2306,6 +2309,7 @@ class EnhancedPlayerManager private constructor() {
                             setVideoTracksDisabled(true)
                         }
                         play()
+                        watchForMissingPicture(video.id, reason)
                         autoNextLog("playVideoFromServiceLayer played download video=${video.id} reason=$reason")
                         return@launch
                     }
@@ -2369,6 +2373,7 @@ class EnhancedPlayerManager private constructor() {
                         )
                     if (!committed) return@launch
                     play()
+                    watchForMissingPicture(video.id, reason)
                     autoNextLog("playVideoFromServiceLayer loaded video=${video.id} reason=$reason")
                 } catch (e: CancellationException) {
                     Log.d(TAG, "Service-layer playback cancelled for ${video.id} ($reason)")
@@ -2713,6 +2718,7 @@ class EnhancedPlayerManager private constructor() {
             )
         updateQueueState()
         _autoAdvanceEvent.tryEmit(Unit)
+        watchForMissingPicture(data.enrichedVideo.id, "promoted")
 
         player?.let { p ->
             val idx = p.currentMediaItemIndex
@@ -3531,10 +3537,99 @@ class EnhancedPlayerManager private constructor() {
         p.setSeekParameters(SeekParameters.CLOSEST_SYNC)
     }
 
+    /**
+     * Watches [videoId] for sound without picture after the player moved to it on its own or turned
+     * picture back on. Once it plays, its first frame has [MISSING_PICTURE_TIMEOUT_MS] to arrive,
+     * after which [MissingPicturePolicy] decides the recovery. It waits on the player's state and
+     * first-frame flows, so it never polls.
+     */
+    private fun watchForMissingPicture(
+        videoId: String?,
+        reason: String,
+    ) {
+        videoId ?: return
+        missingPictureWatch?.cancel()
+        missingPictureWatch =
+            scope.launch {
+                withTimeoutOrNull(MISSING_PICTURE_PLAY_WAIT_MS) {
+                    _playerState.first { it.currentVideoId == videoId && it.isPlaying }
+                } ?: return@launch
+                val framed = withTimeoutOrNull(MISSING_PICTURE_TIMEOUT_MS) { _firstFrameVideoId.first { it == videoId } }
+                if (framed == null) recoverMissingPicture(videoId, reason)
+            }
+    }
+
+    private fun recoverMissingPicture(
+        videoId: String,
+        reason: String,
+    ) {
+        val p = player ?: return
+        val tracks = p.currentTracks
+        val action =
+            MissingPicturePolicy.decide(
+                watchedVideoId = videoId,
+                currentVideoId = currentVideoId,
+                firstFrameVideoId = _firstFrameVideoId.value,
+                playing = p.playbackState == Player.STATE_READY && p.playWhenReady,
+                videoOff = audioOnlyMode.needsVideoRestore || audioOnlyMode.tracksDisabled,
+                surfaceValid = surfaceManager?.isSurfaceValid() == true,
+                videoSelected = tracks.isTypeSelected(C.TRACK_TYPE_VIDEO),
+                localFile = currentLocalFilePath != null,
+                sabr = mediaLoader?.getActiveSabrOrchestrator() != null,
+                alreadyRecovered = missingPictureRecoveredId == videoId,
+            )
+        autoNextLog(
+            "missingPicture video=$videoId reason=$reason action=$action firstFrame=${_firstFrameVideoId.value} " +
+                "videoTrack=${tracks.containsType(C.TRACK_TYPE_VIDEO)} videoSelected=${tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)} " +
+                "surfaceValid=${surfaceManager?.isSurfaceValid() == true} items=${p.mediaItemCount} mediaId=${p.currentMediaItem?.mediaId}",
+        )
+        when (action) {
+            MissingPicturePolicy.Action.NONE -> {
+                Unit
+            }
+
+            MissingPicturePolicy.Action.RESYNC -> {
+                missingPictureRecoveredId = videoId
+                resyncAfterSurfaceReattach(p)
+            }
+
+            MissingPicturePolicy.Action.RELOAD -> {
+                missingPictureRecoveredId = videoId
+                reloadForMissingPicture(videoId)
+            }
+        }
+    }
+
+    /** Loads [videoId] again from a fresh extraction at the current position, as opening it by hand does. */
+    private fun reloadForMissingPicture(videoId: String) {
+        val resume = player?.playWhenReady ?: true
+        scope.launch {
+            InnerTubeVideoStreamExtractor.forgetReusable(videoId)
+            val extraction =
+                withTimeoutOrNull(DENIAL_RELOAD_TIMEOUT_MS) { InnerTubeVideoStreamExtractor.extract(videoId) } ?: run {
+                    autoNextLog("missingPicture reload extraction failed video=$videoId")
+                    return@launch
+                }
+            if (currentVideoId != videoId) return@launch
+            val prepared =
+                prepareExtractedStreams(
+                    videoId = videoId,
+                    extracted = extraction,
+                    startPositionMs = player?.currentPosition ?: 0L,
+                    keepAudioOnly = audioOnlyMode.isActive,
+                    beforeCommit = { currentVideoId == videoId },
+                )
+            if (prepared && resume) play()
+            autoNextLog("missingPicture reload video=$videoId prepared=$prepared")
+        }
+    }
+
     fun detachVideoSurface(holder: SurfaceHolder? = null) {
-        val hadManagedSurface = surfaceManager?.getSurfaceHolder() != null
+        // A stale holder's detach is ignored below, and must not take the drawing surface's first
+        // frame with it: the stage would put the thumbnail back over a playing video for good.
+        val forgetsFrame = MissingPicturePolicy.detachForgetsFrame(requested = holder, attached = surfaceManager?.getSurfaceHolder())
         surfaceManager?.detachVideoSurface(holder, player, appContext)
-        if (hadManagedSurface) {
+        if (forgetsFrame) {
             _firstFrameVideoId.value = null
             surfaceFirstFrameWatchdog?.cancel()
             surfaceFirstFrameWatchdog = null
@@ -3676,6 +3771,7 @@ class EnhancedPlayerManager private constructor() {
         setVideoTracksDisabled(false)
         p.setWakeMode(androidx.media3.common.C.WAKE_MODE_LOCAL)
         resumePlaybackIfStalled(p)
+        watchForMissingPicture(currentVideoId, "restore")
     }
 
     private fun resumePlaybackIfStalled(p: Player?) {
@@ -3966,3 +4062,13 @@ typealias SubtitleOption = io.github.aedev.flow.player.state.SubtitleOption
  * first frame measured on a real device lands around 120 ms.
  */
 private const val SURFACE_FIRST_FRAME_TIMEOUT_MS = 1_200L
+
+/**
+ * How long a playing video may stay without its first frame before it counts as sound without
+ * picture. Once the player is ready a frame lands within a frame time or two, so this is far past
+ * a slow device and well short of the viewer giving up and reopening the video.
+ */
+private const val MISSING_PICTURE_TIMEOUT_MS = 3_000L
+
+/** How long the missing-picture watch waits for the video to start playing at all. */
+private const val MISSING_PICTURE_PLAY_WAIT_MS = 60_000L

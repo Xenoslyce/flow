@@ -297,6 +297,12 @@ jobs:
           cp "$src" "dist/flow-nightly-${GITHUB_RUN_NUMBER}.apk"
           (cd dist && sha256sum flow-nightly-*.apk | tee checksums.txt)
 
+      # Where the APK's size goes, for the size write-up. It only reads the
+      # built files, so nothing that gets installed changes.
+      - name: List what is inside the APK
+        if: matrix.part == 'apk'
+        run: .github/scripts/apk-size-report.sh app/build/outputs/apk/github/nightly/app-github-arm64-v8a-nightly.apk app/build/outputs/apk/github/nightly/app-github-universal-nightly.apk
+
       - name: Upload APK artifact
         if: matrix.part == 'apk'
         uses: actions/upload-artifact@v7
