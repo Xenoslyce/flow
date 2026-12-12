@@ -41,6 +41,9 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   and the `upgrade` job and `upgrade_from_run` and `upgrade_to_run` inputs in `fork-sync.yml`: the
   in-place upgrade check, which installs a build over an earlier run's APK on an emulator and checks
   its data is kept.
+- `.github/README.md`: the fork's front page. GitHub shows it ahead of the root `README.md`, which
+  stays upstream's (entry 19).
+- `docs/flow-ultra.md`: the Flow Ultra brief and its decision log.
 
 ## Entries
 
@@ -545,3 +548,38 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   stored, so dropping it leaves no data behind.
 - **Not changed:** the playback ladder, the visitor identity (rerolling it to dodge a limit would
   be getting around YouTube's limit), and retag or repair lookups, which aren't paced yet.
+
+### 19. The Flow Ultra name, the fork's rules in AGENTS.md, and the README, on Dec 12
+
+- **Change:**
+  - The nightly build's launcher name is Flow Ultra and the home header reads FLOW ULTRA
+    (`266cd0b59`). Only the nightly build type's resources change; debug and release keep "Flow".
+    Locales that translate `app_name_uppercase` still show their own word, as before.
+  - `AGENTS.md` opens with "Flow Ultra: this fork's rules (read this first)": the six goals, the
+    owner's standing rules, the branches, fork CI, where the rest of the file differs on this
+    fork, and rules for PRs sent upstream. Upstream's own text keeps its conventions, with stale
+    facts corrected against the code: the Material 3 version (from the Compose BOM),
+    `PullToRefreshBox` (7 files), `reorderable` (the queue, playlist detail and others),
+    kotlinx.serialization (about 260 files), Glance 1.2.0, the date and time debt counts (5
+    `SimpleDateFormat`, 5 `Calendar.getInstance`, about 80 `java.time`), the re2j line removed
+    (no longer declared), and three renamed components (`MediaVideoCard`,
+    `ArtistDetailComponents`).
+  - The root `README.md` is upstream's text again, byte for byte at the merge base `7b24be1b4`.
+    The fork's own front page is `.github/README.md`.
+  - `.github/HANDOFF.md` and `HANDOFF-local-music.txt` moved to `docs/ultra/history/` with a
+    note that they are historical.
+- **Why:** Bandit's Flow Ultra brief (Dec 12): the name, the goals recorded where agents read
+  them, and a README that says what the fork is without changing upstream's.
+- **Merge:** `README.md` now matches upstream, so it merges clean. `AGENTS.md` conflicts wherever
+  upstream edits the lines the fact fixes touched; the fork section itself is new lines near the
+  top.
+- **Gain:** none; documentation and a name.
+- **Fork files:** `.github/README.md`, `docs/flow-ultra.md`, `docs/ultra/history/`.
+- **Upstream files:** `AGENTS.md`, `app/src/nightly/res/values/strings.xml`.
+- **Upstream PR:** the stale fact fixes are a fair doc PR, since upstream's `AGENTS.md` has the
+  same lines. Not drafted; it waits with the other PR drafts for Bandit.
+- **Re-apply or drop:** on an `AGENTS.md` conflict, take upstream's file, put the fork section
+  back from this entry's commit, and check the facts again against the merged code. Revert
+  `266cd0b59` to drop the name; the label is only a string, so nothing stored changes.
+- **Not changed:** the application ID, the signing key, the version, the launcher icon (new art
+  is coming), `CONTRIBUTING.md` and the PR template (kept as upstream's for PRs sent back).

@@ -1,7 +1,7 @@
-# Flow Ultra (queued)
+# Flow Ultra
 
-Status: **started 2026-12-11 on branch `ultra`.** Any agent or person picking this fork up reads
-this file first. Bandit gave these instructions on 2026-12-11; they are kept here so they survive
+Status: **under way on branch `ultra` since 2026-12-11.** Any agent or person picking this fork up
+reads the Flow Ultra section of `AGENTS.md`, then this file. Bandit gave these instructions on 2026-12-11; they are kept here so they survive
 context resets.
 
 The gate was met at `e385b1dc3` on `omega` (fork CI run 105 green). It is tagged
@@ -157,3 +157,12 @@ Each change is recorded with its before and after numbers.
   179 over build 176 (the one on Bandit's phone) on an emulator as an update and kept every
   made-up row, the setting and every file (`docs/ultra/upgrade-check.md`). Each Flow Ultra build
   handed over from here is checked the same way against the build on the phone.
+- 2026-12-12: the build is named Flow Ultra (launcher, About and home header, from the nightly
+  flavor's strings). Three rounds of drawn icon directions were shown; the owner then chose to get
+  the icon drawn by someone else, so none of the drawn directions is applied. When the art
+  arrives it goes in as the nightly launcher icon (adaptive foreground and background, and a
+  themed monochrome layer), with a matching icon in the cuscon icon pack's style (no tile, black
+  outline) as a supplement the owner asked for.
+- 2026-12-12: the Flow Ultra goals, the owner's standing rules, fork CI and the rules for upstream
+  pull requests are recorded in `AGENTS.md` (Flow Ultra section). The old handoff notes
+  (`.github/HANDOFF.md`, `HANDOFF-local-music.txt`) moved to `docs/ultra/history/` as records.

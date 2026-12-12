@@ -1,3 +1,7 @@
+HISTORICAL, kept for the record. A snapshot of one work branch on 2026-12-09. Its NOT DONE list
+has not been rechecked against the code since; the local library rules it fed are in AGENTS.md
+(Local library section), docs/invariants.md and docs/decisions/.
+
 Flow local music handoff, 2026-12-09
 Branch: freebuff/ea4f82a78d8367bcb48faa82
 
