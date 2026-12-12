@@ -511,6 +511,21 @@
     <string name="live_chat_show">Show chat</string>
     <string name="live_chat_hide">Hide chat</string>
     <string name="live_chat_jump_to_latest">Jump to latest chat message</string>
+    <!-- Twitch and Kick live streams opened from a link -->
+    <string name="live_stream_twitch">Twitch</string>
+    <string name="live_stream_kick">Kick</string>
+    <string name="live_stream_offline">%1$s isn\'t live right now</string>
+    <string name="live_stream_not_found">Couldn\'t find %1$s on %2$s</string>
+    <string name="live_stream_refused">%1$s didn\'t let Flow play this stream. Try again later, or open it on the site.</string>
+    <string name="live_stream_network">Couldn\'t load the stream. Check your connection and try again.</string>
+    <string name="live_stream_open_site">Open on %1$s</string>
+    <string name="live_stream_quality_fps">%1$dp%2$d</string>
+    <string name="live_stream_chat_reconnecting">Reconnecting to chat…</string>
+    <string name="live_stream_chat_unavailable">Chat isn\'t available right now</string>
+    <plurals name="live_stream_viewers">
+        <item quantity="one">%1$,d watching</item>
+        <item quantity="other">%1$,d watching</item>
+    </plurals>
     <!-- Comments -->
     <string name="comments">Comments</string>
     <string name="filter_top">Top</string>

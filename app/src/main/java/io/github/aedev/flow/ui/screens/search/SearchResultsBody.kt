@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.live.LiveLinks
 import io.github.aedev.flow.data.local.ContentType
 import io.github.aedev.flow.data.local.HomeFeedColumns
 import io.github.aedev.flow.data.local.SearchFilter
@@ -71,6 +72,8 @@ internal fun rememberSearchSubmitter(
         { raw, filters ->
             val text = raw.trim()
             val link = parseYouTubeLink(text)
+            // A whole pasted twitch.tv or kick.com channel address opens its stream; words around one stay a search.
+            val live = if (link == null && text.none(Char::isWhitespace)) LiveLinks.parse(text) else null
             val search: (String) -> Unit = { query ->
                 val shown = viewModel.uiState.value.query
                 if (onNewSearch == null || shown.isBlank() || query.trim() == shown.trim()) {
@@ -84,6 +87,7 @@ internal fun rememberSearchSubmitter(
             }
             when {
                 text.isEmpty() -> Unit
+                live != null && mediaNavigator.openLiveStream(live) -> Unit
                 link == null -> search(text)
                 link is YouTubeLink.Search -> search(link.query)
                 !mediaNavigator.openLink(link) -> quickActions.announce(R.string.link_not_supported)
