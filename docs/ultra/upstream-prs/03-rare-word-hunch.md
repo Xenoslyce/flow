@@ -60,11 +60,13 @@ gave the same numbers. The existing eval suite's learning, rejection and music f
 Its serving measures moved both ways by under 0.01, as much as they move between two runs of
 unchanged code.
 
-Cost: the change's own work, timed alone, is at most 0.14 ms a rank on the JVM (one pass over the
-viewer's topics, 28.5 µs for 200, and up to 2,400 hunch checks at 45 ns). On CI,
-`NeuroRankCostBenchmarkTest`'s median came out 0.44x to 0.88x in four runs with the change, and
-0.74x to 1.42x in runs with no engine change at all, so that row can't resolve a change this
-size. Not measured: time on a phone.
+Cost: the change's own work, timed alone once warmed up, is at most 0.14 ms a rank on the JVM
+(one pass over the viewer's topics, 28.5 µs for 200, and up to 2,400 hunch checks at 45 ns).
+`NeuroRankCostBenchmarkTest`, which warms up for five ranks, came out slower with the change in
+every run on the fork's CI: 0.44x to 0.88x, and 0.66x with the two builds measured in the other
+order, so the cost is real there. After 200 warm-up ranks the two builds are within the runner's
+noise (0.78x and 0.96x, where two identical engines gave 1.42x). So the extra cost sits in the
+first ranks of a fresh JVM. Not measured: time on a phone.
 
 ## Related issue
 
@@ -84,6 +86,7 @@ Fixes #2735.
 - [ ] `./gradlew :app:testGithubDebugUnitTest` (the Neuro eval suite, `NeuroBenchmarkTest` and
   `NeuroLearningBenchmarkTest` rank and plan discovery through the changed code)
 - [ ] The rare word scenario before and after, same runner.
+- [ ] `NeuroRankCostBenchmarkTest` before and after, same runner, a few times each.
 - [ ] I ran any additional flavor-specific build or test tasks affected by this change.
   Not applicable.
 - [ ] I manually tested the affected behavior on an Android device or emulator.

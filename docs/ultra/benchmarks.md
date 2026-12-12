@@ -331,10 +331,11 @@ Cost. The whole-rank median, before and after, on the same runner:
 | 150 | `e4d28e7e2` | `8633530e0` | the fix, and backup code | 12.1 to 21.3 ms | 0.57x |
 | 155 | `2f4e441db` | `7fef6a61a` | the fix and backup code, both sides with the probes | 10.6 to 12.0 ms | 0.88x |
 | 158 | `8afa7877a` | `ae39ed772` | nothing in the engine | 14.7 to 12.9 ms | 1.14x |
+| 160 | `7fef6a61a` | `2f4e441db` | the fix taken away, the fix side measured first | 18.0 to 11.8 ms | 1.53x |
 
-After 200 warm-ups, run 155 gave 3.5 to 4.5 ms (0.78x) and run 158, with the same engine on both
-sides, 5.1 to 3.6 ms (1.42x). Runs 139 and 140 changed nothing in the engine either and gave
-0.74x and 0.91x.
+After 200 warm-ups, run 155 gave 3.5 to 4.5 ms (0.78x), run 160 (the order swapped) 5.0 ms with
+the fix and 4.8 without (0.96x for the fix), and run 158, with the same engine on both sides, 5.1
+to 3.6 ms (1.42x). Runs 139 and 140 changed nothing in the engine either and gave 0.74x and 0.91x.
 
 What the probes show:
 
@@ -343,7 +344,10 @@ What the probes show:
 - Rank's body is 3,940 bytes before and 3,948 after, and the only method over HotSpot's limit is
   the tokenizer's constructor (14,959 bytes, run once), in both. So the JIT isn't refusing to
   compile rank: that idea is rejected.
-- Every run with the fix still came out slower, by more than its own work explains, while the
-  same engine on both sides came out anywhere from 0.74x to 1.42x. So no speed claim is made
-  either way from these rows: the CI runner can't resolve a change this small, and what a
-  listener sees is for a phone to measure.
+- With five warm-up ranks, the fix side came out slower in every run, and still did with the
+  order swapped (run 160: 0.66x for the fix), so in that test the cost is real and is not the
+  order. After 200 warm-ups the two builds are within the runner's noise. So the extra cost sits
+  in the first ranks of a fresh JVM, by more than the fix's steady work explains; why isn't
+  proven. Checking each hunch once per rank instead of once per candidate topic would save a
+  map lookup the probation check makes anyway, too little to measure through this noise, so it
+  isn't done. What a listener sees is for a phone to measure.

@@ -336,9 +336,12 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   The last row is the control: a viewer who means it still gets the new subject as fast as
   before. The learning, rejection and music quality floors are unchanged. The serving measures
   moved both ways by under 0.01, and the same baseline commit gives different serving numbers
-  from one run to the next, so they are not counted. Its cost is at most 0.14 ms a rank on the
-  JVM, timed on its own (`UltraHunchCostBenchmarkTest`, run 158), about 3% of a warmed-up rank.
-  The whole-rank rows can't resolve a change that small (`benchmarks.md`, "Rare word fix").
+  from one run to the next, so they are not counted. Cost: its own work is at most 0.14 ms a
+  rank once warmed up (`UltraHunchCostBenchmarkTest`, run 158), about 3% of a warmed-up rank. On
+  the rank benchmark that warms up for five ranks, the fix side came out slower in every run,
+  with the order swapped too (run 160, 0.66x), but after 200 warm-up ranks the two are within
+  run noise (0.78x and 0.96x). So the extra cost sits in the first ranks of a fresh JVM, and why
+  isn't proven. Time on a phone is unmeasured (`benchmarks.md`, "Rare word fix").
 - **Upstream files:** `NeuroScoring.kt` (the two functions, `HUNCH_MAX_SCORE`, `topicScore` made
   internal, the probation check), `NeuroDiscovery.kt` (`hasDiscoveryEvidence`) and
   `FlowNeuroEngine.kt` (the diversity pass's viewer vector, in `rankTraced`), under
