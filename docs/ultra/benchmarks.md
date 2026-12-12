@@ -448,3 +448,35 @@ the table keeps run 172, where both sides ran together.
 
 Rank, the radio's batch work, startup and tap to audio have no floor measured, so no claim is made
 about how far each could go.
+
+### Tap to picture, first numbers from a phone
+
+Bandit played four videos on build 176 (omega `f784e585f`, the first build with Stats for nerds'
+"Tap to picture" line) on their own Samsung phone, Android 17, on Dec 12, and copied the stats. All
+four came from the VISIONOS client and played VP9 on the phone's hardware decoder with no dropped
+frames. The line splits the time from the tap to the first frame into three legs: streams (the
+YouTube lookup, from the request to resolved streams), setup (resolved streams to a prepared
+player) and picture (a prepared player to its first frame).
+
+| Video | Tap to picture | Streams | Setup | Picture |
+|---|---|---|---|---|
+| `BWYG3vYDspM` (720p30) | 0.54 s | 0.09 s | 0.01 s | 0.44 s |
+| `11lKpI9uytM` (720x720, 25 fps) | 0.70 s | 0.10 s | 0.01 s | 0.59 s |
+| `zb1PI3Gm1Wc` (726x720, 25 fps) | 0.34 s | 0.08 s | 0.02 s | 0.24 s |
+| `0-IAzFOznD0` (720p60) | 0.31 s | 0.14 s | 0.01 s | 0.16 s |
+
+Over the four, picture is 76% of the time, streams 22% and setup 3%. Setup is the only leg that is
+all the app's own work, and it is 10 to 20 ms, so making it free would save at most 3%.
+
+50x would mean 6 to 14 ms from tap to picture. The YouTube lookup alone took 80 to 140 ms on the
+same phone, so no version reaches 50x while it looks the video up after the tap: the only way past
+that is doing the lookup, and the first video bytes, before the tap, which costs data on videos
+never played. That is the proof the brief asks for, and it holds for every version, not only this
+one.
+
+The picture leg is not split yet. In Media3 1.11.0 a freshly prepared video releases its first frame
+as soon as it is decoded (`mayRenderStartOfStream` is true when the playing and reading periods are
+the same), so the start buffer setting doesn't hold it back; what is left is waiting on Google's
+video servers for the first bytes and the decoder's start. Media3's analytics already report each
+load's duration and the decoder's start time, so the next measurement can split it without any new
+timing code of the app's own. No gain is claimed until it is split and something is changed.
