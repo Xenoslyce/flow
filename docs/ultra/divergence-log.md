@@ -379,7 +379,8 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `openBytes`), `ui/screens/settings/backup/BackupPages.kt`, `BackupScreen.kt` and
   `BackupViewModel.kt` (the switch, its notice, the fixed type),
   `ui/screens/settings/index/BackupIndex.kt` (its search entry), the strings appended to
-  `strings.xml`, and two rows in `store_inventory.tsv` (the store and its cache file).
+  `strings.xml`, two rows in `store_inventory.tsv` (the store and its cache file), and one line in
+  `BackupRulesTest`'s install-only list naming the store (Bandit okayed that test edit on Dec 12, 2026).
 - **Upstream PR:** not planned; it rides on entry 11, a fork feature.
 - **Re-apply or drop:** revert commits `8acdd7a14` and `821757266`. Dropping it leaves automatic backups plain
   again; sealed ones already written still open with entry 11 and the passphrase.

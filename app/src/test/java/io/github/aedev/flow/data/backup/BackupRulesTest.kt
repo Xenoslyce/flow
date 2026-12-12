@@ -93,6 +93,7 @@ class BackupRulesTest {
             "fork_music_queues",
             "fork_music_titles",
             "scrobble_lists",
+            "fork_backup_encryption",
         )
 
     private fun includes(
