@@ -43,17 +43,44 @@ why() {
 import glob
 import xml.etree.ElementTree as ET
 
+failed = False
 for path in glob.glob("app/build/outputs/androidTest-results/connected/**/*.xml", recursive=True):
     for case in ET.parse(path).getroot().iter("testcase"):
         for failure in case.findall("failure") + case.findall("error"):
             print(f"{case.get('classname')}.{case.get('name')}")
             lines = (failure.text or failure.get("message") or "").strip().splitlines()
             print("\n".join(lines[:40]))
+            failed = True
+if not failed:
+    print("No test failed: it was skipped, so the phase argument did not reach it.")
 PYTHON
     echo '--- device log'
     adb logcat -d 2>/dev/null | grep -E 'SealedRoundTrip|SealedBackups|BackupCoordinator|AndroidRuntime|TestRunner' | tail -n 60 || true
     echo '```'
   } >> "$report"
+}
+
+# True when the last phase's test ran and passed. A test that was skipped (no phase argument) passes the
+# Gradle task too, so the results are read to tell a run from a skip.
+ran() {
+  python3 - <<'PYTHON'
+import glob
+import sys
+import xml.etree.ElementTree as ET
+
+passed = 0
+for path in glob.glob("app/build/outputs/androidTest-results/connected/**/*.xml", recursive=True):
+    for case in ET.parse(path).getroot().iter("testcase"):
+        if all(case.find(tag) is None for tag in ("skipped", "failure", "error")):
+            passed += 1
+sys.exit(0 if passed else 1)
+PYTHON
+}
+
+# The test's own log lines for the phase just run (sizes and yes or no, never a secret).
+said() {
+  adb logcat -d -s SealedRoundTrip:I 2>/dev/null | grep 'SealedRoundTrip' | sed 's/^.*SealedRoundTrip: /  - The test says: /' >> "$report" || true
+  adb logcat -c >/dev/null 2>&1 || true
 }
 
 {
@@ -62,10 +89,13 @@ PYTHON
 } > "$report"
 
 status=0
-if phase export; then
+adb logcat -c >/dev/null 2>&1 || true
+if phase export && ran; then
   echo "- Made a sealed full backup with made-up sign-ins on the first install." >> "$report"
-  if clean_install && phase restore; then
+  said
+  if clean_install && phase restore && ran; then
     echo "- Uninstalled, installed clean, refused a wrong passphrase without changing anything, and restored every sign-in and the setting with the right one." >> "$report"
+    said
   else
     echo "- **The clean install's restore failed.** See the test report under app/build/reports/androidTests." >> "$report"
     why
