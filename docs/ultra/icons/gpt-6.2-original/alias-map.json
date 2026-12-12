@@ -1,0 +1,138 @@
+[
+  {
+    "alias": ".IconFlowRed",
+    "mipmap": "ic_launcher",
+    "old_label": "icon_name_flow_red",
+    "new_label": "icon_name_ultra_flow_red",
+    "label": "Ultra Swoosh",
+    "legacy": false
+  },
+  {
+    "alias": ".IconFlowLight",
+    "mipmap": "ic_launcher_flow_light",
+    "old_label": "icon_name_flow_light",
+    "new_label": "icon_name_ultra_flow_light",
+    "label": "Ultra Light",
+    "legacy": false
+  },
+  {
+    "alias": ".IconFlowPlay",
+    "mipmap": "ic_launcher_flow_play",
+    "old_label": "icon_name_flow_play",
+    "new_label": "icon_name_ultra_flow_play",
+    "label": "Ultra Forward",
+    "legacy": false
+  },
+  {
+    "alias": ".IconAmoled",
+    "mipmap": "ic_launcher_amoled",
+    "old_label": "icon_name_amoled",
+    "new_label": "icon_name_ultra_amoled",
+    "label": "Ultra AMOLED",
+    "legacy": false
+  },
+  {
+    "alias": ".IconMonochrome",
+    "mipmap": "ic_launcher_monochrome",
+    "old_label": "icon_name_monochrome",
+    "new_label": "icon_name_ultra_monochrome",
+    "label": "Ultra Monochrome",
+    "legacy": false
+  },
+  {
+    "alias": ".IconGhost",
+    "mipmap": "ic_launcher_ghost",
+    "old_label": "icon_name_ghost",
+    "new_label": "icon_name_ultra_ghost",
+    "label": "Ultra Ghost",
+    "legacy": false
+  },
+  {
+    "alias": ".IconDynamic",
+    "mipmap": "ic_launcher_dynamic",
+    "old_label": "icon_name_dynamic",
+    "new_label": "icon_name_ultra_dynamic",
+    "label": "Ultra Material",
+    "legacy": false
+  },
+  {
+    "alias": ".IconMaterialSky",
+    "mipmap": "ic_launcher_material_sky",
+    "old_label": "icon_name_material_sky",
+    "new_label": "icon_name_ultra_material_sky",
+    "label": "Ultra Lean Badge",
+    "legacy": false
+  },
+  {
+    "alias": ".IconMaterialMint",
+    "mipmap": "ic_launcher_material_mint",
+    "old_label": "icon_name_material_mint",
+    "new_label": "icon_name_ultra_material_mint",
+    "label": "Ultra Segmented",
+    "legacy": false
+  },
+  {
+    "alias": ".IconExpressiveScallop",
+    "mipmap": "ic_launcher_expressive_scallop",
+    "old_label": "icon_name_expressive_scallop",
+    "new_label": "icon_name_ultra_expressive_scallop",
+    "label": "Cuscon Swoosh",
+    "legacy": true
+  },
+  {
+    "alias": ".IconExpressiveSegmented",
+    "mipmap": "ic_launcher_expressive_segmented",
+    "old_label": "icon_name_expressive_segmented",
+    "new_label": "icon_name_ultra_expressive_segmented",
+    "label": "Cuscon Segmented",
+    "legacy": true
+  },
+  {
+    "alias": ".IconExpressivePlay",
+    "mipmap": "ic_launcher_expressive_play",
+    "old_label": "icon_name_expressive_play",
+    "new_label": "icon_name_ultra_expressive_play",
+    "label": "Cuscon Forward",
+    "legacy": true
+  },
+  {
+    "alias": ".IconExpressiveSky",
+    "mipmap": "ic_launcher_expressive_sky",
+    "old_label": "icon_name_expressive_sky",
+    "new_label": "icon_name_ultra_expressive_sky",
+    "label": "Cuscon Lean Badge",
+    "legacy": true
+  },
+  {
+    "alias": ".IconExpressiveMint",
+    "mipmap": "ic_launcher_expressive_mint",
+    "old_label": "icon_name_expressive_mint",
+    "new_label": "icon_name_ultra_expressive_mint",
+    "label": "Cuscon Ghost",
+    "legacy": true
+  },
+  {
+    "alias": ".IconExpressiveCookie",
+    "mipmap": "ic_launcher_expressive_cookie",
+    "old_label": "icon_name_expressive_cookie",
+    "new_label": "icon_name_ultra_expressive_cookie",
+    "label": "Cuscon Speed",
+    "legacy": true
+  },
+  {
+    "alias": ".IconExpressiveOval",
+    "mipmap": "ic_launcher_expressive_oval",
+    "old_label": "icon_name_expressive_oval",
+    "new_label": "icon_name_ultra_expressive_oval",
+    "label": "Cuscon Red",
+    "legacy": true
+  },
+  {
+    "alias": ".IconExpressivePill",
+    "mipmap": "ic_launcher_expressive_pill",
+    "old_label": "icon_name_expressive_pill",
+    "new_label": "icon_name_ultra_expressive_pill",
+    "label": "Cuscon Mono",
+    "legacy": true
+  }
+]

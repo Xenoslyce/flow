@@ -1,0 +1,7 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="288" height="96" viewBox="0 0 288 96">
+<defs><g id="shape"><g transform="translate(12.5295 12.5295) scale(0.76797 0.76797)"><path d="M9.4 90 L28 39.7 Q34.1 22.7 51.5 21.3 L76.6 19.6 Q90 18.6 98.7 11.9 L80 64.4 Q73.7 82 56.2 83.4 L32.5 84.9 Q17 85.9 9.4 90 Z" fill="#FF292F" stroke="#0B0A10" stroke-width="4.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M33 69 L45.8 38.8 Q47.4 34.9 52.6 34.5 L77 32.9 L74.7 38.6 Q73.1 42.6 68.3 42.9 L58 43.6 L55.3 49.6 L68.1 48.8 L65.7 54 Q64 57.6 60.3 57.9 L51.5 58.5 L49.6 63.1 Q48 67.3 43 67.8 Z" fill="#FFFDF9"/></g></g></defs><g transform="translate(0 32.0) scale(0.2963)"><use xlink:href="#shape"/></g>
+<g transform="translate(48 24.0) scale(0.44444)"><use xlink:href="#shape"/></g>
+<g transform="translate(112 16.0) scale(0.59259)"><use xlink:href="#shape"/></g>
+<g transform="translate(192 0.0) scale(0.88889)"><use xlink:href="#shape"/></g>
+
+</svg>

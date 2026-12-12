@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.7553" android:scaleY="0.7553" android:translateX="13.5" android:translateY="13.5">
+    <path android:pathData="M18 31 H38 Q43 31 41 36 Q40 39 35 39 H18 Q13 39 13 35 Q13 31 18 31 Z" android:fillColor="#FF2032" android:strokeColor="#08080B" android:strokeWidth="3.1" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+    <path android:pathData="M10 43 H34 Q39 43 37 48 Q36 51 31 51 H10 Q5 51 5 47 Q5 43 10 43 Z" android:fillColor="#FF2032" android:strokeColor="#08080B" android:strokeWidth="3.1" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+    <path android:pathData="M16 55 H30 Q35 55 33 60 Q32 63 27 63 H16 Q11 63 11 59 Q11 55 16 55 Z" android:fillColor="#FF2032" android:strokeColor="#08080B" android:strokeWidth="3.1" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+    <path android:pathData="M23 63 C8 75 10 83 25 82 C46 81 73 65 83 51 C93 38 87 33 78 31 C95 33 102 41 94 56 C84 75 49 91 25 91 C5 91 2 78 23 63 Z" android:fillColor="#FF2032" android:strokeColor="#08080B" android:strokeWidth="3.1" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+    <path android:pathData="M29 77 L42 31 Q45 23 54 23 L85 23 Q90 23 87 28 L83 35 Q81 39 75 39 H57 L53 49 H70 Q75 49 72 54 L68 60 Q66 63 60 63 H48 L43 75 Q41 79 35 80 L29 80 Q27 80 29 77 Z" android:fillColor="#FFFDFB" android:strokeColor="#08080B" android:strokeWidth="3.1" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+    </group>
+    <path android:pathData="M75 84 A9 9 0 1 0 93 84 A9 9 0 1 0 75 84 Z" android:fillColor="#C5C0FF" android:strokeColor="#08080B" android:strokeWidth="1.5" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+    <path android:pathData="M82 79 C77 82 79 89 85 89 Q89 88 89 85 Q82 87 82 79 Z" android:fillColor="#2A2470"/>
+</vector>

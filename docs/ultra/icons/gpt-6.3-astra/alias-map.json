@@ -1,0 +1,155 @@
+[
+  {
+    "alias": ".IconFlowRed",
+    "mipmap": "ic_launcher",
+    "old_label": "icon_name_flow_red",
+    "new_label": "icon_name_astra_flow_red",
+    "label": "Ultra Orbit",
+    "legacy": false,
+    "asset": "astra_flow_red"
+  },
+  {
+    "alias": ".IconFlowLight",
+    "mipmap": "ic_launcher_flow_light",
+    "old_label": "icon_name_flow_light",
+    "new_label": "icon_name_astra_flow_light",
+    "label": "Ultra Porcelain",
+    "legacy": false,
+    "asset": "astra_flow_light"
+  },
+  {
+    "alias": ".IconFlowPlay",
+    "mipmap": "ic_launcher_flow_play",
+    "old_label": "icon_name_flow_play",
+    "new_label": "icon_name_astra_flow_play",
+    "label": "Ultra Play",
+    "legacy": false,
+    "asset": "astra_flow_play"
+  },
+  {
+    "alias": ".IconAmoled",
+    "mipmap": "ic_launcher_amoled",
+    "old_label": "icon_name_amoled",
+    "new_label": "icon_name_astra_amoled",
+    "label": "Ultra AMOLED",
+    "legacy": false,
+    "asset": "astra_amoled"
+  },
+  {
+    "alias": ".IconMonochrome",
+    "mipmap": "ic_launcher_monochrome",
+    "old_label": "icon_name_monochrome",
+    "new_label": "icon_name_astra_monochrome",
+    "label": "Ultra Signal",
+    "legacy": false,
+    "asset": "astra_monochrome"
+  },
+  {
+    "alias": ".IconGhost",
+    "mipmap": "ic_launcher_ghost",
+    "old_label": "icon_name_ghost",
+    "new_label": "icon_name_astra_ghost",
+    "label": "Ultra Ghost",
+    "legacy": false,
+    "asset": "astra_ghost"
+  },
+  {
+    "alias": ".IconDynamic",
+    "mipmap": "ic_launcher_dynamic",
+    "old_label": "icon_name_dynamic",
+    "new_label": "icon_name_astra_dynamic",
+    "label": "Ultra Iris",
+    "legacy": false,
+    "asset": "astra_dynamic"
+  },
+  {
+    "alias": ".IconMaterialSky",
+    "mipmap": "ic_launcher_material_sky",
+    "old_label": "icon_name_material_sky",
+    "new_label": "icon_name_astra_material_sky",
+    "label": "Ultra Flag",
+    "legacy": false,
+    "asset": "astra_material_sky"
+  },
+  {
+    "alias": ".IconMaterialMint",
+    "mipmap": "ic_launcher_material_mint",
+    "old_label": "icon_name_material_mint",
+    "new_label": "icon_name_astra_material_mint",
+    "label": "Ultra Split",
+    "legacy": false,
+    "asset": "astra_material_mint"
+  },
+  {
+    "alias": ".IconExpressiveScallop",
+    "mipmap": "ic_launcher_expressive_scallop",
+    "old_label": "icon_name_expressive_scallop",
+    "new_label": "icon_name_astra_expressive_scallop",
+    "label": "Cuscon Orbit",
+    "legacy": true,
+    "asset": "astra_expressive_scallop"
+  },
+  {
+    "alias": ".IconExpressiveSegmented",
+    "mipmap": "ic_launcher_expressive_segmented",
+    "old_label": "icon_name_expressive_segmented",
+    "new_label": "icon_name_astra_expressive_segmented",
+    "label": "Cuscon Split",
+    "legacy": true,
+    "asset": "astra_expressive_segmented"
+  },
+  {
+    "alias": ".IconExpressivePlay",
+    "mipmap": "ic_launcher_expressive_play",
+    "old_label": "icon_name_expressive_play",
+    "new_label": "icon_name_astra_expressive_play",
+    "label": "Cuscon Play",
+    "legacy": true,
+    "asset": "astra_expressive_play"
+  },
+  {
+    "alias": ".IconExpressiveSky",
+    "mipmap": "ic_launcher_expressive_sky",
+    "old_label": "icon_name_expressive_sky",
+    "new_label": "icon_name_astra_expressive_sky",
+    "label": "Cuscon Flag",
+    "legacy": true,
+    "asset": "astra_expressive_sky"
+  },
+  {
+    "alias": ".IconExpressiveMint",
+    "mipmap": "ic_launcher_expressive_mint",
+    "old_label": "icon_name_expressive_mint",
+    "new_label": "icon_name_astra_expressive_mint",
+    "label": "Cuscon Ghost",
+    "legacy": true,
+    "asset": "astra_expressive_mint"
+  },
+  {
+    "alias": ".IconExpressiveCookie",
+    "mipmap": "ic_launcher_expressive_cookie",
+    "old_label": "icon_name_expressive_cookie",
+    "new_label": "icon_name_astra_expressive_cookie",
+    "label": "Cuscon Speed",
+    "legacy": true,
+    "asset": "astra_expressive_cookie"
+  },
+  {
+    "alias": ".IconExpressiveOval",
+    "mipmap": "ic_launcher_expressive_oval",
+    "old_label": "icon_name_expressive_oval",
+    "new_label": "icon_name_astra_expressive_oval",
+    "label": "Cuscon Reverse",
+    "legacy": true,
+    "asset": "astra_expressive_oval"
+  },
+  {
+    "alias": ".IconExpressivePill",
+    "mipmap": "ic_launcher_expressive_pill",
+    "old_label": "icon_name_expressive_pill",
+    "new_label": "icon_name_astra_expressive_pill",
+    "label": "Cuscon Mono",
+    "legacy": true,
+    "asset": "astra_expressive_pill"
+  }
+]

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ultra_flow_red_bg">#11111B</color>
+    <color name="ultra_flow_light_bg">#FFFFFF</color>
+    <color name="ultra_flow_play_bg">#101019</color>
+    <color name="ultra_amoled_bg">#000000</color>
+    <color name="ultra_monochrome_bg">#FFFFFF</color>
+    <color name="ultra_ghost_bg">#101019</color>
+    <color name="ultra_dynamic_bg">#24242A</color>
+    <color name="ultra_material_sky_bg">#11111B</color>
+    <color name="ultra_material_mint_bg">#11111B</color>
+</resources>

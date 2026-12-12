@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="icon_name_ultra_flow_red">Ultra Swoosh</string>
+    <string name="icon_name_ultra_flow_light">Ultra Light</string>
+    <string name="icon_name_ultra_flow_play">Ultra Forward</string>
+    <string name="icon_name_ultra_amoled">Ultra AMOLED</string>
+    <string name="icon_name_ultra_monochrome">Ultra Monochrome</string>
+    <string name="icon_name_ultra_ghost">Ultra Ghost</string>
+    <string name="icon_name_ultra_dynamic">Ultra Material</string>
+    <string name="icon_name_ultra_material_sky">Ultra Lean Badge</string>
+    <string name="icon_name_ultra_material_mint">Ultra Segmented</string>
+    <string name="icon_name_ultra_expressive_scallop">Cuscon Swoosh</string>
+    <string name="icon_name_ultra_expressive_segmented">Cuscon Segmented</string>
+    <string name="icon_name_ultra_expressive_play">Cuscon Forward</string>
+    <string name="icon_name_ultra_expressive_sky">Cuscon Lean Badge</string>
+    <string name="icon_name_ultra_expressive_mint">Cuscon Ghost</string>
+    <string name="icon_name_ultra_expressive_cookie">Cuscon Speed</string>
+    <string name="icon_name_ultra_expressive_oval">Cuscon Red</string>
+    <string name="icon_name_ultra_expressive_pill">Cuscon Mono</string>
+</resources>

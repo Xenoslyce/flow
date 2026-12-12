@@ -1,0 +1,8 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="288" height="96" viewBox="0 0 288 96">
+<defs><g id="shape"><rect x="0" y="0" width="108" height="108" rx="27" fill="#11111B"/><g transform="translate(-27 -27) scale(1.5)"><g transform="translate(24 24) scale(0.6 0.6)"><path d="M30 42 L36 28 Q39 21 48 21 H82 L78 30 Q75 36 67 36 H47 Q37 36 30 42 Z" fill="#FFFDFB"/><path d="M22 79 L31 52 Q34 44 43 43 H72 L68 53 Q65 60 57 60 H45 L39 74 Q37 79 31 79 Z" fill="#FF2032"/></g></g>
+</g></defs><g transform="translate(0 32.0) scale(0.2963)"><use xlink:href="#shape"/></g>
+<g transform="translate(48 24.0) scale(0.44444)"><use xlink:href="#shape"/></g>
+<g transform="translate(112 16.0) scale(0.59259)"><use xlink:href="#shape"/></g>
+<g transform="translate(192 0.0) scale(0.88889)"><use xlink:href="#shape"/></g>
+
+</svg>
