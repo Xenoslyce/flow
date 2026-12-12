@@ -153,3 +153,7 @@ Each change is recorded with its before and after numbers.
   settings next to Flow Next and said to drop it. Flow Next is the only look. Until Bandit brings
   it back, read "MD3E with Cassette as a switch" in the AGENTS.md goals and "at home in both
   themes" in the icon brief as Flow Next only. The mockup sources stay outside the repo.
+- 2026-12-12: the in-place upgrade checkpoint is met. Fork CI run 180 installed Flow Ultra build
+  179 over build 176 (the one on Bandit's phone) on an emulator as an update and kept every
+  made-up row, the setting and every file (`docs/ultra/upgrade-check.md`). Each Flow Ultra build
+  handed over from here is checked the same way against the build on the phone.
