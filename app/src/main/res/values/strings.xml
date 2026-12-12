@@ -6288,4 +6288,6 @@
     <string name="auto_backup_type_encrypted">Encrypted backups are always full backups, so every profile and your sign-ins are included</string>
     <string name="stats_startup">Tap to picture</string>
     <string name="stats_autoplay_picture">Autoplay picture</string>
+    <string name="download_waiting_youtube">Paused: YouTube is limiting this network</string>
+    <string name="notification_download_waiting_youtube">YouTube is limiting this network, so downloads paused. They resume on their own.</string>
 </resources>

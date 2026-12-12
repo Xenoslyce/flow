@@ -13,6 +13,7 @@ enum class DownloadFailure(
     REFUSED(R.string.download_failed_refused),
     TRY_AGAIN(R.string.download_failed_try_again),
     DISK_FULL(R.string.download_failed_disk_full),
+    YOUTUBE_LIMIT(R.string.error_rate_limited),
     MERGE(R.string.download_failed_merge),
     UNREADABLE(R.string.download_failed_unreadable),
     SAVE(R.string.download_failed_save),
@@ -26,6 +27,7 @@ internal fun FetchFailure.asDownloadFailure(): DownloadFailure =
         FetchFailure.REFUSED -> DownloadFailure.REFUSED
         FetchFailure.LENGTH_UNKNOWN, FetchFailure.NETWORK -> DownloadFailure.TRY_AGAIN
         FetchFailure.DISK_FULL -> DownloadFailure.DISK_FULL
+        FetchFailure.YOUTUBE_LIMIT -> DownloadFailure.YOUTUBE_LIMIT
     }
 
 /**

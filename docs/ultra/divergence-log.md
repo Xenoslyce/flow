@@ -508,3 +508,40 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `res/values/strings.xml` (`stats_autoplay_picture`).
 - **Upstream PR:** waits until the cause is known. Not drafted.
 - **Re-apply or drop:** take omega again, or revert `bf07ebfe0` and `9785c8585` on ultra to drop it.
+
+### 18. Downloads: pace YouTube requests and pause the whole queue when YouTube limits, merged in from omega on Dec 12
+
+- **Change:** omega `166b74678`, merged into ultra as one plain merge.
+  - A new `YouTubePace` gives the download queue a budget for starting YouTube downloads: a burst
+    of 20, then one more every 15 seconds. That keeps a long run (a library sync, hundreds of
+    queued songs) under about 260 starts an hour, below the roughly 300 videos an hour yt-dlp's
+    wiki gives for a signed-out client.
+  - When a download fails because YouTube is limiting the network (the extractor's block is
+    `RATE_LIMITED`, `BOT_WALL` or `NETWORK_WALL`, and the video isn't gone), it no longer fails for
+    good. It is held, and the whole queue pauses with it: 10 minutes the first time, then 20, 40
+    and 60 at most while the limit keeps coming back. After a pause one download goes first as a
+    probe; the next one that comes back fine resets the pauses.
+  - The row reads "Paused: YouTube is limiting this network", and the notification says the
+    downloads paused and resume on their own.
+- **Why:** Bandit (Dec 12) hits "YouTube is limiting this network" most during big downloads.
+  Each queued download that met the limit walked the whole client ladder (about ten requests)
+  and then failed, so a big queue kept hammering YouTube and deepened the limit. This is
+  inferred from the code, not measured on a limited network.
+- **Merge:** clean.
+- **Gain:** a fix, not a speed change. A queue that never meets the limit starts 20 at once as
+  before and is then paced; the pacing uses the queue's existing next-check timer, so it adds
+  no polling. The numbers come from yt-dlp's published guest figure, not from measurements on
+  Flow.
+- **Fork files:** `data/video/downloader/work/YouTubePace.kt`, `YouTubePaceTest` and
+  `YouTubeLimitDownloadsTest`.
+- **Upstream files:** `DownloadStreamResolver.kt` (`ResolveOutcome.YouTubeLimited`),
+  `DownloadTransfer.kt`, `DownloadFailure.kt`, `DownloadRunner.kt`, `DownloadQueue.kt` and
+  `DownloadWaits.kt` (the pause and the budget), `DownloadNotifier.kt` and
+  `ui/components/library/DownloadRows.kt` (the wording), and `res/values/strings.xml`
+  (`download_waiting_youtube`, `notification_download_waiting_youtube`).
+- **Upstream PR:** a good candidate, since upstream has the same queue. Not drafted; it waits
+  with the other PR drafts for Bandit.
+- **Re-apply or drop:** take omega again, or revert `166b74678` on ultra to drop it. Nothing is
+  stored, so dropping it leaves no data behind.
+- **Not changed:** the playback ladder, the visitor identity (rerolling it to dodge a limit would
+  be getting around YouTube's limit), and retag or repair lookups, which aren't paced yet.

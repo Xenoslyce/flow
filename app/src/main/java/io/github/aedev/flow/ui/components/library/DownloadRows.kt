@@ -232,6 +232,10 @@ internal fun ActiveDownloadRow(
                     ?: stringResource(R.string.download_waiting_storage)
             }
 
+            ActiveDownloadStatus.WAITING_YOUTUBE -> {
+                stringResource(R.string.download_waiting_youtube)
+            }
+
             ActiveDownloadStatus.QUEUED -> {
                 stringResource(R.string.download_status_queued)
             }
@@ -310,6 +314,7 @@ internal enum class ActiveDownloadStatus {
     MERGING,
     WAITING_NETWORK,
     WAITING_STORAGE,
+    WAITING_YOUTUBE,
     QUEUED,
     PAUSED,
     PROGRESS,
@@ -330,6 +335,7 @@ internal fun activeDownloadStatus(
         isMerging -> ActiveDownloadStatus.MERGING
         waitingFor == DownloadWaitReason.NETWORK -> ActiveDownloadStatus.WAITING_NETWORK
         waitingFor == DownloadWaitReason.STORAGE -> ActiveDownloadStatus.WAITING_STORAGE
+        waitingFor == DownloadWaitReason.YOUTUBE_LIMIT -> ActiveDownloadStatus.WAITING_YOUTUBE
         status == DownloadItemStatus.PENDING -> ActiveDownloadStatus.QUEUED
         status == DownloadItemStatus.PAUSED -> ActiveDownloadStatus.PAUSED
         else -> ActiveDownloadStatus.PROGRESS

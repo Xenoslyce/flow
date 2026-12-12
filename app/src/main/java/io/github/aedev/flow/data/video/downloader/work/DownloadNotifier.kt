@@ -220,6 +220,10 @@ class DownloadNotifier
                     context.getString(R.string.notification_download_waiting_network)
                 }
 
+                phase.reason == DownloadWaitReason.YOUTUBE_LIMIT -> {
+                    context.getString(R.string.notification_download_waiting_youtube)
+                }
+
                 phase.shortByBytes > 0L -> {
                     context.getString(
                         R.string.notification_download_waiting_storage_amount,

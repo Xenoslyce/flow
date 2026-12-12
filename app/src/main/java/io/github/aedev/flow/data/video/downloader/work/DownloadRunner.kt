@@ -112,12 +112,16 @@ class DownloadRunner
                     when (val fetched = transfer.fetch(request, staging, item.id, threads, trace)) {
                         is FetchOutcome.Failed -> {
                             withLyrics.cancel()
-                            val wait = waitFor(fetched.reason)?.let { holdOrNull(request, item.id, it, fetched, trace) }
+                            val reason = waitFor(fetched.reason)
+                            // A limit pauses every download together, so this one waits for the shared pause to end.
+                            val until = if (reason == DownloadWaitReason.YOUTUBE_LIMIT) waits.pace.limited() else null
+                            val wait = reason?.let { holdOrNull(request, item.id, it, fetched, trace, until) }
                             outcome = wait?.let { "waiting:${it.reason}:${it.attempt}" } ?: "failed:${fetched.reason}"
                             if (wait == null) fail(request, staging, item.id, fetched.reason.asDownloadFailure(), keepParts = true)
                         }
 
                         is FetchOutcome.Fetched -> {
+                            waits.pace.served()
                             outcome = finish(withLyrics.await(), staging, item.id, fetched, cover.await(), trace)
                         }
                     }
@@ -143,9 +147,10 @@ class DownloadRunner
             reason: DownloadWaitReason,
             failed: FetchOutcome.Failed,
             trace: DownloadTrace,
+            untilMs: Long? = null,
         ): DownloadWait? {
             if (trace.bytesFetched > 0L) waits.clear(request.videoId)
-            val wait = waits.hold(request.videoId, reason) ?: return null
+            val wait = waits.hold(request.videoId, reason, untilMs) ?: return null
             withContext(NonCancellable) {
                 downloadDao.updateAllItemsStatus(request.videoId, DownloadItemStatus.PENDING)
                 downloads.emitProgress(
@@ -476,6 +481,7 @@ internal fun waitFor(reason: FetchFailure): DownloadWaitReason? =
     when (reason) {
         FetchFailure.NETWORK, FetchFailure.LENGTH_UNKNOWN -> DownloadWaitReason.NETWORK
         FetchFailure.DISK_FULL -> DownloadWaitReason.STORAGE
+        FetchFailure.YOUTUBE_LIMIT -> DownloadWaitReason.YOUTUBE_LIMIT
         FetchFailure.UNAVAILABLE, FetchFailure.NO_COMPATIBLE_AUDIO, FetchFailure.REFUSED -> null
     }
 
