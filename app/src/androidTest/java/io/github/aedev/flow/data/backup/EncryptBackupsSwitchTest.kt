@@ -67,7 +67,7 @@ class EncryptBackupsSwitchTest {
 
     @Test
     fun switchOn() =
-        runBlocking {
+        runBlocking<Unit> {
             assertEquals(KeptBackupKey.Off, encryption.kept())
             val plainFile = File(context.cacheDir, "switch-off.zip").apply { delete() }
             assertNull("Off, the automatic backup stays as it was", sealed.exportToFileIfOn(Uri.fromFile(plainFile)))
