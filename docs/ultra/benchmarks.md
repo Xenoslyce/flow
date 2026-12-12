@@ -351,3 +351,100 @@ What the probes show:
   proven. Checking each hunch once per rank instead of once per candidate topic would save a
   map lookup the probation check makes anyway, too little to measure through this noise, so it
   isn't done. What a listener sees is for a phone to measure.
+
+
+## Floors
+
+The brief asks for 50x, and where 50x can't be had, for proof of the floor: what was got, where the
+rest of the time goes, and why it can't go lower. A floor here is the least any correct version of
+a step could cost on the same input, timed on the same runner in the same run. If the baseline's
+time divided by the floor is under 50, then no version, however clever, makes that step 50x faster,
+and the ratio is the most there is to win.
+
+### The device library, 10,000 songs
+
+`UltraLibraryFloorBenchmarkTest` builds the same library as `UltraLocalLibraryBenchmarkTest` (same
+seed and shape) and times each floor on keys worked out ahead, so a floor holds only work that no
+version can skip:
+
+- **Build:** read every character of the fields the library keys (title, artist, album, genre,
+  folder path and name, file name) and write it once, lower-cased, into a new string; sort the
+  titles; file each song into its album, artists, genre and folder; order each album by disc and
+  track. Real keys fold accents and drop articles, so they cost more than a lower-case copy: the
+  floor sits under any version, it isn't a target.
+- **Fold for search:** every searched field folded into a new string, the fields songs share
+  folded once per spelling.
+- **One search:** every folded field of every song read for the query's words.
+- **File radio:** one pass over the files with every song's artist and genre key already known,
+  matching artist, album or genre.
+
+Fork CI run 172 ran it on `ultra` at `af89d453e` and on `ultra-baseline` at `3c91ff676` (upstream's
+code with the same test added), baseline first, on one runner, each the median of 25 runs after 15
+warm-ups. The floor code is the same on both sides; its two timings show the runner's noise, and the
+lower one is used.
+
+| Step | Baseline | Ultra | Got | Floor | Most possible | Left in ultra |
+|---|---|---|---|---|---|---|
+| Build library | 142.6 ms | 40.4 ms | 3.53x | 7.1 ms | 20x | 5.7x |
+| Fold for search | 26.2 ms | 20.9 ms | 1.25x | 5.9 ms | 4.4x | 3.5x |
+| One search | 4.0 ms | 2.5 ms | 1.61x | 0.6 ms with no index | 6.7x with no index | 4.2x |
+| File radio around a song | 59.0 ms | 8.0 ms | 7.41x | 1.4 ms | 42x | 5.7x |
+
+"Most possible" is the baseline over the floor, and "Left in ultra" is ultra over the floor. Every
+step's most possible is under 50x, so 50x can't be had for any of them, by ultra or by any other
+version that does the same work.
+
+Where the rest of ultra's time goes, from the same run:
+
+- **Build, 40.4 ms:** working out each song's keys takes 16.0 ms against 3.7 ms to read those
+  fields once, and filing the keyed songs into albums, artists, genres and folders, sorted and in
+  order, takes 27.5 ms against 3.1 ms for the sort, the filing and the album order together.
+  Filing is where most of the headroom is.
+- **Fold for search, 20.9 ms:** settling each row's display text takes 5.7 ms and folding the
+  settled rows 14.8 ms, against 5.9 ms for folding every field once.
+- **One search, 2.5 ms:** the scan floor is not a strict floor. An index built ahead could answer a
+  search without reading every field, at a cost the fold or the build would carry instead.
+- **File radio, 8.0 ms:** keying each candidate's artist and genre as it goes, which the floor gets
+  for free.
+
+What the profile shows: `UltraLibraryProfileBenchmarkTest` samples the build and the fold once a
+millisecond with Flight Recorder. Fork CI run 174 ran it on `ultra` at `e747d9a2b`. Samples show
+where the time goes as shares, not how long a step takes, so they point at the next cuts rather than
+prove them.
+
+- **Build, 4,270 samples:** sorting by title holds 24% of the build, most of it working out each
+  song's sort key (15%). Naming albums and artists holds 15% (`localNames`), splitting credits
+  into artists 11% (`artistsOf`, with `Credits` built at 8%), album artist keys 9%, settling
+  titles 8%, joining albums 8% and folding text for the keys 7%. Counting only the time inside a
+  method's own code, trimming text is 7% and map lookups 10% (`HashMap` 7%, `ConcurrentHashMap`
+  4%).
+- **Fold for search, 824 samples:** the display artist holds 25% of the fold, folding each field
+  24% (`foldForSearch` 22%), putting rows in entry order 10%, titles 9% and credit names 9%. Inside
+  a method's own code, map lookups are 18% and trimming 11%.
+
+So the next cuts are the same in both steps: the same fields are trimmed at several steps on their
+way to a key, and looked up in maps more than once a song. Trimming each field once where it's read
+and keeping each key from its first lookup is not built yet, so no gain is claimed for it.
+
+What could still go past a floor: these floors bound any version that does the step's work from
+the songs each time. A version that keeps the built library and its folded rows across opens, and
+on each scan only applies what changed, would skip most of the build and fold on a repeat open. That
+is a different design with its own cost (keeping the kept copy right when files change, move or
+lose their tags) and isn't built or measured, so no gain is claimed for it.
+
+### Noise between runs
+
+The same `ultra` commit against the same baseline gave the library build 1.88x in run 171 and
+2.51x in run 172 (`UltraLocalLibraryBenchmarkTest`, 1 warm-up), and 3.53x with 15 warm-ups in run
+172's floor test. A ratio from one run is good to about that much, so a gain is only claimed where
+it holds across runs. Three radio rows are under 1x in run 172 and are not explained yet: a song's
+key the first time (3.1 µs to 15.1 µs, one cold call), and a station row's write and read (0.81x
+and 0.70x). They're on the list to look at.
+Run 174 timed the fold's floor at 3.1 ms on `ultra` alone, against 5.9 ms in run 172. With that
+floor the fold's most possible would be 8.4x, still under 50x, so the conclusion holds either way;
+the table keeps run 172, where both sides ran together.
+
+### Steps with no floor yet
+
+Rank, the radio's batch work, startup and tap to audio have no floor measured, so no claim is made
+about how far each could go.
