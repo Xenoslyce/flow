@@ -2621,6 +2621,9 @@ class EnhancedPlayerManager private constructor() {
         return PreloadTarget(nextVideo, fromQueue)
     }
 
+    // The tests promote through this one; it counts as a skip, since only the player's own roll-over is gapless.
+    private fun promotePreloadedItem() = promotePreloadedItem(gapless = false)
+
     /** @param gapless the player rolled into the item by itself, rather than skipping to it. */
     private fun promotePreloadedItem(gapless: Boolean) {
         val pre = preload.consume() ?: return
