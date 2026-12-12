@@ -1,7 +1,8 @@
-# Encrypted backups (plan)
+# Encrypted backups
 
-Status: one-tap sealed full backups and their restore are built (divergence log entry 11). The switch below, which
-seals every backup including the scheduled ones, needs two new stored settings, and those wait for Bandit's yes.
+Status: one-tap sealed full backups and their restore are built (divergence log entry 11). The Encrypt backups
+switch, which seals the automatic backups too, is built (entry 13): Bandit said yes to its two stored settings on
+Dec 12, 2026.
 
 ## As built
 
@@ -18,20 +19,42 @@ seals every backup including the scheduled ones, needs two new stored settings, 
 
 ## What it does
 
-- A switch on the Backup screen, "Encrypt backups", asks for a passphrase twice and says plainly that a
-  forgotten passphrase can't be recovered.
-- Every backup the app writes (data, brain, master, and the scheduled ones) goes out sealed while the switch is on.
+- A switch on the Backup screen's Auto backup tab, "Encrypt backups", asks for a passphrase twice (at least 8
+  characters) and says plainly that a forgotten passphrase can't be recovered.
+- While it is on, the automatic backup (the scheduled one and Back up now) is a sealed full backup: the master
+  backup plus the open profile's sign-ins, the same file the one-tap encrypted export makes. It goes into the chosen
+  folder as `flow_encrypted_backup.flowenc`, and each one replaces the last, as plain ones do. The backup type is
+  shown as full and can't be changed while the switch is on, the same way two or more profiles fix it.
+- Manual exports stay as they are. The one-tap "Encrypted full backup" row still asks for its passphrase each time,
+  and the plain export rows still write plain files. (The first plan sealed every export; that would have meant a
+  sealed brain or data file that only this app can open, for no gain over the full one.)
+- Plain backups already in the folder stay until they are deleted. The switch's footer says so; nothing is deleted
+  for them.
 - A restore looks at the file's first bytes. A sealed file asks for its passphrase; a plain file restores as today.
   So every backup made before this still restores, and turning the switch off changes nothing already written.
+- If this phone can no longer open the kept key (its Keystore lost it), nothing is written: not sealed, and never
+  plain. The scheduled backup fails with a notification saying the passphrase is needed again, Back up now says the
+  same, and the switch shows a notice. Turning the switch off and on again takes the passphrase. The scheduled run
+  returns failure rather than retry, since a retry can't bring the key back; the next period runs as usual.
 
 ## What is stored, and where
 
 - The passphrase is never stored. Bandit's rule: store keys or tokens, not passwords.
-- Scheduled backups run with nobody there to type it, so the switch stores the key derived from the passphrase
-  and its salt, sealed with `KeystoreSecretBox` (an AES-GCM key that never leaves the Android Keystore). Copying
-  the preferences file off the phone gives nothing usable.
-- Two new preference keys: the switch, and the sealed key with its salt. Nothing else changes and the Room schema
-  is untouched.
+- Scheduled backups run with nobody there to type it, so the switch keeps the key Argon2id derived from the
+  passphrase, with its salt and cost (55 bytes: a format byte, the cost, the salt, the key), sealed with
+  `KeystoreSecretBox.sealBytes` (an AES-GCM key that never leaves the Android Keystore). Copying the settings file
+  off the phone gives nothing usable, and the passphrase alone still opens every sealed backup on any phone,
+  because the salt and cost are in each file's header.
+- Two new settings, `encrypt_backups` and `encrypt_backups_key`, in a store of their own on the phone,
+  `fork_backup_encryption` (device scoped, a row in `store_inventory.tsv`). Not in `player_preferences`: that file's
+  keys go into every settings backup and sync, and `DevicePreferencesSplitTest` pins its key count. In their own
+  store, no backup, sync or Android cloud backup carries them, and a restore can't turn the switch on or off (the
+  app lock is kept out of backups for the same reason). The Room schema is untouched.
+- One key seals every automatic backup, each file with its own random 7-byte nonce prefix, so a nonce repeated
+  across two files is vanishingly unlikely: it only becomes likely at around 2^28 (268 million) backups.
+- The plain master backup sits in the app's cache while it is sealed, as `sealed_master_plain_auto.zip` (its own
+  name, so a scheduled run can't clash with a restore that holds `sealed_master_plain.zip`), and is deleted once
+  it is sealed.
 
 ## File format
 
@@ -57,11 +80,13 @@ chunks...            AES-256-GCM, 64 KiB of plaintext each, 16-byte tag
 
 ## Where it plugs in
 
-- Writing: `BackupRepository` (data, brain, master and the folder variants) and `ProfileSlices.exportMaster`
-  open their output through one `BackupSeal.output(stream)` that returns the stream itself when the switch is off.
-- Reading: every restore path already opens one input stream (or copies to `master_restore.zip`). It goes through
-  `BackupSeal.input(stream, passphrase)` first, which returns the plain stream for a plain file.
-- The restore screen gets one passphrase prompt, shown only for a sealed file. Strings go at the end of strings.xml.
+- `BackupEncryption` keeps the switch and the key: `turnOn(passphrase)` derives and locks the key and wipes the
+  passphrase, `turnOff()` forgets both, `kept()` gives the key to seal with, and `status` drives the switch.
+- `SealedBackups.exportToFolderIfOn(folder)` returns null while the switch is off, so the caller writes its plain
+  backup as before. `AutoBackupWorker` and `BackupCoordinator.backUpNow` call it first. With the key lost it fails
+  with `BackupKeyLostException` and writes nothing.
+- Reading needs nothing new: a sealed file picked as a full backup already asks for its passphrase.
+- Strings are appended at the end of strings.xml; the switch has a settings search entry, `backup.auto.encrypt`.
 
 ## Tests (new files only)
 
@@ -74,10 +99,21 @@ chunks...            AES-256-GCM, 64 KiB of plaintext each, 16-byte tag
   app is uninstalled, and a clean install restores the file, refusing a wrong passphrase first with nothing changed.
   CI runs it with `bench_classes=roundtrip`. The script fails a phase whose test was skipped, and quotes the test's
   own log lines in its report.
+- The switch: `BackupEncryptionTest` on the JVM (off until turned on; a backup sealed with the kept key opens with the
+  passphrase alone, at the app's own cost too; the passphrase is wiped and only the two settings are kept; a new
+  passphrase replaces the key; off forgets it; a key that no longer opens reads as lost, never as off; a damaged or
+  newer kept key reads as lost). `EncryptBackupsSwitchTest` on the emulator, as a third phase of `roundtrip.sh` on
+  another clean install, does it against the real Keystore: the kept key is Keystore-locked on disk, the automatic
+  backup is sealed without the passphrase and shows no secret, the passphrase alone restores it and the switch
+  stays on, and once the Keystore entry is deleted the backup writes nothing.
 - Proven on fork CI run 159 (`4faecac34`, API 34 emulator): the first install sealed a 3,365-byte backup with made-up
   sign-ins and none of them readable in it; after the uninstall the first install's Keystore key was gone, and the
   clean install refused a wrong passphrase with nothing changed, then restored every sign-in and the setting. Run 156
   passed the same way before the skip check existed.
+- The switch, proven on fork CI run 162 (`8acdd7a14`, API 34 emulator): on another clean install the automatic backup
+  sealed 2,982 bytes with the kept key and no passphrase asked, the passphrase alone restored it, and once the Keystore
+  lost the key the backup wrote nothing. The sealed round trip before it still passed (3,367 bytes). The JVM tests,
+  `BackupEncryptionTest` included, passed in the same run's 8,588 unit tests.
 
 ## Sign-ins
 
@@ -101,6 +137,6 @@ on the settings backup's excluded list.
   the clear on either phone.
 - The proxy only takes a password, so it stays out unless Bandit wants it in.
 
-## Open question for Bandit
+## Decided
 
-- OK to add the two preference keys (the switch, and the sealed key with its salt)?
+- Dec 12, 2026: Bandit said yes to the switch and its two stored settings.

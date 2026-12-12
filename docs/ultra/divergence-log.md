@@ -351,3 +351,35 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `f107a800f` (its `BackupSeal.kt` line belongs to entry 11). Upstream's `topicScore` takes no
   topic map (that came with entry 5), so on upstream two calls drop their last argument; draft 3
   has that port. Dropping the entry brings #2735 back.
+
+### 13. Encrypt backups: automatic backups sealed with a key kept in the Keystore
+
+- **Change:** an "Encrypt backups" switch on the Backup page's Auto backup tab. Turning it on
+  asks for a passphrase twice and keeps the Argon2id key derived from it, with its salt and
+  cost, sealed with the phone's Keystore; the passphrase itself is wiped and never kept. While
+  it is on, the scheduled backup and Back up now write a sealed full backup (entry 11's file:
+  the master backup plus the open profile's sign-ins) into the chosen folder as
+  `flow_encrypted_backup.flowenc`, whatever type is picked. The passphrase alone opens it on any
+  phone. If the key no longer opens on this phone, nothing is written, never a plain file: the
+  backup fails and says the passphrase is needed again. Manual exports are unchanged.
+- **Why:** the brief asks for scheduled backups of everything, encrypted, that restore on another
+  phone, with on-device secrets protected by the Keystore. Bandit said yes to the switch and its
+  two stored settings on Dec 12, 2026.
+- **Gain:** a feature, not a speed change. Fork CI run 162 (`8acdd7a14`) proved it on an API 34 emulator
+  with the real Keystore: the automatic backup sealed 2,982 bytes with the kept key and no passphrase asked, the
+  passphrase alone restored it, and with the key lost the backup wrote nothing. `BackupEncryptionTest` passed in
+  the same run.
+- **Fork files:** `data/backup/BackupEncryption.kt` (the switch and the kept key, in a device
+  store of its own, `fork_backup_encryption`, so no backup or sync carries them), with
+  `BackupEncryptionTest` and `EncryptBackupsSwitchTest`, and the third phase of
+  `scripts/ultra/roundtrip.sh`. Entry 11's `SealedBackups.kt` (`exportToFolderIfOn`),
+  `SealedBackupUi.kt` (the dialog) and `BackupSeal.kt` (two sizes made internal).
+- **Upstream files:** `notification/AutoBackupWorker.kt` and `data/backup/BackupCoordinator.kt`
+  (seal first when the switch is on), `data/local/KeystoreSecretBox.kt` (`sealBytes` and
+  `openBytes`), `ui/screens/settings/backup/BackupPages.kt`, `BackupScreen.kt` and
+  `BackupViewModel.kt` (the switch, its notice, the fixed type),
+  `ui/screens/settings/index/BackupIndex.kt` (its search entry), the strings appended to
+  `strings.xml`, and two rows in `store_inventory.tsv` (the store and its cache file).
+- **Upstream PR:** not planned; it rides on entry 11, a fork feature.
+- **Re-apply or drop:** revert commits `8acdd7a14` and `821757266`. Dropping it leaves automatic backups plain
+  again; sealed ones already written still open with entry 11 and the passphrase.
