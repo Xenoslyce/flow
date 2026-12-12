@@ -2,6 +2,7 @@ package io.github.aedev.flow.data.backup
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.profile.ActiveProfile
@@ -70,6 +71,8 @@ class SealedBackups
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    // The Backup page shows only that it failed; this says why. No secret is in a failure here.
+                    Log.w(TAG, "Could not seal a full backup", e)
                     Result.failure(e)
                 } finally {
                     master.delete()
@@ -111,6 +114,8 @@ class SealedBackups
                     throw e
                 } catch (e: Exception) {
                     masterOut.delete()
+                    // A wrong passphrase or a damaged file is expected and shown as such; anything else is logged.
+                    if (e !is SealedBackupException) Log.w(TAG, "Could not open a sealed backup", e)
                     Result.failure(e)
                 }
             }
@@ -182,5 +187,6 @@ class SealedBackups
             /** The plain master backup while it is being sealed or restored; it never leaves the app's cache. */
             const val PLAIN_MASTER = "sealed_master_plain.zip"
             private const val DRAIN_BUFFER = 8 * 1024
+            private const val TAG = "SealedBackups"
         }
     }

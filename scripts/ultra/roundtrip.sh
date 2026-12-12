@@ -34,6 +34,28 @@ clean_install() {
   fi
 }
 
+# What failed, from the test results and the device log, so a red run says why without the report.
+why() {
+  {
+    echo
+    echo '```'
+    python3 - <<'PYTHON' || true
+import glob
+import xml.etree.ElementTree as ET
+
+for path in glob.glob("app/build/outputs/androidTest-results/connected/**/*.xml", recursive=True):
+    for case in ET.parse(path).getroot().iter("testcase"):
+        for failure in case.findall("failure") + case.findall("error"):
+            print(f"{case.get('classname')}.{case.get('name')}")
+            lines = (failure.text or failure.get("message") or "").strip().splitlines()
+            print("\n".join(lines[:40]))
+PYTHON
+    echo '--- device log'
+    adb logcat -d 2>/dev/null | grep -E 'SealedRoundTrip|SealedBackups|BackupCoordinator|AndroidRuntime|TestRunner' | tail -n 60 || true
+    echo '```'
+  } >> "$report"
+}
+
 {
   echo "## Sealed backup round trip"
   echo
@@ -46,10 +68,12 @@ if phase export; then
     echo "- Uninstalled, installed clean, refused a wrong passphrase without changing anything, and restored every sign-in and the setting with the right one." >> "$report"
   else
     echo "- **The clean install's restore failed.** See the test report under app/build/reports/androidTests." >> "$report"
+    why
     status=1
   fi
 else
   echo "- **Making the sealed backup failed.** See the test report under app/build/reports/androidTests." >> "$report"
+  why
   status=1
 fi
 adb shell rm -f /data/local/tmp/flow-sealed-roundtrip.flowenc >/dev/null 2>&1 || true
