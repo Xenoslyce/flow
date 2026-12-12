@@ -34,7 +34,7 @@ internal object WavChunks {
         withPictures: Boolean = true,
     ): List<Metadata.Entry>? {
         val chunks = read(channel) ?: return null
-        val decoder = if (withPictures) Id3Decoder() else Id3Decoder(::notAPicture)
+        val decoder = if (withPictures) Id3Decoder() else Id3Decoder(Id3Decoder.NO_ARTWORK_PREDICATE)
         val tag = chunks.id3?.let { runCatching { decoder.decode(it, it.size) }.getOrNull() }
         val frames = tag?.let { metadata -> List(metadata.length()) { metadata[it] } }.orEmpty()
         val present = frames.mapNotNullTo(HashSet()) { (it as? Id3Frame)?.id }
@@ -146,18 +146,6 @@ internal object WavChunks {
                 String(raw, Windows1252)
             }
         return text.substringBefore('\u0000').trim().ifEmpty { null }
-    }
-
-    private fun notAPicture(
-        majorVersion: Int,
-        id0: Int,
-        id1: Int,
-        id2: Int,
-        id3: Int,
-    ): Boolean {
-        val apic = id0 == 'A'.code && id1 == 'P'.code && id2 == 'I'.code && id3 == 'C'.code
-        val pic = majorVersion == 2 && id0 == 'P'.code && id1 == 'I'.code && id2 == 'C'.code
-        return !apic && !pic
     }
 
     private fun bytes(

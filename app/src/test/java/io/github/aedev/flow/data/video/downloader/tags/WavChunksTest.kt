@@ -1,5 +1,7 @@
 package io.github.aedev.flow.data.video.downloader.tags
 
+import androidx.media3.extractor.metadata.id3.Id3Decoder
+import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -39,6 +41,19 @@ class WavChunksTest {
         assertThat(tags.releaseDate).isEqualTo("2018-06-15")
         assertThat(tags.trackNumber).isEqualTo(3)
         assertThat(tags.trackTotal).isEqualTo(18)
+    }
+
+    @Test
+    fun `the ID3 chunk is handed over whole, as Media3's decoder reads it`() {
+        val tag = id3(textFrame("TIT2", "Slow Tide"))
+        val file = wav(fmt(), data(AUDIO_BYTES), chunk("id3 ", tag))
+
+        val chunks = FileInputStream(file).channel.use { WavChunks.read(it) }
+
+        assertThat(chunks!!.id3).isEqualTo(tag)
+        val decoded = Id3Decoder().decode(tag, tag.size)
+        assertThat(decoded).isNotNull()
+        assertThat((decoded!![0] as TextInformationFrame).values).containsExactly("Slow Tide")
     }
 
     @Test
