@@ -15,6 +15,8 @@ import io.github.aedev.flow.data.video.downloader.tags.DownloadSidecar
 import io.github.aedev.flow.data.video.downloader.tags.DownloadTagReader
 import io.github.aedev.flow.data.video.downloader.tags.EmbeddedTags
 import io.github.aedev.flow.data.video.downloader.tags.MatroskaTextTags
+import io.github.aedev.flow.data.video.downloader.tags.WavChunks
+import io.github.aedev.flow.data.video.downloader.tags.isWavFile
 import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -49,7 +51,8 @@ internal data class StoredEmbeddedText(
 /**
  * Reads the title, artist and album straight from each device file's container, the way players
  * with their own parsers show them: Media3 for MP4, MP3, FLAC and Ogg, [MatroskaTextTags] for
- * Matroska and WebM. Every file is read once; the results are kept on disk until it changes.
+ * Matroska and WebM, [WavChunks] for WAV. Every file is read once; the results are kept on disk
+ * until it changes.
  */
 @OptIn(UnstableApi::class)
 @Singleton
@@ -94,7 +97,7 @@ class LocalEmbeddedTags
                         items.filter {
                             all[it.id]?.let { kept ->
                                 kept.stamp != it.fileStamp ||
-                                    kept.version != READ_VERSION
+                                    kept.version != it.readVersion
                             }
                                 ?: true
                         }
@@ -110,7 +113,7 @@ class LocalEmbeddedTags
                                 .map { item ->
                                     async {
                                         item.id to
-                                            StoredEmbeddedText(item.fileStamp, read(Uri.parse(item.contentUri)), version = READ_VERSION)
+                                            StoredEmbeddedText(item.fileStamp, read(Uri.parse(item.contentUri)), version = item.readVersion)
                                     }
                                 }.awaitAll()
                         }
@@ -217,7 +220,7 @@ class LocalEmbeddedTags
         private suspend fun read(uri: Uri): EmbeddedText =
             withContext(PerformanceDispatcher.diskIO) {
                 try {
-                    val embedded = readMatroska(uri) ?: readWithMedia3(uri)
+                    val embedded = readOwnParsers(uri) ?: readWithMedia3(uri)
                     sidecarOf(uri)?.mergedUnder(embedded) ?: embedded
                 } catch (e: CancellationException) {
                     throw e
@@ -227,22 +230,30 @@ class LocalEmbeddedTags
                 }
             }
 
-        private fun readMatroska(uri: Uri): EmbeddedText? {
-            val tags =
-                context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
-                    FileInputStream(descriptor.fileDescriptor).channel.use(MatroskaTextTags::read)
-                } ?: return null
-            return EmbeddedText(
+        /**
+         * The tags of the containers Media3 drops them from, through one open of the file: Matroska
+         * and WebM by [MatroskaTextTags], WAV by [WavChunks]. Null for every other container.
+         */
+        private fun readOwnParsers(uri: Uri): EmbeddedText? =
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+                FileInputStream(descriptor.fileDescriptor).channel.use { channel ->
+                    MatroskaTextTags.read(channel)?.let(::matroskaText)
+                        ?: WavChunks.entries(channel, withPictures = false)?.let(::textOf)
+                }
+            }
+
+        private fun matroskaText(tags: Map<String, String>): EmbeddedText =
+            EmbeddedText(
                 title = embeddedField(tags[MatroskaTextTags.TITLE]),
                 artist = embeddedField(tags[MatroskaTextTags.ARTIST]),
                 album = embeddedField(tags[MatroskaTextTags.ALBUM]),
                 albumArtist = embeddedField(tags["ALBUMARTIST"]),
                 genre = embeddedField(tags["GENRE"]),
             )
-        }
 
-        private suspend fun readWithMedia3(uri: Uri): EmbeddedText {
-            val entries = tagReader.entries(uri)
+        private suspend fun readWithMedia3(uri: Uri): EmbeddedText = textOf(tagReader.entries(uri))
+
+        private fun textOf(entries: List<Metadata.Entry>): EmbeddedText {
             val tags = EmbeddedTags.fromEntries(entries, readCover = false)
             // FLAC, Ogg and Opus keep their tags as Vorbis comments, which the shared reader only
             // reads for lyrics and descriptions; MediaStore has no genre or album artist column.
@@ -268,6 +279,10 @@ class LocalEmbeddedTags
             )
         }
 
+        /** The reader version a file's kept read must carry, or it is read again. */
+        private val LocalMediaItem.readVersion: Int
+            get() = if (isWavFile(mimeType, fileName)) WAV_READ_VERSION else READ_VERSION
+
         private fun loaded(): MutableMap<Long, StoredEmbeddedText> =
             stored ?: runCatching { json.decodeFromString(serializer, file.readText()) }
                 .getOrDefault(emptyMap())
@@ -286,6 +301,12 @@ class LocalEmbeddedTags
 
             /** 1: credits, Vorbis comments and genres are read; every older read is read again once. */
             const val READ_VERSION = 1
+
+            /**
+             * 2, WAV files only: their ID3 and `INFO` chunks are read, so a WAV read by version 1 is
+             * read again once. A later change to every file's read goes past both.
+             */
+            const val WAV_READ_VERSION = 2
             const val ID3_ARTIST = "TPE1"
             const val VORBIS_TITLE = "TITLE"
             const val VORBIS_ARTIST = "ARTIST"

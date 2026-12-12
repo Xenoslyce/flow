@@ -20,7 +20,7 @@ import javax.inject.Inject
 /**
  * Reads the tags Flow embedded into a download (see [Mp4Remuxer] and [Mp4TagWriter]) back from a
  * file or content Uri. Files without Flow ids still yield their title, artist, album and cover,
- * falling back to the platform retriever when Media3 finds nothing.
+ * falling back to the platform retriever when Media3 finds nothing. WAV files are read by [WavChunks].
  */
 @OptIn(UnstableApi::class)
 class DownloadTagReader
@@ -30,7 +30,8 @@ class DownloadTagReader
     ) {
         suspend fun read(uri: Uri): EmbeddedTags? =
             withContext(Dispatchers.IO) {
-                val embedded = EmbeddedTags.fromEntries(entries(uri))
+                // Media3 reads no tags from a WAV file, so its own chunks stand in for the entries.
+                val embedded = EmbeddedTags.fromEntries(context.wavEntries(uri) ?: entries(uri))
                 if (embedded.flow != null) return@withContext embedded
                 val platform = readWithPlatform(uri)
                 val merged =
