@@ -99,7 +99,7 @@ internal object WavChunks {
         size: Long,
         fileSize: Long,
     ): Long {
-        if (size and 1L == 0L) return end
+        if ((size and 1L) == 0L) return end
         val padded = end + 1
         if (padded + CHUNK_HEADER_BYTES > fileSize || looksLikeChunk(channel, padded)) return padded
         return if (looksLikeChunk(channel, end)) end else padded
@@ -213,7 +213,7 @@ internal object WavChunks {
     private const val FORM_TYPE_OFFSET = 8
     private const val FILE_HEADER_BYTES = 12
     private const val CHUNK_HEADER_BYTES = 8
-    private const val LIST_TYPE_BYTES = 4L
+    private const val LIST_TYPE_BYTES = 4
     private const val DS64_DATA_SIZE_OFFSET = 8L
     private const val RF64_PLACEHOLDER = 0xFFFFFFFFL
     private const val UINT32_MASK = 0xFFFFFFFFL
