@@ -88,7 +88,10 @@ class UltraEngineMethodSizeBenchmarkTest {
         data.skipFully(2 * data.readUnsignedShort()) // interfaces
         repeat(data.readUnsignedShort()) {
             data.skipFully(6)
-            repeat(data.readUnsignedShort()) { data.skipFully(2 + data.readInt()) }
+            repeat(data.readUnsignedShort()) {
+                data.skipFully(2) // attribute name
+                data.skipFully(data.readInt())
+            }
         }
         return (0 until data.readUnsignedShort()).mapNotNull {
             data.skipFully(2)
