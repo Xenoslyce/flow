@@ -18,6 +18,7 @@ import io.github.aedev.flow.player.stream.CaptionFormat
 import io.github.aedev.flow.player.stream.CaptionTrackResolver
 import io.github.aedev.flow.player.stream.InnerTubeVideoStreamExtractor
 import io.github.aedev.flow.player.stream.InnerTubeVideoStreamExtractor.VideoExtractionResult
+import io.github.aedev.flow.player.stream.PlaybackBlock
 import io.github.aedev.flow.player.stream.ResolvedCaption
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
@@ -49,6 +50,9 @@ sealed interface ResolveOutcome {
 
     /** The response doesn't offer the track the user picked; not every client serves every dub. */
     data object AudioTrackMissing : ResolveOutcome
+
+    /** YouTube refused this network rather than the video (a rate limit or a bot wall): it passes on its own. */
+    data object YouTubeLimited : ResolveOutcome
 }
 
 /**
@@ -72,13 +76,20 @@ class DownloadStreamResolver
             val result =
                 recent.take(request.videoId)
                     ?: InnerTubeVideoStreamExtractor.extract(request.videoId, audioOnly = request.wantsAudioOnly, sabrPlayable = false)
-                    ?: return ResolveOutcome.Unavailable
+                    ?: return failedOutcome(request.videoId)
             if (result.isLive) return ResolveOutcome.Unavailable
             VideoDecoderSupport.attach(context)
             val outcome = select(request, result, avoidItags, defaults(), acceptOtherTrack) { it.playsSmoothlyHere() }
             if (outcome !is ResolveOutcome.Resolved || request.wantsAudioOnly) return outcome
             return ResolveOutcome.Resolved(outcome.streams.copy(captions = captionsOf(request, result)))
         }
+
+        private fun failedOutcome(videoId: String): ResolveOutcome =
+            if (isYouTubeLimit(InnerTubeVideoStreamExtractor.isGone(videoId), InnerTubeVideoStreamExtractor.blockOf(videoId))) {
+                ResolveOutcome.YouTubeLimited
+            } else {
+                ResolveOutcome.Unavailable
+            }
 
         private suspend fun captionsOf(
             request: DownloadRequest,
@@ -110,6 +121,14 @@ class DownloadStreamResolver
         )
 
         internal companion object {
+            private val LimitBlocks = setOf(PlaybackBlock.RATE_LIMITED, PlaybackBlock.BOT_WALL, PlaybackBlock.NETWORK_WALL)
+
+            /** Whether a failed extraction was YouTube refusing this network, which waits, rather than the video. */
+            fun isYouTubeLimit(
+                gone: Boolean,
+                block: PlaybackBlock?,
+            ): Boolean = !gone && block in LimitBlocks
+
             /** The pure choice, separate from extraction so every rule is unit tested. */
             fun select(
                 request: DownloadRequest,

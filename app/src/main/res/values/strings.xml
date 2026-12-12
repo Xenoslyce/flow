@@ -6261,4 +6261,6 @@
     <string name="radio_why_you_replayed">%1$s: because you played %2$s again</string>
     <string name="stats_startup">Tap to picture</string>
     <string name="stats_autoplay_picture">Autoplay picture</string>
+    <string name="download_waiting_youtube">Paused: YouTube is limiting this network</string>
+    <string name="notification_download_waiting_youtube">YouTube is limiting this network, so downloads paused. They resume on their own.</string>
 </resources>

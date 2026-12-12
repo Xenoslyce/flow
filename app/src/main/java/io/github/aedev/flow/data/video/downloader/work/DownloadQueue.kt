@@ -62,7 +62,7 @@ class DownloadQueue
                         .first { (rows, max) ->
                             synchronized(running) {
                                 val held = waits.held()
-                                reconcile(rows, max, running, held) { videoId ->
+                                reconcile(rows, max, running, held, waits.pace) { videoId ->
                                     launch {
                                         try {
                                             runner.run(videoId)
@@ -78,9 +78,14 @@ class DownloadQueue
                                     }
                                 }
                                 active.value = running.size
-                                val idle = running.isEmpty() && rows.none { it.status == DownloadItemStatus.PENDING && it.videoId !in held }
+                                val waiting =
+                                    rows.any { it.status == DownloadItemStatus.PENDING && it.videoId !in held && it.videoId !in running }
+                                // Downloads left waiting beside a free slot wait for the pace to let the next one start.
+                                val paced = if (waiting && running.size < max) waits.pace.nextStartInMs() ?: 0L else null
+                                val idle = running.isEmpty() && (!waiting || paced != null)
                                 // A short wait is sat out here; a long one ends the work, which the worker re-schedules.
-                                val next = waits.nextRetryInMs()?.takeIf { !idle || it <= IN_PROCESS_WAIT_MS }
+                                val soonest = listOfNotNull(waits.nextRetryInMs(), paced).minOrNull()
+                                val next = soonest?.takeIf { !idle || it <= IN_PROCESS_WAIT_MS }
                                 wake?.cancel()
                                 wake =
                                     next?.let { delayMs ->
@@ -105,11 +110,13 @@ class DownloadQueue
             limit: Int,
             running: MutableMap<String, Job>,
             held: Set<String>,
+            pace: YouTubePace,
             start: (String) -> Job,
         ) {
-            val plan = DownloadQueuePlan.of(rows, running.keys, limit, held)
+            val plan = DownloadQueuePlan.of(rows, running.keys, limit, held, pace.startBudget())
             plan.toStop.forEach { videoId -> running.remove(videoId)?.cancel() }
             plan.toStart.forEach { videoId -> running[videoId] = start(videoId) }
+            pace.took(plan.toStart.size)
         }
 
         private companion object {
@@ -120,7 +127,10 @@ class DownloadQueue
         }
     }
 
-/** Which downloads the queue starts and stops for one look at its rows. Pure, so it is unit tested. */
+/**
+ * Which downloads the queue starts and stops for one look at its rows, starting no more than
+ * [YouTubePace] allows right now. Pure, so it is unit tested.
+ */
 internal data class DownloadQueuePlan(
     val toStart: List<String>,
     val toStop: List<String>,
@@ -134,6 +144,7 @@ internal data class DownloadQueuePlan(
             running: Set<String>,
             limit: Int,
             held: Set<String> = emptySet(),
+            startBudget: Int = Int.MAX_VALUE,
         ): DownloadQueuePlan {
             val statuses = rows.associate { it.videoId to it.status }
             val toStop = running.filter { statuses[it] == null || statuses[it] in STOP_REQUESTS }
@@ -143,7 +154,7 @@ internal data class DownloadQueuePlan(
                     .asSequence()
                     .filter { it.status == DownloadItemStatus.PENDING && it.videoId !in running && it.videoId !in held }
                     .map { it.videoId }
-                    .take((limit - stillRunning).coerceAtLeast(0))
+                    .take((limit - stillRunning).coerceAtMost(startBudget).coerceAtLeast(0))
                     .toList()
             return DownloadQueuePlan(toStart, toStop)
         }

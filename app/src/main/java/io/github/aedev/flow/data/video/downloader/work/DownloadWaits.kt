@@ -10,6 +10,9 @@ import javax.inject.Singleton
 enum class DownloadWaitReason {
     NETWORK,
     STORAGE,
+
+    /** YouTube is limiting this network, so every download waits out the same pause ([YouTubePace]). */
+    YOUTUBE_LIMIT,
 }
 
 /** A download held back after a failure that should clear on its own, and when it runs again. */
@@ -34,6 +37,9 @@ class DownloadWaits internal constructor(
 
     private val waits = ConcurrentHashMap<String, DownloadWait>()
 
+    /** How fast downloads may start, and the pause every download shares after a limit. */
+    val pace = YouTubePace(clock)
+
     /**
      * Set by the host that ran the queue when the system stopped it for losing the network: at that
      * moment the dying network can still look connected, so the stop reason is the reliable signal.
@@ -43,10 +49,14 @@ class DownloadWaits internal constructor(
     /** Bumped when held downloads are let go early, so a running queue looks again. */
     val released = MutableStateFlow(0)
 
-    /** Holds [videoId] until its next retry, or returns null once it has been waiting too long. */
+    /**
+     * Holds [videoId] until its next retry, or returns null once it has been waiting too long. A
+     * wait whose end is already known (the pause after a YouTube limit) passes it as [untilMs].
+     */
     fun hold(
         videoId: String,
         reason: DownloadWaitReason,
+        untilMs: Long? = null,
     ): DownloadWait? {
         val now = clock()
         val previous = waits[videoId]?.takeIf { it.reason == reason }
@@ -57,7 +67,8 @@ class DownloadWaits internal constructor(
         }
         val attempt = (previous?.attempt ?: 0) + 1
         val delay = if (reason == DownloadWaitReason.STORAGE) delayMs(attempt).coerceAtMost(STORAGE_MAX_DELAY_MS) else delayMs(attempt)
-        return DownloadWait(reason, attempt, since, now + delay).also { waits[videoId] = it }
+        val retryAt = untilMs?.coerceAtLeast(now) ?: (now + delay)
+        return DownloadWait(reason, attempt, since, retryAt).also { waits[videoId] = it }
     }
 
     /** A deleted download freed space: every download waiting for storage may try again now. */
@@ -75,11 +86,10 @@ class DownloadWaits internal constructor(
         return waits.filterValues { it.retryAtMs > now }.keys
     }
 
-    /** How long until the soonest held download may run, or null when none is held. */
+    /** How long until the soonest held download may run, or the pause after a limit ends; null when neither waits. */
     fun nextRetryInMs(): Long? {
         val now = clock()
-        return waits.values
-            .map { it.retryAtMs - now }
+        return (waits.values.map { it.retryAtMs - now } + listOfNotNull(pace.pauseLeftMs()))
             .filter { it > 0 }
             .minOrNull()
     }

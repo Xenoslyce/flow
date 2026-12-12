@@ -46,6 +46,9 @@ enum class FetchFailure {
     LENGTH_UNKNOWN,
     NETWORK,
     DISK_FULL,
+
+    /** YouTube is limiting this network: the whole queue pauses instead of this download failing. */
+    YOUTUBE_LIMIT,
 }
 
 sealed interface FetchOutcome {
@@ -120,6 +123,10 @@ class DownloadTransfer
 
                         ResolveOutcome.NoCompatibleAudio -> {
                             return FetchOutcome.Failed(FetchFailure.NO_COMPATIBLE_AUDIO)
+                        }
+
+                        ResolveOutcome.YouTubeLimited -> {
+                            return FetchOutcome.Failed(FetchFailure.YOUTUBE_LIMIT)
                         }
 
                         ResolveOutcome.AudioTrackMissing -> {
