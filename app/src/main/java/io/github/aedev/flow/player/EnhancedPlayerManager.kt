@@ -21,6 +21,7 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DecoderCounters
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -38,6 +39,7 @@ import io.github.aedev.flow.data.repository.WatchRelatedPages
 import io.github.aedev.flow.data.repository.YouTubeRepository
 import io.github.aedev.flow.innertube.YouTube
 import io.github.aedev.flow.innertube.models.response.PlayerResponse
+import io.github.aedev.flow.player.analytics.AutoplayPictureTrace
 import io.github.aedev.flow.player.analytics.PlaybackAnalyticsLogger
 import io.github.aedev.flow.player.analytics.RenderedFirstFrameListener
 import io.github.aedev.flow.player.analytics.SphericalVideoListener
@@ -105,6 +107,7 @@ import io.github.aedev.flow.player.stream.model.VideoStream
 import io.github.aedev.flow.player.subtitle.SubtitleAutoPolicy
 import io.github.aedev.flow.player.subtitle.SubtitleDelay
 import io.github.aedev.flow.player.subtitle.SubtitleTracks
+import io.github.aedev.flow.player.surface.FrameCounts
 import io.github.aedev.flow.player.surface.MissingPicturePolicy
 import io.github.aedev.flow.player.surface.SurfaceManager
 import io.github.aedev.flow.player.surface.VideoSurfacePolicy
@@ -1140,7 +1143,7 @@ class EnhancedPlayerManager private constructor() {
                         val idx = player?.currentMediaItemIndex ?: 0
                         if (idx >= 1 && preload.preloaded != null) {
                             releaseAdvanceWakeLock()
-                            promotePreloadedItem()
+                            promotePreloadedItem(gapless = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
                         }
                     }
                 }
@@ -2618,7 +2621,11 @@ class EnhancedPlayerManager private constructor() {
         return PreloadTarget(nextVideo, fromQueue)
     }
 
-    private fun promotePreloadedItem() {
+    // The tests promote through this one; it counts as a skip, since only the player's own roll-over is gapless.
+    private fun promotePreloadedItem() = promotePreloadedItem(gapless = false)
+
+    /** @param gapless the player rolled into the item by itself, rather than skipping to it. */
+    private fun promotePreloadedItem(gapless: Boolean) {
         val pre = preload.consume() ?: return
         autoNextLog("promotePreloadedItem ${pre.data.enrichedVideo.id} fromQueue=${pre.fromQueue}")
         val data = pre.data
@@ -2718,7 +2725,7 @@ class EnhancedPlayerManager private constructor() {
             )
         updateQueueState()
         _autoAdvanceEvent.tryEmit(Unit)
-        watchForMissingPicture(data.enrichedVideo.id, "promoted")
+        watchForMissingPicture(data.enrichedVideo.id, if (gapless) "gapless" else "preloaded")
 
         player?.let { p ->
             val idx = p.currentMediaItemIndex
@@ -3539,9 +3546,12 @@ class EnhancedPlayerManager private constructor() {
 
     /**
      * Watches [videoId] for sound without picture after the player moved to it on its own or turned
-     * picture back on. Once it plays, its first frame has [MISSING_PICTURE_TIMEOUT_MS] to arrive,
-     * after which [MissingPicturePolicy] decides the recovery. It waits on the player's state and
-     * first-frame flows, so it never polls.
+     * picture back on. Once it plays, it checks at [MISSING_PICTURE_CHECKS_MS] whether the first frame
+     * came. When frames are already being drawn under the stage's thumbnail, the picture is up and
+     * the thumbnail comes down at once; when nothing came by the last check, [MissingPicturePolicy]
+     * decides the recovery. Either way [AutoplayPictureTrace] keeps what the decoder did in that time
+     * for Stats for nerds. It waits on the player's state and first-frame flows between a few
+     * one-off checks, so it never polls.
      */
     private fun watchForMissingPicture(
         videoId: String?,
@@ -3549,21 +3559,106 @@ class EnhancedPlayerManager private constructor() {
     ) {
         videoId ?: return
         missingPictureWatch?.cancel()
+        val path = AutoplayPictureTrace.pathOf(reason)
         missingPictureWatch =
             scope.launch {
                 withTimeoutOrNull(MISSING_PICTURE_PLAY_WAIT_MS) {
                     _playerState.first { it.currentVideoId == videoId && it.isPlaying }
                 } ?: return@launch
-                val framed = withTimeoutOrNull(MISSING_PICTURE_TIMEOUT_MS) { _firstFrameVideoId.first { it == videoId } }
-                if (framed == null) recoverMissingPicture(videoId, reason)
+                val playingAt = SystemClock.elapsedRealtime()
+                val baseline = videoFrameCounts()
+                var pictureMs: Long? = null
+                var outcome = AutoplayPictureTrace.Outcome.ON_TIME
+                var waitedMs = 0L
+                for (checkAtMs in MISSING_PICTURE_CHECKS_MS) {
+                    if (pictureMs == null) {
+                        val framed =
+                            withTimeoutOrNull(checkAtMs - waitedMs) { _firstFrameVideoId.first { it == videoId } }
+                        if (framed != null) {
+                            pictureMs = SystemClock.elapsedRealtime() - playingAt
+                        } else if (markIfPictureIsUp(videoId, baseline)) {
+                            pictureMs = SystemClock.elapsedRealtime() - playingAt
+                            outcome = AutoplayPictureTrace.Outcome.MARKED
+                        }
+                    } else {
+                        // The picture is up; the rest of the window only adds to the evidence.
+                        delay(checkAtMs - waitedMs)
+                    }
+                    waitedMs = checkAtMs
+                }
+                val evidence = pictureEvidence(videoId, baseline) ?: return@launch
+                if (pictureMs == null) outcome = recoverMissingPicture(videoId, reason)
+                AutoplayPictureTrace.record(AutoplayPictureTrace.Report(videoId, path, pictureMs, outcome, evidence))
+                if (pictureMs != null || outcome == AutoplayPictureTrace.Outcome.NOTHING) return@launch
+                withTimeoutOrNull(MISSING_PICTURE_AFTER_RECOVERY_MS) { _firstFrameVideoId.first { it == videoId } } ?: return@launch
+                val recoveredMs = SystemClock.elapsedRealtime() - playingAt
+                AutoplayPictureTrace.record(AutoplayPictureTrace.Report(videoId, path, recoveredMs, outcome, evidence))
             }
+    }
+
+    /** The video decoder's counts now, with the counters they came from, which restart with the renderer. */
+    private fun videoFrameCounts(): Pair<DecoderCounters?, FrameCounts> {
+        val counters = player?.videoDecoderCounters?.also { it.ensureUpdated() }
+        val counts =
+            counters?.let {
+                FrameCounts(
+                    fed = it.queuedInputBufferCount,
+                    drawn = it.renderedOutputBufferCount,
+                    skipped = it.skippedInputBufferCount + it.skippedOutputBufferCount,
+                    dropped = it.droppedBufferCount,
+                    toKeyframe = it.droppedToKeyframeCount,
+                    decoderStarts = it.decoderInitCount,
+                )
+            } ?: FrameCounts()
+        return counters to counts
+    }
+
+    private fun pictureEvidence(
+        videoId: String,
+        baseline: Pair<DecoderCounters?, FrameCounts>,
+    ): AutoplayPictureTrace.Evidence? {
+        val p = player ?: return null
+        val (counters, counts) = videoFrameCounts()
+        val mark = _firstFrameVideoId.value
+        return AutoplayPictureTrace.Evidence(
+            counts = counts.since(baseline.second.takeIf { counters === baseline.first }),
+            videoSelected = p.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO),
+            surfaceValid = surfaceManager?.isSurfaceValid() == true,
+            markOnAnotherVideo = mark != null && mark != videoId,
+        )
+    }
+
+    /**
+     * Takes the stage's thumbnail down when [videoId]'s frames are already reaching the screen and
+     * only its first-frame mark is missing, so the picture shows without a seek.
+     */
+    private fun markIfPictureIsUp(
+        videoId: String,
+        baseline: Pair<DecoderCounters?, FrameCounts>,
+    ): Boolean {
+        val p = player ?: return false
+        val evidence = pictureEvidence(videoId, baseline) ?: return false
+        val up =
+            MissingPicturePolicy.pictureIsUp(
+                watchedVideoId = videoId,
+                currentVideoId = currentVideoId,
+                firstFrameVideoId = _firstFrameVideoId.value,
+                playing = p.playbackState == Player.STATE_READY && p.playWhenReady,
+                videoOff = audioOnlyMode.needsVideoRestore || audioOnlyMode.tracksDisabled,
+                surfaceValid = evidence.surfaceValid,
+                drawnSincePlaying = evidence.counts.drawn,
+            )
+        if (!up) return false
+        autoNextLog("missingPicture marked video=$videoId firstFrame=${_firstFrameVideoId.value} evidence=$evidence")
+        _firstFrameVideoId.value = videoId
+        return true
     }
 
     private fun recoverMissingPicture(
         videoId: String,
         reason: String,
-    ) {
-        val p = player ?: return
+    ): AutoplayPictureTrace.Outcome {
+        val p = player ?: return AutoplayPictureTrace.Outcome.NOTHING
         val tracks = p.currentTracks
         val action =
             MissingPicturePolicy.decide(
@@ -3583,19 +3678,21 @@ class EnhancedPlayerManager private constructor() {
                 "videoTrack=${tracks.containsType(C.TRACK_TYPE_VIDEO)} videoSelected=${tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)} " +
                 "surfaceValid=${surfaceManager?.isSurfaceValid() == true} items=${p.mediaItemCount} mediaId=${p.currentMediaItem?.mediaId}",
         )
-        when (action) {
+        return when (action) {
             MissingPicturePolicy.Action.NONE -> {
-                Unit
+                AutoplayPictureTrace.Outcome.NOTHING
             }
 
             MissingPicturePolicy.Action.RESYNC -> {
                 missingPictureRecoveredId = videoId
                 resyncAfterSurfaceReattach(p)
+                AutoplayPictureTrace.Outcome.RESYNC
             }
 
             MissingPicturePolicy.Action.RELOAD -> {
                 missingPictureRecoveredId = videoId
                 reloadForMissingPicture(videoId)
+                AutoplayPictureTrace.Outcome.RELOAD
             }
         }
     }
@@ -4064,11 +4161,16 @@ typealias SubtitleOption = io.github.aedev.flow.player.state.SubtitleOption
 private const val SURFACE_FIRST_FRAME_TIMEOUT_MS = 1_200L
 
 /**
- * How long a playing video may stay without its first frame before it counts as sound without
- * picture. Once the player is ready a frame lands within a frame time or two, so this is far past
- * a slow device and well short of the viewer giving up and reopening the video.
+ * When a playing video's picture is checked, from the moment it started playing. Once the player is
+ * ready a frame lands within a frame time or two, so frames being drawn by the first check with no
+ * first-frame mark mean the picture is up under the thumbnail. The last check is how long it may go
+ * with nothing drawn before it counts as sound without picture: far past a slow device and well
+ * short of the viewer giving up and reopening the video.
  */
-private const val MISSING_PICTURE_TIMEOUT_MS = 3_000L
+private val MISSING_PICTURE_CHECKS_MS = longArrayOf(400L, 1_000L, 3_000L)
+
+/** How long a recovered video's picture is waited for, to time it for Stats for nerds. */
+private const val MISSING_PICTURE_AFTER_RECOVERY_MS = 10_000L
 
 /** How long the missing-picture watch waits for the video to start playing at all. */
 private const val MISSING_PICTURE_PLAY_WAIT_MS = 60_000L

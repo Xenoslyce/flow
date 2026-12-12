@@ -6,6 +6,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import io.github.aedev.flow.player.analytics.AutoplayPictureTrace
 import io.github.aedev.flow.player.analytics.VideoStartupTrace
 
 /** The numbers the player manager keeps to itself, which the player object does not report. */
@@ -55,6 +56,7 @@ internal object PlayerStatsReader {
             droppedFrames = counters?.droppedBufferCount ?: 0,
             renderedFrames = counters?.renderedOutputBufferCount ?: 0,
             startup = VideoStartupTrace.last?.takeIf { it.videoId == videoId },
+            autoplayPicture = AutoplayPictureTrace.last?.takeIf { it.videoId == videoId },
         )
     }
 

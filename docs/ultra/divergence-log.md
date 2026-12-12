@@ -477,3 +477,33 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   with the other PR drafts for Bandit.
 - **Re-apply or drop:** take omega again, or revert `f784e585f` on ultra to drop the line. The size
   report only runs in CI and changes nothing that gets installed.
+
+### 17. Autoplay: take the thumbnail down as soon as frames are drawing, and record each stall, merged in from omega on Dec 12
+
+- **Change:** omega `bf07ebfe0` and `9785c8585`, merged into ultra as one plain merge.
+  - Entry 15's watch now looks at 0.4, 1 and 3 seconds after an autoplayed video starts playing,
+    not only at 3. If the player is playing, the video track is on, the surface is valid and the
+    decoder has drawn at least two frames since playback started, the picture is already there
+    under the thumbnail, so the watch marks it and the thumbnail comes down within 0.4 seconds.
+    Otherwise it still resyncs or reloads at 3 seconds, as before.
+  - Each autoplayed video leaves a report (`AutoplayPictureTrace`): which path it came by
+    (gapless, preloaded or loaded), how long the picture took, what the watch did, and the
+    decoder's counts over the first 3 seconds (drawn, fed, skipped, dropped, dropped to a
+    keyframe, decoder starts). Stats for nerds shows it as a new "Autoplay picture" line, for the
+    video on screen only, and its Copy button copies it with the rest.
+- **Why:** Bandit (Dec 12) still sees the picture freeze on autoplay; entry 15's net now unfreezes
+  it after 3 seconds, and they want no freeze at all. The cause isn't proven yet. If frames are
+  drawing under a thumbnail that never got its mark, this fixes it; if not, the counts in one
+  pasted line say which of the other causes it is (no frames, or one frame and then a drop to a
+  keyframe), so the next change goes at the real cause.
+- **Merge:** clean.
+- **Gain:** a fix, not a speed change. The checks are three waits inside the watch that already
+  ran, so it adds no polling.
+- **Fork files:** `player/surface/MissingPicturePolicy.kt` (`pictureIsUp`, `FrameCounts`),
+  `player/analytics/AutoplayPictureTrace.kt`, `MissingPictureMarkTest` and
+  `PlayerStatsAutoplayLineTest`.
+- **Upstream files:** `player/EnhancedPlayerManager.kt` (the watch and its helpers),
+  `player/stats/PlayerStatsSnapshot.kt` and `PlayerStatsReader.kt` (the line), and
+  `res/values/strings.xml` (`stats_autoplay_picture`).
+- **Upstream PR:** waits until the cause is known. Not drafted.
+- **Re-apply or drop:** take omega again, or revert `bf07ebfe0` and `9785c8585` on ultra to drop it.
