@@ -136,7 +136,7 @@ interface PlaylistDao {
         videoIds: List<String>,
     ): List<PlaylistVideoCrossRef> {
         val taken = getCrossRefs(playlistId, videoIds)
-        taken.forEach { removeVideoFromPlaylist(playlistId, it.videoId) }
+        taken.forEach { removeVideoAtPosition(playlistId, it.position) }
         updatePlaylistThumbnail(playlistId, getFirstVideoThumbnail(playlistId).orEmpty())
         return taken
     }
@@ -190,7 +190,7 @@ interface PlaylistDao {
         orderedVideoIds: List<String>,
     ) {
         val current = getPlaylistVideoPositions(playlistId)
-        changedPositions(current, orderedVideoIds).forEach { updatePlaylistVideoPosition(playlistId, it.videoId, it.position) }
+        applyPlaylistMoves(playlistId, changedPositions(current, orderedVideoIds))
         if (current.firstOrNull()?.videoId != orderedVideoIds.firstOrNull()) {
             updatePlaylistThumbnail(playlistId, getFirstVideoThumbnail(playlistId).orEmpty())
         }
@@ -208,8 +208,8 @@ interface PlaylistDao {
     ) {
         val playlist = getPlaylist(playlistId) ?: return
         val plan = planPlaylistSync(getPlaylistVideoPositions(playlistId), orderedVideoIds)
-        plan.remove.forEach { removeVideoFromPlaylist(playlistId, it) }
-        plan.move.forEach { updatePlaylistVideoPosition(playlistId, it.videoId, it.position) }
+        plan.removePositions.forEach { removeVideoAtPosition(playlistId, it) }
+        applyPlaylistMoves(playlistId, plan.move)
         plan.insert.forEach {
             insertPlaylistVideoCrossRef(PlaylistVideoCrossRef(playlistId = playlistId, videoId = it.videoId, position = it.position))
         }
@@ -220,13 +220,20 @@ interface PlaylistDao {
     @Query("SELECT videoId, position FROM playlist_video_cross_ref WHERE playlistId = :playlistId ORDER BY position ASC")
     suspend fun getPlaylistVideoPositions(playlistId: String): List<PlaylistVideoPosition>
 
-    @Query("UPDATE playlist_video_cross_ref SET position = :position WHERE playlistId = :playlistId AND videoId = :videoId")
-    suspend fun updatePlaylistVideoPosition(
+    @Query("UPDATE playlist_video_cross_ref SET position = :newPosition WHERE playlistId = :playlistId AND position = :oldPosition")
+    suspend fun updatePlaylistVideoPositionAt(
         playlistId: String,
-        videoId: String,
+        oldPosition: Long,
+        newPosition: Long,
+    )
+
+    @Query("DELETE FROM playlist_video_cross_ref WHERE playlistId = :playlistId AND position = :position")
+    suspend fun removeVideoAtPosition(
+        playlistId: String,
         position: Long,
     )
 
+    /** Removes every occurrence of [videoId]; occurrence-precise removal uses [removeVideoAtPosition]. */
     @Query("DELETE FROM playlist_video_cross_ref WHERE playlistId = :playlistId AND videoId = :videoId")
     suspend fun removeVideoFromPlaylist(
         playlistId: String,

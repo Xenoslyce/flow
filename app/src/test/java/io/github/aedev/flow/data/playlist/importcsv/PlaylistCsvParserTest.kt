@@ -23,6 +23,8 @@ class PlaylistCsvParserTest {
         assertThat(result.skippedRows).isEqualTo(0)
     }
 
+    // ULTRA-037 (owner-approved semantics change): repeated rows are occurrences and stay;
+    // only the blank-title row is skipped now.
     @Test
     fun `apple export normalizes isrc and skips unusable rows`() {
         val csv =
@@ -38,9 +40,10 @@ class PlaylistCsvParserTest {
         assertThat(result.tracks)
             .containsExactly(
                 ImportedPlaylistTrack("First Track", "Example Artist", "Example Album", "USABC1234567"),
+                ImportedPlaylistTrack("First Track", "Example Artist", "Example Album", "USABC1234567"),
                 ImportedPlaylistTrack("Second Track", "Another Artist", ""),
             ).inOrder()
-        assertThat(result.skippedRows).isEqualTo(2)
+        assertThat(result.skippedRows).isEqualTo(1)
     }
 
     @Test

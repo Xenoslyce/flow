@@ -44,7 +44,7 @@ object PlaylistCsvParser {
         return try {
             val header = nextRow(csv) ?: return PlaylistCsvRead.Empty
             val columns = Columns.of(header) ?: return PlaylistCsvRead.NotAPlaylist
-            val tracks = LinkedHashMap<String, ImportedPlaylistTrack>()
+            val tracks = ArrayList<ImportedPlaylistTrack>()
             var skippedRows = 0
             while (true) {
                 when (val result = csv.nextNonBlankRecord()) {
@@ -57,12 +57,18 @@ object PlaylistCsvParser {
                     }
 
                     is CsvRecordResult.Record -> {
+                        // Every readable row is an occurrence: a repeated song is the curator's
+                        // sequencing, not a duplicate export row (ULTRA-037).
                         val track = columns.read(result.fields)
-                        if (track == null || tracks.putIfAbsent(track.importKey, track) != null) skippedRows++
+                        if (track == null) {
+                            skippedRows++
+                        } else {
+                            tracks += track
+                        }
                     }
                 }
             }
-            val rows = tracks.values.toList()
+            val rows = tracks.toList()
             if (rows.isEmpty()) PlaylistCsvRead.Empty else PlaylistCsvRead.Read(rows, skippedRows)
         } catch (_: IllegalArgumentException) {
             PlaylistCsvRead.TooLarge
