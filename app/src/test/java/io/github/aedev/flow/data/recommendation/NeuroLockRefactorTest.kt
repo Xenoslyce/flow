@@ -47,7 +47,7 @@ class NeuroLockRefactorTest {
         )
 
     @Test
-    fun `discovery generation completes while impressions are recorded`() =
+    fun `discovery generation completes while impressions are recorded`() {
         runBlocking {
             val queries =
                 withTimeout(15_000) {
@@ -60,9 +60,10 @@ class NeuroLockRefactorTest {
                 }
             assertThat(queries).isNotEmpty()
         }
+    }
 
     @Test
-    fun `rank completes while impressions mutate and loses no recordings`() =
+    fun `rank completes while impressions mutate and loses no recordings`() {
         runBlocking {
             val ranked =
                 withTimeout(15_000) {
@@ -80,4 +81,5 @@ class NeuroLockRefactorTest {
             assertThat(engine.getBrainSnapshot().feedHistory.keys)
                 .containsAtLeastElementsIn((0 until 50).map { "imp$it" })
         }
+    }
 }
