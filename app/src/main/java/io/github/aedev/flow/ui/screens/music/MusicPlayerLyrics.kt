@@ -299,8 +299,8 @@ internal class MusicPlayerLyrics(
     }
 
     /**
-     * A device song reads its own `.lrc` or embedded lyrics; when it has none, only a refresh the
-     * user asked for falls back to the provider search, as the load policy rules it.
+     * A device song reads its own `.lrc` or embedded lyrics; when it has none, the provider search
+     * a stream runs is the fallback the load policy allows, automatic and on a manual refresh alike.
      */
     private suspend fun loadDeviceLyrics(
         videoId: String,
@@ -322,20 +322,30 @@ internal class MusicPlayerLyrics(
                 null
             }
         if (found == null) {
+            val onDemand = playerPreferences.lyricsOnDemand.first()
+            // The player screen is this load's showing surface, so its on-demand rule takes the
+            // showsLines seat: an automatic search waits for the opening a stream's load waits for,
+            // and a manual refresh overrides that gate only.
+            val showsLines =
+                manualRefresh ||
+                    LyricsLoadPolicy.playerMayFetch(
+                        onDemand = onDemand,
+                        playerOpen = isPlayerOpen,
+                        miniPlayerLyrics = onDemand && playerPreferences.lyricsInMiniPlayer.first(),
+                    )
             val search =
-                manualRefresh &&
-                    SessionLyricsLoadPolicy.decide(
-                        isLocal = true,
-                        hasEmbeddedLyrics = false,
-                        hasNames = title.isNotBlank() && artist.isNotBlank(),
-                        online = NetworkState.isOnline(context),
-                        dataSaving =
-                            NetworkState.isDataSaverOn(context) ||
-                                playerPreferences.bufferProfile.first() == BufferProfile.DATASAVER,
-                        onDemand = playerPreferences.lyricsOnDemand.first(),
-                        showsLines = true,
-                        manualRefresh = true,
-                    ) == SessionLyricsLoadDecision.Search
+                SessionLyricsLoadPolicy.decide(
+                    isLocal = true,
+                    hasEmbeddedLyrics = false,
+                    hasNames = title.isNotBlank() && artist.isNotBlank(),
+                    online = NetworkState.isOnline(context),
+                    dataSaving =
+                        NetworkState.isDataSaverOn(context) ||
+                            playerPreferences.bufferProfile.first() == BufferProfile.DATASAVER,
+                    onDemand = onDemand,
+                    showsLines = showsLines,
+                    manualRefresh = manualRefresh,
+                ) == SessionLyricsLoadDecision.Search
             if (search) {
                 searchOnline(videoId, artist, title, duration, album)
             } else {
