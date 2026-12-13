@@ -470,7 +470,10 @@ class MusicPlayerViewModel
         }
 
         /** The song's credited artists, looked up once when the track kept only the first one. */
-        suspend fun resolveArtists(track: MusicTrack): List<MusicArtist> = resolveTrackArtists(track, artistLookup)
+        suspend fun resolveArtists(track: MusicTrack): List<MusicArtist> =
+            resolveTrackArtists(track, artistLookup) { videoId, artists ->
+                playlistRepository.updateTrackArtists(videoId, artists)
+            }
 
         /** A YouTube Music link names only the song, so its details are fetched before it plays. */
         suspend fun playFromLink(videoId: String) {
