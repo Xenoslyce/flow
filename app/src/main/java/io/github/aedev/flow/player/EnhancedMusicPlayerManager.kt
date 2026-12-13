@@ -1597,7 +1597,6 @@ object EnhancedMusicPlayerManager {
     fun getDuration(): Long = _playerState.value.duration
 
     fun toggleLike() {
-        _isLiked.value = !_isLiked.value
         emitToggleLikeEvent()
     }
 
