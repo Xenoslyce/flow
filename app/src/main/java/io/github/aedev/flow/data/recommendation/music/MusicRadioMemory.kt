@@ -13,12 +13,18 @@ import java.time.ZoneId
 data class RadioSongMemory(
     /** Counted plays: the monthly ledger's, or the newest-plays ring's when it holds more. */
     val plays: Int = 0,
+    /** Plays under this exact video id alone: the only count a note may quote, since a name-folded copy may be an impersonator's. */
+    val playsById: Int = plays,
     /** The newest play Flow can date, 0 when none: the ring's own time, else the end of the newest month with a play. */
     val lastPlayedAt: Long = 0L,
+    /** [lastPlayedAt] restricted to this exact video id, for the same reason as [playsById]. */
+    val lastPlayedAtById: Long = lastPlayedAt,
     /** Whether Flow remembers plays, or a like, of any artist the song credits. */
     val knownArtist: Boolean = false,
-    /** Whether the listener likes any artist the song credits. */
+    /** Whether the listener likes any artist the song credits, matched by name. */
     val likedArtist: Boolean = false,
+    /** Whether the song's primary artist is liked under its exact browse id: the only form a liked-note may claim. */
+    val likedArtistById: Boolean = likedArtist,
 )
 
 /** Reads [RadioSongMemory] off the brain and the monthly ledger. Pure: called under the engine mutex. */
@@ -51,6 +57,8 @@ internal object MusicRadioMemory {
         val ledgerPlays = ids.sumOf { history.plays[it] ?: 0 }
         val lastMonth = ids.mapNotNull { history.lastMonth[it] }.maxOrNull()
         val monthEnd = lastMonth?.let { monthEnd(it, zone) } ?: 0L
+        val ownStamps = brain.trackPlays[track.videoId].orEmpty()
+        val ownMonthEnd = history.lastMonth[track.videoId]?.let { monthEnd(it, zone) } ?: 0L
         val credits =
             buildSet {
                 addAll(SongIdentity.credits(track.artist))
@@ -58,11 +66,19 @@ internal object MusicRadioMemory {
             }
         return RadioSongMemory(
             plays = maxOf(ledgerPlays, stamps.size),
+            playsById = maxOf(history.plays[track.videoId] ?: 0, ownStamps.size),
             lastPlayedAt = maxOf(stamps.maxOrNull() ?: 0L, monthEnd),
+            lastPlayedAtById = maxOf(ownStamps.maxOrNull() ?: 0L, ownMonthEnd),
             knownArtist = credits.any { it in artists },
             likedArtist = credits.any { artists[it] == true },
+            likedArtistById = primaryArtistId(track)?.let { brain.artistAffinity[it]?.liked == true } ?: false,
         )
     }
+
+    /** The primary artist's browse id verbatim (its credit id, else the channel), or null when the track carries none. */
+    private fun primaryArtistId(track: MusicTrack): String? =
+        track.artists.firstOrNull()?.id?.trim()?.takeIf(String::isNotEmpty)
+            ?: track.channelId.trim().takeIf(String::isNotEmpty)
 
     /** Every artist Flow remembers by [SongIdentity.nameKey], true for the ones the listener likes. */
     private fun artistsKnown(
