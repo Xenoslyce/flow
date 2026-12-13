@@ -1,7 +1,6 @@
 package io.github.aedev.flow.ui.screens.music
 
 import android.content.Context
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
@@ -308,15 +307,15 @@ class MusicPlayerViewModel
         fun playLocalMusic(
             track: MusicTrack,
             queue: List<MusicTrack>,
-            localUris: Map<String, Uri>,
             asRadio: Boolean = false,
             sourceName: String? = null,
+            startPositionMs: Long? = null,
         ) {
             loadTrackJob?.cancel()
             val label = sourceName?.trim()?.takeIf { it.isNotEmpty() } ?: context.getString(R.string.local_media_title)
             loadTrackJob =
                 viewModelScope.launch {
-                    val activeQueue = if (queue.isNotEmpty()) queue else listOf(track)
+                    val activeQueue = startQueue(track, queue)
                     _uiState.update {
                         it.copy(
                             currentTrack = track,
@@ -325,14 +324,16 @@ class MusicPlayerViewModel
                             playingFrom = label,
                         )
                     }
-                    val startPositionMs = playStart.resumePosition(track)
+                    // Fork (ULTRA-019): every row of the list plays from its own copy, see MusicPlayRows.
+                    val localUris = playStart.rowUris(activeQueue + track)
+                    val startAtMs = startAt(startPositionMs) { playStart.resumePosition(track) }
                     EnhancedMusicPlayerManager.pendingRadioSeedId = track.videoId.takeIf { asRadio }
                     withContext(kotlinx.coroutines.Dispatchers.Main) {
                         EnhancedMusicPlayerManager.playTrack(
                             track = track,
                             audioUrl = localUris[track.videoId]?.toString() ?: "",
                             queue = activeQueue,
-                            startPositionMs = startPositionMs,
+                            startPositionMs = startAtMs,
                             sourceName = label,
                             localUriOverrides = localUris,
                         )
@@ -372,11 +373,10 @@ class MusicPlayerViewModel
                 // A file on this device plays here, which ends driving another device.
                 EnhancedMusicPlayerManager.pendingRadioPlaylistId = null
                 PlaybackTarget.current?.release()
-                val localUris = (queue + track).mapNotNull { t -> LocalMediaIds.audioUri(t.videoId)?.let { t.videoId to it } }.toMap()
-                // A saved queue or a station keeps its online songs around the device files, and its name.
-                val startQueue = if (keepMixedQueue || fromQueue) queue else queue.filter { isLocalMediaId(it.videoId) }
+                // Fork (ULTRA-019): the list as shown is the queue, downloads and streamed songs included.
+                // A saved queue or a station also keeps its name.
                 val label = if (fromQueue) EnhancedMusicPlayerManager.playingFrom.value else sourceName.takeIf { keepMixedQueue }
-                playLocalMusic(track, startQueue, localUris, asRadio = asRadio, sourceName = label)
+                playLocalMusic(track, queue, asRadio = asRadio, sourceName = label, startPositionMs = startPositionMs)
                 return
             }
             // A SoundCloud or Bandcamp song plays here: another device would look its id up on YouTube.
@@ -406,10 +406,11 @@ class MusicPlayerViewModel
             loadTrackJob =
                 viewModelScope.launch {
                     val finalSourceName = queueName ?: musicSourceLabel(context, displaySourceName, track)
-                    val activeQueue = if (queue.isNotEmpty()) queue else listOf(track)
-                    // A download wins over a feed episode's own address.
-                    val localUriOverrides = MusicPlayStart.directAudioUris(activeQueue) + playStart.downloadedUris(activeQueue)
-                    val startAtMs = startPositionMs?.takeIf { it > 0L } ?: playStart.resumePosition(track)
+                    val activeQueue = startQueue(track, queue)
+                    // Fork (ULTRA-019): device files keep their own address here too; a download wins over a
+                    // feed episode's own address. A given start, zero included, is honored.
+                    val localUriOverrides = playStart.rowUris(activeQueue)
+                    val startAtMs = startAt(startPositionMs) { playStart.resumePosition(track) }
 
                     // ─── PHASE 1: Instant start ───────────────────────────────────────────
                     _uiState.update {
