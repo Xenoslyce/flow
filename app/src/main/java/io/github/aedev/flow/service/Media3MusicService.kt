@@ -57,6 +57,7 @@ import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.sources.ExternalMusicIds
 import io.github.aedev.flow.data.profile.ActiveProfile
 import io.github.aedev.flow.data.profile.ProfileSwitchGate
+import io.github.aedev.flow.data.recommendation.music.ListenEndCause
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
 import io.github.aedev.flow.data.recommendation.music.station.StationEngine
 import io.github.aedev.flow.data.scrobble.ScrobbleRules
@@ -846,7 +847,15 @@ class Media3MusicService : MediaLibraryService() {
                             recoveringListenId = recoveringListenId,
                         )
                     if (!versionSwap && !recovered) {
-                        finalizeListenSession()
+                        finalizeListenSession(
+                            ListenRecovery.endCause(
+                                reason = reason,
+                                repeatOne = player.repeatMode == Player.REPEAT_MODE_ONE,
+                                interrupted = learnInterrupted,
+                                endedNaturally = false,
+                                destroyed = false,
+                            ),
+                        )
                         startListenSession(mediaItem?.mediaId)
                         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) failureStreak.reset()
                     }
@@ -884,7 +893,15 @@ class Media3MusicService : MediaLibraryService() {
                         // ENDED: the queue ran out — no transition fires for the last track.
                         // IDLE: player.stop() from a dismiss/stop path — same deal. An error also
                         // idles the player, but recovery plays the same song on as the same listen.
-                        finalizeListenSession()
+                        finalizeListenSession(
+                            ListenRecovery.endCause(
+                                reason = -1,
+                                repeatOne = false,
+                                interrupted = learnInterrupted,
+                                endedNaturally = playbackState == Player.STATE_ENDED,
+                                destroyed = false,
+                            ),
+                        )
                     }
                     if (playbackState == Player.STATE_ENDED) {
                         // Radio raced the queue end: append now and keep playing.
@@ -962,6 +979,8 @@ class Media3MusicService : MediaLibraryService() {
                     onPlaybackActivityChanged(isPlaybackActive())
                     widgetPublisher.publish(player)
                     if (isPlaying) {
+                        // The listener is driving again; an earlier system pause no longer censors the end.
+                        learnInterrupted = false
                         lifecycleScope.launch {
                             HeadphoneResume.set(this@Media3MusicService, prefs.resumeFromHeadphones.first())
                         }
@@ -973,6 +992,8 @@ class Media3MusicService : MediaLibraryService() {
                         announceNowPlaying()
                         scheduleScrobbleCheck()
                     } else {
+                        // playWhenReady still set means the system paused us (focus/call), not the listener.
+                        if (player.playWhenReady) learnInterrupted = true
                         closePlayingSegment()
                     }
                 }
@@ -1017,6 +1038,12 @@ class Media3MusicService : MediaLibraryService() {
     private var learnStartedAtMs = 0L
     private var learnAnnounced = false
     private var learnScrobbled = false
+
+    /** A system pause (focus loss/call) interrupted this session; cleared when the listener resumes. */
+    private var learnInterrupted = false
+
+    /** One id per session, so a retried finalize learns exactly once (ULTRA-039). */
+    private var learnOccurrenceId: String? = null
     private var scrobbleCheck: Job? = null
 
     /** Queues the scrobble the moment the listen counts, so a process killed later in the song cannot lose it. */
@@ -1102,6 +1129,11 @@ class Media3MusicService : MediaLibraryService() {
         learnStartedAtMs = System.currentTimeMillis()
         learnAnnounced = false
         learnScrobbled = false
+        learnInterrupted = false
+        learnOccurrenceId =
+            java.util.UUID
+                .randomUUID()
+                .toString()
         learnPlayingSinceMs =
             if (::player.isInitialized && player.isPlaying) android.os.SystemClock.elapsedRealtime() else -1L
         refreshLearnDuration()
@@ -1111,7 +1143,7 @@ class Media3MusicService : MediaLibraryService() {
         }
     }
 
-    private fun finalizeListenSession() {
+    private fun finalizeListenSession(cause: ListenEndCause) {
         closePlayingSegment()
         val mediaId = learnMediaId
         val pinnedTrack = learnTrack
@@ -1121,6 +1153,7 @@ class Media3MusicService : MediaLibraryService() {
         val fromVideoList = learnFromVideoList
         val startedAtMs = learnStartedAtMs
         val alreadyScrobbled = learnScrobbled
+        val occurrenceId = learnOccurrenceId
         learnScrobbled = false
         learnMediaId = null
         learnTrack = null
@@ -1128,6 +1161,8 @@ class Media3MusicService : MediaLibraryService() {
         learnFromVideoList = false
         learnDurationMs = 0L
         learnPlayedMs = 0L
+        learnInterrupted = false
+        learnOccurrenceId = null
         if (fromVideoList) {
             Log.d(TAG, "listen finalize skipped: $mediaId is a video from a video list (#1657)")
             val marked = musicOverrides.scrobbleTrack(pinnedTrack?.takeIf { it.videoId == mediaId }, fromVideoList = true)
@@ -1156,8 +1191,8 @@ class Media3MusicService : MediaLibraryService() {
         Log.d(TAG, "listen finalize: $mediaId playedMs=$playedMs pct=${playedMs.toDouble() / durationMs}")
         // Engine-scoped, NOT lifecycleScope: the finalize from onDestroy runs after
         // this service's scope is already cancelled, and the session must still land.
-        musicBrain.onListenSessionAsync(track, playedMs.toDouble() / durationMs, pinnedGenre, playedMs)
-        radio.onListenFinished(track, playedMs.toDouble() / durationMs)
+        musicBrain.onListenSessionAsync(track, playedMs.toDouble() / durationMs, pinnedGenre, playedMs, cause, occurrenceId)
+        radio.onListenFinished(track, playedMs.toDouble() / durationMs, cause)
         if (!alreadyScrobbled) scrobbler.onListened(track, durationMs, playedMs, startedAtMs)
         widgetContentSync.get().run {
             request(io.github.aedev.flow.widget.core.refresh.WidgetContentKey.ON_REPEAT)
@@ -1759,7 +1794,7 @@ class Media3MusicService : MediaLibraryService() {
         lockScreenPlayer.release()
         sessionLyrics?.release()
         // Flush the in-flight listen session before the player goes away.
-        finalizeListenSession()
+        finalizeListenSession(ListenEndCause.CENSORED)
 
         // Clear audio session ID so external processors know we're gone
         audioSessionAnnouncer?.detach()

@@ -58,6 +58,7 @@ class MusicBrainEngine
             private const val TAG = "MusicBrainEngine"
             private const val SAVE_DEBOUNCE_MS = 5000L
             private const val SERVED_SURFACES_MAX = 1000
+            private const val OCCURRENCE_RING_MAX = 128
         }
 
         private val storage = MusicBrainStorage(appContext)
@@ -98,6 +99,20 @@ class MusicBrainEngine
          * attribution is worse than none.
          */
         private val servedSurfaces = HashMap<String, String>()
+
+        /** Recent listen occurrence ids, so a retried finalize learns once (ULTRA-039, L04). */
+        private val recentOccurrences = HashSet<String>()
+        private val recentOccurrenceOrder = ArrayDeque<String>()
+
+        /** Must run with the mutex held. False when [id] was already learned this run. */
+        private fun rememberOccurrenceLocked(id: String): Boolean {
+            if (!recentOccurrences.add(id)) return false
+            recentOccurrenceOrder.addLast(id)
+            while (recentOccurrenceOrder.size > OCCURRENCE_RING_MAX) {
+                recentOccurrences.remove(recentOccurrenceOrder.removeFirst())
+            }
+            return true
+        }
 
         /** Best-effort lane attribution; on overflow it resets rather than growing a jar. */
         private fun rememberServed(
@@ -140,6 +155,8 @@ class MusicBrainEngine
             playedFraction: Double,
             genre: String? = null,
             playedMs: Long = 0L,
+            cause: ListenEndCause = ListenEndCause.SKIP,
+            occurrenceId: String? = null,
         ) {
             if (played.videoId.isBlank()) return
             val pct = playedFraction.coerceIn(0.0, 1.0)
@@ -162,21 +179,36 @@ class MusicBrainEngine
             val crossed = MusicBrainLearn.newlyCrossed(0.0, pct)
             val now = System.currentTimeMillis()
             mutex.withLock {
+                // A retried finalize of the same session must not learn (or log minutes) twice.
+                if (occurrenceId != null && !rememberOccurrenceLocked(occurrenceId)) {
+                    Log.i(TAG, "duplicate listen occurrence suppressed: $occurrenceId")
+                    return@withLock
+                }
                 val wasNewArtist = learns && signal.artistKey !in brain.seenArtists
                 var counted = false
                 if (!learns) {
                     counted = crossed.any { it >= MusicBrainParams.COUNT_MILESTONE }
                 } else if (crossed.isNotEmpty()) {
                     val previous = lastCounted?.takeIf { now - it.atMs < MusicBrainParams.SESSION_GAP_MS }
-                    val coArtist = previous?.artistKey?.takeIf { it != signal.artistKey }
-                    val coTrack = previous?.trackId?.takeIf { it != signal.trackId }
-                    counted = MusicBrainLearn.applyMusicSignal(brain, signal, crossed, now, coArtist, coTrack)
-                    if (counted) lastCounted = CountedSession(signal.artistKey, signal.trackId, now)
-                    Log.i(TAG, "listen ${track.videoId} pct=${"%.2f".format(pct)} counted=$counted artist=${signal.artistKey}")
+                    if (isRepeatOneRecount(cause, previous?.trackId, signal.trackId, previous != null)) {
+                        // A repeat-one loop left running is not a fresh deliberate return: minutes
+                        // still log below, but no new stamp or affinity is earned (ULTRA-039, P15).
+                        Log.i(TAG, "repeat-one recount suppressed: ${track.videoId}")
+                    } else {
+                        val coArtist = previous?.artistKey?.takeIf { it != signal.artistKey }
+                        val coTrack = previous?.trackId?.takeIf { it != signal.trackId }
+                        counted = MusicBrainLearn.applyMusicSignal(brain, signal, crossed, now, coArtist, coTrack)
+                        if (counted) lastCounted = CountedSession(signal.artistKey, signal.trackId, now)
+                        Log.i(
+                            TAG,
+                            "listen ${track.videoId} pct=${"%.2f".format(pct)} counted=$counted artist=${signal.artistKey} cause=$cause",
+                        )
+                    }
                 } else {
                     // A deliberate listen that ended before the first milestone. Under
-                    // five seconds it is a mis-tap and teaches nothing.
-                    if (playedMs >= MusicStatsParams.MIN_SKIP_LISTEN_MS) {
+                    // five seconds it is a mis-tap and teaches nothing; a censored or replaced
+                    // end teaches no skip verdict at all (ULTRA-039, L02).
+                    if (playedMs >= MusicStatsParams.MIN_SKIP_LISTEN_MS && !suppressesSkipVerdict(cause)) {
                         val outcome =
                             MusicBrainSkips.apply(
                                 brain,
@@ -225,10 +257,12 @@ class MusicBrainEngine
             playedFraction: Double,
             genre: String? = null,
             playedMs: Long = 0L,
+            cause: ListenEndCause = ListenEndCause.SKIP,
+            occurrenceId: String? = null,
         ) {
             saveScope.launch {
                 try {
-                    onListenSession(track, playedFraction, genre, playedMs)
+                    onListenSession(track, playedFraction, genre, playedMs, cause, occurrenceId)
                 } catch (e: Exception) {
                     Log.w(TAG, "Listen session failed: ${e.message}")
                 }

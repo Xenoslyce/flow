@@ -3,6 +3,7 @@ package io.github.aedev.flow.player.radio
 import android.util.Log
 import androidx.media3.common.Player
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.recommendation.music.ListenEndCause
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
 import io.github.aedev.flow.data.recommendation.music.MusicBrainRanker
 import io.github.aedev.flow.data.recommendation.music.station.StationEngine
@@ -151,7 +152,10 @@ internal class MusicRadioSession(
     fun onListenFinished(
         track: MusicTrack,
         playedFraction: Double,
+        cause: ListenEndCause = ListenEndCause.SKIP,
     ) {
+        // Station-local skip learning honors the same censorship as the music brain (ULTRA-039).
+        if (cause == ListenEndCause.CENSORED || cause == ListenEndCause.REPLACED || cause == ListenEndCause.REPEAT_ONE) return
         if (stationMode) stations.recordListenAsync(track, playedFraction)
     }
 
