@@ -159,8 +159,14 @@ class LyricsHelper
         ): Pair<List<LyricsEntry>, String>? {
             val targetContext = ctx ?: context
             unverifiedCleared.await()
+            val enabledStates = playerPreferences.allLyricsProviderEnabledStates().first()
 
             cache[videoId]?.let { cached ->
+                if (providerBlocked(targetContext, videoId, enabledStates)) {
+                    Log.d(TAG, "In-memory lyrics for $videoId came from a disabled provider; discarding")
+                    cache.remove(videoId)
+                    return@let
+                }
                 val normalized = normalizeEntries(cached)
                 if (normalized.none { !it.words.isNullOrEmpty() } || hasWordSync(normalized)) {
                     Log.d(TAG, "Returning in-memory cached lyrics for $videoId")
@@ -185,6 +191,11 @@ class LyricsHelper
                 LyricsCacheManager.isManual(targetContext, videoId) -> {
                     cache[videoId] = saved
                     return saved to DISK_CACHE_NAME
+                }
+
+                providerBlocked(targetContext, videoId, enabledStates) -> {
+                    Log.d(TAG, "Disk lyrics for $videoId came from a disabled provider; discarding")
+                    LyricsCacheManager.evictLyrics(targetContext, videoId)
                 }
 
                 !hasReasonableTimestamps(saved, duration) -> {
@@ -219,7 +230,6 @@ class LyricsHelper
             Log.d(TAG, "Querying providers: cleanedTitle=\"$cleanedTitle\", artist=\"$artist\"")
 
             val orderString = playerPreferences.lyricsProviderOrder.first()
-            val enabledStates = playerPreferences.allLyricsProviderEnabledStates().first()
             val now = System.currentTimeMillis()
             val registered = registry.getOrderedProviders(orderString)
             val providers =
@@ -254,12 +264,44 @@ class LyricsHelper
             }
         }
 
+        // True when the cached copy's provider has been switched off (ULTRA-048); hand-picked
+        // copies and pre-provenance copies are never blocked by this gate.
+        private suspend fun providerBlocked(
+            targetContext: Context,
+            videoId: String,
+            enabledStates: Map<String, Boolean>,
+        ): Boolean {
+            if (LyricsCacheManager.isManual(targetContext, videoId)) return false
+            val provenance = LyricsCacheManager.lyricsProvenance(targetContext, videoId) ?: return false
+            return enabledStates[provenance.provider] == false
+        }
+
+        /** Deletes every cached copy [providerName] supplied, from disk and memory (ULTRA-048). */
+        internal suspend fun purgeProviderLyrics(providerName: String): Int {
+            val purged = LyricsCacheManager.purgeByProvider(context, providerName)
+            purged.forEach { cache.remove(it) }
+            if (purged.isNotEmpty()) Log.d(TAG, "Purged ${purged.size} cached lyrics from disabled provider $providerName")
+            return purged.size
+        }
+
+        /** Deletes one song's cached lyrics everywhere; the sync offset survives, as on Refresh. */
+        internal suspend fun deleteLyrics(videoId: String) {
+            LyricsCacheManager.deleteLyrics(context, videoId)
+            cache.remove(videoId)
+        }
+
         private suspend fun keepAnswer(
             targetContext: Context,
             videoId: String,
             answer: LyricsAnswer,
         ): Boolean {
-            if (!LyricsCacheManager.saveLyrics(targetContext, videoId, answer.entries)) return false
+            val provenance =
+                LyricsProvenance(
+                    provider = answer.source,
+                    kind = answer.kind.name,
+                    fetchedAtMs = System.currentTimeMillis(),
+                )
+            if (!LyricsCacheManager.saveLyrics(targetContext, videoId, answer.entries, provenance)) return false
             cache[videoId] = answer.entries
             runAnswers.update { it + (videoId to answer) }
             Log.d(TAG, "Showing ${answer.kind} lyrics from ${answer.source} for $videoId")
