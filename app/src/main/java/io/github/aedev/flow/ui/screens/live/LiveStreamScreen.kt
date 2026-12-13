@@ -77,7 +77,7 @@ fun LiveStreamScreen(
             is LiveLoad.Ready -> {
                 val player = viewModel.player ?: return@Box
                 val video: @Composable (Modifier) -> Unit = { modifier ->
-                    LiveStreamVideo(player, qualities, quality, viewModel::selectQuality, onBack, modifier)
+                    LiveStreamVideo(player, qualities, quality, viewModel::selectQuality, viewModel::pauseByUser, viewModel::playByUser, onBack, modifier)
                 }
                 if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
                     Row(Modifier.fillMaxSize()) {
