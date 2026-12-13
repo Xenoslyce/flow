@@ -43,6 +43,7 @@ import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.ui.components.layout.navigation.FlowTab
 import io.github.aedev.flow.ui.components.library.LibraryKindHeader
 import io.github.aedev.flow.ui.components.library.LibrarySelection
+import io.github.aedev.flow.ui.components.music.sheet.LocalMusicMenus
 import io.github.aedev.flow.ui.components.shared.FlowErrorState
 import io.github.aedev.flow.ui.components.shared.FlowLoadingIndicator
 import io.github.aedev.flow.ui.components.shared.FlowSelectionAction
@@ -83,6 +84,7 @@ fun LocalMediaScreen(
     val focusManager = LocalFocusManager.current
     val quickActions = sharedQuickActionsViewModel()
     val musicPlayer = sharedMusicPlayerViewModel()
+    val musicMenus = LocalMusicMenus.current
     val isVideos = state.selection.kind == MediaKind.Videos
     LaunchedEffect(initialKind) {
         if (initialKind == MediaKind.Music && state.selection.kind != MediaKind.Music) viewModel.showMusic()
@@ -185,6 +187,7 @@ fun LocalMediaScreen(
             onOpenGenre = viewModel::openGenre,
             onManageHidden = onOpenSettings,
             onOpenTagRepair = onOpenTagRepair,
+            onLongClickDownload = musicMenus::openSong,
         )
 
     Scaffold(
