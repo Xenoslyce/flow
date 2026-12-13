@@ -50,6 +50,7 @@ import io.github.aedev.flow.ui.components.musicplayer.queue.SavedQueueChoice
 import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -754,6 +755,12 @@ class MusicPlayerViewModel
         }
 
         fun toggleLike() = trackActions.toggleLike()
+
+        fun toggleLike(track: MusicTrack) = trackActions.toggleLike(track)
+
+        /** This song's own like state, for menus opened on a song that is not the one playing. */
+        fun trackLikedState(videoId: String): Flow<Boolean> =
+            likedVideosRepository.getLikeState(videoId).map { it == "LIKED" }.distinctUntilChanged()
 
         fun notInterested(track: MusicTrack) {
             trackActions.notInterested(track)

@@ -42,40 +42,53 @@ internal class MusicPlayerTrackActions(
     private val onToggleLikeFailed: (() -> Unit)? = null,
 ) {
     fun toggleLike() {
-        val currentTrack = uiState.value.currentTrack ?: return
-        val local = LocalMediaIds.isLocal(currentTrack.videoId)
+        uiState.value.currentTrack?.let(::toggleLike)
+    }
+
+    /**
+     * Likes or unlikes [trackToToggle], which need not be the playing song: a song's menu opens for
+     * any song in a list, and its Like row reads that song's own state. The optimistic flip and its
+     * rollback touch [MusicPlayerUiState.isLiked] only when the toggled song is the current one.
+     */
+    fun toggleLike(trackToToggle: MusicTrack) {
+        val isCurrent = uiState.value.currentTrack?.videoId == trackToToggle.videoId
+        val local = LocalMediaIds.isLocal(trackToToggle.videoId)
 
         // Optimistic only: the repository decides inside its edit and its flow corrects this if it landed the other way.
         val wasLiked = uiState.value.isLiked
-        uiState.update { it.copy(isLiked = !wasLiked) }
+        if (isCurrent) {
+            uiState.update { it.copy(isLiked = !wasLiked) }
+        }
         scope.launch(PerformanceDispatcher.diskIO) {
             val nowLiked =
                 try {
-                    likedVideosRepository.toggleLike(currentTrack.videoId) {
+                    likedVideosRepository.toggleLike(trackToToggle.videoId) {
                         LikedVideoInfo(
-                            videoId = currentTrack.videoId,
-                            title = currentTrack.title.takeUnless { it == currentTrack.videoId }.orEmpty(),
-                            thumbnail = currentTrack.thumbnailUrl,
-                            channelName = currentTrack.artist,
+                            videoId = trackToToggle.videoId,
+                            title = trackToToggle.title.takeUnless { it == trackToToggle.videoId }.orEmpty(),
+                            thumbnail = trackToToggle.thumbnailUrl,
+                            channelName = trackToToggle.artist,
                             isMusic = true,
-                            channelId = currentTrack.channelId.takeIf(String::isNotBlank),
-                            durationSeconds = currentTrack.duration,
+                            channelId = trackToToggle.channelId.takeIf(String::isNotBlank),
+                            durationSeconds = trackToToggle.duration,
                         )
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     android.util.Log.e("MusicLikeToggle", "Like toggle failed", e)
-                    uiState.update { it.copy(isLiked = wasLiked) }
+                    if (isCurrent) {
+                        uiState.update { it.copy(isLiked = wasLiked) }
+                    }
                     announceToggleLikeFailed()
                     return@launch
                 }
             // The like store is the truth from here; a favorites failure is logged, never rolled back over it.
             try {
                 if (nowLiked) {
-                    playlistRepository.addToFavorites(currentTrack)
+                    playlistRepository.addToFavorites(trackToToggle)
                 } else {
-                    playlistRepository.removeFromFavorites(currentTrack.videoId)
+                    playlistRepository.removeFromFavorites(trackToToggle.videoId)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -83,18 +96,18 @@ internal class MusicPlayerTrackActions(
                 android.util.Log.e("MusicLikeToggle", "Favorites sync after like toggle failed", e)
             }
             if (!local) {
-                runLikeSideEffect { scrobbler.onLikeChanged(currentTrack, nowLiked) }
+                runLikeSideEffect { scrobbler.onLikeChanged(trackToToggle, nowLiked) }
             }
-            runLikeSideEffect { stationEngine?.recordLike(currentTrack, nowLiked) }
-            if (nowLiked && MusicIds.isOffYouTube(currentTrack.videoId)) {
-                runLikeSideEffect { offYouTubeLikes?.learn(currentTrack) }
+            runLikeSideEffect { stationEngine?.recordLike(trackToToggle, nowLiked) }
+            if (nowLiked && MusicIds.isOffYouTube(trackToToggle.videoId)) {
+                runLikeSideEffect { offYouTubeLikes?.learn(trackToToggle) }
             }
-            if (nowLiked && !MusicIds.isOffYouTube(currentTrack.videoId)) {
-                runLikeSideEffect { musicBrain.onExplicitLike(currentTrack) }
+            if (nowLiked && !MusicIds.isOffYouTube(trackToToggle.videoId)) {
+                runLikeSideEffect { musicBrain.onExplicitLike(trackToToggle) }
                 // A paused, failed or cancelled download was the listener's own call, so a like never restarts it.
                 runLikeSideEffect {
-                    if (playerPreferences.autoDownloadLikedMusic.first() && !downloadManager.hasDownload(currentTrack.videoId)) {
-                        downloadManager.downloadTrack(currentTrack)
+                    if (playerPreferences.autoDownloadLikedMusic.first() && !downloadManager.hasDownload(trackToToggle.videoId)) {
+                        downloadManager.downloadTrack(trackToToggle)
                     }
                 }
             }
