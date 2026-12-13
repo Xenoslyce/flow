@@ -98,9 +98,9 @@ class RadioCopiesTest {
         val played = mixed.picks.single()
         assertThat(played.track).isEqualTo(file)
         assertThat(played.why.playedFrom).isEqualTo(RadioLane.FILES)
-        // YouTube Music had the louder dial and picked the song; no upload played, so none is kept.
+        // YouTube Music had the louder dial and picked the song; its download is kept as displaced.
         assertThat(played.why.lane).isEqualTo(RadioLane.YOUTUBE_MUSIC)
-        assertThat(played.why.original).isNull()
+        assertThat(played.why.original).isEqualTo(download)
     }
 
     @Test
