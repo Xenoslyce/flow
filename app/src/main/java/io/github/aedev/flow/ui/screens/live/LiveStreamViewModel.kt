@@ -194,7 +194,8 @@ class LiveStreamViewModel
                     if (revision != loadRevision) return@launch
                     play(stream)
                     _load.value = LiveLoad.Ready(stream)
-                    emotes.value = sources.emotes(stream)
+                    val fetchedEmotes = sources.emotes(stream)
+                    if (revision == loadRevision) emotes.value = fetchedEmotes
                 }
         }
 
