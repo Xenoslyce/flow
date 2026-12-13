@@ -89,6 +89,29 @@ class StationStore
         }
     }
 
+/**
+ * [candidates]' stored feedback re-keyed to each candidate's current song key. A candidate's legacy
+ * key reads its row too, so feedback written before the key kept recording qualifiers still counts;
+ * where both rows exist their skips add and either like lifts the song.
+ */
+internal fun stationFeedback(
+    candidates: List<StationCandidate>,
+    rows: Map<String, MusicStationFeedbackEntity>,
+): Pair<Map<String, Int>, Set<String>> {
+    val skips = HashMap<String, Int>()
+    val likes = HashSet<String>()
+    for (candidate in candidates) {
+        var total = 0
+        for (key in candidate.track.stationSongKeys()) {
+            val row = rows[key] ?: continue
+            total += row.skips
+            if (row.likes > 0) likes += candidate.key
+        }
+        if (total > 0) skips[candidate.key] = total
+    }
+    return skips to likes
+}
+
 internal val StationJson = Json { ignoreUnknownKeys = true }
 
 private val SeedList = ListSerializer(StationSeed.serializer())
