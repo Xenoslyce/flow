@@ -566,6 +566,7 @@ class FlowNeuroEngine internal constructor(
         val keyLanguage = brain.keyLanguage ?: profile
         tokenizer.languageProfile = profile
         tokenizer.keyLanguage = keyLanguage
+        GraphSeedSelector.useTokenizer(tokenizer)
         return if (brain.languageProfile == profile && brain.keyLanguage == keyLanguage) {
             brain
         } else {
@@ -3125,6 +3126,12 @@ class FlowNeuroEngine internal constructor(
                     idfSnapshotCache = null
                     countedDocuments.clear()
                     watchHistory.clear()
+                    // An imported brain must not inherit the old session: feature vectors,
+                    // impressions and discovery depth were extracted under the previous
+                    // brain's words and language (mirrors resetBrain, ULTRA-063).
+                    featureCache.clear()
+                    pendingRelated.clear()
+                    resetSessionInternal()
                     finalBrain.watchHistoryMap.forEach { (id, pct) ->
                         watchHistory[id] = WatchEntry(pct, System.currentTimeMillis())
                     }

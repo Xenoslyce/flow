@@ -10,7 +10,18 @@ internal object GraphSeedSelector {
     /** Minutes of watching at which a watch counts about two thirds as much as it ever can. */
     private const val WATCH_MINUTES_SCALE = 8.0
 
-    private val tokenizer by lazy { NeuroTokenizer() }
+    // The engine shares its tokenizer (language profile + key language) for seed clustering;
+    // a private default-English tokenizer here silently mis-clusters non-English brains by
+    // stemming seed titles with the wrong stop lists (ULTRA-063).
+    @Volatile
+    private var sharedTokenizer: NeuroTokenizer? = null
+    private val fallbackTokenizer by lazy { NeuroTokenizer() }
+    private val tokenizer: NeuroTokenizer
+        get() = sharedTokenizer ?: fallbackTokenizer
+
+    fun useTokenizer(tokenizer: NeuroTokenizer) {
+        sharedTokenizer = tokenizer
+    }
 
     // Every seed of one selection reads the same topic map; index it once, not once per title word.
     @Volatile
