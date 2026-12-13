@@ -226,7 +226,16 @@ class LocalMediaViewModel
         fun openGenre(key: String?) = selection.update { it.copy(openGenreKey = key) }
 
         fun selectMusicSource(source: LocalMusicSource) =
-            selection.update { it.copy(musicSource = source, view = LocalView.ALL, openFolderId = null) }
+            selection.update {
+                it.copy(
+                    musicSource = source,
+                    view = LocalView.ALL,
+                    openFolderId = null,
+                    openArtistKey = null,
+                    openAlbumKey = null,
+                    openGenreKey = null,
+                )
+            }
 
         fun openFolder(folderId: String?) = selection.update { it.copy(openFolderId = folderId) }
 
