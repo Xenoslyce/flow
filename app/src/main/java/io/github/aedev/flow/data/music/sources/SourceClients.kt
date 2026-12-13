@@ -359,12 +359,14 @@ class BandcampClient
             }
         }
 
-        /** [song] with the length, cover and album its details give; as it was when they cannot be read. */
+        /** [song] with the credit, length, cover and album its details give; as it was when they cannot be read. */
         private fun withDetails(song: SourceSong): SourceSong {
             val (bandId, trackId) = ExternalMusicIds.bandcampIds(song.id) ?: return song
             val key = ExternalMusicIds.bandcamp(bandId, trackId)
             val read = details[key] ?: readDetails(bandId, trackId) { body -> BandcampJson.detailsSong(body) } ?: return song
             return song.copy(
+                // The details name the track's credited artist; search names only the account that posted it.
+                artist = read.artist.takeIf { it.isNotBlank() } ?: song.artist,
                 durationSeconds = read.durationSeconds.takeIf { it > 0 } ?: song.durationSeconds,
                 artworkUrl = song.artworkUrl.ifEmpty { read.artworkUrl },
                 album = song.album.ifEmpty { read.album },
