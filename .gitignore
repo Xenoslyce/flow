@@ -52,3 +52,8 @@ Flow-desktop/
 
 # macOS Finder metadata
 .DS_Store
+
+# Committed build outputs from the FlowPlus/FlowNext era: CI scoops dist/ into its APK
+# artifact (fork-sync "Name the APK" step), so stale APKs there ride along in every build.
+/dist/
+/artifacts/
