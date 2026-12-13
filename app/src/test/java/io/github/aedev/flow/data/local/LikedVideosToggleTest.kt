@@ -124,7 +124,7 @@ class LikedVideosToggleTest {
                         }.awaitAll()
                 }
 
-            assertThat(results).containsExactly(true, false).inAnyOrder()
+            assertThat(results.sorted()).containsExactly(false, true)
             assertThat(builds.get()).isEqualTo(1)
             assertThat(repository.getLikeState("vid1").first()).isNull()
             assertThat(store.data.first()[stringPreferencesKey("liked_videos_order")].orEmpty()).isEmpty()
