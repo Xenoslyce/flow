@@ -237,7 +237,9 @@ class StationEngine
         ) {
             if (playedFraction >= StationParams.SKIP_THRESHOLD) return
             scope.launch {
-                if (isStationSong(track)) store.record(track.stationSongKey(), track.videoId, skip = 1)
+                mutex.withLock {
+                    if (isStationSong(track)) store.record(track.stationSongKey(), track.videoId, skip = 1)
+                }
             }
         }
 
@@ -246,7 +248,9 @@ class StationEngine
             track: MusicTrack,
             liked: Boolean,
         ) {
-            if (isStationSong(track)) store.record(track.stationSongKey(), track.videoId, like = if (liked) 1 else -1)
+            mutex.withLock {
+                if (isStationSong(track)) store.record(track.stationSongKey(), track.videoId, like = if (liked) 1 else -1)
+            }
         }
 
         private suspend fun isStationSong(track: MusicTrack): Boolean {
