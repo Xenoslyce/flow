@@ -21,6 +21,8 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -41,6 +43,7 @@ import io.github.aedev.flow.ui.components.music.common.shownArtist
 import io.github.aedev.flow.ui.components.music.common.shownTitle
 import io.github.aedev.flow.ui.components.shared.ArtworkThumbnail
 import io.github.aedev.flow.ui.components.shared.ChannelAvatarStack
+import io.github.aedev.flow.ui.components.shared.FlowAlertDialog
 import io.github.aedev.flow.ui.components.shared.FlowNavRow
 import io.github.aedev.flow.ui.components.shared.quickactions.MediaDetailsPage
 import io.github.aedev.flow.ui.components.shared.quickactions.MediaDetailsSubject
@@ -247,6 +250,19 @@ fun MusicQuickActionsSheet(
     }
 }
 
+/** What a song menu's download slot offers: nothing, a download, or removing the download. */
+internal enum class DownloadSlotAction { Hidden, Download, RemoveDownload }
+
+internal fun downloadSlotAction(
+    canDownload: Boolean,
+    isDownloaded: Boolean,
+): DownloadSlotAction =
+    when {
+        !canDownload -> DownloadSlotAction.Hidden
+        isDownloaded -> DownloadSlotAction.RemoveDownload
+        else -> DownloadSlotAction.Download
+    }
+
 @Composable
 private fun SongPrimaryActions(
     track: MusicTrack,
@@ -259,6 +275,9 @@ private fun SongPrimaryActions(
         viewModel.uiState.map { it.downloadedTrackIds }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(emptySet())
     val isDownloaded = track.videoId in downloadedIds
+    val slotAction = downloadSlotAction(canDownload, isDownloaded)
+    val confirmDelete by viewModel.downloadsConfirmDelete.collectAsStateWithLifecycle()
+    var confirmRemove by remember { mutableStateOf(false) }
     val shareSong = rememberSongShareAction()
     QuickActionsPrimaryGroup(
         listOfNotNull(
@@ -271,15 +290,33 @@ private fun SongPrimaryActions(
             QuickPrimaryAction(
                 icon = Icons.Outlined.Download,
                 checkedIcon = Icons.Filled.DownloadDone,
-                label = stringResource(if (isDownloaded) R.string.downloaded else R.string.download),
+                label =
+                    stringResource(
+                        if (slotAction == DownloadSlotAction.RemoveDownload) R.string.remove_download else R.string.download,
+                    ),
                 checked = isDownloaded,
                 onClick = {
-                    if (!isDownloaded) {
-                        viewModel.downloadTrack(track)
-                        onDismiss()
+                    when (slotAction) {
+                        DownloadSlotAction.Download -> {
+                            viewModel.downloadTrack(track)
+                            onDismiss()
+                        }
+
+                        DownloadSlotAction.RemoveDownload -> {
+                            if (confirmDelete) {
+                                confirmRemove = true
+                            } else {
+                                viewModel.removeDownload(track)
+                                onDismiss()
+                            }
+                        }
+
+                        DownloadSlotAction.Hidden -> {
+                            Unit
+                        }
                     }
                 },
-            ).takeIf { canDownload },
+            ).takeIf { slotAction != DownloadSlotAction.Hidden },
             QuickPrimaryAction(
                 icon = Icons.Outlined.Share,
                 label = stringResource(R.string.share),
@@ -290,6 +327,23 @@ private fun SongPrimaryActions(
             ),
         ),
     )
+    if (confirmRemove) {
+        FlowAlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            title = { Text(stringResource(R.string.delete_download_dialog_title)) },
+            text = { Text(stringResource(R.string.delete_download_dialog_text, track.title)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmRemove = false
+                        viewModel.removeDownload(track)
+                        onDismiss()
+                    },
+                ) { Text(text = stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
 }
 
 /** The rows only the player's own menu shows. */

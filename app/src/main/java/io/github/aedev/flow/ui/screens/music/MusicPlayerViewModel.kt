@@ -113,6 +113,10 @@ class MusicPlayerViewModel
             combine(playerPreferences.queueSwipeLeftAction, playerPreferences.queueSwipeRightAction, ::QueueSwipes)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), QueueSwipes())
 
+        /** Whether removing a download asks first, as the Downloads menus do; a swipe never does. */
+        val downloadsConfirmDelete: StateFlow<Boolean> =
+            playerPreferences.downloadsConfirmDelete.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
         private var isInitialized = false
         private var loadTrackJob: kotlinx.coroutines.Job? = null
         private val seekGuard = MusicSeekGuard()
@@ -776,6 +780,8 @@ class MusicPlayerViewModel
         fun addToQueue(tracks: List<MusicTrack>) = trackActions.addToQueue(tracks)
 
         fun downloadTrack(track: MusicTrack? = null) = trackActions.downloadTrack(track)
+
+        fun removeDownload(track: MusicTrack? = null) = trackActions.removeDownloadTrack(track)
 
         fun downloadTracks(tracks: List<MusicTrack>) = trackActions.downloadTracks(tracks)
 
