@@ -106,12 +106,29 @@ internal class ListenFingerprintStore(
         runCatching { journalFile(JOURNAL_NAME).delete() }
     }
 
+    /** Brain bytes from before the first ledgered import; the base batch removal rebuilds from. */
+    suspend fun baseSnapshot(): ByteArray? {
+        val file = journalFile(BASE_SNAPSHOT_NAME)
+        return if (file.isFile) runCatching { file.readBytes() }.getOrNull() else null
+    }
+
+    suspend fun saveBaseSnapshot(bytes: ByteArray) {
+        val target = journalFile(BASE_SNAPSHOT_NAME)
+        val tmp = journalFile("$BASE_SNAPSHOT_NAME.tmp")
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(target)) {
+            target.writeBytes(tmp.readBytes())
+            tmp.delete()
+        }
+    }
+
     private fun journalFile(name: String) =
         java.io.File(ProfileFiles.dataStore(appContext, StoreScope.PROFILE_PRIVATE, FILE_NAME).parentFile, name)
 
     private companion object {
         const val FILE_NAME = "flow_listen_imports_v1.bin"
         const val JOURNAL_NAME = "flow_listen_imports_journal.bin"
+        const val BASE_SNAPSHOT_NAME = "flow_import_ledger_base.brain"
         const val MAGIC = 0x464c4849
         const val VERSION = 1
     }

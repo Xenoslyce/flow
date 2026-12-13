@@ -9,6 +9,7 @@ import io.github.aedev.flow.data.local.dao.CacheDao
 import io.github.aedev.flow.data.local.dao.DownloadCollectionDao
 import io.github.aedev.flow.data.local.dao.DownloadDao
 import io.github.aedev.flow.data.local.dao.HomeFeedCacheDao
+import io.github.aedev.flow.data.local.dao.ImportedListenDao
 import io.github.aedev.flow.data.local.dao.MusicGraphDao
 import io.github.aedev.flow.data.local.dao.MusicStationDao
 import io.github.aedev.flow.data.local.dao.NoteDao
@@ -25,6 +26,7 @@ import io.github.aedev.flow.data.local.entity.DownloadCollectionItemEntity
 import io.github.aedev.flow.data.local.entity.DownloadEntity
 import io.github.aedev.flow.data.local.entity.DownloadItemEntity
 import io.github.aedev.flow.data.local.entity.HomeFeedCacheEntity
+import io.github.aedev.flow.data.local.entity.ImportedListenEntity
 import io.github.aedev.flow.data.local.entity.MusicGraphAlbumEntity
 import io.github.aedev.flow.data.local.entity.MusicGraphArtistEntity
 import io.github.aedev.flow.data.local.entity.MusicGraphEdgeEntity
@@ -76,6 +78,7 @@ import io.github.aedev.flow.data.profile.ProfileFiles
         DownloadCollectionItemEntity::class,
         MusicStationEntity::class,
         MusicStationFeedbackEntity::class,
+        ImportedListenEntity::class,
     ],
     autoMigrations = [
         AutoMigration(from = 24, to = 25, spec = Migration24To25::class),
@@ -89,8 +92,9 @@ import io.github.aedev.flow.data.profile.ProfileFiles
         AutoMigration(from = 32, to = 33),
         AutoMigration(from = 33, to = 34),
         AutoMigration(from = 34, to = 35),
+        AutoMigration(from = 36, to = 37),
     ],
-    version = 36,
+    version = 37,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -123,6 +127,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun musicGraphDao(): MusicGraphDao
 
     abstract fun musicStationDao(): MusicStationDao
+
+    abstract fun importedListenDao(): ImportedListenDao
 
     companion object {
         const val DEFAULT_NAME = "flow_database"

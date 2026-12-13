@@ -114,4 +114,9 @@ object DatabaseModule {
     fun provideMusicStationDao(
         @ProfileDb database: AppDatabase,
     ): io.github.aedev.flow.data.local.dao.MusicStationDao = database.musicStationDao()
+
+    @Provides
+    fun provideImportedListenDao(
+        @ProfileDb database: AppDatabase,
+    ): io.github.aedev.flow.data.local.dao.ImportedListenDao = database.importedListenDao()
 }
