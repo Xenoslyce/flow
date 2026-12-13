@@ -1,6 +1,7 @@
 package io.github.aedev.flow.data.recommendation.music.station
 
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
+import io.github.aedev.flow.data.music.identity.SongIdentity
 import io.github.aedev.flow.data.music.model.MusicArtist
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.musicArtistKey
@@ -267,10 +268,20 @@ data class StationState(
 
 /**
  * The song a track plays, shared by its official video, visualizer and audio upload. Built from the
- * credited artist alone, the same way for a live track and a stored one, so a key never drifts
- * between the pool and the row.
+ * credited artist alone. The title part keeps what makes a different recording (live, a remix) and
+ * drops what only labels an upload, so versions of one song no longer share a key.
  */
 internal fun stationSongKey(
+    title: String,
+    artist: String,
+): String = SongIdentity.titleKey(title, artist) + "|" + musicArtistKey(artist)
+
+/**
+ * [stationSongKey] before it kept recording qualifiers: every bracketed part was dropped, so a
+ * song's live and remix uploads keyed as the song. Feedback written under this key is still read
+ * (see the station engine); only the current key is ever written.
+ */
+internal fun legacyStationSongKey(
     title: String,
     artist: String,
 ): String = musicTitleKey(title, listOf(artist)) + "|" + musicArtistKey(artist)
@@ -281,6 +292,21 @@ internal fun stationSongKey(
  * stays fixed; each track works it out once.
  */
 internal fun MusicTrack.stationSongKey(): String = songKeyMemo ?: stationSongKey(title, firstCreditName()).also { songKeyMemo = it }
+
+/** [legacyStationSongKey] for this track. */
+internal fun MusicTrack.legacyStationSongKey(): String = legacyStationSongKey(title, firstCreditName())
+
+/** Both keys this track's stored station feedback may sit under: its current key and the legacy one. */
+internal fun MusicTrack.stationSongKeys(): Set<String> = setOf(stationSongKey(), legacyStationSongKey())
+
+/**
+ * [banned] as a station reads it for [candidates]: a ban stored under a candidate's legacy key
+ * still bans the candidate, alongside bans already stored under current keys.
+ */
+internal fun bannedStationSongs(
+    candidates: List<StationCandidate>,
+    banned: Set<String>,
+): Set<String> = banned + candidates.filter { it.track.legacyStationSongKey() in banned }.map { it.key }
 
 /** The first credit's name; only an instanceof check, so safe on a list Gson filled with untyped maps (issue #996). */
 private fun MusicTrack.firstCreditName(): String {
