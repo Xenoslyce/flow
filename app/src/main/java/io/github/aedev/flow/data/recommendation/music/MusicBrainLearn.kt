@@ -49,9 +49,11 @@ internal object MusicBrainLearn {
         val artist = sig.artistKey
         if (artist.isEmpty()) return false
 
-        // Fold an older name-keyed entry into this id-keyed one before learning, so
-        // backfilled "drake" and live "UC…" never accumulate as two artists.
-        reconcileNameKey(brain, sig)
+        // Deliberately no name-to-id reconciliation here: a display name alone cannot
+        // prove which channel id owns it (an impersonator can share the name), so the
+        // name-keyed row stays provisional and an id-keyed play starts from its own
+        // row only. Reads needing both forms (hidden artists, artist insights) match
+        // both keys at read time instead.
 
         // Novelty must be read BEFORE the milestone loop marks the artist seen.
         val wasNovel = artist !in brain.seenArtists
@@ -315,43 +317,6 @@ internal object MusicBrainLearn {
                 albumId = sig.albumId.ifBlank { previous?.albumId.orEmpty() },
                 year = year,
             )
-    }
-
-    /**
-     * When a live id-keyed play arrives for an artist we previously learned under a
-     * lowercased name key (backfill, or history rows with no browseId), merge the
-     * name-keyed state into the id key once so affinity never splits across two keys.
-     */
-    private fun reconcileNameKey(
-        brain: MusicBrain,
-        sig: MusicSignal,
-    ) {
-        if (!isIdKeyedArtist(sig.artistKey)) return
-        val nameKey = sig.artistDisplay.trim().lowercase()
-        if (nameKey.isEmpty() || nameKey == sig.artistKey) return
-
-        brain.artistAffinity.remove(nameKey)?.let { old ->
-            val target = brain.artistAffinity.getOrPut(sig.artistKey) { MusicAffinity() }
-            target.plays += old.plays
-            target.score = maxOf(target.score, old.score)
-            target.lastPlayed = maxOf(target.lastPlayed, old.lastPlayed)
-            target.liked = target.liked || old.liked
-            if (target.display.isBlank()) target.display = old.display
-        }
-        brain.recentRotation.remove(nameKey)?.let { old ->
-            brain.recentRotation[sig.artistKey] = maxOf(brain.recentRotation[sig.artistKey] ?: 0.0, old)
-        }
-        if (brain.seenArtists.remove(nameKey)) brain.seenArtists.add(sig.artistKey)
-        if (nameKey in brain.blockedArtists) {
-            brain.blockedArtists.remove(nameKey)
-            brain.blockedArtists.add(sig.artistKey)
-        }
-        brain.dislikedArtists.remove(nameKey)?.let { ts -> brain.dislikedArtists[sig.artistKey] = ts }
-        brain.trackMeta.entries.forEach { entry ->
-            if (entry.value.artistKey == nameKey) {
-                entry.setValue(entry.value.copy(artistKey = sig.artistKey))
-            }
-        }
     }
 
     private fun <K> keepTopBy(
