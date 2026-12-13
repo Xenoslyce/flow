@@ -4,11 +4,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.JoinInner
@@ -259,6 +261,11 @@ private fun SongPrimaryActions(
         viewModel.uiState.map { it.downloadedTrackIds }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(emptySet())
     val isDownloaded = track.videoId in downloadedIds
+    // This song's own like state: uiState.isLiked holds only the song that is playing.
+    val liked by remember(track.videoId, viewModel) {
+        viewModel.trackLikedState(track.videoId)
+    }.collectAsStateWithLifecycle(false)
+    val likeRow = songLikeRowState(liked)
     val shareSong = rememberSongShareAction()
     QuickActionsPrimaryGroup(
         listOfNotNull(
@@ -266,6 +273,16 @@ private fun SongPrimaryActions(
                 icon = Icons.AutoMirrored.Outlined.PlaylistAdd,
                 label = stringResource(R.string.add_to_playlist),
                 onClick = onSave,
+            ),
+            QuickPrimaryAction(
+                icon = Icons.Outlined.FavoriteBorder,
+                checkedIcon = Icons.Filled.Favorite,
+                label = stringResource(likeRow.labelRes),
+                checked = likeRow.liked,
+                onClick = {
+                    viewModel.toggleLike(track)
+                    onDismiss()
+                },
             ),
             // Fork: a file is on the phone already, and SoundCloud and Bandcamp songs only stream.
             QuickPrimaryAction(
