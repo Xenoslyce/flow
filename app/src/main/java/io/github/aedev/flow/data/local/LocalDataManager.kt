@@ -36,7 +36,6 @@ class LocalDataManager
             private val ACCENT_COLOR = stringPreferencesKey("accent_color")
             private val SUBSCRIPTIONS = stringPreferencesKey("subscriptions")
             private val WATCH_HISTORY = stringPreferencesKey("watch_history")
-            private val LIKED_VIDEOS = stringPreferencesKey("liked_videos")
             private val PLAYLISTS = stringPreferencesKey("playlists")
             private val SEARCH_HISTORY = stringSetPreferencesKey("search_history")
             private val VIDEO_QUALITY_WIFI = stringPreferencesKey("quality_wifi")
@@ -137,7 +136,7 @@ class LocalDataManager
 
             /** Keys in this store a backup leaves out, each with the reason. */
             internal val NOT_BACKED_UP: Map<String, String> =
-                listOf(SUBSCRIPTIONS, WATCH_HISTORY, LIKED_VIDEOS, PLAYLISTS, SEARCH_HISTORY)
+                listOf(SUBSCRIPTIONS, WATCH_HISTORY, PLAYLISTS, SEARCH_HISTORY)
                     .associate { it.name to "legacy library copy; the backup carries the library itself" } +
                     listOf(VIDEO_QUALITY_WIFI, VIDEO_QUALITY_CELLULAR, BACKGROUND_PLAY, TRENDING_REGION)
                         .associate { it.name to "legacy; the player settings own these names now" } +
@@ -426,30 +425,6 @@ class LocalDataManager
         suspend fun clearWatchHistory() {
             context.dataStore.edit { prefs ->
                 prefs[WATCH_HISTORY] = "[]"
-            }
-        }
-
-        // Liked Videos
-        val likedVideos: Flow<List<Video>> =
-            context.dataStore.data.map { prefs ->
-                val json = prefs[LIKED_VIDEOS] ?: "[]"
-                gson.fromJson(json, object : TypeToken<List<Video>>() {}.type)
-            }
-
-        suspend fun toggleLike(video: Video) {
-            context.dataStore.edit { prefs ->
-                val current: List<Video> =
-                    gson.fromJson(
-                        prefs[LIKED_VIDEOS] ?: "[]",
-                        object : TypeToken<List<Video>>() {}.type,
-                    )
-                val updated = current.toMutableList()
-                if (updated.any { it.id == video.id }) {
-                    updated.removeAll { it.id == video.id }
-                } else {
-                    updated.add(0, video)
-                }
-                prefs[LIKED_VIDEOS] = gson.toJson(updated)
             }
         }
 
