@@ -72,13 +72,19 @@ fun MusicCollectionQuickActionsSheet(
     ) { sheet ->
         fun start(mode: CollectionPlayMode) {
             viewModel.play(item, mode, announce) { first, queue, asRadio ->
-                player.loadAndPlayTrack(
-                    first,
-                    queue,
-                    sourceName = item.title,
-                    asRadio = asRadio,
-                    radioPlaylistId = item.id.takeIf { asRadio && !item.isAlbum && source == null },
-                )
+                if (asRadio && collectionRadioRoute(item) == CollectionRadioRoute.STATION) {
+                    // A source collection's first song has no YouTube radio to seed: the station gathers
+                    // its own queue seeded from it, as the tuning dial's station entry does.
+                    player.startRadio(first)
+                } else {
+                    player.loadAndPlayTrack(
+                        first,
+                        queue,
+                        sourceName = item.title,
+                        asRadio = asRadio,
+                        radioPlaylistId = collectionRadioPlaylistId(item).takeIf { asRadio },
+                    )
+                }
             }
         }
 
