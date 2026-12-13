@@ -2,7 +2,6 @@ package io.github.aedev.flow.player.radio
 
 import io.github.aedev.flow.data.music.identity.SongIdentity
 import io.github.aedev.flow.data.music.model.MusicTrack
-import io.github.aedev.flow.data.music.sources.ExternalMusicIds
 import java.util.IdentityHashMap
 
 /**
@@ -81,7 +80,7 @@ data class RadioWhy(
     val note: RadioNote? = null,
     val noteAbout: String = "",
     /**
-     * The SoundCloud or Bandcamp song the lane found, where a better copy plays in its place ([playedFrom]):
+     * The displaced copy the lane found, where a better copy plays in its place ([playedFrom]):
      * the song menu can switch to it. A song switched to it keeps the copy it replaced here, to switch back.
      */
     val original: MusicTrack? = null,
@@ -215,16 +214,13 @@ internal object RadioBlend {
                         pick.why.copy(
                             playedFrom = best.second,
                             original =
-                                pick.why.original ?: pick.track.takeIf(::isUpload),
+                                pick.why.original ?: pick.track,
                         ),
                     )
                 }
         }
         return Mixed(out, queues.mapValues { (_, rest) -> rest.toList() }.filterValues { it.isNotEmpty() })
     }
-
-    /** A SoundCloud or Bandcamp song, which the song menu can switch back to when another copy plays. */
-    private fun isUpload(track: MusicTrack): Boolean = ExternalMusicIds.isExternal(track.videoId)
 
     /**
      * Songs by [SongIdentity]: a title key leads to the copies filed under it, and two copies are

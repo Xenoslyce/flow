@@ -54,6 +54,7 @@ class QueuePersistence private constructor(
         private val REPEAT_MODE_KEY = intPreferencesKey("repeat_mode")
         private val SAVED_AT_KEY = longPreferencesKey("saved_at")
         private val AUTOMIX_KEY = stringPreferencesKey("automix_json")
+        private val RADIO_COPIES_KEY = stringPreferencesKey("radio_copies_json")
 
         private val SPOT_INDEX_KEY = intPreferencesKey("index")
         private val SPOT_POSITION_KEY = longPreferencesKey("position")
@@ -91,6 +92,7 @@ class QueuePersistence private constructor(
         val shuffle: Boolean,
         val repeat: Int,
         val automix: List<MusicTrack>,
+        val radioCopies: Map<String, SavedRadioCopy> = emptyMap(),
     )
 
     /** The JSON of the last list it was given, reused while that same list comes back: a position-only save reserialises nothing. */
@@ -112,6 +114,19 @@ class QueuePersistence private constructor(
     }
 
     /**
+     * One substituted pick's switch state: the [original] copy it can switch back to and where the
+     * playing copy came from ([playedFrom]), with the reason's [lane] and [signal] as saved names.
+     * Plain strings keep this store free of the radio types; a save from before this field existed
+     * simply has no entries.
+     */
+    data class SavedRadioCopy(
+        val original: MusicTrack? = null,
+        val playedFrom: String? = null,
+        val lane: String? = null,
+        val signal: String? = null,
+    )
+
+    /**
      * Data class holding all queue state for persistence
      */
     data class QueueState(
@@ -123,6 +138,7 @@ class QueuePersistence private constructor(
         val repeatMode: Int, // 0=OFF, 1=ALL, 2=ONE
         val savedAt: Long,
         val automix: List<MusicTrack> = emptyList(),
+        val radioCopies: Map<String, SavedRadioCopy> = emptyMap(),
     )
 
     /**
@@ -136,12 +152,22 @@ class QueuePersistence private constructor(
         shuffleEnabled: Boolean = false,
         repeatMode: Int = 0,
         automix: List<MusicTrack> = emptyList(),
+        radioCopies: Map<String, SavedRadioCopy> = emptyMap(),
     ) {
         saveJob?.cancel()
         saveJob =
             scope.launch {
                 delay(SAVE_DEBOUNCE_MS)
-                saveQueueImmediate(queue, currentIndex, currentPosition, currentTrackId, shuffleEnabled, repeatMode, automix)
+                saveQueueImmediate(
+                    queue,
+                    currentIndex,
+                    currentPosition,
+                    currentTrackId,
+                    shuffleEnabled,
+                    repeatMode,
+                    automix,
+                    radioCopies,
+                )
             }
     }
 
@@ -161,11 +187,13 @@ class QueuePersistence private constructor(
         shuffleEnabled: Boolean = false,
         repeatMode: Int = 0,
         automix: List<MusicTrack> = emptyList(),
+        radioCopies: Map<String, SavedRadioCopy> = emptyMap(),
     ) {
         if (queue.isEmpty()) return
 
         saveMutex.withLock {
-            val saved = SavedState(queue, currentIndex, currentPosition, currentTrackId, shuffleEnabled, repeatMode, automix)
+            val saved =
+                SavedState(queue, currentIndex, currentPosition, currentTrackId, shuffleEnabled, repeatMode, automix, radioCopies)
             when (queueWrite(lastSaved, saved)) {
                 QueueWrite.NOTHING -> {
                     return
@@ -193,6 +221,7 @@ class QueuePersistence private constructor(
                     prefs[REPEAT_MODE_KEY] = repeatMode
                     prefs[SAVED_AT_KEY] = now
                     prefs[AUTOMIX_KEY] = automixJson
+                    prefs[RADIO_COPIES_KEY] = encodeRadioCopiesJson(gson, radioCopies)
                 }
                 lastQueueSavedAt = now
                 writeSpot(saved, now)
@@ -263,6 +292,7 @@ class QueuePersistence private constructor(
                     repeatMode = prefs[REPEAT_MODE_KEY] ?: 0,
                     savedAt = savedAt,
                     automix = automix,
+                    radioCopies = decodeRadioCopiesJson(gson, prefs[RADIO_COPIES_KEY]),
                 )
 
             Log.d(TAG, "Queue restored: ${queue.size} tracks, saved ${(System.currentTimeMillis() - state.savedAt) / 1000}s ago")
@@ -294,8 +324,32 @@ internal fun queueWrite(
         last != null &&
             last.queue == next.queue &&
             last.automix == next.automix &&
+            last.radioCopies == next.radioCopies &&
             last.shuffle == next.shuffle &&
             last.repeat == next.repeat -> QueueWrite.SPOT
 
         else -> QueueWrite.ALL
     }
+
+/** [QueuePersistence.SavedRadioCopy]s by video id, as stored under the queue's radio copies key. */
+internal fun encodeRadioCopiesJson(
+    gson: Gson,
+    copies: Map<String, QueuePersistence.SavedRadioCopy>,
+): String = gson.toJson(copies)
+
+/**
+ * Reads [encodeRadioCopiesJson]'s JSON back, its copies normalised like the queue's own songs. A
+ * save from before copy-switch state was kept has no JSON at all, and anything unreadable reads as
+ * no copies: the queue itself is unaffected.
+ */
+internal fun decodeRadioCopiesJson(
+    gson: Gson,
+    json: String?,
+): Map<String, QueuePersistence.SavedRadioCopy> {
+    if (json.isNullOrBlank()) return emptyMap()
+    val type = object : TypeToken<Map<String, QueuePersistence.SavedRadioCopy>>() {}.type
+    val copies =
+        runCatching { gson.fromJson<Map<String, QueuePersistence.SavedRadioCopy>>(json, type) }.getOrNull()
+            ?: return emptyMap()
+    return copies.mapValues { (_, copy) -> copy.copy(original = copy.original?.withTypedArtists()?.withoutIdTitle()) }
+}
