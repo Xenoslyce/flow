@@ -44,6 +44,7 @@ import io.github.aedev.flow.ui.components.layout.navigation.FlowTab
 import io.github.aedev.flow.ui.components.library.LibraryKindHeader
 import io.github.aedev.flow.ui.components.library.LibrarySelection
 import io.github.aedev.flow.ui.components.music.sheet.LocalMusicMenus
+import io.github.aedev.flow.ui.components.music.sheet.SongFileActions
 import io.github.aedev.flow.ui.components.shared.FlowErrorState
 import io.github.aedev.flow.ui.components.shared.FlowLoadingIndicator
 import io.github.aedev.flow.ui.components.shared.FlowSelectionAction
@@ -52,6 +53,7 @@ import io.github.aedev.flow.ui.components.shared.FlowSidePanes
 import io.github.aedev.flow.ui.components.shared.MediaKind
 import io.github.aedev.flow.ui.components.shared.dismissKeyboardOnPress
 import io.github.aedev.flow.ui.components.shared.flowGridColumns
+import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionsSheet
 import io.github.aedev.flow.ui.components.shared.quickactions.sharedQuickActionsViewModel
 import io.github.aedev.flow.ui.components.shared.rememberFlowPaneState
 import io.github.aedev.flow.ui.screens.music.sharedMusicPlayerViewModel
@@ -114,6 +116,7 @@ fun LocalMediaScreen(
     }
 
     var menuItem by remember { mutableStateOf<LocalMediaItem?>(null) }
+    var coverItem by remember { mutableStateOf<LocalMediaItem?>(null) }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val exitSelection = {
@@ -188,7 +191,24 @@ fun LocalMediaScreen(
             onOpenGenre = viewModel::openGenre,
             onManageHidden = onOpenSettings,
             onOpenTagRepair = onOpenTagRepair,
-            onLongClickDownload = musicMenus::openSong,
+            onLongClickDownload = { track ->
+                val file = state.musicEntries.firstOrNull { it.track.videoId == track.videoId }?.localItem
+                musicMenus.openSongWithFileActions(
+                    track,
+                    file?.let { item ->
+                        SongFileActions(
+                            folderName = item.folderName,
+                            onHideFolder = {
+                                viewModel.hideFolder(item.folderId)
+                                quickActions.announce(context.getString(R.string.local_folder_hidden, item.folderName))
+                            },
+                            onDelete = { deleteFiles(listOf(item)) },
+                            onFindCover = { coverItem = item },
+                            deleteMovesToTrash = deleteMovesToTrash,
+                        )
+                    },
+                )
+            },
         )
 
     Scaffold(
@@ -375,4 +395,11 @@ fun LocalMediaScreen(
     }
 
     menuItem?.let { item -> LocalFileMenu(item = item, actions = fileActions, onDismiss = { menuItem = null }) }
+
+    // The song sheet's Find cover lands here, on the same page the file menu opens.
+    coverItem?.let { item ->
+        QuickActionsSheet(onDismiss = { coverItem = null }) { sheet ->
+            LocalCoverSearchPage(item = item, onBack = { coverItem = null }, onClose = sheet::close)
+        }
+    }
 }

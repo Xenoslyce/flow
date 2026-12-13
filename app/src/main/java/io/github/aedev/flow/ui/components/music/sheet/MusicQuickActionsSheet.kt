@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicArtist
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.sources.MusicIds
@@ -72,7 +73,8 @@ class CrossfadePauseRow(
 
 /**
  * A song's menu. [onAudioEffectsClick], [onSleepTimerClick], [crossfadePause] and [onCastClick] are
- * the player's own, so their rows appear only when the player passes them.
+ * the player's own, so their rows appear only when the player passes them. [fileActions] is the
+ * library's own: a device file's hide, cover and delete rows appear only when it passes them.
  */
 @Composable
 fun MusicQuickActionsSheet(
@@ -83,6 +85,7 @@ fun MusicQuickActionsSheet(
     crossfadePause: CrossfadePauseRow? = null,
     onCastClick: (() -> Unit)? = null,
     onArtworkClick: (() -> Unit)? = null,
+    fileActions: SongFileActions? = null,
     viewModel: MusicPlayerViewModel = sharedMusicPlayerViewModel(),
     quickActions: QuickActionsViewModel = sharedQuickActionsViewModel(),
 ) {
@@ -209,6 +212,20 @@ fun MusicQuickActionsSheet(
                 QuickActionsGroup(
                     title = stringResource(R.string.recommendations_header),
                     rows = feedbackRows(track, viewModel, quickActions, close),
+                )
+                // Fork: a device file's own rows, only when the library handed them over.
+                QuickActionsGroup(
+                    title = null,
+                    rows =
+                        songFileActionRows(
+                            bundle = fileActions,
+                            visibility =
+                                songFileActionVisibility(
+                                    isLocal = LocalMediaIds.isLocal(track.videoId),
+                                    bundle = fileActions,
+                                ),
+                            sheet = sheet,
+                        ),
                 )
                 QuickActionsGroup(
                     title = stringResource(R.string.more_header),
