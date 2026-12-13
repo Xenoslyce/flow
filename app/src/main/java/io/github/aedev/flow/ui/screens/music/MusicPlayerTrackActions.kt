@@ -257,4 +257,31 @@ internal class MusicPlayerTrackActions(
             }
         }
     }
+
+    fun removeDownloadTrack(track: MusicTrack? = null) {
+        val trackToRemove = track ?: uiState.value.currentTrack ?: return
+
+        // Off-YouTube tracks never show the remove row, but a direct call still removes nothing.
+        if (MusicIds.isOffYouTube(trackToRemove.videoId)) return
+
+        if (!uiState.value.downloadedTrackIds.contains(trackToRemove.videoId)) return
+
+        scope.launch {
+            try {
+                downloadManager.deleteDownload(trackToRemove.videoId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("MusicDownload", "Download removal exception", e)
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    val msg = context.getString(R.string.download_error_toast, e.message ?: "")
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+                return@launch
+            }
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                Toast.makeText(context, context.getString(R.string.download_deleted), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 }

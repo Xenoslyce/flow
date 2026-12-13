@@ -121,6 +121,7 @@
     <string name="share">Share</string>
     <string name="downloaded">Downloaded</string>
     <string name="download">Download</string>
+    <string name="remove_download">Remove download</string>
     <string name="download_all">Download all</string>
     <plurals name="download_all_confirmation">
         <item quantity="one">Download %1$d video? This may use significant storage.</item>
