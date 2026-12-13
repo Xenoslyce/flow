@@ -1,0 +1,843 @@
+diff --git a/app/src/main/java/io/github/aedev/flow/data/local/dao/MusicStationDao.kt b/app/src/main/java/io/github/aedev/flow/data/local/dao/MusicStationDao.kt
+index 02804428502f819a2d877d5df84dd4a6f79f0dfb..52fdc00911b983d28e5208c870c10d2ef714d581 100644
+--- a/app/src/main/java/io/github/aedev/flow/data/local/dao/MusicStationDao.kt
++++ b/app/src/main/java/io/github/aedev/flow/data/local/dao/MusicStationDao.kt
+@@ -58,6 +58,17 @@ abstract class MusicStationDao {
+         )
+     }
+ 
++    @Transaction
++    open suspend fun banAndSave(
++        songKey: String,
++        videoId: String,
++        now: Long,
++        station: MusicStationEntity,
++    ) {
++        record(songKey, videoId, skip = 0, like = 0, ban = true, now = now)
++        upsertStation(station)
++    }
++
+     private companion object {
+         const val KEY_CHUNK = 500
+     }
+diff --git a/app/src/main/java/io/github/aedev/flow/data/recommendation/music/station/StationEngine.kt b/app/src/main/java/io/github/aedev/flow/data/recommendation/music/station/StationEngine.kt
+index bfc4d944053074b3d1b98210b9077fd834413300..12c3ede1495ffedaa63bd5220dbcc08f60521794 100644
+--- a/app/src/main/java/io/github/aedev/flow/data/recommendation/music/station/StationEngine.kt
++++ b/app/src/main/java/io/github/aedev/flow/data/recommendation/music/station/StationEngine.kt
+@@ -69,8 +69,8 @@ class StationEngine
+ 
+         /** What each depth can reach for [seeds], read from disk and the connection only. */
+         suspend fun reach(seeds: List<StationSeed>): StationReach {
+-            val local = runCatching { sources.localMusic() }.getOrDefault(emptyList()).filterNot { it.isVideo }
+-            val liked = runCatching { sources.liked() }.getOrDefault(emptyList())
++            val local = stationRead { sources.localMusic() }.getOrDefault(emptyList()).filterNot { it.isVideo }
++            val liked = stationRead { sources.liked() }.getOrDefault(emptyList())
+             val online = sources.online()
+             val plan = builder.plan(seeds, local, liked, online = false)
+             return StationReach(reachGaps(plan, online, storedGraph = sources.hasStoredGraph(plan.anchors, plan.channelIds)))
+@@ -82,7 +82,7 @@ class StationEngine
+          * offers no genre seed.
+          */
+         suspend fun genreFor(track: MusicTrack): String? {
+-            val local = runCatching { sources.localMusic() }.getOrDefault(emptyList()).filterNot { it.isVideo }
++            val local = stationRead { sources.localMusic() }.getOrDefault(emptyList()).filterNot { it.isVideo }
+             val own = local.firstOrNull { it.mediaId == track.videoId }?.genre
+             if (own != null && genreKeys(own).isNotEmpty()) return own
+             val artist = track.stationArtistKey()
+@@ -216,14 +216,7 @@ class StationEngine
+          * reads as a skip. True when the song was banned.
+          */
+         suspend fun banIfStationSong(track: MusicTrack): Boolean {
+-            val key = track.stationSongKey()
+-            return mutex.withLock {
+-                val state = store.current()
+-                if (!state.active || key !in state.emitted) return@withLock false
+-                store.record(key, track.videoId, ban = true)
+-                store.update { it.copy(pending = it.pending.filterNot { pending -> pending.songKey() == key }) }
+-                true
+-            }
++            return mutex.withLock { store.ban(track.stationSongKey(), track.videoId) }
+         }
+ 
+         /**
+@@ -266,9 +259,9 @@ class StationEngine
+             val banned = store.bannedKeys()
+             val feedback = store.feedback(candidates.map { it.key })
+             val tracks = candidates.map { it.track }
+-            val brainOrder = runCatching { brain.rankTracks(tracks, MusicBrainRanker.SURFACE_RADIO).map { it.videoId } }.getOrNull()
+-            val read = runCatching { brain.trackSignals(tracks) }.getOrNull()
+-            val likedIds = runCatching { sources.liked().mapTo(HashSet()) { it.videoId } }.getOrDefault(emptySet())
++            val brainOrder = stationRead { brain.rankTracks(tracks, MusicBrainRanker.SURFACE_RADIO).map { it.videoId } }.getOrNull()
++            val read = stationRead { brain.trackSignals(tracks) }.getOrNull()
++            val likedIds = stationRead { sources.liked().mapTo(HashSet()) { it.videoId } }.getOrDefault(emptySet())
+             val artistSkips = HashMap<String, Int>()
+             if (read != null) {
+                 for (track in tracks) {
+diff --git a/app/src/main/java/io/github/aedev/flow/data/recommendation/music/station/StationPool.kt b/app/src/main/java/io/github/aedev/flow/data/recommendation/music/station/StationPool.kt
+index e28da79f5b7d42d63c145eaa1a726026c72390da..6373dc178432c0982d038a8e3b48592a9078c3b5 100644
+--- a/app/src/main/java/io/github/aedev/flow/data/recommendation/music/station/StationPool.kt
++++ b/app/src/main/java/io/github/aedev/flow/data/recommendation/music/station/StationPool.kt
+@@ -98,9 +98,9 @@ internal class StationPoolBuilder(
+         seeds: List<StationSeed>,
+         depth: StationDepth,
+     ): StationPool {
+-        val local = runCatching { sources.localMusic() }.getOrDefault(emptyList()).filterNot { it.isVideo }
+-        val liked = runCatching { sources.liked() }.getOrDefault(emptyList())
+-        val history = runCatching { sources.history() }.getOrDefault(emptyList())
++        val local = stationRead { sources.localMusic() }.getOrDefault(emptyList()).filterNot { it.isVideo }
++        val liked = stationRead { sources.liked() }.getOrDefault(emptyList())
++        val history = stationRead { sources.history() }.getOrDefault(emptyList())
+         val online = sources.online()
+         val plan = plan(seeds, local, liked, online)
+         val sightings = ArrayList<StationSighting>()
+@@ -119,20 +119,20 @@ internal class StationPoolBuilder(
+         if (!plan.localOnly) {
+             // The stored channel page answers offline too; only a page never fetched needs the network.
+             for (channelId in plan.channelIds) {
+-                val details = runCatching { sources.artist(channelId) }.getOrNull() ?: continue
++                val details = stationRead { sources.artist(channelId) }.getOrNull() ?: continue
+                 details.topTracks.forEach { sightings += StationSighting(it, 0, StationSource.CHANNEL, via = channelId) }
+                 details.relatedArtists.filter { it.channelId.isNotBlank() }.forEach { ring1Artists.putIfAbsent(it.channelId, it.name) }
+                 // An artist seed has no song of its own, so its best-known songs anchor the related graph.
+                 if (plan.anchors.isEmpty()) details.topTracks.take(ARTIST_ANCHORS).forEach { anchors += it.videoId }
+             }
+             for (albumId in plan.albumIds) {
+-                runCatching { sources.albumTracks(albumId) }.getOrDefault(emptyList()).forEach {
++                stationRead { sources.albumTracks(albumId) }.getOrDefault(emptyList()).forEach {
+                     sightings += StationSighting(it, 0, StationSource.CHANNEL, via = albumId)
+                 }
+             }
+             if (online && sightings.count { it.ring == 0 } < StationParams.MIN_VIABLE_POOL) {
+                 for (name in plan.artistNames.take(SEARCH_ARTISTS)) {
+-                    runCatching { sources.search(name) }
++                    stationRead { sources.search(name) }
+                         .getOrDefault(emptyList())
+                         .filter { it.stationArtistKey() in seedArtists }
+                         .forEach { sightings += StationSighting(it, 0, StationSource.ARTIST_SEARCH) }
+@@ -155,7 +155,7 @@ internal class StationPoolBuilder(
+                 else -> {
+                     var graphRead = false
+                     for (anchor in anchors.distinct()) {
+-                        val related = runCatching { sources.related(anchor) }.getOrNull() ?: continue
++                        val related = stationRead { sources.related(anchor) }.getOrNull() ?: continue
+                         graphRead = true
+                         (related.tracks + related.radioTracks).forEach {
+                             sightings += StationSighting(it, 1, StationSource.RELATED_GRAPH, via = anchor)
+@@ -169,7 +169,7 @@ internal class StationPoolBuilder(
+                         }
+                     }
+                     for ((channelId, _) in ring1Artists.entries.take(SIMILAR_ARTISTS)) {
+-                        val details = runCatching { sources.artist(channelId) }.getOrNull() ?: continue
++                        val details = stationRead { sources.artist(channelId) }.getOrNull() ?: continue
+                         graphRead = true
+                         details.topTracks.forEach { sightings += StationSighting(it, 1, StationSource.CHANNEL, via = channelId) }
+                     }
+@@ -199,7 +199,7 @@ internal class StationPoolBuilder(
+                 else -> {
+                     var graphRead = false
+                     for (anchor in anchors) {
+-                        val related = runCatching { sources.related(anchor) }.getOrNull() ?: continue
++                        val related = stationRead { sources.related(anchor) }.getOrNull() ?: continue
+                         graphRead = true
+                         (related.tracks + related.radioTracks).forEach {
+                             sightings += StationSighting(it, 2, StationSource.RELATED_GRAPH, via = anchor)
+@@ -221,7 +221,7 @@ internal class StationPoolBuilder(
+                 }
+                 if (online && !plan.localOnly) {
+                     for (genre in genres.take(2)) {
+-                        runCatching { sources.search(genre) }.getOrDefault(emptyList()).forEach {
++                        stationRead { sources.search(genre) }.getOrDefault(emptyList()).forEach {
+                             sightings += StationSighting(it, 3, StationSource.GENRE_SEARCH, genre = genre)
+                         }
+                     }
+@@ -273,7 +273,7 @@ internal class StationPoolBuilder(
+                         anyStreaming = true
+                     } else if (seed.id.isNotBlank()) {
+                         // A download or a web song follows the YouTube song it is a copy of.
+-                        runCatching { sources.youTubeTwin(seed) }.getOrNull()?.let { twin ->
++                        stationRead { sources.youTubeTwin(seed) }.getOrNull()?.let { twin ->
+                             anchors += twin
+                             anyStreaming = true
+                         }
+@@ -302,7 +302,7 @@ internal class StationPoolBuilder(
+                     if (artist.isBlank() && online) {
+                         // An album opened from its own menu names no artist; its songs do.
+                         val first =
+-                            runCatching {
++                            stationRead {
+                                 sources.albumTracks(
+                                     seed.albumId.ifBlank { seed.id },
+                                 )
+@@ -333,7 +333,7 @@ internal class StationPoolBuilder(
+                         .take(CLUSTER_ARTISTS)
+                         .forEach { addArtist(it.key, "") }
+                     if (tagged.isEmpty() && online) {
+-                        val found = runCatching { sources.search(seed.genre.ifBlank { seed.name }) }.getOrDefault(emptyList())
++                        val found = stationRead { sources.search(seed.genre.ifBlank { seed.name }) }.getOrDefault(emptyList())
+                         found.take(CLUSTER_ARTISTS).forEach { track ->
+                             val primary = track.artists.firstOrNull()
+                             addArtist(primary?.name ?: track.artist, primary?.id ?: track.channelId)
+diff --git a/app/src/main/java/io/github/aedev/flow/data/recommendation/music/station/StationReads.kt b/app/src/main/java/io/github/aedev/flow/data/recommendation/music/station/StationReads.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..eb9427683dde88ae7e1de5dbb477ab09887ee796
+--- /dev/null
++++ b/app/src/main/java/io/github/aedev/flow/data/recommendation/music/station/StationReads.kt
+@@ -0,0 +1,25 @@
++package io.github.aedev.flow.data.recommendation.music.station
++
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.currentCoroutineContext
++import kotlinx.coroutines.ensureActive
++
++/**
++ * Optional station inputs come from Room, local media and several network clients. Their failures
++ * can leave a smaller pool. Cancellation must stop the whole gather, even when a client translates
++ * cancellation into an ordinary failure or an empty response.
++ */
++internal suspend inline fun <T> stationRead(block: () -> T): Result<T> {
++    val context = currentCoroutineContext()
++    context.ensureActive()
++    val result =
++        try {
++            Result.success(block())
++        } catch (cancelled: CancellationException) {
++            throw cancelled
++        } catch (failure: Exception) {
++            Result.failure(failure)
++        }
++    context.ensureActive()
++    return result
++}
+diff --git a/app/src/main/java/io/github/aedev/flow/data/recommendation/music/station/StationStore.kt b/app/src/main/java/io/github/aedev/flow/data/recommendation/music/station/StationStore.kt
+index c74523fdfd505b51c5b7a0d6ab6b917fc9cebd40..38becd3c64d07b46fc44498df97d07ebad4b4346 100644
+--- a/app/src/main/java/io/github/aedev/flow/data/recommendation/music/station/StationStore.kt
++++ b/app/src/main/java/io/github/aedev/flow/data/recommendation/music/station/StationStore.kt
+@@ -5,9 +5,13 @@ import io.github.aedev.flow.data.local.dao.MusicStationDao
+ import io.github.aedev.flow.data.local.entity.MusicStationEntity
+ import io.github.aedev.flow.data.local.entity.MusicStationFeedbackEntity
+ import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.currentCoroutineContext
++import kotlinx.coroutines.ensureActive
+ import kotlinx.coroutines.flow.Flow
+ import kotlinx.coroutines.flow.catch
+ import kotlinx.coroutines.flow.map
++import kotlinx.coroutines.sync.Mutex
++import kotlinx.coroutines.sync.withLock
+ import kotlinx.serialization.KSerializer
+ import kotlinx.serialization.SerializationException
+ import kotlinx.serialization.builtins.ListSerializer
+@@ -16,13 +20,14 @@ import kotlinx.serialization.json.Json
+ import javax.inject.Inject
+ import javax.inject.Singleton
+ 
++internal class StationStorageException(
++    cause: Exception,
++) : Exception("Station storage unavailable", cause)
++
+ /**
+- * The station row and its feedback, kept in Room (OMEGA 10.5, 10.6) in the running profile's
+- * database. Writes are serialised by the station engine's lock, so a plain read and write is enough
+- * here; a row that fails to read comes back as no station rather than an error.
+- *
+- * This store is the row's only writer, so after the first read it keeps the row in memory: a skip,
+- * a like or a refill no longer decodes the row's JSON (about 70 KB for a full reserve) to read it.
++ * Room owns station state in the running profile. This store is the only writer. Hold the lock
++ * across cold reads and writes so an older read cannot replace a newer commit. A failed read may
++ * look idle to an observer, but may never serve as the starting point for a write.
+  */
+ @Singleton
+ class StationStore
+@@ -34,41 +39,59 @@ class StationStore
+         val active: Flow<Boolean>
+             get() = dao.activeFlow().map { it == true }.catch { emit(false) }
+ 
+-        @Volatile private var cached: StationState? = null
+-
+-        suspend fun current(): StationState {
+-            cached?.let { return it }
+-            val read =
+-                try {
+-                    dao.station()?.toState() ?: StationState()
+-                } catch (e: CancellationException) {
+-                    throw e
+-                } catch (e: Exception) {
+-                    // Not kept: a read that failed once may work next time.
+-                    Log.w(TAG, "Station row was not read: ${e.message}")
+-                    return StationState()
+-                }
+-            cached = read
+-            return read
+-        }
++        private val mutex = Mutex()
++        private var cached: StationState? = null
+ 
+-        suspend fun update(transform: (StationState) -> StationState): StationState {
+-            val next = transform(current())
+-            cached = next
++        private suspend fun readLocked(): StationState =
++            cached ?: required { dao.station()?.toState() ?: StationState() }.also { cached = it }
++
++        suspend fun current(): StationState =
+             try {
+-                dao.upsertStation(next.toEntity())
+-            } catch (e: Exception) {
+-                Log.w(TAG, "Station row was not saved: ${e.message}")
++                mutex.withLock { readLocked() }
++            } catch (_: StationStorageException) {
++                StationState()
+             }
+-            return next
++
++        suspend fun update(transform: (StationState) -> StationState): StationState =
++            mutex.withLock {
++                val previous = readLocked()
++                val next = transform(previous)
++                if (next !== previous) commitLocked(next) { dao.upsertStation(it) }
++                next
++            }
++
++        /** The feedback and reserve must agree even if the second write fails. */
++        internal suspend fun ban(
++            key: String,
++            videoId: String,
++        ): Boolean =
++            try {
++                mutex.withLock {
++                    val state = readLocked()
++                    if (!state.active || key !in state.emitted) return@withLock false
++                    val next = state.copy(pending = state.pending.filterNot { it.songKey() == key })
++                    commitLocked(next) { dao.banAndSave(key, videoId, System.currentTimeMillis(), it) }
++                    true
++                }
++            } catch (_: StationStorageException) {
++                false
++            }
++
++        private suspend fun commitLocked(
++            next: StationState,
++            write: suspend (MusicStationEntity) -> Unit,
++        ) {
++            // Room may commit just before cancellation reaches the caller. Re-read on any uncertain outcome.
++            cached = null
++            required { write(next.toEntity()) }
++            cached = next
+         }
+ 
+-        /** Song keys banned from every station. */
+-        suspend fun bannedKeys(): Set<String> = runCatching { dao.bannedKeys().toHashSet() }.getOrDefault(emptySet())
++        /** A failed lookup cannot safely be treated as an empty list of bans. */
++        suspend fun bannedKeys(): Set<String> = required { dao.bannedKeys().toHashSet() }
+ 
+-        /** The feedback rows for [keys], by song key. */
+         suspend fun feedback(keys: Collection<String>): Map<String, MusicStationFeedbackEntity> =
+-            runCatching { dao.feedback(keys).associateBy { it.songKey } }.getOrDefault(emptyMap())
++            stationRead { dao.feedback(keys).associateBy { it.songKey } }.getOrDefault(emptyMap())
+ 
+         suspend fun record(
+             songKey: String,
+@@ -76,11 +99,25 @@ class StationStore
+             skip: Int = 0,
+             like: Int = 0,
+             ban: Boolean = false,
+-        ) {
++        ): Boolean =
++            try {
++                required { dao.record(songKey, videoId, skip, like, ban, System.currentTimeMillis()) }
++                true
++            } catch (_: StationStorageException) {
++                false
++            }
++
++        private suspend fun <T> required(block: suspend () -> T): T {
++            val context = currentCoroutineContext()
++            context.ensureActive()
+             try {
+-                dao.record(songKey, videoId, skip, like, ban, System.currentTimeMillis())
+-            } catch (e: Exception) {
+-                Log.w(TAG, "Station feedback was not saved: ${e.message}")
++                return block().also { context.ensureActive() }
++            } catch (cancelled: CancellationException) {
++                throw cancelled
++            } catch (failure: Exception) {
++                context.ensureActive()
++                Log.w(TAG, "Station storage unavailable: ${failure.javaClass.simpleName}")
++                throw StationStorageException(failure)
+             }
+         }
+ 
+diff --git a/app/src/main/java/io/github/aedev/flow/ui/components/music/sheet/StationPage.kt b/app/src/main/java/io/github/aedev/flow/ui/components/music/sheet/StationPage.kt
+index b475420c53e637cd6ba63729e3ce78d11eceb716..4d472f70a37545a08b53e3d57792fe50218cf5f0 100644
+--- a/app/src/main/java/io/github/aedev/flow/ui/components/music/sheet/StationPage.kt
++++ b/app/src/main/java/io/github/aedev/flow/ui/components/music/sheet/StationPage.kt
+@@ -35,6 +35,7 @@ import io.github.aedev.flow.data.recommendation.music.station.StationReach
+ import io.github.aedev.flow.data.recommendation.music.station.StationSeed
+ import io.github.aedev.flow.data.recommendation.music.station.StationSeedKind
+ import io.github.aedev.flow.data.recommendation.music.station.StationStart
++import io.github.aedev.flow.data.recommendation.music.station.StationStorageException
+ import io.github.aedev.flow.ui.components.shared.FlowNavRow
+ import io.github.aedev.flow.ui.components.shared.FlowSelectionRow
+ import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionRow
+@@ -239,6 +240,9 @@ internal fun StationPage(
+                                 val result =
+                                     try {
+                                         viewModel.startStation(listOf(option.seed), depth, lead)
++                                    } catch (_: StationStorageException) {
++                                        Toast.makeText(context, R.string.error_generic_hint, Toast.LENGTH_SHORT).show()
++                                        return@launch
+                                     } finally {
+                                         starting = false
+                                     }
+diff --git a/app/src/main/java/io/github/aedev/flow/ui/screens/live/LiveChatSession.kt b/app/src/main/java/io/github/aedev/flow/ui/screens/live/LiveChatSession.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..98cc9cf31e50d1abc187780249cec49438664bd9
+--- /dev/null
++++ b/app/src/main/java/io/github/aedev/flow/ui/screens/live/LiveChatSession.kt
+@@ -0,0 +1,64 @@
++package io.github.aedev.flow.ui.screens.live
++
++import io.github.aedev.flow.data.live.EmoteSet
++import io.github.aedev.flow.data.live.LiveChatEvent
++import io.github.aedev.flow.data.live.LivePlatform
++import io.github.aedev.flow.data.live.LiveStream
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.coroutineScope
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.flow.Flow
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.collectLatest
++import kotlinx.coroutines.flow.combine
++import kotlinx.coroutines.launch
++
++private const val PUBLISH_EVERY_MS = 250L
++
++/** Do not open a socket or fetch emotes until the saved preference and the lifecycle both allow it. */
++internal suspend fun collectLiveChat(
++    load: Flow<LiveLoad>,
++    inFront: Flow<Boolean>,
++    enabled: Flow<Boolean>,
++    read: (LiveStream, () -> EmoteSet) -> Flow<LiveChatEvent>,
++    loadEmotes: suspend (LiveStream) -> EmoteSet,
++    publish: (LiveChatState?) -> Unit,
++) {
++    var buffer = LiveChatBuffer()
++    val emotes = MutableStateFlow(EmoteSet.EMPTY)
++    var loadedFor: LiveStream? = null
++    combine(load, inFront, enabled) { state, front, allowed -> Triple((state as? LiveLoad.Ready)?.stream, front, allowed) }
++        .collectLatest { (stream, front, allowed) ->
++            if (!allowed || stream == null) {
++                buffer = LiveChatBuffer()
++                loadedFor = null
++                emotes.value = EmoteSet.EMPTY
++                publish(null)
++                return@collectLatest
++            }
++            if (!front) return@collectLatest
++            if (stream.channel.platform == LivePlatform.KICK && stream.chatroomId == null) {
++                publish(LiveChatState(status = LiveChatStatus.UNAVAILABLE))
++                return@collectLatest
++            }
++            publish(LiveChatState(buffer.lines()))
++            coroutineScope {
++                if (loadedFor != stream) {
++                    launch {
++                        emotes.value = loadEmotes(stream)
++                        loadedFor = stream
++                    }
++                }
++                var pending: Job? = null
++                read(stream) { emotes.value }.collect { event ->
++                    if (!buffer.apply(event) || pending?.isActive == true) return@collect
++                    // Scope the redraw to this connection so it cannot repopulate a disabled chat.
++                    pending =
++                        launch {
++                            delay(PUBLISH_EVERY_MS)
++                            publish(LiveChatState(buffer.lines(), buffer.status))
++                        }
++                }
++            }
++        }
++}
+diff --git a/app/src/main/java/io/github/aedev/flow/ui/screens/live/LiveStreamScreen.kt b/app/src/main/java/io/github/aedev/flow/ui/screens/live/LiveStreamScreen.kt
+index 766d800bfbf37c0245e04c7cb9d4b43d3286d536..d78eba2050f55672944f2953ed7fb216151d5fff 100644
+--- a/app/src/main/java/io/github/aedev/flow/ui/screens/live/LiveStreamScreen.kt
++++ b/app/src/main/java/io/github/aedev/flow/ui/screens/live/LiveStreamScreen.kt
+@@ -82,18 +82,22 @@ fun LiveStreamScreen(
+                 if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                     Row(Modifier.fillMaxSize()) {
+                         video(Modifier.weight(1f).fillMaxHeight())
+-                        Column(Modifier.width(SIDE_CHAT_WIDTH.dp).fillMaxHeight()) {
+-                            ChannelHeader(state.stream)
+-                            HorizontalDivider()
+-                            LiveChatPane(chat, Modifier.weight(1f))
++                        chat?.let { pane ->
++                            Column(Modifier.width(SIDE_CHAT_WIDTH.dp).fillMaxHeight()) {
++                                ChannelHeader(state.stream)
++                                HorizontalDivider()
++                                LiveChatPane(pane, Modifier.weight(1f))
++                            }
+                         }
+                     }
+                 } else {
+                     Column(Modifier.fillMaxSize()) {
+                         video(Modifier.fillMaxWidth().aspectRatio(VIDEO_ASPECT))
+                         ChannelHeader(state.stream)
+-                        HorizontalDivider()
+-                        LiveChatPane(chat, Modifier.weight(1f))
++                        chat?.let { pane ->
++                            HorizontalDivider()
++                            LiveChatPane(pane, Modifier.weight(1f))
++                        }
+                     }
+                 }
+             }
+diff --git a/app/src/main/java/io/github/aedev/flow/ui/screens/live/LiveStreamViewModel.kt b/app/src/main/java/io/github/aedev/flow/ui/screens/live/LiveStreamViewModel.kt
+index b63f41fa518e22d304d4d3d2c69a9e0b4fa1a73a..52acf04c4f51d7cf2b77dbb0f69d66bc81ae054f 100644
+--- a/app/src/main/java/io/github/aedev/flow/ui/screens/live/LiveStreamViewModel.kt
++++ b/app/src/main/java/io/github/aedev/flow/ui/screens/live/LiveStreamViewModel.kt
+@@ -19,7 +19,6 @@ import androidx.media3.exoplayer.ExoPlayer
+ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+ import dagger.hilt.android.lifecycle.HiltViewModel
+ import dagger.hilt.android.qualifiers.ApplicationContext
+-import io.github.aedev.flow.data.live.EmoteSet
+ import io.github.aedev.flow.data.live.LiveChannel
+ import io.github.aedev.flow.data.live.LiveChatReader
+ import io.github.aedev.flow.data.live.LiveLine
+@@ -28,16 +27,15 @@ import io.github.aedev.flow.data.live.LivePlatform
+ import io.github.aedev.flow.data.live.LiveSources
+ import io.github.aedev.flow.data.live.LiveStream
+ import io.github.aedev.flow.data.live.LiveStreamError
++import io.github.aedev.flow.data.local.PlayerPreferences
+ import io.github.aedev.flow.data.music.sources.BROWSER_AGENT
+-import kotlinx.coroutines.ExperimentalCoroutinesApi
++import kotlinx.coroutines.CancellationException
+ import kotlinx.coroutines.Job
+-import kotlinx.coroutines.delay
++import kotlinx.coroutines.currentCoroutineContext
++import kotlinx.coroutines.ensureActive
+ import kotlinx.coroutines.flow.MutableStateFlow
+ import kotlinx.coroutines.flow.StateFlow
+ import kotlinx.coroutines.flow.asStateFlow
+-import kotlinx.coroutines.flow.combine
+-import kotlinx.coroutines.flow.emptyFlow
+-import kotlinx.coroutines.flow.flatMapLatest
+ import kotlinx.coroutines.launch
+ import javax.inject.Inject
+ 
+@@ -81,7 +79,8 @@ class LiveStreamViewModel
+         savedStateHandle: SavedStateHandle,
+         @param:ApplicationContext private val context: Context,
+         private val sources: LiveSources,
+-        private val chatReader: LiveChatReader,
++        chatReader: LiveChatReader,
++        preferences: PlayerPreferences,
+     ) : ViewModel() {
+         val channel: LiveChannel? =
+             LivePlatform.of(savedStateHandle.get<String>(ARG_PLATFORM).orEmpty())?.let { platform ->
+@@ -91,8 +90,8 @@ class LiveStreamViewModel
+         private val _load = MutableStateFlow<LiveLoad>(LiveLoad.Loading)
+         val load: StateFlow<LiveLoad> = _load.asStateFlow()
+ 
+-        private val _chat = MutableStateFlow(LiveChatState())
+-        val chat: StateFlow<LiveChatState> = _chat.asStateFlow()
++        private val _chat = MutableStateFlow<LiveChatState?>(null)
++        val chat: StateFlow<LiveChatState?> = _chat.asStateFlow()
+ 
+         private val _qualities = MutableStateFlow<List<LiveQuality>>(emptyList())
+         val qualities: StateFlow<List<LiveQuality>> = _qualities.asStateFlow()
+@@ -101,7 +100,6 @@ class LiveStreamViewModel
+         private val _quality = MutableStateFlow<LiveQuality?>(null)
+         val quality: StateFlow<LiveQuality?> = _quality.asStateFlow()
+ 
+-        private val emotes = MutableStateFlow(EmoteSet.EMPTY)
+         private val inFront = MutableStateFlow(false)
+         private var loadJob: Job? = null
+         private var errorsInARow = 0
+@@ -148,15 +146,19 @@ class LiveStreamViewModel
+             _load.value = LiveLoad.Loading
+             loadJob =
+                 viewModelScope.launch {
+-                    val result = runCatching { sources.resolve(channel) }
+                     val stream =
+-                        result.getOrElse { error ->
++                        try {
++                            sources.resolve(channel)
++                        } catch (cancelled: CancellationException) {
++                            throw cancelled
++                        } catch (error: Exception) {
++                            currentCoroutineContext().ensureActive()
+                             _load.value = LiveLoad.Failed(failure(error))
+                             return@launch
+                         }
++                    currentCoroutineContext().ensureActive()
+                     play(stream)
+                     _load.value = LiveLoad.Ready(stream)
+-                    emotes.value = sources.emotes(stream)
+                 }
+         }
+ 
+@@ -223,26 +225,6 @@ class LiveStreamViewModel
+             return LiveQuality(format.height, rate)
+         }
+ 
+-        @kotlin.OptIn(ExperimentalCoroutinesApi::class)
+-        private fun collectChat() {
+-            val buffer = LiveChatBuffer()
+-            var publish: Job? = null
+-            viewModelScope.launch {
+-                combine(_load, inFront) { load, front -> (load as? LiveLoad.Ready)?.stream?.takeIf { front } }
+-                    .flatMapLatest { stream -> stream?.let { chatReader.read(it) { emotes.value } } ?: emptyFlow() }
+-                    .collect { event ->
+-                        if (!buffer.apply(event)) return@collect
+-                        // Busy chats send dozens of lines a second; the list redraws at most four times a second.
+-                        if (publish?.isActive == true) return@collect
+-                        publish =
+-                            launch {
+-                                delay(PUBLISH_EVERY_MS)
+-                                _chat.value = LiveChatState(buffer.lines(), buffer.status)
+-                            }
+-                    }
+-            }
+-        }
+-
+         private fun failure(error: Throwable): LiveFailure =
+             when (error) {
+                 is LiveStreamError.Offline -> LiveFailure.OFFLINE
+@@ -254,7 +236,11 @@ class LiveStreamViewModel
+         // Last, so every property above is set before the first load starts.
+         init {
+             start()
+-            collectChat()
++            viewModelScope.launch {
++                collectLiveChat(_load, inFront, preferences.liveChatEnabled, chatReader::read, sources::emotes) {
++                    _chat.value = it
++                }
++            }
+         }
+ 
+         override fun onCleared() {
+@@ -265,7 +251,6 @@ class LiveStreamViewModel
+         companion object {
+             const val ARG_PLATFORM = "platform"
+             const val ARG_LOGIN = "login"
+-            private const val PUBLISH_EVERY_MS = 250L
+             private const val MAX_AUTO_RETRIES = 2
+             private val MOVIE_AUDIO =
+                 AudioAttributes
+diff --git a/app/src/test/java/io/github/aedev/flow/data/recommendation/music/station/StationCancellationTest.kt b/app/src/test/java/io/github/aedev/flow/data/recommendation/music/station/StationCancellationTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..190a866e7e9159789efd19be57e39788a4123677
+--- /dev/null
++++ b/app/src/test/java/io/github/aedev/flow/data/recommendation/music/station/StationCancellationTest.kt
+@@ -0,0 +1,62 @@
++package io.github.aedev.flow.data.recommendation.music.station
++
++import com.google.common.truth.Truth.assertThat
++import io.github.aedev.flow.data.localmedia.LocalMediaItem
++import io.github.aedev.flow.data.music.model.MusicTrack
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.cancel
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.test.runTest
++import org.junit.Test
++import java.io.IOException
++
++class StationCancellationTest {
++    @Test
++    fun cancellationFromOneSourceStopsTheNextRead() =
++        runTest {
++            val cancelled = CancellationException("left sheet")
++            var likedRead = false
++            val sources =
++                object : StationSources by FakeStationSources() {
++                    override suspend fun localMusic(): List<LocalMediaItem> = throw cancelled
++
++                    override suspend fun liked(): List<MusicTrack> {
++                        likedRead = true
++                        return emptyList()
++                    }
++                }
++            try {
++                StationPoolBuilder(sources).gather(listOf(StationSeed.Liked), StationDepth.THIS_ARTIST)
++                error("Expected cancellation")
++            } catch (caught: CancellationException) {
++                assertThat(caught).isSameInstanceAs(cancelled)
++            }
++            assertThat(likedRead).isFalse()
++        }
++
++    @Test
++    fun anEmptyResultFromACancelledClientCannotContinue() =
++        runTest {
++            var continued = false
++            launch {
++                stationRead {
++                    cancel()
++                    emptyList<String>()
++                }
++                continued = true
++            }.join()
++            assertThat(continued).isFalse()
++        }
++
++    @Test
++    fun ordinarySourceFailureStillAllowsTheOtherSeeds() =
++        runTest {
++            val liked = listOf(song("a", "Ash"), song("b", "Birch"))
++            val sources =
++                object : StationSources by FakeStationSources(likedTracks = liked) {
++                    override suspend fun localMusic(): List<LocalMediaItem> = throw IOException("media offline")
++                }
++            val pool = StationPoolBuilder(sources).gather(listOf(StationSeed.Liked), StationDepth.THIS_ARTIST)
++            assertThat(pool.ringCounts[0]).isEqualTo(2)
++        }
++}
+diff --git a/app/src/test/java/io/github/aedev/flow/data/recommendation/music/station/StationDurabilityTest.kt b/app/src/test/java/io/github/aedev/flow/data/recommendation/music/station/StationDurabilityTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..0cef37635fd5fa9a81143186953d380da1c35d81
+--- /dev/null
++++ b/app/src/test/java/io/github/aedev/flow/data/recommendation/music/station/StationDurabilityTest.kt
+@@ -0,0 +1,144 @@
++package io.github.aedev.flow.data.recommendation.music.station
++
++import com.google.common.truth.Truth.assertThat
++import io.github.aedev.flow.data.local.dao.MusicStationDao
++import io.github.aedev.flow.data.local.entity.MusicStationEntity
++import io.github.aedev.flow.data.local.entity.MusicStationFeedbackEntity
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.CompletableDeferred
++import kotlinx.coroutines.async
++import kotlinx.coroutines.flow.Flow
++import kotlinx.coroutines.flow.flowOf
++import kotlinx.coroutines.test.runTest
++import org.junit.Test
++import java.io.IOException
++
++class StationDurabilityTest {
++    private val track = stationTrack("a", "Ash")
++    private val initial = StationState(active = true, emitted = listOf(track.songKey()), pending = listOf(track))
++
++    private class TestDao(
++        var row: MusicStationEntity,
++    ) : MusicStationDao() {
++        var readError: Exception? = null
++        var writeError: Exception? = null
++        var feedbackError: Exception? = null
++        var afterSave: suspend () -> Unit = {}
++        var feedbackRow: MusicStationFeedbackEntity? = null
++        var writes = 0
++
++        override suspend fun station(): MusicStationEntity {
++            readError?.let { throw it }
++            return row
++        }
++
++        override fun activeFlow(): Flow<Boolean?> = flowOf(row.active)
++
++        override suspend fun upsertStation(station: MusicStationEntity) {
++            writes++
++            writeError?.let { throw it }
++            row = station
++            afterSave()
++        }
++
++        override suspend fun bannedKeys(): List<String> {
++            readError?.let { throw it }
++            return listOfNotNull(feedbackRow?.takeIf { it.banned }?.songKey)
++        }
++
++        override suspend fun feedbackChunk(keys: List<String>): List<MusicStationFeedbackEntity> = emptyList()
++
++        override suspend fun feedbackFor(key: String): MusicStationFeedbackEntity? = feedbackRow
++
++        override suspend fun upsertFeedback(row: MusicStationFeedbackEntity) {
++            feedbackError?.let { throw it }
++            feedbackRow = row
++        }
++    }
++
++    private suspend fun expectStorageFailure(block: suspend () -> Unit) {
++        try {
++            block()
++            error("Expected storage failure")
++        } catch (failure: StationStorageException) {
++            assertThat(failure.cause).isInstanceOf(IOException::class.java)
++        }
++    }
++
++    @Test
++    fun failedReadCannotOverwriteAnExistingStationOrClearBans() =
++        runTest {
++            val dao = TestDao(initial.toEntity())
++            val store = StationStore(dao)
++            dao.readError = IOException()
++            expectStorageFailure { store.update { it.copy(active = false) } }
++            expectStorageFailure { store.bannedKeys() }
++            assertThat(dao.writes).isEqualTo(0)
++            dao.readError = null
++            assertThat(store.current()).isEqualTo(initial)
++        }
++
++    @Test
++    fun failedWriteLeavesTheLastDurableStateVisible() =
++        runTest {
++            val dao = TestDao(initial.toEntity())
++            val store = StationStore(dao)
++            dao.writeError = IOException()
++            expectStorageFailure { store.update { it.copy(active = false) } }
++            assertThat(store.current()).isEqualTo(initial)
++            assertThat(dao.row.toState()).isEqualTo(initial)
++        }
++
++    @Test
++    fun cancellationAfterCommitForcesAReadOfTheActualRow() =
++        runTest {
++            val dao = TestDao(initial.toEntity())
++            val store = StationStore(dao)
++            val cancelled = CancellationException("after commit")
++            dao.afterSave = { throw cancelled }
++            try {
++                store.update { it.copy(active = false) }
++                error("Expected cancellation")
++            } catch (caught: CancellationException) {
++                assertThat(caught).isSameInstanceAs(cancelled)
++            }
++            assertThat(store.current().active).isFalse()
++        }
++
++    @Test
++    fun concurrentUpdatesCannotReplaceOneAnotherWithStaleCopies() =
++        runTest {
++            val dao = TestDao(initial.toEntity())
++            val store = StationStore(dao)
++            val writing = CompletableDeferred<Unit>()
++            val release = CompletableDeferred<Unit>()
++            dao.afterSave = {
++                writing.complete(Unit)
++                release.await()
++            }
++            val first = async { store.update { it.copy(depth = 2) } }
++            writing.await()
++            val second = async { store.update { it.copy(active = false) } }
++            testScheduler.runCurrent()
++            assertThat(dao.writes).isEqualTo(1)
++            release.complete(Unit)
++            first.await()
++            second.await()
++            assertThat(store.current()).isEqualTo(initial.copy(depth = 2, active = false))
++        }
++
++    @Test
++    fun failedFeedbackDoesNotClaimABanOrRemoveTheReserve() =
++        runTest {
++            val dao = TestDao(initial.toEntity())
++            val store = StationStore(dao)
++            dao.feedbackError = IOException()
++            assertThat(store.ban(track.songKey(), track.videoId)).isFalse()
++            assertThat(store.record(track.songKey(), track.videoId, like = 1)).isFalse()
++            assertThat(store.current()).isEqualTo(initial)
++            dao.feedbackError = null
++            assertThat(store.ban(track.songKey(), track.videoId)).isTrue()
++            assertThat(store.bannedKeys()).containsExactly(track.songKey())
++            assertThat(dao.row.toState().pending).isEmpty()
++        }
++}
