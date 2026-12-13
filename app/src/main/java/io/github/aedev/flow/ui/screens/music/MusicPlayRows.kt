@@ -156,8 +156,14 @@ internal fun handoffToTarget(
                 return true
             }
         }
-        PlayHandoff.ReleaseTargetAndPlayHere -> PlaybackTarget.current?.release()
-        PlayHandoff.KeepTargetAndPlayHere -> Unit
+
+        PlayHandoff.ReleaseTargetAndPlayHere -> {
+            PlaybackTarget.current?.release()
+        }
+
+        PlayHandoff.KeepTargetAndPlayHere -> {
+            Unit
+        }
     }
     return false
 }
