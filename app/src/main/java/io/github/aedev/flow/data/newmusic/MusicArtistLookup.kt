@@ -1,6 +1,7 @@
 package io.github.aedev.flow.data.newmusic
 
 import io.github.aedev.flow.data.music.model.MusicArtist
+import io.github.aedev.flow.data.music.sources.MusicIds
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -32,13 +33,15 @@ class MusicArtistLookup internal constructor(
         }
 
     /** The song's artists that carry an id, or an empty list when YouTube gave none in time. */
-    suspend fun artistsOf(videoId: String): List<MusicArtist> =
-        mutex.withLock {
+    suspend fun artistsOf(videoId: String): List<MusicArtist> {
+        if (MusicIds.isOffYouTube(videoId)) return emptyList()
+        return mutex.withLock {
             found[videoId] ?: withTimeoutOrNull(LOOKUP_TIMEOUT_MS) { fetch(videoId) }
                 ?.filter { !it.id.isNullOrBlank() }
                 ?.also { if (it.isNotEmpty()) found[videoId] = it }
                 .orEmpty()
         }
+    }
 
     private companion object {
         const val CACHE_SIZE = 64
