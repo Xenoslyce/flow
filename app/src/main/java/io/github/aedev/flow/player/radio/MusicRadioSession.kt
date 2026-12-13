@@ -491,7 +491,7 @@ internal class MusicRadioSession(
      * and get [LANE_WAIT_MS] past it; a slower one still fills its backlog for the next batch, so a
      * slow site never holds the radio up.
      */
-    /** One gather's picks with the generation they were mixed under, for the publish recheck. */
+    // One gather's picks with the generation they were mixed under, for the publish recheck.
     private data class GatheredPicks(
         val picks: List<RadioPick>,
         val generation: Int,
