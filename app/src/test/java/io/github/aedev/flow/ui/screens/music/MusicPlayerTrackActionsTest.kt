@@ -9,6 +9,7 @@ import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
 import io.github.aedev.flow.data.scrobble.Scrobbler
 import io.github.aedev.flow.utils.PerformanceDispatcher
+import io.mockk.any
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -44,18 +45,21 @@ class MusicPlayerTrackActionsTest {
     @After
     fun tearDown() = unmockkAll()
 
-    private fun actions(isLiked: Boolean) =
-        MusicPlayerTrackActions(
+    private fun actions(isLiked: Boolean): MusicPlayerTrackActions {
+        val likedVideosRepository: LikedVideosRepository = mockk(relaxed = true)
+        coEvery { likedVideosRepository.toggleLike(any(), any()) } returns !isLiked
+        return MusicPlayerTrackActions(
             context = mockk<Context>(relaxed = true),
             scope = TestScope(dispatcher),
             uiState = MutableStateFlow(MusicPlayerUiState(currentTrack = track, isLiked = isLiked)),
             playlistRepository = mockk<PlaylistRepository>(relaxed = true),
-            likedVideosRepository = mockk<LikedVideosRepository>(relaxed = true),
+            likedVideosRepository = likedVideosRepository,
             downloadManager = downloadManager,
             musicBrain = mockk<MusicBrainEngine>(relaxed = true),
             playerPreferences = preferences,
             scrobbler = scrobbler,
         )
+    }
 
     @Test
     fun `liking a song with no download row downloads it when the option is on`() =

@@ -145,6 +145,8 @@ class MusicPlayerViewModel
                 musicBrain,
                 playerPreferences,
                 scrobbler,
+                stationEngine,
+                offYouTubeLikes,
             )
 
         init {
@@ -739,18 +741,7 @@ class MusicPlayerViewModel
             EnhancedMusicPlayerManager.toggleRepeat()
         }
 
-        fun toggleLike() {
-            val track = _uiState.value.currentTrack
-            val liked = !_uiState.value.isLiked
-            trackActions.toggleLike()
-            if (track != null) {
-                viewModelScope.launch(PerformanceDispatcher.diskIO) {
-                    stationEngine.recordLike(track, liked)
-                    // Fork: a file's or a web song's like teaches the engine through its YouTube copy.
-                    if (liked) offYouTubeLikes.learn(track)
-                }
-            }
-        }
+        fun toggleLike() = trackActions.toggleLike()
 
         fun notInterested(track: MusicTrack) {
             trackActions.notInterested(track)
