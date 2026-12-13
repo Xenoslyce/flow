@@ -628,3 +628,32 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   delete the fork files; nothing stored changes. To re-apply after a conflict, put the seams back
   from this entry's merge commit.
 - **Not changed:** Room, settings, the music player service, downloads and existing tests.
+
+### 22. The owner-selected launcher icons (ULTRA-010), on Dec 13
+
+- **Change:** all 68 launcher mipmap XMLs across `app/src/main/res/mipmap-anydpi-v26/` and
+  `app/src/nightly/res/mipmap-anydpi-v26/` now carry the art the owner picked from the two
+  proposals in `docs/ultra/icons/`: slots 01–09 and slot 10 from GPT-6.3 Astra (adaptive
+  foreground + monochrome + background, slot 10 a standalone Cuscon vector), slots 11–17 from
+  GPT-6.2 Original (standalone Cuscon vectors). Slot 14 keeps its speed streak: it is one
+  continuous design gesture in the source artwork, not a stray fragment. The Astra layers came
+  with 18 new `astra_*_fg/_mono` drawables per source set and `astra_icon_colors.xml`; nothing
+  else moved. 17 new `icon_name_astra_*` and `icon_name_ultra_expressive_*` strings are appended
+  to the default `strings.xml`.
+- **Why:** the owner's Dec 13 decision: Astra for slots 01–09, Astra's Cuscon Orbit for slot 10,
+  Original for slots 11–17, with `.IconFlowRed` (now Ultra Orbit) confirmed as the default the
+  same way Flow Next is (decision 0009). Geometry check: the chosen Astra adaptive layers reach
+  31.94 units from center, inside the 33-unit safe radius; the not-chosen Original nightly
+  foreground reaches 34.62.
+- **Gain:** none; it is art. Stored selections and the alias list are untouched, so an update
+  keeps every user's pick resolving (the `LauncherAliasManifestTest` invariants hold).
+- **Upstream files:** the 68 mipmap XMLs above, `app/src/main/res/values/strings.xml` (17
+  appended strings). New fork-owned: 36 `astra_*` drawables, `astra_icon_colors.xml`.
+- **Upstream PR:** not planned; it is the fork's visual identity.
+- **Re-apply or drop:** every replaced mipmap is byte-identical to its source file under
+  `docs/ultra/icons/<family>/overlay/`, so re-applying is copying those files again after a
+  conflict; the strings are the 17 `icon_name_*` lines after the live-stream plurals. Dropping it
+  restores upstream's icons and deletes the `astra_*` files; nothing stored changes. The legacy
+  foreground drawables stay referenced by the splash icons and the player artwork either way.
+- **Not changed:** the manifest aliases and their order, `AppIcons.kt`, settings storage, the
+  splash icons (they keep the legacy art), other locales, and every Kotlin file.

@@ -6305,4 +6305,22 @@
         <item quantity="one">%1$,d watching</item>
         <item quantity="other">%1$,d watching</item>
     </plurals>
+    <!-- Flow Ultra launcher icon names; the picker still shows the legacy names until it is rewired -->
+    <string name="icon_name_astra_flow_red">Ultra Orbit</string>
+    <string name="icon_name_astra_flow_light">Ultra Porcelain</string>
+    <string name="icon_name_astra_flow_play">Ultra Play</string>
+    <string name="icon_name_astra_amoled">Ultra AMOLED</string>
+    <string name="icon_name_astra_monochrome">Ultra Signal</string>
+    <string name="icon_name_astra_ghost">Ultra Ghost</string>
+    <string name="icon_name_astra_dynamic">Ultra Iris</string>
+    <string name="icon_name_astra_material_sky">Ultra Flag</string>
+    <string name="icon_name_astra_material_mint">Ultra Split</string>
+    <string name="icon_name_astra_expressive_scallop">Cuscon Orbit</string>
+    <string name="icon_name_ultra_expressive_segmented">Cuscon Segmented</string>
+    <string name="icon_name_ultra_expressive_play">Cuscon Forward</string>
+    <string name="icon_name_ultra_expressive_sky">Cuscon Lean Badge</string>
+    <string name="icon_name_ultra_expressive_mint">Cuscon Ghost</string>
+    <string name="icon_name_ultra_expressive_cookie">Cuscon Speed</string>
+    <string name="icon_name_ultra_expressive_oval">Cuscon Red</string>
+    <string name="icon_name_ultra_expressive_pill">Cuscon Mono</string>
 </resources>

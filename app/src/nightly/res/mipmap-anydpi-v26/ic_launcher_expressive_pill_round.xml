@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/icon_bg_nightly" />
-    <foreground android:drawable="@drawable/ic_launcher_expressive_pill_nightly_foreground" />
-    <monochrome android:drawable="@drawable/ic_launcher_expressive_pill_nightly_monochrome" />
-</adaptive-icon>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.7553" android:scaleY="0.7553" android:translateX="13.5" android:translateY="13.5">
+    <path android:pathData="M30 42 L36 28 Q39 21 48 21 H82 L78 30 Q75 36 67 36 H47 Q37 36 30 42 Z" android:fillColor="#FFFDFB" android:strokeColor="#08080B" android:strokeWidth="3.1" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+    <path android:pathData="M22 79 L31 52 Q34 44 43 43 H72 L68 53 Q65 60 57 60 H45 L39 74 Q37 79 31 79 Z" android:fillColor="#BABAC1" android:strokeColor="#08080B" android:strokeWidth="3.1" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+    </group>
+    <path android:pathData="M75 84 A9 9 0 1 0 93 84 A9 9 0 1 0 75 84 Z" android:fillColor="#C5C0FF" android:strokeColor="#08080B" android:strokeWidth="1.5" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+    <path android:pathData="M82 79 C77 82 79 89 85 89 Q89 88 89 85 Q82 87 82 79 Z" android:fillColor="#2A2470"/>
+</vector>
