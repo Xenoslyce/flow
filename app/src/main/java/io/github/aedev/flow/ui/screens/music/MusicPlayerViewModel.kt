@@ -516,6 +516,18 @@ class MusicPlayerViewModel
          * and leave the previous station running.
          */
         fun startRadio(track: MusicTrack) {
+            if (radioRouteFor(track) == RadioRoute.STATION) {
+                // Cleared first, so no stale seed from an earlier request can be claimed while the
+                // station gathers, or left behind when it comes back too small to start.
+                EnhancedMusicPlayerManager.pendingRadioSeedId = null
+                EnhancedMusicPlayerManager.pendingStationSeedId = null
+                viewModelScope.launch {
+                    val result = startStation(listOf(StationSeed.track(track)), StationDepth.DEFAULT, track)
+                    // Too small for a station: the song itself still plays, without a radio claim.
+                    if (result is StationStart.TooSmall) loadAndPlayTrack(track)
+                }
+                return
+            }
             loadAndPlayTrack(track, asRadio = true)
         }
 
