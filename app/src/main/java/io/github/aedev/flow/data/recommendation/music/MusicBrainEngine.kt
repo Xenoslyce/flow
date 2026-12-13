@@ -92,6 +92,13 @@ class MusicBrainEngine
         /** Previous counted session, for artist and song co-occurrence. Ephemeral, never persisted. */
         private var lastCounted: CountedSession? = null
 
+        /** Rank inputs built without a known genre, this run. Diagnostics only; never persisted. */
+        private val missingGenreInputs =
+            java.util.concurrent.atomic
+                .AtomicLong(0)
+
+        internal fun missingGenreInputCount(): Long = missingGenreInputs.get()
+
         /**
          * Which ranking surface last served a track, so a skip can be blamed on the
          * lane instead of the artist. Device-local and never persisted: a stale lane
@@ -298,9 +305,12 @@ class MusicBrainEngine
                         val previous = lastCounted?.takeIf { now - it.atMs < MusicBrainParams.SESSION_GAP_MS }
                         val inputs =
                             tracks.map {
+                                val genre = MusicBrainRanker.rankGenre(it.genre)
+                                if (genre == null) missingGenreInputs.incrementAndGet()
                                 MusicRankInput(
                                     trackId = it.videoId,
                                     artistKey = it.primaryArtistKey(),
+                                    genre = genre,
                                     albumKey = musicAlbumKey(it.albumId, it.album).takeIf { key -> key.isNotEmpty() },
                                     year = it.year ?: 0,
                                     views = it.views,
@@ -349,6 +359,7 @@ class MusicBrainEngine
                         trackId = it.videoId,
                         views = it.views,
                         artistKey = it.primaryArtistKey(),
+                        genre = MusicBrainRanker.rankGenre(it.genre),
                         albumKey = musicAlbumKey(it.albumId, it.album).takeIf { key -> key.isNotEmpty() },
                     )
                 }
