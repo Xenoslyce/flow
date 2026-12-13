@@ -144,7 +144,7 @@ internal class SessionLyrics(
 
                 SessionLyricsLoadDecision.Search -> {
                     searchLyrics(item, videoId, durationSeconds, showsLines)
-                    if (!isLocal) fetchAhead(videoId)
+                    fetchAhead(videoId)
                 }
 
                 SessionLyricsLoadDecision.None -> {
@@ -197,11 +197,14 @@ internal class SessionLyrics(
     private suspend fun fetchAhead(currentId: String) {
         val nextIndex = player.nextMediaItemIndex
         val next = if (nextIndex == C.INDEX_UNSET) null else player.getMediaItemAt(nextIndex)
+        val nextHasEmbeddedLyrics =
+            next != null && LocalMediaIds.isLocal(next.mediaId) && localLyrics.read(next.mediaId) != null
         val allowed =
             shouldFetchLyricsAhead(
                 currentId = currentId,
                 nextId = next?.mediaId,
                 nextHasNames = next?.hasLyricsNames == true,
+                nextHasEmbeddedLyrics = nextHasEmbeddedLyrics,
                 online = NetworkState.isOnline(context),
                 dataSaving = isSavingData(),
                 playingElsewhere = PlaybackTarget.followed.value != null,

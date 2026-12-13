@@ -667,8 +667,13 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   online and not being saved. The lyrics screen's "Refresh lyrics" runs the same fallback for a
   device file (owner-observed extension: the button no-op'd on a local file), and a refresh
   overrides the on-demand gate, since the user asked, but no other. Streamed songs fetch exactly
-  as before, a streamed song's refresh included, and ahead-fetching still skips local ids. The
-  routing is the new `SessionLyricsLoadPolicy`.
+  as before, a streamed song's refresh included. Follow-ups on the same branch extended the
+  fallback: the lyrics screen's automatic load searches a device file too, behind the same
+  on-demand opening a stream's load waits for; ahead-fetching now warms a device file with no
+  lyrics of its own, under the same load policy; and the three providers that look lyrics up by
+  video id (YouTube, SimpMusic, YouTubeSubtitle) answer a miss at once for a `local_*` id instead
+  of spending a network call on an id that names no video. The routing is the new
+  `SessionLyricsLoadPolicy`.
 - **Why:** a tagged device file holds the title, artist and duration the providers search by, but
   its lyrics ended at the embedded reader — on the service's song change and on the refresh button
   — so a file without lyrics showed none forever (ticket ULTRA-034).
@@ -681,16 +686,23 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   automatically for the session's lyrics (lock screen, car) and on a manual refresh for the
   lyrics screen — cached under its `local_*` id like any other song, and never searched offline or
   while data is being saved. A file with no artist tag is not searched. The lyrics screen's
-  automatic load for a local file is still embedded-only; only its refresh button searches.
-- **Fork files:** `service/SessionLyricsLoadPolicy.kt`, `SessionLyricsLoadPolicyTest`.
+  automatic load now searches the same way, waiting for the same on-demand opening a streamed
+  song waits for, and a device file queued next is warmed ahead when it has no lyrics of its
+  own, exactly like a streamed song queued next.
+- **Fork files:** `service/SessionLyricsLoadPolicy.kt`, `SessionLyricsLoadPolicyTest`,
+  `LocalLyricsFollowUpsTest`.
 - **Upstream files:** `service/SessionLyrics.kt` (the local branch of `load`; `loadDeviceLyrics`
   became the read half `readDeviceLyrics`), `ui/screens/music/MusicPlayerLyrics.kt` (the local
-  branch of `fetch` and `loadDeviceLyrics`; the stream search body became `searchOnline`).
+  branch of `fetch` and `loadDeviceLyrics`; the stream search body became `searchOnline`),
+  `service/LyricsFetchAhead.kt` (a device file is fetched ahead when it has no lyrics of its
+  own), and the `local_*` guards in `data/lyrics/YouTubeLyricsProvider.kt`,
+  `data/lyrics/SimpMusicLyricsProvider.kt` and `data/lyrics/YouTubeSubtitleLyricsProvider.kt`.
 - **Upstream PR:** none drafted.
 - **Re-apply or drop:** to drop it, restore `load`'s local branch to
   `if (LocalMediaIds.isLocal(videoId)) { if (isEnabled) loadDeviceLyrics(videoId); return }`,
   restore `fetch`'s to `if (LocalMediaIds.isLocal(videoId)) { lyricsJob = scope.launch { loadDeviceLyrics(videoId) }; return }`,
-  and delete the policy and its test; nothing stored changes, though lyrics cached for a
-  `local_*` id stay on disk unused. To re-apply after a conflict, take this entry's commits.
-- **Not changed:** the providers, the lyrics panel's layout, ahead-fetching, the lyrics screen's
-  automatic load for local files, Room, settings and existing tests.
+  restore `LyricsFetchAhead`'s local skip and the three provider guards, and delete the policy
+  and its tests; nothing stored changes, though lyrics cached for a `local_*` id stay on disk
+  unused. To re-apply after a conflict, take this entry's commits.
+- **Not changed:** the lyrics panel's layout, Room and settings. The fetch-ahead test gained the
+  embedded input its new signature needs; no other existing test changed.
