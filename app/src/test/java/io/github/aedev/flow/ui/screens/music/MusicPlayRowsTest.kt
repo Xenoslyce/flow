@@ -3,13 +3,17 @@ package io.github.aedev.flow.ui.screens.music
 import android.net.Uri
 import com.google.common.truth.Truth.assertThat
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.player.PlaybackTarget
+import io.github.aedev.flow.player.RemotePlayer
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 /**
  * ULTRA-019: the list as shown is the queue whichever row starts it, each row plays from its own
- * copy, and a given start position, zero included, is where the song starts.
+ * copy, a given start position, zero included, is where the song starts, and the driven device
+ * either gets the whole list by id or none of it.
  */
 class MusicPlayRowsTest {
     private val deviceFile = track("local_1")
@@ -104,4 +108,73 @@ class MusicPlayRowsTest {
         runTest {
             assertThat(startAt(null) { 45_000L }).isEqualTo(45_000L)
         }
+
+    @Test
+    fun `a remote-only list is handed to the driven device whole, starting at the tapped row`() {
+        val remote = mockk<RemotePlayer>(relaxed = true)
+        PlaybackTarget.remote = remote
+        try {
+            val shown = listOf(streamed, download)
+
+            val taken = handoffToTarget(lead = download, queue = shown, leadIsExternal = false)
+
+            assertThat(taken).isTrue()
+            verify { remote.play(listOf("v2", "v1"), 1, true) }
+        } finally {
+            PlaybackTarget.remote = null
+        }
+    }
+
+    @Test
+    fun `a list with this device's files plays here and releases the driven device`() {
+        val remote = mockk<RemotePlayer>(relaxed = true)
+        PlaybackTarget.remote = remote
+        try {
+            val taken = handoffToTarget(lead = download, queue = listOf(deviceFile, download), leadIsExternal = false)
+
+            assertThat(taken).isFalse()
+            verify { remote.release() }
+            verify(exactly = 0) { remote.play(any(), any(), any()) }
+        } finally {
+            PlaybackTarget.remote = null
+        }
+    }
+
+    @Test
+    fun `an external lead plays here and keeps the driven device`() {
+        val remote = mockk<RemotePlayer>(relaxed = true)
+        PlaybackTarget.remote = remote
+        try {
+            val taken = handoffToTarget(lead = streamed, queue = listOf(deviceFile, streamed), leadIsExternal = true)
+
+            assertThat(taken).isFalse()
+            verify(exactly = 0) { remote.play(any(), any(), any()) }
+            verify(exactly = 0) { remote.release() }
+        } finally {
+            PlaybackTarget.remote = null
+        }
+    }
+
+    @Test
+    fun `with no driven device the play stays here`() {
+        PlaybackTarget.remote = null
+
+        val taken = handoffToTarget(lead = download, queue = listOf(streamed, download), leadIsExternal = false)
+
+        assertThat(taken).isFalse()
+    }
+
+    @Test
+    fun `with no list the tapped song alone is handed over`() {
+        val remote = mockk<RemotePlayer>(relaxed = true)
+        PlaybackTarget.remote = remote
+        try {
+            val taken = handoffToTarget(lead = download, queue = emptyList(), leadIsExternal = false)
+
+            assertThat(taken).isTrue()
+            verify { remote.play(listOf("v1"), 0, true) }
+        } finally {
+            PlaybackTarget.remote = null
+        }
+    }
 }

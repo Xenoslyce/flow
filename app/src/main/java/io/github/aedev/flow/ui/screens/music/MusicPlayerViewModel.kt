@@ -324,17 +324,16 @@ class MusicPlayerViewModel
                             playingFrom = label,
                         )
                     }
-                    val localUris = playStart.rowUris(activeQueue + track)
-                    val startAtMs = startAt(startPositionMs) { playStart.resumePosition(track) }
+                    val call = localPlayCall(playStart, track, activeQueue, startPositionMs)
                     EnhancedMusicPlayerManager.pendingRadioSeedId = track.videoId.takeIf { asRadio }
                     withContext(kotlinx.coroutines.Dispatchers.Main) {
                         EnhancedMusicPlayerManager.playTrack(
                             track = track,
-                            audioUrl = localUris[track.videoId]?.toString() ?: "",
-                            queue = activeQueue,
-                            startPositionMs = startAtMs,
+                            audioUrl = call.audioUrl,
+                            queue = call.queue,
+                            startPositionMs = call.startPositionMs,
                             sourceName = label,
-                            localUriOverrides = localUris,
+                            localUriOverrides = call.localUriOverrides,
                         )
                     }
                     launch(PerformanceDispatcher.diskIO) { playStart.recordStart(track) }
@@ -380,10 +379,10 @@ class MusicPlayerViewModel
             }
             // A SoundCloud or Bandcamp song plays here: another device would look its id up on YouTube.
             val external = ExternalMusicIds.isExternal(track.videoId)
-            PlaybackTarget.current?.takeUnless { external }?.let { remote ->
-                val ids = queue.ifEmpty { listOf(track) }.map { it.videoId }
-                return remote.play(ids, ids.indexOf(track.videoId).coerceAtLeast(0), music = true)
-            }
+            // Fork (ULTRA-019): a sender-local id cannot cross the handoff, where the receiver would
+            // read it as one of its own files. A list holding this device's files plays here whole
+            // instead and the driven device is released; rows are never dropped for the send.
+            if (handoffToTarget(track, queue, external)) return
             loadTrackJob?.cancel()
             // Genre-scoped surfaces tag their source; the genre becomes listen
             // context for this queue and is stripped from the display label.
@@ -407,8 +406,7 @@ class MusicPlayerViewModel
                     val finalSourceName = queueName ?: musicSourceLabel(context, displaySourceName, track)
                     val activeQueue = startQueue(track, queue)
                     // Fork (ULTRA-019): every row plays from its own copy, see MusicPlayRows.
-                    val localUriOverrides = playStart.rowUris(activeQueue)
-                    val startAtMs = startAt(startPositionMs) { playStart.resumePosition(track) }
+                    val call = streamPlayCall(playStart, track, activeQueue, startPositionMs)
 
                     // ─── PHASE 1: Instant start ───────────────────────────────────────────
                     _uiState.update {
@@ -429,11 +427,11 @@ class MusicPlayerViewModel
                     withContext(kotlinx.coroutines.Dispatchers.Main) {
                         EnhancedMusicPlayerManager.playTrack(
                             track = track,
-                            audioUrl = "music://${track.videoId}",
-                            queue = activeQueue,
-                            startPositionMs = startAtMs,
+                            audioUrl = call.audioUrl,
+                            queue = call.queue,
+                            startPositionMs = call.startPositionMs,
                             sourceName = finalSourceName,
-                            localUriOverrides = localUriOverrides,
+                            localUriOverrides = call.localUriOverrides,
                         )
                     }
 
@@ -443,7 +441,7 @@ class MusicPlayerViewModel
                     // ─── PHASE 2: Background — does NOT block audio ───────────────────────
                     supervisorScope {
                         launch(PerformanceDispatcher.networkIO) {
-                            if (!external && !localUriOverrides.containsKey(track.videoId) &&
+                            if (!external && !call.localUriOverrides.containsKey(track.videoId) &&
                                 !downloadManager.isCachedForOffline(track.videoId)
                             ) {
                                 EnhancedMusicPlayerManager.resolveStreamUrl(track.videoId)
