@@ -628,3 +628,34 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   delete the fork files; nothing stored changes. To re-apply after a conflict, put the seams back
   from this entry's merge commit.
 - **Not changed:** Room, settings, the music player service, downloads and existing tests.
+
+### 22. Lyrics search for device files with no lyrics of their own, on Dec 13
+
+- **Change:** the music service's song change no longer stops at a device file. A `local_*` song
+  still shows its own `.lrc` or embedded lyrics first, exactly as before; only a file with none
+  falls back to the provider lookup a streamed song gets. The file's search follows the stream
+  rules (title and artist tags to search by, the on-demand `serviceMayFetch` gate) and, like the
+  ahead-fetch, waits for a connection that is online and not being saved. Streamed songs fetch
+  exactly as before, and ahead-fetching still skips local ids. The routing is the new
+  `SessionLyricsLoadPolicy`.
+- **Why:** a tagged device file holds the title, artist and duration the providers search by, but
+  its session lyrics ended at the embedded reader, so a file without lyrics showed none forever
+  (ticket ULTRA-034).
+- **Merge:** the change is one branch of `SessionLyrics.load` in an upstream file, so an upstream
+  edit to that function may conflict; the resolution is to keep upstream's stream side and re-take
+  the local branch from this entry.
+- **Gain:** none; a fallback.
+- **What existing installs see:** a device file with a `.lrc` beside it or embedded lyrics is
+  unchanged. A file with none but with tags gets searched lyrics, cached under its `local_*` id
+  like any other song, and never searched offline or while data is being saved. A file with no
+  artist tag is not searched.
+- **Fork files:** `service/SessionLyricsLoadPolicy.kt`, `SessionLyricsLoadPolicyTest`.
+- **Upstream files:** `service/SessionLyrics.kt` (the local branch of `load`; `loadDeviceLyrics`
+  became the read half `readDeviceLyrics`).
+- **Upstream PR:** none drafted.
+- **Re-apply or drop:** to drop it, restore `load`'s local branch to
+  `if (LocalMediaIds.isLocal(videoId)) { if (isEnabled) loadDeviceLyrics(videoId); return }` and
+  delete the policy and its test; nothing stored changes, though lyrics cached for a `local_*` id
+  stay on disk unused. To re-apply after a conflict, take this entry's commit.
+- **Not changed:** the providers, the lyrics panel and its screen loader (still embedded-only for
+  local files), ahead-fetching, Room, settings and existing tests.
