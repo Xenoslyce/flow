@@ -128,6 +128,7 @@ fun LocalMediaScreen(
             isLiked = { state.musicEntries.firstOrNull { entry -> entry.localItem?.mediaId == it.mediaId }?.liked == true },
             onPlayNext = { if (it.isVideo) quickActions.playVideoNext(it.toVideo()) else musicPlayer.playNext(it.toMusicTrack()) },
             onAddToQueue = { if (it.isVideo) quickActions.addVideoToQueue(it.toVideo()) else musicPlayer.addToQueue(it.toMusicTrack()) },
+            onStartRadio = { if (!it.isVideo) musicPlayer.startRadio(it.toMusicTrack()) },
             onShare = shareFiles,
             onHideFolder = { item ->
                 viewModel.hideFolder(item.folderId)
