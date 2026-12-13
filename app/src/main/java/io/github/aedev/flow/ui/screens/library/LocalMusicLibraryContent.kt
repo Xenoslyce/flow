@@ -1,5 +1,6 @@
 package io.github.aedev.flow.ui.screens.library
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,10 +11,15 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -34,6 +40,7 @@ import io.github.aedev.flow.ui.components.shared.ArtworkThumbnail
 import io.github.aedev.flow.ui.components.shared.FlowSectionHeader
 import io.github.aedev.flow.ui.components.shared.MediaRow
 import io.github.aedev.flow.utils.formatDurationMillis
+import kotlin.random.Random
 
 /** One action set for every local-library list, so song rows behave like the rest of the browser. */
 internal class LocalLibraryActions(
@@ -43,6 +50,18 @@ internal class LocalLibraryActions(
     val onOpenAlbum: (String) -> Unit,
     val onOpenGenre: (String) -> Unit,
 )
+
+/** The full list a grouped-search Play all queues: every match, not the capped rows on screen. */
+internal fun searchPlayAllList(results: LocalMusicSearchResults): List<LocalSong> = results.songs
+
+/** The list a hierarchy detail Play all queues: that artist's, album's or genre's songs, verbatim. */
+internal fun detailPlayAllList(songs: List<LocalSong>): List<LocalSong> = songs
+
+/** Where a Shuffle queue starts within a list of [size]; 0 when the list is empty. */
+internal fun shuffleStartIndex(
+    size: Int,
+    random: Random = Random.Default,
+): Int = if (size > 0) random.nextInt(size) else 0
 
 /**
  * The music segment's hierarchy: Songs stay in [LocalMediaContent], while Artists, Albums and
@@ -62,11 +81,13 @@ internal fun LazyGridScope.localMusicLibraryItems(
     when {
         detailArtist != null -> {
             fullSpan("artist_header") { ArtistHeader(detailArtist) }
+            fullSpan("artist_play_all") { LocalSongsPlayAllRow(detailPlayAllList(detailArtist.songs), actions) }
             localSongItems(LocalListSection.BROWSE, detailArtist.songs, actions)
         }
 
         detailAlbum != null -> {
             fullSpan("album_header") { AlbumHeader(detailAlbum) }
+            fullSpan("album_play_all") { LocalSongsPlayAllRow(detailPlayAllList(detailAlbum.songs), actions) }
             albumSongItems(detailAlbum, actions)
         }
 
@@ -81,6 +102,7 @@ internal fun LazyGridScope.localMusicLibraryItems(
                     )
                 }
             }
+            fullSpan("genre_play_all") { LocalSongsPlayAllRow(detailPlayAllList(detailGenre.songs), actions) }
             localSongItems(LocalListSection.BROWSE, detailGenre.songs, actions)
         }
 
@@ -160,6 +182,10 @@ private fun LazyGridScope.groupedSearchItems(
             LocalSearchMessage(phase, Modifier.padding(horizontal = 16.dp, vertical = 32.dp))
         }
         return
+    }
+    val playAllSongs = searchPlayAllList(results)
+    if (playAllSongs.isNotEmpty()) {
+        fullSpan("search_play_all") { LocalSongsPlayAllRow(playAllSongs, actions) }
     }
     results.topResult?.let { top ->
         fullSpan("search_top_header") { FlowSectionHeader(stringResource(R.string.local_library_top_result)) }
@@ -274,6 +300,33 @@ private fun LazyGridScope.albumSongItems(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
         )
+    }
+}
+
+/** Count plus Shuffle and Play all for [songs], as the ALL view's summary row plays its full list. */
+@Composable
+private fun LocalSongsPlayAllRow(
+    songs: List<LocalSong>,
+    actions: LocalLibraryActions,
+) {
+    if (songs.isEmpty()) return
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = pluralStringResource(R.plurals.local_songs_count, songs.size, songs.size),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f),
+        )
+        FilledTonalIconButton(onClick = { actions.onPlaySongs(songs, shuffleStartIndex(songs.size), true) }) {
+            Icon(Icons.Filled.Shuffle, contentDescription = stringResource(R.string.shuffle))
+        }
+        FilledTonalIconButton(onClick = { actions.onPlaySongs(songs, 0, false) }) {
+            Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.play_all))
+        }
     }
 }
 
