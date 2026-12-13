@@ -21,6 +21,9 @@ internal class ListenFingerprints(
         return (bucket - 1..bucket + 1).any { it >= 0 && prints.binarySearch(high or it) >= 0 }
     }
 
+    /** Whether one packed print (see [Companion.of]) is already known; used by import recovery. */
+    fun containsHash(print: Long): Boolean = prints.binarySearch(print) >= 0
+
     fun plus(
         keys: List<String>,
         listens: List<ImportedListen>,

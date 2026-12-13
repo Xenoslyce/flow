@@ -67,8 +67,51 @@ internal class ListenFingerprintStore(
         store.updateData { prints }
     }
 
+    /** The store file as backup bytes, or null when no import has happened yet. */
+    suspend fun exportBytes(): ByteArray? {
+        val file = journalFile(FILE_NAME)
+        return if (file.isFile) runCatching { file.readBytes() }.getOrNull() else null
+    }
+
+    /** Replaces the store from backup bytes; the DataStore re-reads its file on next access. */
+    suspend fun importBytes(bytes: ByteArray) {
+        // Validate through the serializer so a corrupt backup entry cannot poison the store.
+        val parsed =
+            try {
+                PrintSerializer.readFrom(bytes.inputStream())
+            } catch (_: Exception) {
+                return
+            }
+        store.updateData { parsed }
+    }
+
+    /** Persists the write-ahead journal (atomic replace: torn writes read back as absent). */
+    suspend fun writeJournal(journal: ImportJournal) {
+        val target = journalFile(JOURNAL_NAME)
+        val tmp = journalFile("$JOURNAL_NAME.tmp")
+        tmp.writeBytes(ImportJournalCodec.encode(journal))
+        if (!tmp.renameTo(target)) {
+            target.writeBytes(tmp.readBytes())
+            tmp.delete()
+        }
+    }
+
+    suspend fun readJournal(): ImportJournal? {
+        val file = journalFile(JOURNAL_NAME)
+        if (!file.isFile) return null
+        return runCatching { file.inputStream().use { ImportJournalCodec.decode(it) } }.getOrNull()
+    }
+
+    suspend fun clearJournal() {
+        runCatching { journalFile(JOURNAL_NAME).delete() }
+    }
+
+    private fun journalFile(name: String) =
+        java.io.File(ProfileFiles.dataStore(appContext, StoreScope.PROFILE_PRIVATE, FILE_NAME).parentFile, name)
+
     private companion object {
         const val FILE_NAME = "flow_listen_imports_v1.bin"
+        const val JOURNAL_NAME = "flow_listen_imports_journal.bin"
         const val MAGIC = 0x464c4849
         const val VERSION = 1
     }
