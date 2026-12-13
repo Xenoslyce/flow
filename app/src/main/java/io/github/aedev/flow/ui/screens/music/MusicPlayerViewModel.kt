@@ -324,7 +324,6 @@ class MusicPlayerViewModel
                             playingFrom = label,
                         )
                     }
-                    // Fork (ULTRA-019): every row of the list plays from its own copy, see MusicPlayRows.
                     val localUris = playStart.rowUris(activeQueue + track)
                     val startAtMs = startAt(startPositionMs) { playStart.resumePosition(track) }
                     EnhancedMusicPlayerManager.pendingRadioSeedId = track.videoId.takeIf { asRadio }
@@ -407,8 +406,7 @@ class MusicPlayerViewModel
                 viewModelScope.launch {
                     val finalSourceName = queueName ?: musicSourceLabel(context, displaySourceName, track)
                     val activeQueue = startQueue(track, queue)
-                    // Fork (ULTRA-019): device files keep their own address here too; a download wins over a
-                    // feed episode's own address. A given start, zero included, is honored.
+                    // Fork (ULTRA-019): every row plays from its own copy, see MusicPlayRows.
                     val localUriOverrides = playStart.rowUris(activeQueue)
                     val startAtMs = startAt(startPositionMs) { playStart.resumePosition(track) }
 
