@@ -554,6 +554,7 @@ class FlowNeuroEngine internal constructor(
         }
     }
 
+    /** Test/lifecycle utility: production cleanup is process exit; no production caller. */
     fun shutdown() {
         pendingSaveJob?.cancel()
         saveScope.cancel()
@@ -862,6 +863,7 @@ class FlowNeuroEngine internal constructor(
         }
     }
 
+    /** Test utility: sessions reset automatically on staleness inside rank; no production caller. */
     suspend fun resetSession() {
         withBrainLock {
             resetSessionInternal()
@@ -1009,8 +1011,6 @@ class FlowNeuroEngine internal constructor(
         }
     }
 
-    suspend fun getBlockedChannels(): Set<String> = withBrainLock { currentUserBrain.blockedChannels }
-
     suspend fun blockChannel(channelId: String) {
         if (channelId.isBlank()) return
         withBrainLock {
@@ -1051,27 +1051,7 @@ class FlowNeuroEngine internal constructor(
                 currentUserBrain.preferredTopics.isEmpty()
         }
 
-    suspend fun hasCompletedOnboarding(): Boolean = withBrainLock { currentUserBrain.hasCompletedOnboarding }
-
     suspend fun getPreferredTopics(): Set<String> = withBrainLock { currentUserBrain.preferredTopics }
-
-    suspend fun setPreferredTopics(topics: Set<String>) {
-        withBrainLock {
-            val newTopics = currentUserBrain.globalVector.topics.toMutableMap()
-            topics.forEach { topic ->
-                newTopics[tokenizer.keyOf(topic)] = 0.5
-            }
-            currentUserBrain =
-                currentUserBrain.copy(
-                    preferredTopics = topics,
-                    globalVector =
-                        currentUserBrain.globalVector.copy(
-                            topics = newTopics,
-                        ),
-                )
-            storage.save(deepFlowBookkeeping.persistable(currentUserBrain))
-        }
-    }
 
     suspend fun restoreContentPreferences(
         preferredTopics: Set<String>,
@@ -2249,6 +2229,8 @@ class FlowNeuroEngine internal constructor(
             val lemmatizedPreferred = brain.preferredTopics.flatMapTo(HashSet(), tokenizer::keysOf)
 
             // Persona sets exploration appetite: explorers roam, specialists stay focused.
+            // Every other persona deliberately shares the default weight here; their
+            // differences act on format/duration paths, not on exploration.
             val exploreWeight =
                 when (getPersona(brain)) {
                     FlowPersona.EXPLORER -> 1.0
@@ -2860,6 +2842,8 @@ class FlowNeuroEngine internal constructor(
             if (language.first != profile) {
                 Log.i(TAG, "Language profile $profile → ${language.first}")
                 tokenizer.languageProfile = language.first
+                // Vectors extracted under the old stop-word set must not keep being served.
+                featureCache.clear()
             }
 
             currentUserBrain =
