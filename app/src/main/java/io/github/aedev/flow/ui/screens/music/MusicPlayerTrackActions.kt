@@ -133,7 +133,12 @@ internal class MusicPlayerTrackActions(
 
     /** Downloads the songs not downloaded yet, with one message for all of them. */
     fun downloadTracks(tracks: List<MusicTrack>) {
-        val fresh = tracks.filter { it.videoId !in uiState.value.downloadedTrackIds }.distinctBy { it.videoId }
+        // Device files are already on the device and SoundCloud or Bandcamp songs only stream, so none of them download.
+        val fresh =
+            tracks
+                .filterNot { MusicIds.isOffYouTube(it.videoId) }
+                .filter { it.videoId !in uiState.value.downloadedTrackIds }
+                .distinctBy { it.videoId }
         scope.launch {
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 val text =
@@ -158,6 +163,13 @@ internal class MusicPlayerTrackActions(
 
     fun downloadTrack(track: MusicTrack? = null) {
         val trackToDownload = track ?: uiState.value.currentTrack ?: return
+
+        if (MusicIds.isOffYouTube(trackToDownload.videoId)) {
+            scope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                Toast.makeText(context, context.getString(R.string.songs_download_nothing_new), Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
 
         if (uiState.value.downloadedTrackIds.contains(trackToDownload.videoId)) {
             scope.launch(kotlinx.coroutines.Dispatchers.Main) {
