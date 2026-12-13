@@ -189,4 +189,104 @@ class SessionLyricsLoadPolicyTest {
             ),
         ).isEqualTo(SessionLyricsLoadDecision.None)
     }
+
+    @Test
+    fun `a manual refresh searches a device file with no lyrics of its own, on demand or not`() {
+        assertThat(
+            SessionLyricsLoadPolicy.decide(
+                isLocal = true,
+                hasEmbeddedLyrics = false,
+                hasNames = true,
+                online = true,
+                dataSaving = false,
+                onDemand = true,
+                showsLines = true,
+                manualRefresh = true,
+            ),
+        ).isEqualTo(SessionLyricsLoadDecision.Search)
+        assertThat(
+            SessionLyricsLoadPolicy.decide(
+                isLocal = true,
+                hasEmbeddedLyrics = false,
+                hasNames = true,
+                online = true,
+                dataSaving = false,
+                onDemand = false,
+                showsLines = true,
+                manualRefresh = true,
+            ),
+        ).isEqualTo(SessionLyricsLoadDecision.Search)
+    }
+
+    @Test
+    fun `a manual refresh keeps a device file's own lyrics`() {
+        assertThat(
+            SessionLyricsLoadPolicy.decide(
+                isLocal = true,
+                hasEmbeddedLyrics = true,
+                hasNames = true,
+                online = true,
+                dataSaving = false,
+                onDemand = false,
+                showsLines = true,
+                manualRefresh = true,
+            ),
+        ).isEqualTo(SessionLyricsLoadDecision.EmbeddedOnly)
+    }
+
+    @Test
+    fun `a manual refresh still waits for names and a network that is not being saved`() {
+        assertThat(
+            SessionLyricsLoadPolicy.decide(
+                isLocal = true,
+                hasEmbeddedLyrics = false,
+                hasNames = false,
+                online = true,
+                dataSaving = false,
+                onDemand = false,
+                showsLines = true,
+                manualRefresh = true,
+            ),
+        ).isEqualTo(SessionLyricsLoadDecision.None)
+        assertThat(
+            SessionLyricsLoadPolicy.decide(
+                isLocal = true,
+                hasEmbeddedLyrics = false,
+                hasNames = true,
+                online = false,
+                dataSaving = false,
+                onDemand = false,
+                showsLines = true,
+                manualRefresh = true,
+            ),
+        ).isEqualTo(SessionLyricsLoadDecision.None)
+        assertThat(
+            SessionLyricsLoadPolicy.decide(
+                isLocal = true,
+                hasEmbeddedLyrics = false,
+                hasNames = true,
+                online = true,
+                dataSaving = true,
+                onDemand = false,
+                showsLines = true,
+                manualRefresh = true,
+            ),
+        ).isEqualTo(SessionLyricsLoadDecision.None)
+    }
+
+    @Test
+    fun `a manual refresh on a streamed song searches, as its screen already does`() {
+        assertThat(
+            SessionLyricsLoadPolicy.decide(
+                isLocal = false,
+                hasEmbeddedLyrics = false,
+                hasNames = false,
+                online = false,
+                dataSaving = true,
+                onDemand = true,
+                showsLines = false,
+                manualRefresh = true,
+            ),
+        ).isEqualTo(SessionLyricsLoadDecision.Search)
+    }
 }

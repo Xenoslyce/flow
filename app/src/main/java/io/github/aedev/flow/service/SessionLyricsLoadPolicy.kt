@@ -13,11 +13,12 @@ internal enum class SessionLyricsLoadDecision { EmbeddedOnly, Search, None }
 internal object SessionLyricsLoadPolicy {
     /**
      * The on-demand ruling: a file's search follows the same rule a stream's does
-     * ([LyricsLoadPolicy.serviceMayFetch]). Like the ahead-fetch, it also waits for a connection
-     * that is online and not being saved, since the file's own lyrics never cost a fetch; those
-     * two network gates hold back only the file's search, never a stream's, which runs as before.
-     * [EmbeddedOnly] comes only for a file whose embedded read found lyrics, and only while its
-     * lines can show, as before.
+     * ([LyricsLoadPolicy.serviceMayFetch]); a refresh the user asked for ([manualRefresh]) overrides
+     * that gate, but no other. Like the ahead-fetch, a file's search also waits for a connection
+     * that is online and not being saved, since its own lyrics never cost a fetch; those two
+     * network gates hold back only the file's search, never a stream's, whose lookup and whose
+     * user-asked refresh run as before. [EmbeddedOnly] comes only for a file whose embedded read
+     * found lyrics, and only while its lines can show, as before.
      */
     fun decide(
         isLocal: Boolean,
@@ -27,6 +28,7 @@ internal object SessionLyricsLoadPolicy {
         dataSaving: Boolean,
         onDemand: Boolean,
         showsLines: Boolean,
+        manualRefresh: Boolean = false,
     ): SessionLyricsLoadDecision =
         if (isLocal) {
             when {
@@ -34,11 +36,13 @@ internal object SessionLyricsLoadPolicy {
                 hasEmbeddedLyrics -> EmbeddedOnly
                 !hasNames -> None
                 !online || dataSaving -> None
+                manualRefresh -> Search
                 !LyricsLoadPolicy.serviceMayFetch(onDemand, showsLines) -> None
                 else -> Search
             }
         } else {
             when {
+                manualRefresh -> Search
                 !hasNames -> None
                 !LyricsLoadPolicy.serviceMayFetch(onDemand, showsLines) -> None
                 else -> Search
