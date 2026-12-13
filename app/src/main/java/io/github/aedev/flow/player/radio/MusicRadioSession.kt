@@ -465,7 +465,12 @@ internal class MusicRadioSession(
                     Log.d(TAG, "Radio pool topped up with ${gathered.picks.size} songs (station=$station)")
                     // A station's own window already spread its artists.
                     if (station) {
-                        publish(gathered.picks, replace = false, artistCap = MusicRadioPlanner.NO_ARTIST_CAP, generation = gathered.generation)
+                        publish(
+                            gathered.picks,
+                            replace = false,
+                            artistCap = MusicRadioPlanner.NO_ARTIST_CAP,
+                            generation = gathered.generation,
+                        )
                     } else {
                         publish(
                             spread(gathered.picks, tail),
@@ -484,6 +489,12 @@ internal class MusicRadioSession(
             }
     }
 
+    // One gather's picks with the generation they were mixed under, for the publish recheck.
+    private data class GatheredPicks(
+        val picks: List<RadioPick>,
+        val generation: Int,
+    )
+
     /**
      * One batch for the pool. Each lane on the dials tops up its backlog when it holds less than its
      * share of [batch], the lanes asking in parallel, then [RadioBlend] mixes the backlogs. [primary]
@@ -491,12 +502,6 @@ internal class MusicRadioSession(
      * and get [LANE_WAIT_MS] past it; a slower one still fills its backlog for the next batch, so a
      * slow site never holds the radio up.
      */
-    // One gather's picks with the generation they were mixed under, for the publish recheck.
-    private data class GatheredPicks(
-        val picks: List<RadioPick>,
-        val generation: Int,
-    )
-
     private suspend fun gather(
         seed: MusicTrack?,
         batch: Int,
