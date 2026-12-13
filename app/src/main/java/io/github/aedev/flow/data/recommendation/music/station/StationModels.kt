@@ -43,6 +43,8 @@ enum class StationSeedKind { TRACK, ARTIST, ALBUM, GENRE, LIKED }
 /**
  * One thing a station starts from (OMEGA 10.1). Ids are empty when the seed has none: a local file
  * has no video id and a tag-only artist no channel, and the station then works from names alone.
+ * [duration] is the length, in seconds, of the track the seed was built from (0 when unknown);
+ * a track seed's twin is checked against it, which is what lets a seed with no file validate.
  */
 @Serializable
 data class StationSeed(
@@ -54,6 +56,7 @@ data class StationSeed(
     val album: String = "",
     val albumId: String = "",
     val genre: String = "",
+    val duration: Int = 0,
 ) {
     companion object {
         fun track(track: MusicTrack): StationSeed {
@@ -66,6 +69,7 @@ data class StationSeed(
                 artistId = primary?.id ?: track.channelId,
                 album = track.album,
                 albumId = track.albumId.orEmpty(),
+                duration = track.duration,
             )
         }
 
@@ -77,6 +81,7 @@ data class StationSeed(
                 name = primary?.name ?: track.artist,
                 artist = primary?.name ?: track.artist,
                 artistId = primary?.id ?: track.channelId,
+                duration = track.duration,
             )
         }
 
@@ -89,6 +94,7 @@ data class StationSeed(
                 artistId = track.artists.firstOrNull()?.id ?: track.channelId,
                 album = track.album,
                 albumId = track.albumId.orEmpty(),
+                duration = track.duration,
             )
 
         fun genre(name: String): StationSeed = StationSeed(kind = StationSeedKind.GENRE, name = name, genre = name)

@@ -81,14 +81,16 @@ class AppStationSources
          *
          * A device file's tags name the song it was downloaded from, but a mis-tagged file must
          * not anchor a station on some other song's graph (ULTRA-036 T10): neither the tagged
-         * song nor the graph copy is used until it passes [seedTwinMatches] against the seed
-         * file's own title, credit and length. When neither passes, the station stays local-only.
+         * song nor the graph copy is used until it passes [seedTwinMatches] against the seed's
+         * own title, credit and length — the length the seed carries, else its file's, so a
+         * seed with no file (a web song) validates from the length it was built with. When
+         * neither passes, the station stays local-only.
          */
         override suspend fun youTubeTwin(seed: StationSeed): String? {
             val file = seedFileTrack(seed)
             val title = file?.title ?: seed.name
             val artist = file?.artist ?: seed.artist
-            val seedDuration = file?.duration ?: 0
+            val seedDuration = seedDurationSeconds(seed, file?.duration ?: 0)
             val tagged = origins.youTubeId(seed.id)?.let { twinTrack(it) }
             val copy =
                 graph.youTubeCopy(
@@ -132,6 +134,16 @@ class AppStationSources
 /** Lengths within this many seconds, or a tenth of the longer, are one recording's, slack as radio copies use. */
 private const val TWIN_LENGTH_SLACK_SECONDS = 15
 private const val TWIN_LENGTH_SLACK_SHARE = 10
+
+/**
+ * The length a seed's twin is checked against: the length the seed carries, else its file's —
+ * a seed kept from before seeds carried lengths still validates from its file. 0 stays unknown
+ * and validates nothing (see [seedTwinMatches]).
+ */
+internal fun seedDurationSeconds(
+    seed: StationSeed,
+    fileDurationSeconds: Int,
+): Int = seed.duration.takeIf { it > 0 } ?: fileDurationSeconds
 
 /**
  * Whether [candidate] is the seed song itself: the same song by title and credit ([SongIdentity.sameSong])
