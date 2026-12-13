@@ -35,6 +35,7 @@ import io.github.aedev.flow.data.recommendation.music.station.StationReach
 import io.github.aedev.flow.data.recommendation.music.station.StationSeed
 import io.github.aedev.flow.data.recommendation.music.station.StationSeedKind
 import io.github.aedev.flow.data.recommendation.music.station.StationStart
+import io.github.aedev.flow.data.recommendation.music.station.StationStorageException
 import io.github.aedev.flow.ui.components.shared.FlowNavRow
 import io.github.aedev.flow.ui.components.shared.FlowSelectionRow
 import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionRow
@@ -239,6 +240,9 @@ internal fun StationPage(
                                 val result =
                                     try {
                                         viewModel.startStation(listOf(option.seed), depth, lead)
+                                    } catch (_: StationStorageException) {
+                                        Toast.makeText(context, R.string.error_generic_hint, Toast.LENGTH_SHORT).show()
+                                        return@launch
                                     } finally {
                                         starting = false
                                     }

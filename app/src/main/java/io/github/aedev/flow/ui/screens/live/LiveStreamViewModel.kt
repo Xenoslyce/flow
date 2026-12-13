@@ -19,7 +19,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import io.github.aedev.flow.data.live.EmoteSet
 import io.github.aedev.flow.data.live.LiveChannel
 import io.github.aedev.flow.data.live.LiveChatReader
 import io.github.aedev.flow.data.live.LiveLine
@@ -28,16 +27,15 @@ import io.github.aedev.flow.data.live.LivePlatform
 import io.github.aedev.flow.data.live.LiveSources
 import io.github.aedev.flow.data.live.LiveStream
 import io.github.aedev.flow.data.live.LiveStreamError
+import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.music.sources.BROWSER_AGENT
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -81,7 +79,8 @@ class LiveStreamViewModel
         savedStateHandle: SavedStateHandle,
         @param:ApplicationContext private val context: Context,
         private val sources: LiveSources,
-        private val chatReader: LiveChatReader,
+        chatReader: LiveChatReader,
+        preferences: PlayerPreferences,
     ) : ViewModel() {
         val channel: LiveChannel? =
             LivePlatform.of(savedStateHandle.get<String>(ARG_PLATFORM).orEmpty())?.let { platform ->
@@ -91,8 +90,8 @@ class LiveStreamViewModel
         private val _load = MutableStateFlow<LiveLoad>(LiveLoad.Loading)
         val load: StateFlow<LiveLoad> = _load.asStateFlow()
 
-        private val _chat = MutableStateFlow(LiveChatState())
-        val chat: StateFlow<LiveChatState> = _chat.asStateFlow()
+        private val _chat = MutableStateFlow<LiveChatState?>(null)
+        val chat: StateFlow<LiveChatState?> = _chat.asStateFlow()
 
         private val _qualities = MutableStateFlow<List<LiveQuality>>(emptyList())
         val qualities: StateFlow<List<LiveQuality>> = _qualities.asStateFlow()
@@ -101,7 +100,6 @@ class LiveStreamViewModel
         private val _quality = MutableStateFlow<LiveQuality?>(null)
         val quality: StateFlow<LiveQuality?> = _quality.asStateFlow()
 
-        private val emotes = MutableStateFlow(EmoteSet.EMPTY)
         private val inFront = MutableStateFlow(false)
         private var loadJob: Job? = null
         private var errorsInARow = 0
@@ -148,15 +146,19 @@ class LiveStreamViewModel
             _load.value = LiveLoad.Loading
             loadJob =
                 viewModelScope.launch {
-                    val result = runCatching { sources.resolve(channel) }
                     val stream =
-                        result.getOrElse { error ->
+                        try {
+                            sources.resolve(channel)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            currentCoroutineContext().ensureActive()
                             _load.value = LiveLoad.Failed(failure(error))
                             return@launch
                         }
+                    currentCoroutineContext().ensureActive()
                     play(stream)
                     _load.value = LiveLoad.Ready(stream)
-                    emotes.value = sources.emotes(stream)
                 }
         }
 
@@ -223,26 +225,6 @@ class LiveStreamViewModel
             return LiveQuality(format.height, rate)
         }
 
-        @kotlin.OptIn(ExperimentalCoroutinesApi::class)
-        private fun collectChat() {
-            val buffer = LiveChatBuffer()
-            var publish: Job? = null
-            viewModelScope.launch {
-                combine(_load, inFront) { load, front -> (load as? LiveLoad.Ready)?.stream?.takeIf { front } }
-                    .flatMapLatest { stream -> stream?.let { chatReader.read(it) { emotes.value } } ?: emptyFlow() }
-                    .collect { event ->
-                        if (!buffer.apply(event)) return@collect
-                        // Busy chats send dozens of lines a second; the list redraws at most four times a second.
-                        if (publish?.isActive == true) return@collect
-                        publish =
-                            launch {
-                                delay(PUBLISH_EVERY_MS)
-                                _chat.value = LiveChatState(buffer.lines(), buffer.status)
-                            }
-                    }
-            }
-        }
-
         private fun failure(error: Throwable): LiveFailure =
             when (error) {
                 is LiveStreamError.Offline -> LiveFailure.OFFLINE
@@ -254,7 +236,11 @@ class LiveStreamViewModel
         // Last, so every property above is set before the first load starts.
         init {
             start()
-            collectChat()
+            viewModelScope.launch {
+                collectLiveChat(_load, inFront, preferences.liveChatEnabled, chatReader::read, sources::emotes) {
+                    _chat.value = it
+                }
+            }
         }
 
         override fun onCleared() {
@@ -265,7 +251,6 @@ class LiveStreamViewModel
         companion object {
             const val ARG_PLATFORM = "platform"
             const val ARG_LOGIN = "login"
-            private const val PUBLISH_EVERY_MS = 250L
             private const val MAX_AUTO_RETRIES = 2
             private val MOVIE_AUDIO =
                 AudioAttributes

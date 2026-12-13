@@ -58,6 +58,17 @@ abstract class MusicStationDao {
         )
     }
 
+    @Transaction
+    open suspend fun banAndSave(
+        songKey: String,
+        videoId: String,
+        now: Long,
+        station: MusicStationEntity,
+    ) {
+        record(songKey, videoId, skip = 0, like = 0, ban = true, now = now)
+        upsertStation(station)
+    }
+
     private companion object {
         const val KEY_CHUNK = 500
     }

@@ -5,9 +5,13 @@ import io.github.aedev.flow.data.local.dao.MusicStationDao
 import io.github.aedev.flow.data.local.entity.MusicStationEntity
 import io.github.aedev.flow.data.local.entity.MusicStationFeedbackEntity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
@@ -16,13 +20,14 @@ import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal class StationStorageException(
+    cause: Exception,
+) : Exception("Station storage unavailable", cause)
+
 /**
- * The station row and its feedback, kept in Room (OMEGA 10.5, 10.6) in the running profile's
- * database. Writes are serialised by the station engine's lock, so a plain read and write is enough
- * here; a row that fails to read comes back as no station rather than an error.
- *
- * This store is the row's only writer, so after the first read it keeps the row in memory: a skip,
- * a like or a refill no longer decodes the row's JSON (about 70 KB for a full reserve) to read it.
+ * Room owns station state in the running profile. This store is the only writer. Hold the lock
+ * across cold reads and writes so an older read cannot replace a newer commit. A failed read may
+ * look idle to an observer, but may never serve as the starting point for a write.
  */
 @Singleton
 class StationStore
@@ -34,41 +39,59 @@ class StationStore
         val active: Flow<Boolean>
             get() = dao.activeFlow().map { it == true }.catch { emit(false) }
 
-        @Volatile private var cached: StationState? = null
+        private val mutex = Mutex()
+        private var cached: StationState? = null
 
-        suspend fun current(): StationState {
-            cached?.let { return it }
-            val read =
-                try {
-                    dao.station()?.toState() ?: StationState()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    // Not kept: a read that failed once may work next time.
-                    Log.w(TAG, "Station row was not read: ${e.message}")
-                    return StationState()
-                }
-            cached = read
-            return read
-        }
+        private suspend fun readLocked(): StationState =
+            cached ?: required { dao.station()?.toState() ?: StationState() }.also { cached = it }
 
-        suspend fun update(transform: (StationState) -> StationState): StationState {
-            val next = transform(current())
-            cached = next
+        suspend fun current(): StationState =
             try {
-                dao.upsertStation(next.toEntity())
-            } catch (e: Exception) {
-                Log.w(TAG, "Station row was not saved: ${e.message}")
+                mutex.withLock { readLocked() }
+            } catch (_: StationStorageException) {
+                StationState()
             }
-            return next
+
+        suspend fun update(transform: (StationState) -> StationState): StationState =
+            mutex.withLock {
+                val previous = readLocked()
+                val next = transform(previous)
+                if (next !== previous) commitLocked(next) { dao.upsertStation(it) }
+                next
+            }
+
+        /** The feedback and reserve must agree even if the second write fails. */
+        internal suspend fun ban(
+            key: String,
+            videoId: String,
+        ): Boolean =
+            try {
+                mutex.withLock {
+                    val state = readLocked()
+                    if (!state.active || key !in state.emitted) return@withLock false
+                    val next = state.copy(pending = state.pending.filterNot { it.songKey() == key })
+                    commitLocked(next) { dao.banAndSave(key, videoId, System.currentTimeMillis(), it) }
+                    true
+                }
+            } catch (_: StationStorageException) {
+                false
+            }
+
+        private suspend fun commitLocked(
+            next: StationState,
+            write: suspend (MusicStationEntity) -> Unit,
+        ) {
+            // Room may commit just before cancellation reaches the caller. Re-read on any uncertain outcome.
+            cached = null
+            required { write(next.toEntity()) }
+            cached = next
         }
 
-        /** Song keys banned from every station. */
-        suspend fun bannedKeys(): Set<String> = runCatching { dao.bannedKeys().toHashSet() }.getOrDefault(emptySet())
+        /** A failed lookup cannot safely be treated as an empty list of bans. */
+        suspend fun bannedKeys(): Set<String> = required { dao.bannedKeys().toHashSet() }
 
-        /** The feedback rows for [keys], by song key. */
         suspend fun feedback(keys: Collection<String>): Map<String, MusicStationFeedbackEntity> =
-            runCatching { dao.feedback(keys).associateBy { it.songKey } }.getOrDefault(emptyMap())
+            stationRead { dao.feedback(keys).associateBy { it.songKey } }.getOrDefault(emptyMap())
 
         suspend fun record(
             songKey: String,
@@ -76,11 +99,25 @@ class StationStore
             skip: Int = 0,
             like: Int = 0,
             ban: Boolean = false,
-        ) {
+        ): Boolean =
             try {
-                dao.record(songKey, videoId, skip, like, ban, System.currentTimeMillis())
-            } catch (e: Exception) {
-                Log.w(TAG, "Station feedback was not saved: ${e.message}")
+                required { dao.record(songKey, videoId, skip, like, ban, System.currentTimeMillis()) }
+                true
+            } catch (_: StationStorageException) {
+                false
+            }
+
+        private suspend fun <T> required(block: suspend () -> T): T {
+            val context = currentCoroutineContext()
+            context.ensureActive()
+            try {
+                return block().also { context.ensureActive() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                context.ensureActive()
+                Log.w(TAG, "Station storage unavailable: ${failure.javaClass.simpleName}")
+                throw StationStorageException(failure)
             }
         }
 

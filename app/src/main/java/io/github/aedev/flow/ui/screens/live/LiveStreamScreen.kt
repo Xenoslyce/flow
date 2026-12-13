@@ -82,18 +82,22 @@ fun LiveStreamScreen(
                 if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
                     Row(Modifier.fillMaxSize()) {
                         video(Modifier.weight(1f).fillMaxHeight())
-                        Column(Modifier.width(SIDE_CHAT_WIDTH.dp).fillMaxHeight()) {
-                            ChannelHeader(state.stream)
-                            HorizontalDivider()
-                            LiveChatPane(chat, Modifier.weight(1f))
+                        chat?.let { pane ->
+                            Column(Modifier.width(SIDE_CHAT_WIDTH.dp).fillMaxHeight()) {
+                                ChannelHeader(state.stream)
+                                HorizontalDivider()
+                                LiveChatPane(pane, Modifier.weight(1f))
+                            }
                         }
                     }
                 } else {
                     Column(Modifier.fillMaxSize()) {
                         video(Modifier.fillMaxWidth().aspectRatio(VIDEO_ASPECT))
                         ChannelHeader(state.stream)
-                        HorizontalDivider()
-                        LiveChatPane(chat, Modifier.weight(1f))
+                        chat?.let { pane ->
+                            HorizontalDivider()
+                            LiveChatPane(pane, Modifier.weight(1f))
+                        }
                     }
                 }
             }

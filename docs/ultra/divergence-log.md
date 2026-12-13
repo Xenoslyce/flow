@@ -628,3 +628,28 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   delete the fork files; nothing stored changes. To re-apply after a conflict, put the seams back
   from this entry's merge commit.
 - **Not changed:** Room, settings, the music player service, downloads and existing tests.
+
+### 22. Station cancellation and durable writes, review only
+
+- **Change and reason.** Let cancellation stop optional reads during gathering and ranking.
+  Serialize row reads and writes, publish the cache after Room succeeds, and save a ban and
+  its reserve adjustment in one transaction. A failed read cannot seed a write. The station
+  sheet handles storage errors. No schema, migration, preference or key change.
+- **Files.** `StationEngine.kt`, `StationPool.kt`, `StationReads.kt`, `StationStore.kt`,
+  `MusicStationDao.kt`, `StationPage.kt`, `StationCancellationTest.kt` and `StationDurabilityTest.kt`.
+- **Gain and status.** Correctness work. No measured speed gain. Eight new tests pending CI.
+  Verify rollback on a real Room database. No upstream PR.
+- **Re-apply or drop.** Keep the station store, DAO and caller changes together. Reapply the
+  optional read helper at suspending inputs, or remove the station portion of this review
+  together with its new tests if the feature is replaced.
+
+### 23. Live chat preference and lifecycle, review only
+
+- **Change and reason.** Gate Twitch and Kick sockets and emote requests on the saved chat
+  preference and foreground state. Hide disabled chat and report missing Kick rooms.
+- **Files.** Fork live screen files `LiveStreamViewModel.kt`, `LiveStreamScreen.kt` and
+  `LiveChatSession.kt`. No upstream navigation or settings changes.
+- **Gain and status.** No measured speed gain. Lifecycle tests and device checks pending.
+  No upstream PR.
+- **Re-apply or drop.** Keep the collector and both callers together. Recheck the saved
+  preference and socket shutdown if replacing these files with a shared chat implementation.
