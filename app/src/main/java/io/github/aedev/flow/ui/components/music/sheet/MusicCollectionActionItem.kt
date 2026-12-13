@@ -15,6 +15,12 @@ data class MusicCollectionActionItem(
     val shareUrl: String get() = musicCollectionShareUrl(id, isAlbum)
 }
 
+/**
+ * Whether the collection menu offers the radio tuning dial: every album, YouTube's or a device,
+ * SoundCloud or Bandcamp one, whose songs can seed a station. A playlist keeps only its radio.
+ */
+fun showsCollectionTuningDial(item: MusicCollectionActionItem): Boolean = item.isAlbum
+
 /** The YouTube Music link for an album or playlist id. */
 fun musicCollectionShareUrl(
     id: String,
