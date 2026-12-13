@@ -115,8 +115,7 @@ class AppStationSources
          * crawled, else the shared related read — the same read the station makes next for the
          * anchor, stored first and fetched at most once per song (see [MusicRelatedGraph]).
          */
-        private suspend fun twinTrack(videoId: String): MusicTrack? =
-            graph.relatedFor(videoId)?.seed ?: relatedGraph.related(videoId)?.seed
+        private suspend fun twinTrack(videoId: String): MusicTrack? = graph.relatedFor(videoId)?.seed ?: relatedGraph.related(videoId)?.seed
 
         /** Whether the graph already holds a related list or a channel page for these: disk only, never a fetch. */
         suspend fun hasStoredGraph(

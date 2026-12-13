@@ -157,7 +157,11 @@ private class FakeBandcamp(
         val body = request.body ?: return 0L
         val buffer = Buffer()
         body.writeTo(buffer)
-        return bandIdInBody.find(buffer.readUtf8())?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+        return bandIdInBody
+            .find(buffer.readUtf8())
+            ?.groupValues
+            ?.get(1)
+            ?.toLongOrNull() ?: 0L
     }
 
     private fun detailsBody(bandId: Long): String {

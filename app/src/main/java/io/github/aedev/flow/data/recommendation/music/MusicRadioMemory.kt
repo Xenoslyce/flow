@@ -77,7 +77,11 @@ internal object MusicRadioMemory {
 
     /** The primary artist's browse id verbatim (its credit id, else the channel), or null when the track carries none. */
     private fun primaryArtistId(track: MusicTrack): String? =
-        track.artists.firstOrNull()?.id?.trim()?.takeIf(String::isNotEmpty)
+        track.artists
+            .firstOrNull()
+            ?.id
+            ?.trim()
+            ?.takeIf(String::isNotEmpty)
             ?: track.channelId.trim().takeIf(String::isNotEmpty)
 
     /** Every artist Flow remembers by [SongIdentity.nameKey], true for the ones the listener likes. */

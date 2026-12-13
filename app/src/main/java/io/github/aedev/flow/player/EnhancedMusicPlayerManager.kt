@@ -342,11 +342,9 @@ object EnhancedMusicPlayerManager {
             }.toMap()
     }
 
-    private fun radioLaneNamed(name: String): RadioLane? =
-        RadioLane.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+    private fun radioLaneNamed(name: String): RadioLane? = RadioLane.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
 
-    private fun radioSignalNamed(name: String): RadioSignal? =
-        RadioSignal.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+    private fun radioSignalNamed(name: String): RadioSignal? = RadioSignal.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
 
     private val _currentQueueIndex = MutableStateFlow(0)
     val currentQueueIndex: StateFlow<Int> = _currentQueueIndex.asStateFlow()
