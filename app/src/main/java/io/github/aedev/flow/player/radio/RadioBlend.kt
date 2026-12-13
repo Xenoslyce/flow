@@ -204,8 +204,8 @@ internal object RadioBlend {
             val pick = queues.getValue(turn).removeFirst()
             if (skip(pick.track) || !taken.offer(pick.track, turn)) continue
             val best = songs.best(pick.track)
-            out +=
-                // The same song id is no other copy: a download the files lane found plays as itself.
+            // The same song id is no other copy: a download the files lane found plays as itself.
+            val emitted =
                 if (best == null || best.second == turn || best.first.videoId == pick.track.videoId) {
                     pick
                 } else {
@@ -218,6 +218,10 @@ internal object RadioBlend {
                         ),
                     )
                 }
+            // Admission re-checks the copy that will actually play: the lane's own track passing
+            // says nothing about a substituted best copy another lane holds (ULTRA-041, B03).
+            if (skip(emitted.track)) continue
+            out += emitted
         }
         return Mixed(out, queues.mapValues { (_, rest) -> rest.toList() }.filterValues { it.isNotEmpty() })
     }
