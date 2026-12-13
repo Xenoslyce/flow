@@ -75,7 +75,12 @@ private fun SourceArtistContent(
     val sources by otherSources.sources.collectAsStateWithLifecycle()
     val musicMenus = LocalMusicMenus.current
     LaunchedEffect(details.name, page.deviceKey) {
-        otherSources.show(details.name, deviceKey = page.deviceKey, findOnYouTube = true)
+        otherSources.show(
+            details.name,
+            deviceKey = page.deviceKey,
+            findOnYouTube = true,
+            bandcampBandId = (SourcePage.parse(details.channelId) as? SourcePage.BandcampArtist)?.bandId,
+        )
     }
     val youTube = sources.youTube
     // A device artist has no photo of their own; their YouTube Music photo stands in when the page finds one.
