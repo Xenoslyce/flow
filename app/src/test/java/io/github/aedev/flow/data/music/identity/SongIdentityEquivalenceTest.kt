@@ -103,72 +103,84 @@ class SongIdentityEquivalenceTest {
     }
 
     @Test
-    fun `the strong official hit beats a same-strings impersonator listed first`() = runTest {
-        val learned = mutableListOf<MusicTrack>()
-        val transfer = likes(namedId = null, seen = null, hits = listOf(song("imp1", duration = IMPOSTOR_DURATION), song("off1")), learned)
-        assertThat(transfer.youTubeCopy(source)?.videoId).isEqualTo("off1")
-        transfer.learn(source)
-        assertThat(learned.map { it.videoId }).containsExactly("off1")
-    }
+    fun `the strong official hit beats a same-strings impersonator listed first`() =
+        runTest {
+            val learned = mutableListOf<MusicTrack>()
+            val transfer =
+                likes(
+                    namedId = null,
+                    seen = null,
+                    hits = listOf(song("imp1", duration = IMPOSTOR_DURATION), song("off1")),
+                    learned,
+                )
+            assertThat(transfer.youTubeCopy(source)?.videoId).isEqualTo("off1")
+            transfer.learn(source)
+            assertThat(learned.map { it.videoId }).containsExactly("off1")
+        }
 
     @Test
-    fun `a tagged origin that is not strong does not win`() = runTest {
-        val learned = mutableListOf<MusicTrack>()
-        val transfer =
-            likes(
-                namedId = "tag1",
-                seen = null,
-                hits = listOf(song("tag1", duration = IMPOSTOR_DURATION), song("off1")),
-                learned,
-            )
-        assertThat(transfer.youTubeCopy(source)?.videoId).isEqualTo("off1")
-    }
+    fun `a tagged origin that is not strong does not win`() =
+        runTest {
+            val learned = mutableListOf<MusicTrack>()
+            val transfer =
+                likes(
+                    namedId = "tag1",
+                    seen = null,
+                    hits = listOf(song("tag1", duration = IMPOSTOR_DURATION), song("off1")),
+                    learned,
+                )
+            assertThat(transfer.youTubeCopy(source)?.videoId).isEqualTo("off1")
+        }
 
     @Test
-    fun `a tagged origin that is strong wins over search order`() = runTest {
-        val learned = mutableListOf<MusicTrack>()
-        val transfer =
-            likes(
-                namedId = "tag1",
-                seen = null,
-                hits = listOf(song("off1"), song("tag1", duration = SOURCE_DURATION + 3)),
-                learned,
-            )
-        assertThat(transfer.youTubeCopy(source)?.videoId).isEqualTo("tag1")
-    }
+    fun `a tagged origin that is strong wins over search order`() =
+        runTest {
+            val learned = mutableListOf<MusicTrack>()
+            val transfer =
+                likes(
+                    namedId = "tag1",
+                    seen = null,
+                    hits = listOf(song("off1"), song("tag1", duration = SOURCE_DURATION + 3)),
+                    learned,
+                )
+            assertThat(transfer.youTubeCopy(source)?.videoId).isEqualTo("tag1")
+        }
 
     @Test
-    fun `a seen copy that is not strong falls through to a strong search hit`() = runTest {
-        // Strong search evidence beats the seen copy by recency: post-filtering the graph copy
-        // leaves the Strong hit the winner.
-        val learned = mutableListOf<MusicTrack>()
-        val transfer = likes(namedId = null, seen = song("graph1", duration = IMPOSTOR_DURATION), hits = listOf(song("off1")), learned)
-        assertThat(transfer.youTubeCopy(source)?.videoId).isEqualTo("off1")
-    }
+    fun `a seen copy that is not strong falls through to a strong search hit`() =
+        runTest {
+            // Strong search evidence beats the seen copy by recency: post-filtering the graph copy
+            // leaves the Strong hit the winner.
+            val learned = mutableListOf<MusicTrack>()
+            val transfer = likes(namedId = null, seen = song("graph1", duration = IMPOSTOR_DURATION), hits = listOf(song("off1")), learned)
+            assertThat(transfer.youTubeCopy(source)?.videoId).isEqualTo("off1")
+        }
 
     @Test
-    fun `a strong seen copy needs no search`() = runTest {
-        val learned = mutableListOf<MusicTrack>()
-        val searches = mutableListOf<String>()
-        val transfer = likes(namedId = null, seen = song("graph1"), hits = listOf(song("off1")), learned, searches)
-        assertThat(transfer.youTubeCopy(source)?.videoId).isEqualTo("graph1")
-        assertThat(searches).isEmpty()
-    }
+    fun `a strong seen copy needs no search`() =
+        runTest {
+            val learned = mutableListOf<MusicTrack>()
+            val searches = mutableListOf<String>()
+            val transfer = likes(namedId = null, seen = song("graph1"), hits = listOf(song("off1")), learned, searches)
+            assertThat(transfer.youTubeCopy(source)?.videoId).isEqualTo("graph1")
+            assertThat(searches).isEmpty()
+        }
 
     @Test
-    fun `no strong copy learns nothing`() = runTest {
-        val learned = mutableListOf<MusicTrack>()
-        val transfer =
-            likes(
-                namedId = null,
-                seen = null,
-                hits = listOf(song("imp1", duration = IMPOSTOR_DURATION), song("unk1", duration = 0)),
-                learned,
-            )
-        assertThat(transfer.youTubeCopy(source)).isNull()
-        transfer.learn(source)
-        assertThat(learned).isEmpty()
-    }
+    fun `no strong copy learns nothing`() =
+        runTest {
+            val learned = mutableListOf<MusicTrack>()
+            val transfer =
+                likes(
+                    namedId = null,
+                    seen = null,
+                    hits = listOf(song("imp1", duration = IMPOSTOR_DURATION), song("unk1", duration = 0)),
+                    learned,
+                )
+            assertThat(transfer.youTubeCopy(source)).isNull()
+            transfer.learn(source)
+            assertThat(learned).isEmpty()
+        }
 
     private companion object {
         const val TITLE = "Glass Orchard"
