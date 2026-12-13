@@ -187,3 +187,5 @@ cache_dir	sealed_master_plain_auto.zip	main:data/backup/SealedBackups.kt	CACHE	-
 prefs_datastore	daily_mix_edition	main:data/recommendation/music/DailyMixStore.kt	PROFILE	private	Fork only (ULTRA-042): today's daily mix edition, kept across relaunch and retired when the date changes; never backed up or synced.
 prefs_datastore	fork_cross_media	main:data/music/video/ForkCrossMedia.kt	DEVICE	-	Fork only (ULTRA-060): cross-media direction switches and chosen performance overrides; never backed up or synced.
 prefs_datastore	soundtrack_credits	main:data/music/video/SoundtrackCredits.kt	PROFILE	private	Fork only (ULTRA-060): listener-held soundtrack credits; never backed up or synced.
+room_table	imported_listen_events	main:data/local/entity/ImportedListenEntity.kt	PROFILE	private	Fork only (ULTRA-044): ledger of imported listens/likes by batch; batch removal rebuilds the music brain by replay.
+room_dao	ImportedListenDao	main:data/local/AppDatabase.kt	PROFILE	private	Fork only (ULTRA-044): provided from @ProfileDb; ledger access for history import/removal.

@@ -73,6 +73,7 @@ class ListeningHistoryImport
         @ApplicationScope private val scope: CoroutineScope,
         private val engine: MusicBrainEngine,
         private val catalog: FavouriteArtistCatalog,
+        private val ledgerDao: io.github.aedev.flow.data.local.dao.ImportedListenDao,
     ) {
         private val prints = ListenFingerprintStore(context)
         private val lock = Mutex()
@@ -210,15 +211,87 @@ class ListeningHistoryImport
             // Write-ahead (ULTRA-038): journal the delta + brain snapshot before merging, so a
             // crash between merge and fingerprint save recovers by restore-and-retry instead of
             // teaching the same plays twice (Last.fm plays carry no videoId for the own-plays check).
+            // The same pre-merge snapshot seeds the ledger base on the first ledgered import.
+            val batchId =
+                java.util.UUID
+                    .randomUUID()
+                    .toString()
             if (history.listens.isNotEmpty()) {
                 val delta = LongArray(history.keys.size) { ListenFingerprints.of(history.keys[it], history.listens[it].atMs) }
-                prints.writeJournal(ImportJournal(delta, engine.brainSnapshotBytes()))
+                val snapshot = engine.brainSnapshotBytes()
+                prints.writeJournal(ImportJournal(delta, snapshot))
+                runCatching {
+                    if (ledgerDao.batchSummaries().isEmpty()) prints.saveBaseSnapshot(snapshot)
+                }.onFailure {
+                    if (it is CancellationException) throw it
+                    Log.w(TAG, "ledger base snapshot not saved", it)
+                }
             }
             engine.mergeImportedHistory(brain)
             prints.save(earlier.plus(history.keys, history.listens))
             prints.clearJournal()
+            // Ledger rows land after the fingerprint save (ULTRA-044): a crash in between leaves
+            // a pre-lineage batch the brain learned but removal cannot see — disclosed, never guessed.
+            runCatching {
+                val rows =
+                    ImportedListenLedger.listenRows(batchId, history.listens) +
+                        ImportedListenLedger.likeRows(batchId, batch.likes)
+                if (rows.isNotEmpty()) ledgerDao.insertAll(rows)
+            }.onFailure {
+                if (it is CancellationException) throw it
+                Log.w(TAG, "import ledger rows not saved", it)
+            }
             return HistoryImportResult(history.listens.size, history.known, songs, artists, batch.likes.size, batch.unreadable)
         }
+
+        /** Imported batches available for review/removal, oldest first (ULTRA-044). */
+        suspend fun importedBatches() = ledgerDao.batchSummaries()
+
+        /**
+         * Removes one imported batch by rebuilding from the ledger base snapshot plus the
+         * surviving batches (ULTRA-044). Native learning after the base snapshot is lost by a
+         * removal — the snapshot predates it — so this refuses pre-lineage imports (no base)
+         * instead of guessing. Ledger rows delete only after a successful rebuild; a crash
+         * mid-rebuild retries from the same base. Returns false when nothing was removed.
+         */
+        suspend fun removeImportedBatch(batchId: String): Boolean =
+            lock.withLock {
+                val base =
+                    prints.baseSnapshot() ?: run {
+                        Log.w(TAG, "no ledger base snapshot; batch $batchId predates the ledger")
+                        return@withLock false
+                    }
+                if (ledgerDao.countInBatch(batchId) == 0) return@withLock false
+                val before = engine.brainSnapshotBytes()
+                try {
+                    val remaining = ledgerDao.allEvents().filter { it.batchId != batchId }
+                    if (!engine.restoreBrainSnapshot(base)) return@withLock false
+                    val now = System.currentTimeMillis()
+                    for ((_, events) in remaining.groupBy { it.batchId }) {
+                        val listens = ImportedListenLedger.listensOf(events)
+                        if (listens.isEmpty() && ImportedListenLedger.likesOf(events).isEmpty()) continue
+                        val scratch = MusicBrainImport.replay(HistoryLearning.playsOf(listens), now)
+                        ImportedListenLedger.likesOf(events).forEach { like ->
+                            MusicBrainImport.markLiked(
+                                scratch,
+                                HistoryLearning.engineArtistKey(like.artist, like.artistId),
+                                HistoryKeys.displayArtist(like.artist),
+                            )
+                        }
+                        engine.mergeImportedHistory(scratch)
+                    }
+                    ledgerDao.deleteBatch(batchId)
+                    prints.save(ImportedListenLedger.fingerprintsOf(remaining))
+                    Log.i(TAG, "removed imported batch $batchId (${remaining.size} events remain)")
+                    true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "batch removal failed; restoring brain", e)
+                    runCatching { engine.restoreBrainSnapshot(before) }
+                    false
+                }
+            }
 
         private suspend fun findSongs(
             brain: MusicBrain,
