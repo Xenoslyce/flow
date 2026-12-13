@@ -32,7 +32,8 @@ class MusicPlayRowsDeviceTest {
     private fun track(
         id: String,
         sourceUrl: String = "",
-    ) = MusicTrack(videoId = id, title = id, artist = "Artist", thumbnailUrl = "", duration = 200, sourceUrl = sourceUrl)
+        duration: Int = 200,
+    ) = MusicTrack(videoId = id, title = id, artist = "Artist", thumbnailUrl = "", duration = duration, sourceUrl = sourceUrl)
 
     @Test
     fun `each row resolves by its own identity`() =
@@ -100,7 +101,8 @@ class MusicPlayRowsDeviceTest {
             val preferences = mockk<PlayerPreferences>()
             every { preferences.musicResumeLongTracks } returns flowOf(true)
             coEvery { viewHistory.getSavedPosition("local_1") } returns 45_000L
-            val lead = track("local_1")
+            // Only a long track resumes: the policy starts songs over (MusicResumePolicy).
+            val lead = track("local_1", duration = 601)
             val playStart = MusicPlayStart(downloads, viewHistory, preferences, mockk(relaxed = true))
 
             val call = localPlayCall(playStart, lead, listOf(lead), startPositionMs = null)
@@ -133,9 +135,11 @@ class MusicPlayRowsDeviceTest {
             every { preferences.musicResumeLongTracks } returns flowOf(true)
             coEvery { viewHistory.getSavedPosition("v1") } returns 45_000L
             coEvery { downloads.getDownloadedTrackPath("v1") } returns null
+            // Only a long track resumes: the policy starts songs over (MusicResumePolicy).
+            val lead = track("v1", duration = 601)
             val playStart = MusicPlayStart(downloads, viewHistory, preferences, mockk(relaxed = true))
 
-            val call = streamPlayCall(playStart, track("v1"), listOf(track("v1")), startPositionMs = null)
+            val call = streamPlayCall(playStart, lead, listOf(lead), startPositionMs = null)
 
             assertThat(call.startPositionMs).isEqualTo(45_000L)
         }
