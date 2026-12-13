@@ -148,10 +148,40 @@ class ListeningHistoryImport
             return batch
         }
 
+        /**
+         * Settles an interrupted earlier import before anything new is learned (ULTRA-038):
+         * a journal whose fingerprints never landed means the merge may be half-applied, so the
+         * brain rolls back to the journal snapshot and this batch dedupes from clean state.
+         */
+        private suspend fun recoverInterruptedImport() {
+            val journal = prints.readJournal() ?: return
+            val current = prints.current()
+            when (importRecovery(journal, current)) {
+                ImportRecovery.NONE -> {
+                    Unit
+                }
+
+                ImportRecovery.DISCARD_JOURNAL -> {
+                    Log.i(TAG, "import journal already applied; discarding")
+                    prints.clearJournal()
+                }
+
+                ImportRecovery.RESTORE_SNAPSHOT -> {
+                    Log.w(TAG, "interrupted import found; restoring journal snapshot before learning")
+                    if (engine.restoreBrainSnapshot(journal.brainSnapshot)) {
+                        prints.clearJournal()
+                    } else {
+                        Log.e(TAG, "journal snapshot unreadable; keeping journal for the next retry")
+                    }
+                }
+            }
+        }
+
         private suspend fun learn(
             batch: HistoryBatch,
             searchSongs: Boolean,
         ): HistoryImportResult {
+            recoverInterruptedImport()
             val now = System.currentTimeMillis()
             val cache = HistoryKeyCache()
             val earlier = prints.current().takeIf { it.importedPlays <= engine.totalPlays() } ?: ListenFingerprints()
@@ -177,8 +207,16 @@ class ListeningHistoryImport
                 songs = findSongs(brain, candidates, total)
                 artists = findArtists(brain, done = candidates.size, total = total)
             }
+            // Write-ahead (ULTRA-038): journal the delta + brain snapshot before merging, so a
+            // crash between merge and fingerprint save recovers by restore-and-retry instead of
+            // teaching the same plays twice (Last.fm plays carry no videoId for the own-plays check).
+            if (history.listens.isNotEmpty()) {
+                val delta = LongArray(history.keys.size) { ListenFingerprints.of(history.keys[it], history.listens[it].atMs) }
+                prints.writeJournal(ImportJournal(delta, engine.brainSnapshotBytes()))
+            }
             engine.mergeImportedHistory(brain)
             prints.save(earlier.plus(history.keys, history.listens))
+            prints.clearJournal()
             return HistoryImportResult(history.listens.size, history.known, songs, artists, batch.likes.size, batch.unreadable)
         }
 

@@ -779,6 +779,25 @@ class MusicBrainEngine
             return mutex.withLock { brain.totalPlays }
         }
 
+        // Brain bytes for an import journal snapshot; pairing restore makes interrupted imports atomic.
+        internal suspend fun brainSnapshotBytes(): ByteArray = mutex.withLock { storage.serializeBrain(brain) }
+
+        // Replaces the brain from a journal snapshot; false when the bytes do not parse.
+        internal suspend fun restoreBrainSnapshot(bytes: ByteArray): Boolean {
+            ensureInitialized()
+            val restored =
+                mutex.withLock {
+                    val parsed = storage.deserializeBrain(bytes) ?: return@withLock null
+                    brain = parsed
+                    refreshHiddenArtistsLocked()
+                    parsed
+                } ?: return false
+            pendingSaveJob?.cancel()
+            saveNow()
+            Log.i(TAG, "restored brain from import journal snapshot (${restored.totalPlays} plays)")
+            return true
+        }
+
         /**
          * Fork: folds listening history from other apps, replayed by [MusicBrainImport.replay], into the
          * brain and saves at once. An import is the user's own request, so Deep Flow doesn't hold it back.
