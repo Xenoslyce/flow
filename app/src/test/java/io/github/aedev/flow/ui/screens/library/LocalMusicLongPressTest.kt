@@ -34,23 +34,22 @@ class LocalMusicLongPressTest {
     private fun entry(
         localItem: LocalMediaItem?,
         musicTrack: MusicTrack = track(),
-    ) =
-        LocalMusicEntry(
-            id = localItem?.mediaId ?: musicTrack.videoId,
-            track = musicTrack,
-            title = musicTrack.title,
-            artist = musicTrack.artist,
-            album = "",
-            folderName = localItem?.folderName.orEmpty(),
-            fileName = localItem?.fileName.orEmpty(),
-            durationMs = 180_000,
-            sizeBytes = 100,
-            dateAddedMs = 7,
-            artworkUri = null,
-            trackNumber = 0,
-            localItem = localItem,
-            liked = false,
-        )
+    ) = LocalMusicEntry(
+        id = localItem?.mediaId ?: musicTrack.videoId,
+        track = musicTrack,
+        title = musicTrack.title,
+        artist = musicTrack.artist,
+        album = "",
+        folderName = localItem?.folderName.orEmpty(),
+        fileName = localItem?.fileName.orEmpty(),
+        durationMs = 180_000,
+        sizeBytes = 100,
+        dateAddedMs = 7,
+        artworkUri = null,
+        trackNumber = 0,
+        localItem = localItem,
+        liked = false,
+    )
 
     @Test
     fun `a device entry long-presses to its file menu`() {
