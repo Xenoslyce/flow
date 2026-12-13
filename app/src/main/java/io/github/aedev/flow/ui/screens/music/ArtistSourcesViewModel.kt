@@ -198,12 +198,16 @@ class ArtistSourcesViewModel
                             async {
                                 quietly {
                                     val admission = admit(bandcamp.search(name, detailed = 0))
-                                    // Only main-shelf tracks earn the detailed read; same-name
-                                    // hits stay plain, as they are not shown as this artist's.
-                                    val main =
-                                        bandcamp.detailed(admission.main.take(BANDCAMP_DETAILED)) +
-                                            admission.main.drop(BANDCAMP_DETAILED)
-                                    admission.copy(main = main)
+
+                                    // Each shelf earns the detailed read for its first rows, so a
+                                    // same-name card carries the same length and artwork fallback
+                                    // as a main-shelf one; the cap bounds the extra reads.
+                                    suspend fun detailedFirst(songs: List<SourceSong>): List<SourceSong> =
+                                        bandcamp.detailed(songs.take(BANDCAMP_DETAILED)) + songs.drop(BANDCAMP_DETAILED)
+                                    admission.copy(
+                                        main = detailedFirst(admission.main),
+                                        sameName = detailedFirst(admission.sameName),
+                                    )
                                 } ?: ShelfAdmission.EMPTY
                             }
                         val soundCloudShelves = onSoundCloud.await()
