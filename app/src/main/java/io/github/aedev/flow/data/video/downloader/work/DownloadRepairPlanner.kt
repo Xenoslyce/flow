@@ -14,7 +14,6 @@ import io.github.aedev.flow.data.music.record.TrackRecords
 import io.github.aedev.flow.data.music.record.isKnownTitle
 import io.github.aedev.flow.data.video.RecoveredDownload
 import io.github.aedev.flow.data.video.VideoDownloadManager
-import io.github.aedev.flow.data.video.downloader.tags.EmbeddedTags
 import io.github.aedev.flow.data.video.storage.DownloadFiles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +32,7 @@ import kotlin.coroutines.coroutineContext
  *
  * Files are found the way the Downloads page finds them: by listing the folders, then through the
  * media index for files the folders do not list, as under scoped storage. Each file's tags are read
- * once and shared by every count.
+ * once and shared by every count, without its cover picture (see [RepairTagCache]).
  */
 @Singleton
 class DownloadRepairPlanner
@@ -49,7 +48,7 @@ class DownloadRepairPlanner
     ) {
         suspend fun plan(): RepairPlan =
             withContext(Dispatchers.IO) {
-                val tags = TagCache(store)
+                val tags = RepairTagCache { store.readTags(it) }
                 val records = downloadDao.getAllDownloadsWithItemsOnce().filterNot { it.download.videoId.startsWith(RECOVERED_ID_PREFIX) }
                 val recordedPaths = records.flatMap { it.items }.mapTo(HashSet()) { it.filePath }
                 val found =
@@ -117,7 +116,7 @@ class DownloadRepairPlanner
         /** The downloads with tags to write, read again after the free and cheap tiers changed the records. */
         suspend fun retagCandidates(): List<DownloadRepairCandidate> =
             withContext(Dispatchers.IO) {
-                val tags = TagCache(store)
+                val tags = RepairTagCache { store.readTags(it) }
                 downloadDao
                     .getAllDownloadsWithItemsOnce()
                     .filter { !it.download.videoId.startsWith(RECOVERED_ID_PREFIX) && repairSkipOf(it) == null }
@@ -130,7 +129,7 @@ class DownloadRepairPlanner
         /** The finished downloads still missing or broken, read again just before the expensive tier queues them. */
         suspend fun redownloadCandidates(): List<RedownloadCandidate> =
             withContext(Dispatchers.IO) {
-                val tags = TagCache(store)
+                val tags = RepairTagCache { store.readTags(it) }
                 downloadDao
                     .getAllDownloadsWithItemsOnce()
                     .filter { !it.download.videoId.startsWith(RECOVERED_ID_PREFIX) && repairSkipOf(it) == null }
@@ -206,19 +205,6 @@ class DownloadRepairPlanner
                     Log.w(TAG, "Media index query failed for $collection", e)
                     emptyList()
                 }
-            }
-        }
-
-        /** Each file's tags read once per check, a file with none included. */
-        private class TagCache(
-            private val store: DownloadTagRepairStore,
-        ) {
-            private val read = HashMap<String, EmbeddedTags?>()
-
-            suspend fun of(file: File): EmbeddedTags? {
-                val key = file.absolutePath
-                if (read.containsKey(key)) return read[key]
-                return store.readTags(file).also { read[key] = it }
             }
         }
 
