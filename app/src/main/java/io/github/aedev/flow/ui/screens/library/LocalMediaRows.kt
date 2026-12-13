@@ -113,15 +113,20 @@ internal fun LocalMusicRow(
         onClick = onClick,
         onLongClick = if (selectionMode) null else onLongClick,
         leading = if (selectionMode) ({ Checkbox(checked = selected, onCheckedChange = { onClick() }) }) else null,
-        trailing = {
-            IconButton(onClick = onToggleLike) {
-                Icon(
-                    imageVector = if (entry.liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                    contentDescription = stringResource(if (entry.liked) R.string.cd_liked else R.string.action_like),
-                    tint = if (entry.liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
+        trailing =
+            if (selectionMode) {
+                null
+            } else {
+                {
+                    IconButton(onClick = onToggleLike) {
+                        Icon(
+                            imageVector = if (entry.liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = stringResource(if (entry.liked) R.string.cd_liked else R.string.action_like),
+                            tint = if (entry.liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
     ) {
         ArtworkThumbnail(artwork = entry.artwork, placeholder = Icons.Outlined.MusicNote)
     }
