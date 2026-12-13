@@ -35,7 +35,11 @@ object AppIcons {
             LauncherIcon(".IconMaterialSky", R.string.icon_name_astra_material_sky, R.mipmap.ic_launcher_material_sky),
             LauncherIcon(".IconMaterialMint", R.string.icon_name_astra_material_mint, R.mipmap.ic_launcher_material_mint),
             LauncherIcon(".IconExpressiveScallop", R.string.icon_name_astra_expressive_scallop, R.mipmap.ic_launcher_expressive_scallop),
-            LauncherIcon(".IconExpressiveSegmented", R.string.icon_name_ultra_expressive_segmented, R.mipmap.ic_launcher_expressive_segmented),
+            LauncherIcon(
+                ".IconExpressiveSegmented",
+                R.string.icon_name_ultra_expressive_segmented,
+                R.mipmap.ic_launcher_expressive_segmented,
+            ),
             LauncherIcon(".IconExpressivePlay", R.string.icon_name_ultra_expressive_play, R.mipmap.ic_launcher_expressive_play),
             LauncherIcon(".IconExpressiveSky", R.string.icon_name_ultra_expressive_sky, R.mipmap.ic_launcher_expressive_sky),
             LauncherIcon(".IconExpressiveMint", R.string.icon_name_ultra_expressive_mint, R.mipmap.ic_launcher_expressive_mint),
