@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.QueuePlayNext
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -117,8 +119,8 @@ fun LocalMediaScreen(
 
     var menuItem by remember { mutableStateOf<LocalMediaItem?>(null) }
     var coverItem by remember { mutableStateOf<LocalMediaItem?>(null) }
-    var selectionMode by remember { mutableStateOf(false) }
-    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectionMode by rememberSaveable { mutableStateOf(false) }
+    var selectedIds by rememberSaveable(stateSaver = LocalSelectionIdsSaver) { mutableStateOf<Set<String>>(emptySet()) }
     val exitSelection = {
         selectionMode = false
         selectedIds = emptySet()
@@ -171,8 +173,18 @@ fun LocalMediaScreen(
     }
     val wideWindow = flowGridColumns(compact = 1, medium = 2, expanded = 2) > 1
     val asGrid = isVideos && (state.settings.videosAsGrid ?: wideWindow)
+    val currentIds = if (isVideos) state.items.map { it.mediaId } else state.musicEntries.map { it.id }
+    val effectiveSelectedIds = prunedSelection(selectedIds, currentIds)
+    val effectiveCount = effectiveSelectedIds.size
+    val selectedMusic = selectedMusicEntries(state.musicEntries, effectiveSelectedIds)
+    val selectedFiles =
+        if (isVideos) {
+            selectedVideoFiles(state.items, effectiveSelectedIds)
+        } else {
+            selectedDeviceFiles(state.musicEntries, effectiveSelectedIds)
+        }
     val selection =
-        LibrarySelection(selectionMode, selectedIds) { id ->
+        LibrarySelection(selectionMode, effectiveSelectedIds) { id ->
             selectedIds =
                 if (id in selectedIds) selectedIds - id else selectedIds + id
         }
@@ -218,7 +230,7 @@ fun LocalMediaScreen(
             LocalMediaTopBar(
                 title =
                     when {
-                        selectionMode -> pluralStringResource(R.plurals.selected_count_template, selectedIds.size, selectedIds.size)
+                        selectionMode -> pluralStringResource(R.plurals.selected_count_template, effectiveCount, effectiveCount)
                         openMusicDetail != null -> openMusicDetail
                         openFolder != null && !twoPaneFolders -> openFolder.name
                         else -> stringResource(R.string.local_media_title)
@@ -231,7 +243,7 @@ fun LocalMediaScreen(
                         else -> onBackClick
                     },
                 selectionMode = selectionMode,
-                canSelect = (if (isVideos) state.items.isNotEmpty() else state.musicEntries.isNotEmpty()) && access != MediaAccess.NONE,
+                canSelect = canEnterSelection(state, hasAccess = access != MediaAccess.NONE),
                 showGridToggle = isVideos && access != MediaAccess.NONE,
                 asGrid = asGrid,
                 onSelect = { selectionMode = true },
@@ -354,18 +366,21 @@ fun LocalMediaScreen(
                     }
                 }
             }
-            val selectedMusic = state.musicEntries.filter { it.id in selectedIds }
-            val selectedFiles =
-                if (isVideos) {
-                    state.items.filter { it.mediaId in selectedIds }
-                } else {
-                    selectedMusic.mapNotNull { it.localItem }.filter { it.mediaId in selectedIds }
-                }
             FlowSelectionToolbar(
-                visible = selectionMode && selectedIds.isNotEmpty(),
-                summary = pluralStringResource(R.plurals.selected_count_template, selectedIds.size, selectedIds.size),
+                visible = selectionMode && effectiveSelectedIds.isNotEmpty(),
+                summary = pluralStringResource(R.plurals.selected_count_template, effectiveCount, effectiveCount),
                 actions =
                     buildList {
+                        add(
+                            FlowSelectionAction(Icons.Outlined.PlayArrow, stringResource(R.string.play)) {
+                                if (isVideos) {
+                                    onPlayVideos(selectedFiles, 0, false)
+                                } else {
+                                    onPlayMusic(selectedMusic.map { it.track }, 0, false)
+                                }
+                                exitSelection()
+                            },
+                        )
                         add(
                             FlowSelectionAction(Icons.Outlined.QueuePlayNext, stringResource(R.string.add_to_queue)) {
                                 if (isVideos) {
@@ -376,7 +391,7 @@ fun LocalMediaScreen(
                                 exitSelection()
                             },
                         )
-                        if (selectedFiles.isNotEmpty() && selectedFiles.size == selectedIds.size) {
+                        if (selectedFiles.isNotEmpty()) {
                             add(
                                 FlowSelectionAction(Icons.Outlined.Share, stringResource(R.string.share)) {
                                     shareFiles(selectedFiles)
@@ -403,3 +418,5 @@ fun LocalMediaScreen(
         }
     }
 }
+
+private val LocalSelectionIdsSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
