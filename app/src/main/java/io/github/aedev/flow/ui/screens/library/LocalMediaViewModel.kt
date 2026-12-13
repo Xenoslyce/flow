@@ -333,7 +333,17 @@ internal fun buildState(
         }
     val musicEntries =
         if (selection.kind == MediaKind.Music) {
-            buildMusicEntries(musicDevice, downloads, settings, selection.musicSource, filters, playback, likedIds, nowMs) { item ->
+            buildMusicEntries(
+                musicDevice,
+                downloads,
+                settings,
+                selection.musicSource,
+                filters,
+                playback,
+                likedIds,
+                nowMs,
+                filedById = musicLibrary.songsById,
+            ) { item ->
                 musicLibrary.artworkOf(item.id)
             }
         } else {

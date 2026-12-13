@@ -304,7 +304,8 @@ data class LocalMusicLibrary(
     /** Every searchable field folded once, built on first search off the main thread. */
     val searchIndex: LocalSearchIndex by lazy { LocalSearchIndex.of(this) }
 
-    private val songsById: Map<Long, LocalSong> by lazy { songs.associateBy { it.item.id } }
+    /** Every song by the id of its file, worked out once however many rows look songs up by id. */
+    val songsById: Map<Long, LocalSong> by lazy { songs.associateBy { it.item.id } }
 
     /** The cover a row for the device file [id] loads, shared with its album where it can be. */
     fun artworkOf(id: Long): LocalArtwork? = songsById[id]?.artwork

@@ -6,6 +6,7 @@ import io.github.aedev.flow.data.localmedia.LocalArtwork
 import io.github.aedev.flow.data.localmedia.LocalMediaItem
 import io.github.aedev.flow.data.localmedia.LocalMediaSettings
 import io.github.aedev.flow.data.localmedia.LocalSong
+import io.github.aedev.flow.data.localmedia.UNKNOWN_ARTIST
 import io.github.aedev.flow.data.localmedia.fileKey
 import io.github.aedev.flow.data.localmedia.hiddenReason
 import io.github.aedev.flow.data.localmedia.localSongMetadata
@@ -41,11 +42,17 @@ data class LocalMusicEntry(
     val liked: Boolean,
     /** What the row's cover loads: a device song's album artwork where the library knows it, else [artworkUri]. */
     val artwork: Any? = artworkUri,
+    /**
+     * Artist text [searchText] still matches when [artist] shows the filed display artist instead:
+     * the raw effective artist (album artist or first credit) the row used to show, so a search for
+     * the album artist keeps hitting the song.
+     */
+    val searchArtist: String = "",
 ) {
     val isDownload: Boolean get() = localItem == null
 
     val searchText: String by lazy {
-        listOf(title, artist, album, folderName, fileName).joinToString("\n").foldForSearch()
+        listOf(title, artist, searchArtist, album, folderName, fileName).joinToString("\n").foldForSearch()
     }
 
     /** The title as names sort: accents, case, leading punctuation and a leading article ignored (OMEGA 7.12). */
@@ -62,9 +69,13 @@ internal fun buildMusicEntries(
     playback: LocalPlayback,
     likedIds: Set<String>,
     nowMs: Long,
+    filedById: Map<Long, LocalSong> = emptyMap(),
     artworkOf: (LocalMediaItem) -> LocalArtwork? = { null },
 ): List<LocalMusicEntry> {
-    val onDevice = visibleDeviceMusic(device, downloads, settings).map { it.toEntry(it.mediaId in likedIds, artworkOf(it)) }
+    val onDevice =
+        visibleDeviceMusic(device, downloads, settings).map {
+            it.toEntry(it.mediaId in likedIds, artworkOf(it), filedById[it.id])
+        }
     val flowDownloads = downloads.distinctBy { it.track.videoId }.map { it.toEntry(it.track.videoId in likedIds) }
     val entries =
         when (source) {
@@ -142,13 +153,16 @@ private fun entryOrder(
 private fun LocalMediaItem.toEntry(
     liked: Boolean,
     artwork: LocalArtwork?,
+    filed: LocalSong?,
 ): LocalMusicEntry {
     val song = LocalSong(this, localSongMetadata(this))
+    val shownArtist = filed?.displayArtist ?: song.effectiveArtist
     return LocalMusicEntry(
         id = mediaId,
         track = toMusicTrack(),
         title = song.title,
-        artist = song.effectiveArtist,
+        artist = shownArtist,
+        searchArtist = if (filed != null && shownArtist != song.effectiveArtist) song.effectiveArtist else "",
         album = song.album,
         folderName = folderName,
         fileName = fileName,
@@ -168,7 +182,7 @@ private fun DownloadedTrack.toEntry(liked: Boolean): LocalMusicEntry =
         id = track.videoId,
         track = track,
         title = track.title,
-        artist = track.artist,
+        artist = track.artist.takeIf(String::isNotBlank) ?: UNKNOWN_ARTIST,
         album = track.album,
         folderName = "",
         fileName = fileKey()?.substringBefore(':').orEmpty(),
