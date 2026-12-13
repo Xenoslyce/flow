@@ -141,11 +141,15 @@ internal class SessionLyrics(
                     fetched = embedded
                     rebuild()
                 }
+
                 SessionLyricsLoadDecision.Search -> {
                     searchLyrics(item, videoId, durationSeconds, showsLines)
                     if (!isLocal) fetchAhead(videoId)
                 }
-                SessionLyricsLoadDecision.None -> Unit
+
+                SessionLyricsLoadDecision.None -> {
+                    Unit
+                }
             }
         }
     }

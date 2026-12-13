@@ -32,20 +32,20 @@ internal object SessionLyricsLoadPolicy {
     ): SessionLyricsLoadDecision =
         if (isLocal) {
             when {
-                !showsLines -> None
-                hasEmbeddedLyrics -> EmbeddedOnly
-                !hasNames -> None
-                !online || dataSaving -> None
-                manualRefresh -> Search
-                !LyricsLoadPolicy.serviceMayFetch(onDemand, showsLines) -> None
-                else -> Search
+                !showsLines -> SessionLyricsLoadDecision.None
+                hasEmbeddedLyrics -> SessionLyricsLoadDecision.EmbeddedOnly
+                !hasNames -> SessionLyricsLoadDecision.None
+                !online || dataSaving -> SessionLyricsLoadDecision.None
+                manualRefresh -> SessionLyricsLoadDecision.Search
+                !LyricsLoadPolicy.serviceMayFetch(onDemand, showsLines) -> SessionLyricsLoadDecision.None
+                else -> SessionLyricsLoadDecision.Search
             }
         } else {
             when {
-                manualRefresh -> Search
-                !hasNames -> None
-                !LyricsLoadPolicy.serviceMayFetch(onDemand, showsLines) -> None
-                else -> Search
+                manualRefresh -> SessionLyricsLoadDecision.Search
+                !hasNames -> SessionLyricsLoadDecision.None
+                !LyricsLoadPolicy.serviceMayFetch(onDemand, showsLines) -> SessionLyricsLoadDecision.None
+                else -> SessionLyricsLoadDecision.Search
             }
         }
 }
