@@ -12,6 +12,8 @@ import io.github.aedev.flow.data.music.PlaylistRepository
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
+import io.github.aedev.flow.data.recommendation.music.OffYouTubeLikes
+import io.github.aedev.flow.data.recommendation.music.station.StationEngine
 import io.github.aedev.flow.data.scrobble.Scrobbler
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.player.radio.RadioLeanKind
@@ -35,40 +37,88 @@ internal class MusicPlayerTrackActions(
     private val musicBrain: MusicBrainEngine,
     private val playerPreferences: PlayerPreferences,
     private val scrobbler: Scrobbler,
+    private val stationEngine: StationEngine? = null,
+    private val offYouTubeLikes: OffYouTubeLikes? = null,
+    private val onToggleLikeFailed: (() -> Unit)? = null,
 ) {
     fun toggleLike() {
         val currentTrack = uiState.value.currentTrack ?: return
         val local = LocalMediaIds.isLocal(currentTrack.videoId)
 
-        // The like state decides, not the favorites list: a song liked on another device or from
-        // the video player is liked without being a favorite, and flipping the list missed it.
-        val like = !uiState.value.isLiked
-        uiState.update { it.copy(isLiked = like) }
-        if (!local) scrobbler.onLikeChanged(currentTrack, like)
+        // Optimistic only: the repository decides inside its edit and its flow corrects this if it landed the other way.
+        val wasLiked = uiState.value.isLiked
+        uiState.update { it.copy(isLiked = !wasLiked) }
         scope.launch(PerformanceDispatcher.diskIO) {
-            if (like) {
-                playlistRepository.addToFavorites(currentTrack)
-                likedVideosRepository.likeVideo(
-                    LikedVideoInfo(
-                        videoId = currentTrack.videoId,
-                        title = currentTrack.title.takeUnless { it == currentTrack.videoId }.orEmpty(),
-                        thumbnail = currentTrack.thumbnailUrl,
-                        channelName = currentTrack.artist,
-                        isMusic = true,
-                        channelId = currentTrack.channelId.takeIf(String::isNotBlank),
-                        durationSeconds = currentTrack.duration,
-                    ),
-                )
-                if (!MusicIds.isOffYouTube(currentTrack.videoId)) {
-                    musicBrain.onExplicitLike(currentTrack)
-                    // A paused, failed or cancelled download was the listener's own call, so a like never restarts it.
+            val nowLiked =
+                try {
+                    likedVideosRepository.toggleLike(currentTrack.videoId) {
+                        LikedVideoInfo(
+                            videoId = currentTrack.videoId,
+                            title = currentTrack.title.takeUnless { it == currentTrack.videoId }.orEmpty(),
+                            thumbnail = currentTrack.thumbnailUrl,
+                            channelName = currentTrack.artist,
+                            isMusic = true,
+                            channelId = currentTrack.channelId.takeIf(String::isNotBlank),
+                            durationSeconds = currentTrack.duration,
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.e("MusicLikeToggle", "Like toggle failed", e)
+                    uiState.update { it.copy(isLiked = wasLiked) }
+                    announceToggleLikeFailed()
+                    return@launch
+                }
+            // The like store is the truth from here; a favorites failure is logged, never rolled back over it.
+            try {
+                if (nowLiked) {
+                    playlistRepository.addToFavorites(currentTrack)
+                } else {
+                    playlistRepository.removeFromFavorites(currentTrack.videoId)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("MusicLikeToggle", "Favorites sync after like toggle failed", e)
+            }
+            if (!local) {
+                runLikeSideEffect { scrobbler.onLikeChanged(currentTrack, nowLiked) }
+            }
+            runLikeSideEffect { stationEngine?.recordLike(currentTrack, nowLiked) }
+            if (nowLiked && MusicIds.isOffYouTube(currentTrack.videoId)) {
+                runLikeSideEffect { offYouTubeLikes?.learn(currentTrack) }
+            }
+            if (nowLiked && !MusicIds.isOffYouTube(currentTrack.videoId)) {
+                runLikeSideEffect { musicBrain.onExplicitLike(currentTrack) }
+                // A paused, failed or cancelled download was the listener's own call, so a like never restarts it.
+                runLikeSideEffect {
                     if (playerPreferences.autoDownloadLikedMusic.first() && !downloadManager.hasDownload(currentTrack.videoId)) {
                         downloadManager.downloadTrack(currentTrack)
                     }
                 }
-            } else {
-                playlistRepository.removeFromFavorites(currentTrack.videoId)
-                likedVideosRepository.removeLikeState(currentTrack.videoId)
+            }
+        }
+    }
+
+    /** A side effect of a landed like: logged on failure, so it never flips the UI back over the store. */
+    private suspend fun runLikeSideEffect(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.e("MusicLikeToggle", "Like side effect failed", e)
+        }
+    }
+
+    private suspend fun announceToggleLikeFailed() {
+        val announce = onToggleLikeFailed
+        if (announce != null) {
+            announce()
+        } else {
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                Toast.makeText(context, context.getString(R.string.quick_action_failed), Toast.LENGTH_SHORT).show()
             }
         }
     }
