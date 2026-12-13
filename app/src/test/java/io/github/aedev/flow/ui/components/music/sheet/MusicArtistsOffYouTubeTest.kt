@@ -11,15 +11,16 @@ class MusicArtistsOffYouTubeTest {
     private val fonsi = MusicArtist("Luis Fonsi", "UCk91oFc2hY2CdHirU93baLg")
     private val yankee = MusicArtist("Daddy Yankee", "UCXRloA7YFgCfd6sU2_Y12cA")
 
-    private fun track(videoId: String) = MusicTrack(
-        videoId = videoId,
-        title = "Despacito",
-        artist = "Luis Fonsi, Daddy Yankee",
-        thumbnailUrl = "",
-        duration = 282,
-        channelId = fonsi.id!!,
-        artists = listOf(fonsi),
-    )
+    private fun track(videoId: String) =
+        MusicTrack(
+            videoId = videoId,
+            title = "Despacito",
+            artist = "Luis Fonsi, Daddy Yankee",
+            thumbnailUrl = "",
+            duration = 282,
+            channelId = fonsi.id!!,
+            artists = listOf(fonsi),
+        )
 
     @Test
     fun `a local song naming two artists keeps its known artist without a lookup`() =
