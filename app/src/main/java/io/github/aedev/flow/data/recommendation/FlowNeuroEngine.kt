@@ -327,6 +327,16 @@ class FlowNeuroEngine internal constructor(
 
         suspend fun resetBrain(context: Context) = getInstance(context).resetBrain()
 
+        suspend fun linkCreator(
+            a: ChannelRef,
+            b: ChannelRef,
+            evidence: LinkEvidence,
+        ): Boolean = requireInstance().linkCreator(a, b, evidence)
+
+        suspend fun unlinkCreator(ref: ChannelRef): Boolean = requireInstance().unlinkCreator(ref)
+
+        fun canonicalCreatorKey(ref: ChannelRef): String = requireInstance().canonicalCreatorKey(ref)
+
         suspend fun recordSeenShorts(shortIds: List<String>) = requireInstance().recordSeenShorts(shortIds)
 
         suspend fun getRecentlySeenShorts(): Set<String> = requireInstance().getRecentlySeenShorts()
@@ -864,6 +874,7 @@ class FlowNeuroEngine internal constructor(
             contentStore.clear()
             categoryStore.clear()
             coWatchStore.clear()
+            creatorIdentityStore.clear()
             pendingRelated.clear()
         }
     }
@@ -881,10 +892,10 @@ class FlowNeuroEngine internal constructor(
         evidence: LinkEvidence,
     ): Boolean = creatorIdentityStore.link(a, b, evidence)
 
-    suspend fun unlinkCreator(ref: ChannelRef) = creatorIdentityStore.unlink(ref)
+    suspend fun unlinkCreator(ref: ChannelRef): Boolean = creatorIdentityStore.unlink(ref)
 
     /** Stable key for [ref]'s creator group, or the raw provider key when unlinked. */
-    suspend fun canonicalCreatorKey(ref: ChannelRef): String = creatorIdentityStore.canonicalKey(ref)
+    fun canonicalCreatorKey(ref: ChannelRef): String = creatorIdentityStore.canonicalKey(ref)
 
     private fun resetSessionInternal() {
         sessionStartTime = System.currentTimeMillis()
