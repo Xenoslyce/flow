@@ -26,6 +26,9 @@ internal object ImportedListenLedger {
                 atMs = listen.atMs,
                 videoId = listen.videoId,
                 artistId = listen.artistId,
+                // Imports replay at BACKFILL_UNKNOWN_PROGRESS (HistoryLearning.playsOf); record
+                // the applied percent so removal rebuilds byte-identical milestones.
+                pctPermille = (io.github.aedev.flow.data.recommendation.music.MusicBrainParams.BACKFILL_UNKNOWN_PROGRESS * 1000).toInt(),
             )
         }
 
@@ -70,9 +73,10 @@ internal object ImportedListenLedger {
 
     fun likesOf(events: List<ImportedListenEntity>): List<ImportedLike> = events.filter { it.kind == KIND_LIKE }.map(::toLike)
 
-    /** Fingerprints rebuilt from surviving listen rows; same keys the dedupe path used. */
+    /** Fingerprints rebuilt from surviving IMPORTED listen rows; native rows never fingerprint. */
     fun fingerprintsOf(events: List<ImportedListenEntity>): ListenFingerprints {
-        val listens = listensOf(events)
+        val listens =
+            listensOf(events.filter { it.source != io.github.aedev.flow.data.recommendation.music.NativeListenLedger.NATIVE_SOURCE })
         if (listens.isEmpty()) return ListenFingerprints()
         val keys = listens.map { HistoryKeys.trackKey(it.artist, it.title) }
         return ListenFingerprints().plus(keys, listens)

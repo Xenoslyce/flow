@@ -18,6 +18,26 @@ class ImportedListenLedgerTest {
     }
 
     @Test
+    fun `native rows never enter rebuilt fingerprints`() {
+        val rows =
+            ImportedListenLedger.listenRows("b1", listOf(listen)) +
+                listOf(
+                    io.github.aedev.flow.data.local.entity.ImportedListenEntity(
+                        batchId = "native",
+                        source = "NATIVE",
+                        kind = "LISTEN",
+                        artist = "Native Artist",
+                        title = "Native Song",
+                        atMs = listen.atMs,
+                    ),
+                )
+
+        val prints = ImportedListenLedger.fingerprintsOf(rows)
+
+        assertThat(prints.importedPlays).isEqualTo(1)
+    }
+
+    @Test
     fun `fingerprints rebuild contain the surviving listens only`() {
         val rows = ImportedListenLedger.listenRows("b1", listOf(listen))
         val prints = ImportedListenLedger.fingerprintsOf(rows)
