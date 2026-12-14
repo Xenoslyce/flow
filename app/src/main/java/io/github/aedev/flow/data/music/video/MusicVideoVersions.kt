@@ -15,18 +15,24 @@ import javax.inject.Singleton
  */
 @Singleton
 class MusicVideoVersions internal constructor(
+    private val performanceOverride: suspend (String) -> String? = { null },
+    private val musicToVideoEnabled: suspend () -> Boolean = { false },
     private val searchVideos: suspend (String) -> List<SongItem>,
 ) {
     @Inject
-    constructor() : this({ query ->
-        withContext(PerformanceDispatcher.networkIO) {
-            YouTube
-                .search(query, YouTube.SearchFilter.FILTER_VIDEO)
-                .getOrThrow()
-                .items
-                .filterIsInstance<SongItem>()
-        }
-    })
+    constructor(crossMedia: ForkCrossMedia) : this(
+        { songVideoId -> crossMedia.performanceOverride(songVideoId) },
+        { crossMedia.isMusicToVideoEnabled() },
+        { query ->
+            withContext(PerformanceDispatcher.networkIO) {
+                YouTube
+                    .search(query, YouTube.SearchFilter.FILTER_VIDEO)
+                    .getOrThrow()
+                    .items
+                    .filterIsInstance<SongItem>()
+            }
+        },
+    )
 
     private val known = LinkedHashMap<String, MusicTrack?>()
 
@@ -37,6 +43,15 @@ class MusicVideoVersions internal constructor(
     suspend fun videoFor(song: MusicTrack): MusicTrack? {
         if (song.isVideoSong) return song
         synchronized(known) { if (song.videoId in known) return known[song.videoId] }
+        // A listener-chosen documented performance beats search (ULTRA-060), behind the
+        // music-to-video direction switch; it is a different recording, played clamped.
+        if (musicToVideoEnabled()) {
+            performanceOverride(song.videoId)?.let { performanceId ->
+                val video = song.copy(videoId = performanceId, isVideoSong = true)
+                synchronized(known) { known[song.videoId] = video }
+                return video
+            }
+        }
         val artist = song.artists.firstOrNull()?.name ?: song.artist
         val match = MusicVideoMatching.pick(song, searchVideos("$artist ${song.title}"))
         val video =
