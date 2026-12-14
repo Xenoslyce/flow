@@ -31,11 +31,13 @@ class NeuroImportAndTokenizerSyncTest {
                 durationSec = 600,
                 percentWatched = 1.0,
             )
+        val previous = GraphSeedSelector.useTokenizer(tokenizer)
         try {
-            GraphSeedSelector.useTokenizer(tokenizer)
             assertThat(GraphSeedSelector.clusterKey(seed)).isEqualTo("hola-key")
         } finally {
-            GraphSeedSelector.useTokenizer(NeuroTokenizer())
+            // Restore the previously shared tokenizer (or clear back to fallback by
+            // installing a fresh default only when nothing was shared before).
+            GraphSeedSelector.useTokenizer(previous ?: NeuroTokenizer())
         }
     }
 

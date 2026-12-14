@@ -845,7 +845,7 @@ class FlowNeuroEngine internal constructor(
         withBrainLock {
             currentUserBrain = withLanguageProfile(currentUserBrain.keepingHiddenContent().copy(languageProfile = null, keyLanguage = null))
             deepFlowBookkeeping.forget()
-            featureCache.clear()
+            synchronized(featureCache) { featureCache.clear() }
             idfWordFrequency.clear()
             idfTotalDocuments = 0
             idfSnapshotCache = null
@@ -1505,7 +1505,7 @@ class FlowNeuroEngine internal constructor(
             compactIdfIfNeeded()
 
             storage.save(deepFlowBookkeeping.persistable(currentUserBrain))
-            featureCache.clear()
+            synchronized(featureCache) { featureCache.clear() }
 
             Log.i(
                 TAG,
@@ -2709,7 +2709,7 @@ class FlowNeuroEngine internal constructor(
                 compactIdfIfNeeded()
 
                 if (idfTotalDocuments % 100 == 0) {
-                    featureCache.clear()
+                    synchronized(featureCache) { featureCache.clear() }
                 }
             }
 
@@ -2843,7 +2843,7 @@ class FlowNeuroEngine internal constructor(
                 Log.i(TAG, "Language profile $profile → ${language.first}")
                 tokenizer.languageProfile = language.first
                 // Vectors extracted under the old stop-word set must not keep being served.
-                featureCache.clear()
+                synchronized(featureCache) { featureCache.clear() }
             }
 
             currentUserBrain =
@@ -3113,7 +3113,7 @@ class FlowNeuroEngine internal constructor(
                     // An imported brain must not inherit the old session: feature vectors,
                     // impressions and discovery depth were extracted under the previous
                     // brain's words and language (mirrors resetBrain, ULTRA-063).
-                    featureCache.clear()
+                    synchronized(featureCache) { featureCache.clear() }
                     pendingRelated.clear()
                     resetSessionInternal()
                     finalBrain.watchHistoryMap.forEach { (id, pct) ->
