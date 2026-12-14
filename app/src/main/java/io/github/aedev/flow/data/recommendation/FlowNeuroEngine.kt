@@ -66,6 +66,7 @@ class FlowNeuroEngine internal constructor(
     private val contentStore: NeuroContentStore,
     private val categoryStore: NeuroCategoryStore = NeuroCategoryStore(appContext),
     private val coWatchStore: NeuroCoWatchStore = NeuroCoWatchStore(appContext),
+    private val creatorIdentityStore: CreatorIdentityStore = CreatorIdentityStore(appContext),
     learningPaused: (suspend () -> Boolean)? = null,
     private val rankRandom: java.util.Random? = null,
 ) {
@@ -499,7 +500,13 @@ class FlowNeuroEngine internal constructor(
             // Off the caller's thread: a cold start calls this from the main thread too (#1301).
             traced(TRACE_INIT) {
                 withContext(Dispatchers.Default) {
-                    val stores = listOf(async { contentStore.load() }, async { categoryStore.load() }, async { coWatchStore.load() })
+                    val stores =
+                        listOf(
+                            async { contentStore.load() },
+                            async { categoryStore.load() },
+                            async { coWatchStore.load() },
+                            async { creatorIdentityStore.load() },
+                        )
                     val loaded = storage.load()
                     if (loaded != null) {
                         currentUserBrain = loaded
@@ -866,6 +873,18 @@ class FlowNeuroEngine internal constructor(
             resetSessionInternal()
         }
     }
+
+    /** Links two provider accounts as one creator when [evidence] may merge (ULTRA-054). */
+    suspend fun linkCreator(
+        a: ChannelRef,
+        b: ChannelRef,
+        evidence: LinkEvidence,
+    ): Boolean = creatorIdentityStore.link(a, b, evidence)
+
+    suspend fun unlinkCreator(ref: ChannelRef) = creatorIdentityStore.unlink(ref)
+
+    /** Stable key for [ref]'s creator group, or the raw provider key when unlinked. */
+    suspend fun canonicalCreatorKey(ref: ChannelRef): String = creatorIdentityStore.canonicalKey(ref)
 
     private fun resetSessionInternal() {
         sessionStartTime = System.currentTimeMillis()
