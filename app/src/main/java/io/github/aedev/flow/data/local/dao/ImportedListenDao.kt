@@ -21,8 +21,12 @@ interface ImportedListenDao {
     @Query("DELETE FROM imported_listen_events WHERE batchId = :batchId")
     suspend fun deleteBatch(batchId: String)
 
-    @Query("SELECT * FROM imported_listen_events ORDER BY atMs ASC")
+    /** Apply order (insertion id), which replay must follow to reproduce the brain. */
+    @Query("SELECT * FROM imported_listen_events ORDER BY id ASC")
     suspend fun allEvents(): List<ImportedListenEntity>
+
+    @Query("SELECT COUNT(*) FROM imported_listen_events")
+    suspend fun countAll(): Int
 
     @Query(
         "SELECT batchId, COUNT(*) AS count, MIN(atMs) AS firstAtMs, MAX(atMs) AS lastAtMs " +

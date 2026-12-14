@@ -221,7 +221,7 @@ class ListeningHistoryImport
                 val snapshot = engine.brainSnapshotBytes()
                 prints.writeJournal(ImportJournal(delta, snapshot))
                 runCatching {
-                    if (ledgerDao.batchSummaries().isEmpty()) prints.saveBaseSnapshot(snapshot)
+                    if (ledgerDao.countAll() == 0) prints.saveBaseSnapshot(snapshot)
                 }.onFailure {
                     if (it is CancellationException) throw it
                     Log.w(TAG, "ledger base snapshot not saved", it)
@@ -245,14 +245,18 @@ class ListeningHistoryImport
         }
 
         /** Imported batches available for review/removal, oldest first (ULTRA-044). */
-        suspend fun importedBatches() = ledgerDao.batchSummaries()
+        suspend fun importedBatches() =
+            ledgerDao.batchSummaries().filter {
+                it.batchId != io.github.aedev.flow.data.recommendation.music.NativeListenLedger.NATIVE_BATCH
+            }
 
         /**
-         * Removes one imported batch by rebuilding from the ledger base snapshot plus the
-         * surviving batches (ULTRA-044). Native learning after the base snapshot is lost by a
-         * removal — the snapshot predates it — so this refuses pre-lineage imports (no base)
-         * instead of guessing. Ledger rows delete only after a successful rebuild; a crash
-         * mid-rebuild retries from the same base. Returns false when nothing was removed.
+         * Removes one imported batch by rebuilding from the ledger base snapshot plus every
+         * surviving event — imports AND native learning, replayed in ledger order (ULTRA-044 v2),
+         * so native taste accrued after the base survives removal. Refuses pre-lineage batches
+         * (no base snapshot) instead of guessing. Ledger rows delete only after a successful
+         * rebuild; a crash mid-rebuild retries from the same base. Returns false when refused
+         * or rolled back.
          */
         suspend fun removeImportedBatch(batchId: String): Boolean =
             lock.withLock {
@@ -264,22 +268,18 @@ class ListeningHistoryImport
                 if (ledgerDao.countInBatch(batchId) == 0) return@withLock false
                 val before = engine.brainSnapshotBytes()
                 try {
-                    val remaining = ledgerDao.allEvents().filter { it.batchId != batchId }
-                    if (!engine.restoreBrainSnapshot(base)) return@withLock false
-                    val now = System.currentTimeMillis()
-                    for ((_, events) in remaining.groupBy { it.batchId }) {
-                        val listens = ImportedListenLedger.listensOf(events)
-                        if (listens.isEmpty() && ImportedListenLedger.likesOf(events).isEmpty()) continue
-                        val scratch = MusicBrainImport.replay(HistoryLearning.playsOf(listens), now)
-                        ImportedListenLedger.likesOf(events).forEach { like ->
-                            MusicBrainImport.markLiked(
-                                scratch,
-                                HistoryLearning.engineArtistKey(like.artist, like.artistId),
-                                HistoryKeys.displayArtist(like.artist),
-                            )
-                        }
-                        engine.mergeImportedHistory(scratch)
-                    }
+                    val remaining =
+                        ledgerDao
+                            .allEvents()
+                            .filter { it.batchId != batchId }
+                            .map { event ->
+                                if (event.artistKey == null) {
+                                    event.copy(artistKey = HistoryLearning.engineArtistKey(event.artist, event.artistId))
+                                } else {
+                                    event
+                                }
+                            }
+                    if (!engine.rebuildFromLedger(base, remaining)) return@withLock false
                     ledgerDao.deleteBatch(batchId)
                     prints.save(ImportedListenLedger.fingerprintsOf(remaining))
                     Log.i(TAG, "removed imported batch $batchId (${remaining.size} events remain)")
