@@ -86,6 +86,10 @@ internal object StationSequencer {
      * (OMEGA 10.4): a played song may then return once it has left the last
      * [StationParams.WINDOW] songs, never sooner, and unplayed songs still go first whenever the
      * window lets them. The artist cap holds either way. [pool] is read at most once.
+     *
+     * [offeredKeys] are songs a previous batch already handed to the queue that have not played
+     * yet (ULTRA-025): a refill must not offer one twice while it waits, but generation alone
+     * never marks it played, so [emitted] still advances only through real plays.
      */
     suspend fun refill(
         reserve: List<StationTrack>,
@@ -93,23 +97,26 @@ internal object StationSequencer {
         recentArtists: List<String>,
         limit: Int,
         exemptArtists: Set<String>,
+        offeredKeys: Set<String> = emptySet(),
         pool: suspend () -> List<StationTrack>,
     ): StationRefill {
         var cache: List<StationTrack>? = null
 
         suspend fun ranked(): List<StationTrack> = cache ?: pool().also { cache = it }
 
+        val unavailable = emitted.toHashSet() + offeredKeys
         var held = reserve
         if (held.size < limit) {
-            val played = emitted.toHashSet()
             val keys = held.mapTo(HashSet()) { it.songKey() }
-            held = held + ranked().filter { it.songKey() !in played && it.songKey() !in keys }
+            held = held + ranked().filter { it.songKey() !in unavailable && it.songKey() !in keys }
         }
-        val batch = takeBatch(held, recentArtists, emitted.toHashSet(), limit, exemptArtists)
+        val batch = takeBatch(held, recentArtists, unavailable, limit, exemptArtists)
         if (batch.picked.isNotEmpty()) {
+            // Emitted advances only when a song actually plays (ULTRA-025 B): generation alone
+            // must not consume history for picks session admission may drop.
             return StationRefill(
                 batch,
-                (emitted + batch.picked.map { it.songKey() }).takeLast(StationParams.MAX_EMITTED),
+                emitted,
                 exhausted = false,
             )
         }
@@ -119,7 +126,9 @@ internal object StationSequencer {
         var artists = recentArtists
         var recent = emitted.takeLast(StationParams.WINDOW - 1)
         while (picked.size < limit) {
-            val keys = recent.toHashSet()
+            // Songs still waiting in the queue (offeredKeys) cannot replay yet either: only
+            // played songs that left the window may return.
+            val keys = recent.toHashSet() + offeredKeys
             val inRest = rest.mapTo(HashSet()) { it.songKey() }
             val candidates = rest + ranked().filter { it.songKey() !in keys && it.songKey() !in inRest }
             val pass = takeBatch(candidates, artists, keys, limit - picked.size, exemptArtists)
@@ -131,7 +140,7 @@ internal object StationSequencer {
         }
         return StationRefill(
             StationBatch(picked, rest, artists),
-            (emitted + picked.map { it.songKey() }).takeLast(StationParams.MAX_EMITTED),
+            emitted,
             exhausted = true,
         )
     }

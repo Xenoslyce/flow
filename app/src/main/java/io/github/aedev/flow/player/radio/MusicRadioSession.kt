@@ -156,7 +156,13 @@ internal class MusicRadioSession(
     ) {
         // Station-local skip learning honors the same censorship as the music brain (ULTRA-039).
         if (cause == ListenEndCause.CENSORED || cause == ListenEndCause.REPLACED || cause == ListenEndCause.REPEAT_ONE) return
-        if (stationMode) stations.recordListenAsync(track, playedFraction)
+        if (stationMode) {
+            stations.recordListenAsync(track, playedFraction)
+            // Heard past the skip threshold: the song now counts as emitted (ULTRA-025 B).
+            if (playedFraction >= StationParams.SKIP_THRESHOLD) {
+                stations.recordPlayedAsync(track)
+            }
+        }
     }
 
     /**
@@ -590,7 +596,7 @@ internal class MusicRadioSession(
     /**
      * The queue is a station's: no YouTube radio, no tune chips, and the pool fed from the
      * station's reserve. A fresh station replaces the previous radio's pool; a restored one keeps
-     * the pool the queue came back with, which the station already emitted.
+     * the pool the queue came back with, which the station already handed to that queue.
      */
     private fun claimStation(resumed: Boolean) {
         startJob?.cancel()
