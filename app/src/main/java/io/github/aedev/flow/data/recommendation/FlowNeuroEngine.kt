@@ -66,6 +66,7 @@ class FlowNeuroEngine internal constructor(
     private val contentStore: NeuroContentStore,
     private val categoryStore: NeuroCategoryStore = NeuroCategoryStore(appContext),
     private val coWatchStore: NeuroCoWatchStore = NeuroCoWatchStore(appContext),
+    private val watchIntervalStore: WatchIntervalStore = WatchIntervalStore(appContext),
     learningPaused: (suspend () -> Boolean)? = null,
     private val rankRandom: java.util.Random? = null,
 ) {
@@ -499,7 +500,13 @@ class FlowNeuroEngine internal constructor(
             // Off the caller's thread: a cold start calls this from the main thread too (#1301).
             traced(TRACE_INIT) {
                 withContext(Dispatchers.Default) {
-                    val stores = listOf(async { contentStore.load() }, async { categoryStore.load() }, async { coWatchStore.load() })
+                    val stores =
+                        listOf(
+                            async { contentStore.load() },
+                            async { categoryStore.load() },
+                            async { coWatchStore.load() },
+                            async { watchIntervalStore.load() },
+                        )
                     val loaded = storage.load()
                     if (loaded != null) {
                         currentUserBrain = loaded
@@ -866,6 +873,34 @@ class FlowNeuroEngine internal constructor(
             resetSessionInternal()
         }
     }
+
+    /**
+     * Records watched minutes of one edition (ULTRA-058). Player-side recording wiring is a
+     * follow-up (player path needs its own plan); this is the engine/store contract.
+     */
+    suspend fun recordWatchedInterval(
+        editionId: String,
+        startMs: Long,
+        endMs: Long,
+    ): Boolean {
+        val interval = runCatching { WatchInterval(startMs, endMs) }.getOrNull() ?: return false
+        watchIntervalStore.record(editionId, interval)
+        return true
+    }
+
+    /** Unseen target minutes for an edit of a watched source (see [SpanMaps.remaining]). */
+    suspend fun remainingIntervals(
+        sourceEditionId: String,
+        targetDurationMs: Long,
+        targetAudioEdition: String?,
+        spans: List<SpanMapping>,
+    ): RemainingResult =
+        SpanMaps.remaining(
+            targetDurationMs = targetDurationMs,
+            targetAudioEdition = targetAudioEdition,
+            watchedSource = watchIntervalStore.intervals(sourceEditionId),
+            spans = spans,
+        )
 
     private fun resetSessionInternal() {
         sessionStartTime = System.currentTimeMillis()
