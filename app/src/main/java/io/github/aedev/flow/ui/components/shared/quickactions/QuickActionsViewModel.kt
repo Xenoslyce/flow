@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -65,6 +66,7 @@ class QuickActionsViewModel
         private val likedMedia: LikedMediaUseCase,
         private val playerManager: Provider<EnhancedPlayerManager>,
         private val musicVideos: MusicVideoVersions,
+        private val soundtrackCredits: io.github.aedev.flow.data.music.video.SoundtrackCredits,
         private val autoDownload: AutoDownloadTrigger,
         private val aiReporter: AiChannelReporter,
     ) : ViewModel() {
@@ -369,6 +371,9 @@ class QuickActionsViewModel
         }
 
         /** Opens [track] as a video: itself when it is one, its official music video otherwise. */
+        /** Soundtrack credits held for [trackVideoId] (ULTRA-060); display-only, never ranking. */
+        fun creditsFor(trackVideoId: String) = soundtrackCredits.all.map { credits -> credits.filter { it.trackVideoId == trackVideoId } }
+
         fun watchVideo(
             track: MusicTrack,
             open: (videoId: String) -> Unit,

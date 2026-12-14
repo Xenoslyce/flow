@@ -4105,6 +4105,10 @@
     </plurals>
     <string name="music_title_seeding">Learn from song titles</string>
     <string name="music_title_seeding_summary">Use song titles to improve music recommendations</string>
+    <string name="cross_media_music_to_video">Prefer chosen performances</string>
+    <string name="cross_media_music_to_video_summary">When watching a song, use a performance you chose for it over search results</string>
+    <string name="music_appears_in">Appears in %1$s</string>
+    <string name="music_appears_in_desc">Soundtrack credit</string>
     <string name="music_player_title_align">Player title alignment</string>
     <string name="music_player_layout_style">Player layout</string>
     <string name="music_player_title_align_start">Start</string>
