@@ -60,9 +60,26 @@ internal object RadioLeaning {
      */
     fun waiting(
         queueIds: List<String>,
-        radioIds: Set<String>,
+        radioIds: Collection<String>,
         after: Int,
-    ): List<Int> = queueIds.indices.filter { it > after && queueIds[it] in radioIds }
+    ): List<Int> {
+        // Occurrence-aware (ULTRA-024): the radio owns at most as many queued copies of a song
+        // as it appended; a manual duplicate beyond that count is the listener's, not radio's.
+        val remaining = radioIds.groupingBy { it }.eachCount().toMutableMap()
+        return queueIds.indices.filter { index ->
+            if (index <= after) {
+                false
+            } else {
+                val left = remaining[queueIds[index]] ?: 0
+                if (left > 0) {
+                    remaining[queueIds[index]] = left - 1
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+    }
 
     /** Where a lean's song sits: its first entry after the song playing, else the song playing. */
     fun anchor(

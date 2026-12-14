@@ -210,6 +210,25 @@ class StationEngine
             mutex.withLock { store.update { if (it.active) it.copy(active = false, updatedAt = System.currentTimeMillis()) else it } }
         }
 
+        /** The stored row's last-write stamp; a claim token for targeted stops (ULTRA-024). */
+        suspend fun generation(): Long = store.current().updatedAt
+
+        /**
+         * Stops the station only if its row is still the one the caller saw: a delayed stop from
+         * a replaced queue must not deactivate a fresh claim that landed in between.
+         */
+        suspend fun stopIfUnchanged(expectedUpdatedAt: Long) {
+            mutex.withLock {
+                store.update {
+                    if (it.active && it.updatedAt == expectedUpdatedAt) {
+                        it.copy(active = false, updatedAt = System.currentTimeMillis())
+                    } else {
+                        it
+                    }
+                }
+            }
+        }
+
         /**
          * "Not interested" on a song the running station played bans it from every station for good
          * (OMEGA 10.5). Elsewhere the same tap keeps its month-long rest, which the score already
