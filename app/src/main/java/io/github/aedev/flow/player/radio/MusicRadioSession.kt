@@ -18,6 +18,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Collections
 
@@ -69,7 +70,9 @@ internal class MusicRadioSession(
     private val served: MutableSet<String> = Collections.synchronizedSet(LinkedHashSet())
 
     /** Queue entries the radio put there itself, so a tune chip can swap its own picks out. */
-    private val addedIds = HashSet<String>()
+    // Radio-appended queue ids as a multiset (ULTRA-024): one entry per appended occurrence,
+    // so a manual duplicate of the same song is not mistaken for the radio's copy.
+    private val addedIds = ArrayList<String>()
 
     @Volatile private var shares = RadioShares()
 
@@ -226,7 +229,22 @@ internal class MusicRadioSession(
                 // A restored queue may be the station's (a relaunch): ask its row before seeding.
                 stationClaimJob =
                     scope.launch {
-                        val owns = runCatching { stations.owns(manager.currentTrack.value, manager.queue.value) }.getOrDefault(false)
+                        // Capture the generation this claim belongs to (ULTRA-024): any reseed
+                        // bumps it, so a late owns() answer for a replaced queue claims nothing.
+                        // Cancellation is never swallowed into a default answer here.
+                        val generation = synchronized(backlog) { laneGeneration }
+                        val owns =
+                            try {
+                                stations.owns(manager.currentTrack.value, manager.queue.value)
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                false
+                            }
+                        if (synchronized(backlog) { generation != laneGeneration }) {
+                            Log.d(TAG, "station claim superseded; dropping late owns() answer")
+                            return@launch
+                        }
                         if (owns) {
                             claimStation(resumed = true)
                         } else {
@@ -344,7 +362,7 @@ internal class MusicRadioSession(
                 } catch (e: Exception) {
                     Log.w(TAG, "Radio tune failed: ${e.message}")
                 } finally {
-                    manager.setRadioLoading(false)
+                    clearLoadingIfCurrent(tuneJob)
                 }
             }
     }
@@ -367,10 +385,16 @@ internal class MusicRadioSession(
     private fun applyTunedPool() {
         val queue = manager.queue.value
         val currentIndex = manager.currentQueueIndex.value
-        for (index in queue.indices.reversed()) {
-            if (index <= currentIndex) continue
-            if (addedIds.remove(queue[index].videoId)) manager.removeFromQueue(index)
-        }
+        // FIFO occurrence match (ULTRA-024): the earliest queued copy of each radio-appended id
+        // is the radio's; a manual duplicate appended later keeps its place.
+        val owned = addedIds.toMutableList()
+        val toRemove =
+            queue.indices.filter { index ->
+                index > currentIndex && owned.remove(queue[index].videoId)
+            }
+        addedIds.clear()
+        addedIds.addAll(owned)
+        toRemove.asReversed().forEach { manager.removeFromQueue(it) }
         val batch = MusicRadioPlanner.nextBatch(manager.automixItems.value, manager.queue.value, APPEND_BATCH)
         if (append(batch) > 0) Log.d(TAG, "Tune chip queued ${batch.size} tracks")
     }
@@ -404,7 +428,7 @@ internal class MusicRadioSession(
                 } catch (e: Exception) {
                     Log.e(TAG, "Error seeding radio", e)
                 } finally {
-                    manager.setRadioLoading(false)
+                    clearLoadingIfCurrent(startJob)
                 }
             }
     }
@@ -434,7 +458,7 @@ internal class MusicRadioSession(
                 } catch (e: Exception) {
                     Log.w(TAG, "Radio top-up failed: ${e.message}")
                 } finally {
-                    manager.setRadioLoading(false)
+                    clearLoadingIfCurrent(topUpJob)
                 }
             }
     }
@@ -573,6 +597,12 @@ internal class MusicRadioSession(
         return brain.sequenceRadioBatch(picks.map { it.track }, after, MusicRadioPlanner.MAX_POOL_SIZE).mapNotNull { byId[it.videoId] }
     }
 
+    // Loading state belongs to the job that raised it (ULTRA-024): a superseded job's finally
+    // must not clear the replacement job's loading indicator.
+    private suspend fun clearLoadingIfCurrent(job: Job?) {
+        if (job != null && job === currentCoroutineContext()[Job]) manager.setRadioLoading(false)
+    }
+
     /** Puts [picks] in the pool with their reasons: [replace] starts a new pool, else it grows. */
     private suspend fun publish(
         picks: List<RadioPick>,
@@ -615,7 +645,7 @@ internal class MusicRadioSession(
                 } catch (e: Exception) {
                     Log.w(TAG, "Station refill failed: ${e.message}")
                 } finally {
-                    manager.setRadioLoading(false)
+                    clearLoadingIfCurrent(startJob)
                 }
             }
     }
@@ -624,7 +654,16 @@ internal class MusicRadioSession(
     private fun endStation() {
         stationMode = false
         if (stationRowActive == false) return
-        scope.launch { runCatching { stations.stop() } }
+        scope.launch {
+            try {
+                // Targeted stop (ULTRA-024): only the claim this queue saw may be stopped.
+                stations.stopIfUnchanged(stations.generation())
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "station stop failed", e)
+            }
+        }
     }
 
     /** Keeps the no-repeat memory bounded, oldest first out. */
