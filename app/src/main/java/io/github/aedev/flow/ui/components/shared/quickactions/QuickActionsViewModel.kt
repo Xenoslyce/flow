@@ -371,7 +371,7 @@ class QuickActionsViewModel
         }
 
         /** Opens [track] as a video: itself when it is one, its official music video otherwise. */
-        /** Soundtrack credits held for [trackVideoId] (ULTRA-060); display-only, never ranking. */
+        // Soundtrack credits held for [trackVideoId] (ULTRA-060); display-only, never ranking.
         fun creditsFor(trackVideoId: String) = soundtrackCredits.all.map { credits -> credits.filter { it.trackVideoId == trackVideoId } }
 
         fun watchVideo(
