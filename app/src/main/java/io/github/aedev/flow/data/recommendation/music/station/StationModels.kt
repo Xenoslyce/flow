@@ -254,7 +254,10 @@ data class StationTrack(
 /**
  * The station row (OMEGA 10.6): seed, depth, weights and what it already played, kept across a
  * relaunch in Room. [pending] is the ordered reserve a refill takes its next batch from; it is
- * rebuilt only once it runs dry, never regenerated per refill. Bans live in the feedback table.
+ * rebuilt only once it runs dry, never regenerated per refill. [offered] are the songs handed to
+ * the queue that have not played yet, so a refill never offers one twice while it is still
+ * waiting; a song leaves [offered] for [emitted] only once the listener actually hears it
+ * (ULTRA-025). Bans live in the feedback table.
  */
 @Serializable
 data class StationState(
@@ -263,6 +266,7 @@ data class StationState(
     val weights: StationWeights = StationWeights(),
     val filledDepth: Int = 0,
     val pending: List<StationTrack> = emptyList(),
+    val offered: List<StationTrack> = emptyList(),
     val emitted: List<String> = emptyList(),
     val recentArtists: List<String> = emptyList(),
     val active: Boolean = false,
