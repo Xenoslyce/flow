@@ -18,18 +18,19 @@ import org.junit.Test
  * reproduced deterministically on the JVM; the structural fix is in the snapshot/lock code.
  */
 class NeuroLockRefactorTest {
-    private val storage: NeuroStorage =
-        mockk(relaxed = true) {
-            coEvery { load() } returns UserBrain()
-            coEvery { save(any()) } returns Unit
-        }
-    private val engine =
-        FlowNeuroEngine(
+    private fun engine(): FlowNeuroEngine {
+        val storage: NeuroStorage =
+            mockk(relaxed = true) {
+                coEvery { load() } returns UserBrain()
+                coEvery { save(any()) } returns Unit
+            }
+        return FlowNeuroEngine(
             mockk(relaxed = true),
             storage,
             mockk<NeuroContentStore>(relaxed = true),
             learningPaused = { false },
         )
+    }
 
     private fun video(id: String) =
         Video(
@@ -48,38 +49,49 @@ class NeuroLockRefactorTest {
 
     @Test
     fun `discovery generation completes while impressions are recorded`() {
-        runBlocking {
-            val queries =
-                withTimeout(15_000) {
-                    val recording =
-                        async(Dispatchers.Default) {
-                            repeat(50) { engine.recordFeedImpressions(listOf("imp$it")) }
-                        }
-                    val generated = async(Dispatchers.Default) { engine.generateDiscoveryQueries() }
-                    awaitAll(recording, generated)[1] as List<String>
-                }
-            assertThat(queries).isNotEmpty()
+        val engine = engine()
+        try {
+            runBlocking {
+                val queries =
+                    withTimeout(15_000) {
+                        val recording =
+                            async(Dispatchers.Default) {
+                                repeat(50) { engine.recordFeedImpressions(listOf("imp$it")) }
+                            }
+                        val generated = async(Dispatchers.Default) { engine.generateDiscoveryQueries() }
+                        awaitAll(recording, generated)[1] as List<String>
+                    }
+                assertThat(queries).isNotEmpty()
+            }
+        } finally {
+            engine.shutdown()
         }
     }
 
     @Test
     fun `rank completes while impressions mutate and loses no recordings`() {
-        runBlocking {
-            val ranked =
-                withTimeout(15_000) {
-                    val recording =
-                        async(Dispatchers.Default) {
-                            repeat(50) { engine.recordFeedImpressions(listOf("imp$it")) }
-                        }
-                    val ranking =
-                        async(Dispatchers.Default) {
-                            engine.rank(listOf(video("v1"), video("v2")), emptySet())
-                        }
-                    awaitAll(recording, ranking)
-                }
-            assertThat(ranked).isNotEmpty()
-            assertThat(engine.getBrainSnapshot().feedHistory.keys)
-                .containsAtLeastElementsIn((0 until 50).map { "imp$it" })
+        val engine = engine()
+        try {
+            runBlocking {
+                val results =
+                    withTimeout(15_000) {
+                        val recording =
+                            async(Dispatchers.Default) {
+                                repeat(50) { engine.recordFeedImpressions(listOf("imp$it")) }
+                            }
+                        val ranking =
+                            async(Dispatchers.Default) {
+                                engine.rank(listOf(video("v1"), video("v2")), emptySet())
+                            }
+                        awaitAll(recording, ranking)
+                    }
+                val ranked = results[1] as List<*>
+                assertThat(ranked).isNotEmpty()
+                assertThat(engine.getBrainSnapshot().feedHistory.keys)
+                    .containsAtLeastElementsIn((0 until 50).map { "imp$it" })
+            }
+        } finally {
+            engine.shutdown()
         }
     }
 }

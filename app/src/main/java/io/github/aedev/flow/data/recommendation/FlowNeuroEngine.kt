@@ -30,6 +30,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -616,8 +617,15 @@ class FlowNeuroEngine internal constructor(
 
     /** Lines the bookkeeping up with Deep Flow before it is written. Call under brainMutex. */
     private fun syncBookkeeping(deepFlowActive: Boolean) {
+        val before = currentUserBrain
         currentUserBrain = deepFlowBookkeeping.beforeWrite(currentUserBrain, deepFlowActive)
+        if (currentUserBrain !== before) brainEpoch++
     }
+
+    // Bumped (under brainMutex) whenever the brain is replaced wholesale or Deep Flow
+    // bookkeeping is restored into it, so lock-free work started from a snapshot can tell
+    // its results are stale before merging back (ULTRA-062 review).
+    private var brainEpoch = 0
 
     private fun clustersOf(brain: UserBrain): List<NeuroClusters.TopicCluster> =
         NeuroClusters.buildClusters(
@@ -841,6 +849,7 @@ class FlowNeuroEngine internal constructor(
     /** Forgets what was learned; what the viewer chose to hide stays hidden. */
     suspend fun resetBrain() {
         withBrainLock {
+            brainEpoch++
             currentUserBrain = withLanguageProfile(currentUserBrain.keepingHiddenContent().copy(languageProfile = null, keyLanguage = null))
             deepFlowBookkeeping.forget()
             featureCache.clear()
@@ -1668,9 +1677,11 @@ class FlowNeuroEngine internal constructor(
             // current brain so learning that landed meanwhile is not overwritten.
             val brain: UserBrain
             val depth: Int
+            val epoch: Int
             withBrainLock {
                 syncBookkeeping(deepFlow)
                 brain = currentUserBrain
+                epoch = brainEpoch
 
                 // Tree depth: a refresh starts broad (depth 0); each load-more
                 // regeneration digs one level deeper into every cluster's branches.
@@ -1736,37 +1747,51 @@ class FlowNeuroEngine internal constructor(
                     .mapNotNull { it.clusterKey }
                     .toSet()
 
+            ensureActive()
             withBrainLock {
-                val current = currentUserBrain
-                // Track used queries for future rotation; fallback searches were never learned.
-                val updatedRecentTokens =
-                    if (discoveryQueries.isEmpty()) {
-                        current.recentQueryTokens
-                    } else {
-                        (current.recentQueryTokens + candidates.map { tokenizer.tokenize(it).toSet() })
-                            .takeLast(NeuroScoring.RECENT_QUERY_TOKENS_MAX)
-                    }
-                val rotationNow = System.currentTimeMillis()
-                val updatedRotation =
-                    if (servedClusters.isEmpty()) {
-                        current.clusterRotation
-                    } else {
-                        val merged = current.clusterRotation + servedClusters.associateWith { rotationNow }
-                        if (merged.size > NeuroScoring.CLUSTER_ROTATION_MAX) {
-                            merged.entries
-                                .sortedByDescending { it.value }
-                                .take(NeuroScoring.CLUSTER_ROTATION_MAX)
-                                .associate { it.key to it.value }
-                        } else {
-                            merged
+                // Re-filter against the current brain: a topic blocked during generation
+                // must not be served from the stale snapshot.
+                val currentBlocked = currentUserBrain.blockedTopics
+                if (currentBlocked.isNotEmpty()) {
+                    candidates =
+                        candidates.filter { query ->
+                            !currentBlocked.any { query.lowercase().contains(it) }
                         }
-                    }
-                currentUserBrain =
-                    current.copy(
-                        recentQueryTokens = updatedRecentTokens,
-                        clusterRotation = updatedRotation,
-                    )
-                scheduleDebouncedSave(bookkeeping = true)
+                }
+                // Brain replaced (reset/import/Deep Flow restore) mid-generation: stale
+                // rotation must not merge into or persist over the new brain.
+                if (epoch == brainEpoch) {
+                    val current = currentUserBrain
+                    // Track used queries for future rotation; fallback searches were never learned.
+                    val updatedRecentTokens =
+                        if (discoveryQueries.isEmpty()) {
+                            current.recentQueryTokens
+                        } else {
+                            (current.recentQueryTokens + candidates.map { tokenizer.tokenize(it).toSet() })
+                                .takeLast(NeuroScoring.RECENT_QUERY_TOKENS_MAX)
+                        }
+                    val rotationNow = System.currentTimeMillis()
+                    val updatedRotation =
+                        if (servedClusters.isEmpty()) {
+                            current.clusterRotation
+                        } else {
+                            val merged = current.clusterRotation + servedClusters.associateWith { rotationNow }
+                            if (merged.size > NeuroScoring.CLUSTER_ROTATION_MAX) {
+                                merged.entries
+                                    .sortedByDescending { it.value }
+                                    .take(NeuroScoring.CLUSTER_ROTATION_MAX)
+                                    .associate { it.key to it.value }
+                            } else {
+                                merged
+                            }
+                        }
+                    currentUserBrain =
+                        current.copy(
+                            recentQueryTokens = updatedRecentTokens,
+                            clusterRotation = updatedRotation,
+                        )
+                    scheduleDebouncedSave(bookkeeping = true)
+                }
             }
 
             Log.d(TAG, "Discovery queries (${candidates.size}): ${candidates.take(6)}")
@@ -3129,6 +3154,7 @@ class FlowNeuroEngine internal constructor(
                         ?: return@withContext false
 
                 withBrainLock {
+                    brainEpoch++
                     // Imported brains may pre-date the current maintenance, so run it.
                     val maintained = runMaintenanceIfNeeded(withLanguageProfile(finalBrain))
                     currentUserBrain = if (afterSync) NeuroKeyMigration.afterSync(maintained, tokenizer) else maintained
