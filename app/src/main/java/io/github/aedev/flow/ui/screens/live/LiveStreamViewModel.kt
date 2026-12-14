@@ -149,11 +149,12 @@ class LiveStreamViewModel
         fun playByUser() {
             _userWantsPlay.value = true
             val player = player ?: return
+            // Backgrounded: intent alone is recorded; setInFront(true) resumes. Never start
+            // buffering/audio while the screen is not in front.
             if (inFront.value) {
                 player.seekToDefaultPosition()
+                player.prepare()
                 player.play()
-            } else {
-                player.playWhenReady = true
             }
         }
 
