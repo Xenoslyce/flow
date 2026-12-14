@@ -15,10 +15,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Collections
 
@@ -69,9 +69,11 @@ internal class MusicRadioSession(
     /** Songs this radio already served, so a refill cannot loop them back in. */
     private val served: MutableSet<String> = Collections.synchronizedSet(LinkedHashSet())
 
-    /** Queue entries the radio put there itself, so a tune chip can swap its own picks out. */
-    // Radio-appended queue ids as a multiset (ULTRA-024): one entry per appended occurrence,
-    // so a manual duplicate of the same song is not mistaken for the radio's copy.
+    /**
+     * Queue entries the radio put there itself, so a tune chip can swap its own picks out.
+     * A multiset (ULTRA-024): one entry per appended occurrence, so a manual duplicate of the
+     * same song is not mistaken for the radio's copy.
+     */
     private val addedIds = ArrayList<String>()
 
     @Volatile private var shares = RadioShares()
