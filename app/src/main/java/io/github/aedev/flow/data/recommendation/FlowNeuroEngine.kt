@@ -683,7 +683,9 @@ class FlowNeuroEngine internal constructor(
         related: List<Video>,
     ) {
         if (seed.source != GraphSeedSource.WATCH_HISTORY && seed.source != GraphSeedSource.LIKED) return
-        if (isLearningPaused()) return
+        // Co-watch records live in their own store and cannot be withdrawn on archive,
+        // so recording freezes for the whole project (provisional scope is the brain).
+        if (isLearningPaused() || projectBrain != null) return
         withBrainLock { coWatchStore.record(seed.id, seed.channelId, related) }
     }
 
@@ -695,7 +697,7 @@ class FlowNeuroEngine internal constructor(
         video: Video,
         related: List<Video>,
     ) {
-        if (isLearningPaused()) return
+        if (isLearningPaused() || projectBrain != null) return
         withBrainLock { coWatchStore.record(video.id, video.channelId, related) }
     }
 
@@ -875,6 +877,49 @@ class FlowNeuroEngine internal constructor(
         recentInteractions.clear()
         discoveryRound = 0
         passiveProfiledChannels.clear()
+    }
+
+    // Temporary research project (ULTRA-053): the brain snapshot taken at start is the
+    // archive restore point. Learning while active is provisional in the live brain;
+    // archive discards it (explicit rejections carry over), promote keeps it exactly once.
+    // Known limitation: provisional topic vectors can reach storage via debounced saves
+    // while a project is active under Deep Flow; co-watch recording freezes (see guards).
+    private var projectBrain: UserBrain? = null
+    private val promotedProjects = mutableSetOf<String>()
+
+    suspend fun startProject() {
+        withBrainLock {
+            if (projectBrain == null) projectBrain = currentUserBrain
+        }
+    }
+
+    suspend fun archiveProject() {
+        withBrainLock {
+            val snapshot = projectBrain ?: return@withBrainLock
+            val current = currentUserBrain
+            // Explicit rejections made during the project stick (owner decision 2026-12-13,
+            // same rule as Deep Flow): suppressions, blocks and rejection patterns carry over.
+            currentUserBrain =
+                snapshot.copy(
+                    suppressedVideoIds = snapshot.suppressedVideoIds + current.suppressedVideoIds,
+                    suppressedChannels = snapshot.suppressedChannels + current.suppressedChannels,
+                    blockedChannels = snapshot.blockedChannels + current.blockedChannels,
+                    blockedTopics = snapshot.blockedTopics + current.blockedTopics,
+                    rejectionPatterns = current.rejectionPatterns,
+                )
+            projectBrain = null
+            storage.save(deepFlowBookkeeping.persistable(currentUserBrain))
+        }
+    }
+
+    /** Keeps provisional learning. Returns false when [projectId] was already promoted. */
+    suspend fun promoteProject(projectId: String): Boolean {
+        return withBrainLock {
+            if (projectId in promotedProjects) return@withBrainLock false
+            promotedProjects += projectId
+            projectBrain = null
+            true
+        }
     }
 
     fun getSessionDurationMinutes(): Long = (System.currentTimeMillis() - sessionStartTime) / 60_000L
@@ -2397,8 +2442,10 @@ class FlowNeuroEngine internal constructor(
         interactionType: InteractionType,
         percentWatched: Float = 0f,
     ) {
-        // Deep Flow mode: freeze vector learning while active and not yet expired
-        if (isLearningPaused()) return
+        // Deep Flow mode: freeze vector learning while active and not yet expired.
+        // An active project overrides the pause: its learning is provisional in memory
+        // and is discarded on archive unless promoted (ULTRA-053).
+        if (isLearningPaused() && projectBrain == null) return
 
         val idfSnapshot = withBrainLock { takeIdfSnapshot() }
         val videoVector = getOrExtractFeatures(video, idfSnapshot)
@@ -2996,7 +3043,7 @@ class FlowNeuroEngine internal constructor(
      * (see NeuroSearchLearning) without counting as a full interaction.
      */
     suspend fun onSearchQuery(rawQuery: String) {
-        if (rawQuery.isBlank() || isLearningPaused()) return
+        if (rawQuery.isBlank() || (isLearningPaused() && projectBrain == null)) return
         withBrainLock {
             val learned =
                 NeuroSearchLearning.learn(currentUserBrain, rawQuery, tokenizer, System.currentTimeMillis())
