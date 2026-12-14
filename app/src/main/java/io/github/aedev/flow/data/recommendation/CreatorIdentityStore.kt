@@ -171,6 +171,8 @@ internal class CreatorIdentityStore(
             withContext(Dispatchers.IO) {
                 try {
                     groups = linkDataStore.data.first().groups
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to load creator links", e)
                 }
@@ -254,13 +256,18 @@ internal class CreatorIdentityStore(
         }
     }
 
-    suspend fun clear() {
+    /** Clears all links. Returns false (keeping state) when the wipe cannot persist. */
+    suspend fun clear(): Boolean =
         mutex.withLock {
             val previous = groups
             groups = emptyList()
-            if (!persist(emptyList())) groups = previous
+            if (persist(emptyList())) {
+                true
+            } else {
+                groups = previous
+                false
+            }
         }
-    }
 
     private fun evidenceRank(evidence: String): Int =
         when (evidence) {
@@ -274,6 +281,8 @@ internal class CreatorIdentityStore(
             try {
                 linkDataStore.updateData { CreatorLinkIndex(updated) }
                 true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to save creator links", e)
                 false
