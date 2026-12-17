@@ -43,6 +43,10 @@ internal data class ShadowVariantReport(
     val pinnedIncluded: Int,
     /** Shadow slots beyond guaranteed per-format floors (chosen by ranking/refill ties). */
     val tiedRefillSlots: Int,
+    /** Top-K positions where the shadow order differs from the live order (missing slots count). */
+    val changedSlotsAtK: Int = 0,
+    /** Per-format fraction of live top-K cards that survive in the shadow top-K. */
+    val formatRetentionAtK: Map<String, Double> = emptyMap(),
 )
 
 internal data class HomeShadowReport(
@@ -50,6 +54,8 @@ internal data class HomeShadowReport(
     val liveSlateCount: Int,
     val observedShares: ShadowVariantReport,
     val equalShares: ShadowVariantReport,
+    /** Aggregate count of live eligible cards per format (typed metadata only). */
+    val liveFormatInventory: Map<String, Int> = emptyMap(),
 )
 
 internal object HomeShadowComparison {
@@ -100,11 +106,12 @@ internal object HomeShadowComparison {
         val formatInventory = deduped.groupingBy { formatOf(it.video) }.eachCount()
         val availableFormats = formatInventory.keys.sorted()
 
+        val liveFormatInventory = live.groupingBy(::formatOf).eachCount().toSortedMap()
         val observedShares =
             if (live.isEmpty()) {
                 emptyMap()
             } else {
-                live.groupingBy(::formatOf).eachCount().mapValues { (_, n) -> n.toDouble() / live.size }
+                liveFormatInventory.mapValues { (_, n) -> n.toDouble() / live.size }
             }
         val equalShares =
             if (availableFormats.isEmpty()) emptyMap() else availableFormats.associateWith { 1.0 / availableFormats.size }
@@ -134,8 +141,101 @@ internal object HomeShadowComparison {
                     pinnedIds = pinnedIds,
                     duplicatesDropped = duplicatesDropped,
                 ),
+            liveFormatInventory = liveFormatInventory,
         )
     }
+
+    /**
+     * Personal opt-in trial slate: applies [UniversalCoordinator.select] to the same eligible
+     * inventory using the live slate's observed format shares, preserving the live card count.
+     * Pure and stateless; returns [liveFeed] unchanged when there is no eligible live card.
+     * Non-eligible live rows (for example upcoming cards) stay after the trial slate in their
+     * original order so the trial never silently drops cards.
+     */
+    fun trialOrder(
+        liveFeed: List<Video>,
+        inventory: List<ShadowCandidate>,
+        excludedIds: Set<String> = emptySet(),
+        watchedIds: Set<String> = emptySet(),
+        blockedIds: Set<String> = emptySet(),
+        pinnedIds: Set<String> = emptySet(),
+    ): List<Video> {
+        val denied = excludedIds + watchedIds + blockedIds
+
+        fun eligible(v: Video): Boolean =
+            isPlayableNow(v) &&
+                !v.isShort &&
+                v.id !in denied &&
+                shadowFormatEligible(v)
+
+        val eligibleLive = liveFeed.filter(::eligible).distinctBy { it.id }
+        if (eligibleLive.isEmpty()) return liveFeed
+
+        val dedupedInventory =
+            inventory
+                .filter { eligible(it.video) }
+                .sortedWith(compareBy<ShadowCandidate> { it.liveIndex }.thenBy { it.video.id })
+                .distinctBy { it.video.id }
+        if (dedupedInventory.isEmpty()) return liveFeed
+
+        val inventoryById = dedupedInventory.associateBy { it.video.id }
+        val formInventory = eligibleLive.groupingBy(::formatOf).eachCount()
+        val quota = formInventory.mapValues { (_, n) -> n.toDouble() / eligibleLive.size }
+        val pinned =
+            dedupedInventory
+                .filter { it.video.id in pinnedIds }
+                .sortedWith(compareBy<ShadowCandidate> { it.liveIndex }.thenBy { it.video.id })
+                .take(eligibleLive.size)
+        val pinnedChosen = pinned.mapTo(HashSet()) { it.video.id }
+        val remainingSize = (eligibleLive.size - pinned.size).coerceAtLeast(0)
+        val remaining = dedupedInventory.filter { it.video.id !in pinnedChosen }
+        val selectedIds =
+            if (remainingSize > 0) {
+                UniversalCoordinator
+                    .select(
+                        remaining.map { candidate ->
+                            UniversalCoordinator.CoordItem(
+                                id = candidate.video.id,
+                                format = formatOf(candidate.video),
+                                engineScore = -candidate.liveIndex.toDouble(),
+                                satisfaction = candidate.satisfaction,
+                                available = true,
+                            )
+                        },
+                        UniversalCoordinator.CoordRequest(
+                            slateSize = remainingSize,
+                            quotaByFormat = quota,
+                            liveTieBreakEnabled = false,
+                        ),
+                    ).map { it.id }
+            } else {
+                emptyList()
+            }
+        val selected =
+            (pinned.map { it.video.id } + selectedIds)
+                .mapNotNull { inventoryById[it]?.video }
+        if (selected.isEmpty()) return liveFeed
+        val nonEligible = liveFeed.filter { it.id !in denied }.filterNot(::eligible)
+        return selected + nonEligible
+    }
+
+    /** Aggregate-only log line for the background shadow diagnostic (no ids/titles). */
+    fun summaryLine(
+        report: HomeShadowReport,
+        trialEnabled: Boolean,
+    ): String =
+        "trial=$trialEnabled inv=${report.inventoryCount} live=${report.liveSlateCount} " +
+            "liveFormats=${report.liveFormatInventory} " +
+            "observedOverlap=${report.observedShares.overlapAtK} " +
+            "observedChanged=${report.observedShares.changedSlotsAtK} " +
+            "observedRetention=${report.observedShares.formatRetentionAtK} " +
+            "observedLeaks=${report.observedShares.excludedLeaks} " +
+            "observedShortfall=${report.observedShares.shortfall} " +
+            "equalOverlap=${report.equalShares.overlapAtK} " +
+            "equalChanged=${report.equalShares.changedSlotsAtK} " +
+            "equalRetention=${report.equalShares.formatRetentionAtK} " +
+            "equalLeaks=${report.equalShares.excludedLeaks} " +
+            "equalShortfall=${report.equalShares.shortfall}"
 
     private fun shadowFormatEligible(video: Video): Boolean = formatOf(video) != "scheduled"
 
@@ -188,10 +288,18 @@ internal object HomeShadowComparison {
         val shadowVideos = selectedIds.mapNotNull { inventoryById[it] }
 
         val k = minOf(slateSize, live.size)
-        val liveTop = live.take(k).map { it.id }
+        val liveTopVideos = live.take(k)
+        val liveTop = liveTopVideos.map { it.id }
         val livePos = liveTop.withIndex().associate { (i, id) -> id to i }
         val shadowTop = selectedIds.take(k)
-        val common = liveTop.filter { it in shadowTop.toSet() }
+        val shadowTopSet = shadowTop.toSet()
+        val common = liveTop.filter { it in shadowTopSet }
+        val changedSlots = liveTop.indices.count { i -> liveTop[i] != shadowTop.getOrNull(i) }
+        val formatRetention =
+            liveTopVideos
+                .groupBy(::formatOf)
+                .toSortedMap()
+                .mapValues { (_, videos) -> videos.count { it.id in shadowTopSet }.toDouble() / videos.size }
         val overlap = if (k == 0) 1.0 else common.size.toDouble() / k
         val displacement =
             if (common.isEmpty()) {
@@ -224,6 +332,8 @@ internal object HomeShadowComparison {
             unknownCalibrationShare = unknownShare,
             pinnedIncluded = pinned.size,
             tiedRefillSlots = refillSlots,
+            changedSlotsAtK = changedSlots,
+            formatRetentionAtK = formatRetention,
         )
     }
 

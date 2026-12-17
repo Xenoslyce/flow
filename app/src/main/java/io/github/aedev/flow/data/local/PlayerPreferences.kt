@@ -194,6 +194,7 @@ class PlayerPreferences(
         val HOME_SHORTS_SHELF_ENABLED = booleanPreferencesKey("home_shorts_shelf_enabled")
         val HOME_SUBSCRIPTIONS_ENABLED = booleanPreferencesKey("home_subscriptions_enabled")
         val HOME_SNAPSHOT_RECORDING = booleanPreferencesKey("home_snapshot_recording")
+        val HOME_COORDINATOR_TRIAL = booleanPreferencesKey("home_coordinator_trial")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         val SUBSCRIPTION_COLLABORATIONS_ENABLED = booleanPreferencesKey("subscription_collaborations_enabled")
         val NOTES_SORT = stringPreferencesKey("notes_sort")
@@ -1708,6 +1709,20 @@ class PlayerPreferences(
     suspend fun setHomeSnapshotRecording(enabled: Boolean) {
         context.playerPreferencesDataStore.edit { preferences ->
             preferences[Keys.HOME_SNAPSHOT_RECORDING] = enabled
+        }
+    }
+
+    /**
+     * Personal opt-in trial: when on, Home uses the coordinator's observed-format slate.
+     * Default false keeps the existing lane ranking; shadow diagnostics never depend on this.
+     */
+    val homeCoordinatorTrial: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.HOME_COORDINATOR_TRIAL] ?: false }
+
+    suspend fun setHomeCoordinatorTrial(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.HOME_COORDINATOR_TRIAL] = enabled
         }
     }
 

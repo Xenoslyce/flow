@@ -854,6 +854,24 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream PR:** none.
 - **Re-apply or drop:** keep flag, exclusions and tests; drop removes flag and filters.
 
+### 34. Home shadow always-on diagnostics + personal coordinator trial (ULTRA-059), Dec 17
+
+- **Change:** read-only background shadow comparison now runs on settled Home loads without
+  requiring snapshot recording; report adds aggregate-only `liveFormatInventory`,
+  `changedSlotsAtK`, per-format retention and `summaryLine` logging (no ids/titles/impressions/
+  network/persistence). New `homeCoordinatorTrial` preference (default false) with Diagnostics
+  switch and strings; when explicitly enabled, Home applies a pure observed-format
+  `HomeShadowComparison.trialOrder` slate from the already-fetched inventory; default live ranking
+  and snapshot-recording defaults are unchanged. Tests: expanded `HomeShadowComparisonTest`.
+- **Why:** owner asked for background shadow plus a personal opt-in trial toggle; default live
+  ranking must stay unchanged and shadow must not create impressions, requests or recordings.
+- **Upstream files:** `data/local/PlayerPreferences.kt`,
+  `ui/screens/home/{HomeFeedLoader,HomeShadowComparison}.kt`,
+  `ui/screens/settings/diagnostics/{DiagnosticsScreen,DiagnosticsViewModel}.kt`,
+  `ui/screens/settings/index/DiagnosticsIndex.kt`, `res/values/strings.xml`.
+- **Upstream PR:** none. **Re-apply or drop:** keep prefs/toggle/trialOrder/shadow logging; drop
+  reverts to trace-only shadow and removes switch.
+
 ### 36. Wikidata catalog metadata quality: scored rows, score normalization, bounded LRU (ULTRA-051), Dec 17
 
 - **Change:** `WikidataCatalog` queries `LIMIT 20`, selects a valid scored binding deterministically
