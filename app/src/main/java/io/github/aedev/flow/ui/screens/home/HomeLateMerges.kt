@@ -124,7 +124,13 @@ internal class HomeLateMerges(
             added = updated.size - state.videos.size
             merged = updated
             HomeFeedCache.update(updated, state.shorts)
-            state.copy(videos = updated, origins = state.origins + late.associate { it.id to HomeCardOrigin.subscription })
+            val admittedOrigins =
+                newlyAdmittedOrigins(
+                    previous = state.videos,
+                    updated = updated,
+                    origin = HomeCardOrigin.subscription,
+                )
+            state.copy(videos = updated, origins = state.origins + admittedOrigins)
         }
         merged?.let {
             persistentHomeFeedCache.saveLastFeed(it)
@@ -180,10 +186,30 @@ internal class HomeLateMerges(
                     added = updated.size - state.videos.size
                     if (added == 0) return@update state
                     HomeFeedCache.update(updated, state.shorts)
-                    state.copy(videos = updated, origins = state.origins + late.associate { it.id to HomeCardOrigin.channelMemory })
+                    val admittedOrigins =
+                        newlyAdmittedOrigins(
+                            previous = state.videos,
+                            updated = updated,
+                            origin = HomeCardOrigin.channelMemory,
+                        )
+                    state.copy(videos = updated, origins = state.origins + admittedOrigins)
                 }
                 if (added > 0) Log.d(HOME_LOG_TAG, "Channel memory added $added uploads below the viewport")
             }
+    }
+
+    private fun newlyAdmittedOrigins(
+        previous: List<Video>,
+        updated: List<Video>,
+        origin: HomeCardOrigin,
+    ): Map<String, HomeCardOrigin> {
+        if (updated.size <= previous.size) return emptyMap()
+        val previousIds = previous.mapTo(HashSet()) { it.id }
+        return updated
+            .asSequence()
+            .map { it.id }
+            .filter { it !in previousIds }
+            .associateWith { origin }
     }
 
     /**
