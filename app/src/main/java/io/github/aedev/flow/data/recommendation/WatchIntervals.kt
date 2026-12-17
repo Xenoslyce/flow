@@ -17,8 +17,6 @@ data class WatchInterval(
 
     val durationMs: Long get() = endMs - startMs
 
-    fun overlaps(other: WatchInterval): Boolean = startMs < other.endMs && other.startMs < endMs
-
     fun intersection(other: WatchInterval): WatchInterval? {
         val start = maxOf(startMs, other.startMs)
         val end = minOf(endMs, other.endMs)
@@ -56,6 +54,7 @@ object IntervalSets {
         covered: List<WatchInterval>,
     ): List<WatchInterval> {
         if (totalMs <= 0L) return emptyList()
+        val covered = merge(covered)
         val out = mutableListOf<WatchInterval>()
         var cursor = 0L
         for (interval in covered) {
@@ -111,11 +110,11 @@ data class SpanMapping(
     val dstStartMs: Long,
     val dstEndMs: Long,
     val basis: SpanBasis,
-    /** Null means audio-agnostic (same recording). A mismatched edition never counts as watched. */
+    /** Must equal the target edition exactly (both null, or both the same name) to count. */
     val audioEdition: String? = null,
 ) {
     init {
-        require(srcStartMs >= 0L && srcEndMs >= srcStartMs && dstEndMs > dstStartMs) {
+        require(srcStartMs >= 0L && srcEndMs >= srcStartMs && dstStartMs >= 0L && dstEndMs > dstStartMs) {
             "invalid span src=[$srcStartMs,$srcEndMs] dst=[$dstStartMs,$dstEndMs]"
         }
         require((srcEndMs - srcStartMs) == (dstEndMs - dstStartMs) || srcEndMs == srcStartMs) {
@@ -147,13 +146,21 @@ object SpanMaps {
         watchedSource: List<WatchInterval>,
         spans: List<SpanMapping>,
     ): RemainingResult {
+        if (targetDurationMs <= 0L) return RemainingResult(emptyList(), emptyList())
+        // Audio must match exactly, both-null included: an agnostic span must never
+        // hide material from a named-edition target (V09 never-auto-hide rule).
         val verified =
             spans.filter {
-                it.basis == SpanBasis.VERIFIED &&
-                    (it.audioEdition == null || it.audioEdition == targetAudioEdition)
+                it.basis == SpanBasis.VERIFIED && it.audioEdition == targetAudioEdition
             }
         val coveredDst =
-            IntervalSets.merge(verified.map { WatchInterval(it.dstStartMs, it.dstEndMs) })
+            IntervalSets.merge(
+                verified.mapNotNull { span ->
+                    val start = span.dstStartMs.coerceIn(0L, targetDurationMs)
+                    val end = span.dstEndMs.coerceIn(0L, targetDurationMs)
+                    if (end > start) WatchInterval(start, end) else null
+                },
+            )
         val mappedWatched = mutableListOf<WatchInterval>()
         for (span in verified) {
             if (span.srcEndMs == span.srcStartMs) continue // insertion: nothing watched there
@@ -167,7 +174,14 @@ object SpanMaps {
                     )
             }
         }
-        val watchedDst = IntervalSets.merge(mappedWatched)
+        val watchedDst =
+            IntervalSets.merge(
+                mappedWatched.mapNotNull { interval ->
+                    val start = interval.startMs.coerceIn(0L, targetDurationMs)
+                    val end = interval.endMs.coerceIn(0L, targetDurationMs)
+                    if (end > start) WatchInterval(start, end) else null
+                },
+            )
         return RemainingResult(
             eligible = IntervalSets.subtract(coveredDst, watchedDst),
             uncertain = IntervalSets.complement(targetDurationMs, coveredDst),

@@ -7,8 +7,11 @@ import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.Serializer
 import io.github.aedev.flow.data.profile.ProfileFiles
 import io.github.aedev.flow.data.profile.StoreScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -23,7 +26,12 @@ import java.io.OutputStream
  */
 internal class WatchIntervalStore(
     private val appContext: Context,
+    private val injectedDataStore: DataStore<WatchIndex>? = null,
 ) {
+    // Serializes load/record/clear/clearAll including persist: unlocked RMW lost updates
+    // and let an older snapshot land on disk after a newer one (ULTRA-058 review).
+    private val mutex = Mutex()
+
     companion object {
         private const val TAG = "FlowNeuroEngine"
         const val MAX_EDITIONS = 2_000
@@ -41,7 +49,7 @@ internal class WatchIntervalStore(
         val editions: Map<String, List<StoredInterval>> = emptyMap(),
     )
 
-    private object WatchSerializer : Serializer<WatchIndex> {
+    internal object WatchSerializer : Serializer<WatchIndex> {
         override val defaultValue: WatchIndex = WatchIndex()
 
         override suspend fun readFrom(input: InputStream): WatchIndex =
@@ -62,7 +70,7 @@ internal class WatchIntervalStore(
     }
 
     private val watchDataStore: DataStore<WatchIndex> by lazy {
-        DataStoreFactory.create(
+        injectedDataStore ?: DataStoreFactory.create(
             serializer = WatchSerializer,
             produceFile = { ProfileFiles.dataStore(appContext, StoreScope.PROFILE_PRIVATE, "flow_neuro_watch_intervals_v1.json") },
         )
@@ -72,63 +80,101 @@ internal class WatchIntervalStore(
     private var editions: Map<String, List<WatchInterval>> = emptyMap()
 
     suspend fun load() {
-        withContext(Dispatchers.IO) {
-            try {
-                editions =
-                    watchDataStore.data.first().editions.mapValues { (_, stored) ->
-                        stored.mapNotNull { runCatching { WatchInterval(it.startMs, it.endMs) }.getOrNull() }
-                    }
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to load watch intervals", e)
+        mutex.withLock {
+            withContext(Dispatchers.IO) {
+                try {
+                    editions =
+                        watchDataStore.data.first().editions.mapValues { (_, stored) ->
+                            val valid = stored.mapNotNull { runCatching { WatchInterval(it.startMs, it.endMs) }.getOrNull() }
+                            IntervalSets.merge(valid)
+                        }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to load watch intervals", e)
+                }
             }
         }
     }
 
+    /** Records watched [interval]; false when blank edition or the write did not persist. */
     suspend fun record(
         editionId: String,
         interval: WatchInterval,
-    ) {
-        if (editionId.isBlank()) return
-        val merged =
-            IntervalSets
-                .add(editions[editionId].orEmpty(), interval)
-                .takeLast(MAX_INTERVALS_PER_EDITION)
-        val updated =
-            (editions - editionId) + (editionId to merged)
-        val capped =
-            if (updated.size > MAX_EDITIONS) {
-                updated.entries
-                    .toList()
-                    .takeLast(MAX_EDITIONS)
-                    .associate { it.key to it.value }
+    ): Boolean {
+        if (editionId.isBlank()) return false
+        return mutex.withLock {
+            val merged =
+                IntervalSets
+                    .add(editions[editionId].orEmpty(), interval)
+                    .takeLast(MAX_INTERVALS_PER_EDITION)
+            val updated = (editions - editionId) + (editionId to merged)
+            val capped =
+                if (updated.size > MAX_EDITIONS) {
+                    updated.entries
+                        .toList()
+                        .takeLast(MAX_EDITIONS)
+                        .associate { it.key to it.value }
+                } else {
+                    updated
+                }
+            val previous = editions
+            editions = capped
+            if (persist(capped)) {
+                true
             } else {
-                updated
+                editions = previous
+                false
             }
-        editions = capped
-        persist(capped)
+        }
     }
 
     fun intervals(editionId: String): List<WatchInterval> = editions[editionId].orEmpty()
 
-    suspend fun clear(editionId: String) {
-        if (editionId !in editions) return
-        val updated = editions - editionId
-        editions = updated
-        persist(updated)
+    suspend fun clear(editionId: String): Boolean {
+        return mutex.withLock {
+            if (editionId !in editions) return@withLock true
+            val updated = editions - editionId
+            val previous = editions
+            editions = updated
+            if (persist(updated)) {
+                true
+            } else {
+                editions = previous
+                false
+            }
+        }
     }
 
-    private suspend fun persist(updated: Map<String, List<WatchInterval>>) {
+    /** Drops every edition's intervals (used by resetBrain). */
+    suspend fun clearAll(): Boolean =
+        mutex.withLock {
+            val previous = editions
+            editions = emptyMap()
+            if (persist(emptyMap())) {
+                true
+            } else {
+                editions = previous
+                false
+            }
+        }
+
+    private suspend fun persist(updated: Map<String, List<WatchInterval>>): Boolean {
         val stored =
             WatchIndex(
                 updated.mapValues { (_, intervals) ->
                     intervals.map { StoredInterval(it.startMs, it.endMs) }
                 },
             )
-        withContext(Dispatchers.IO) {
+        return withContext(Dispatchers.IO) {
             try {
                 watchDataStore.updateData { stored }
+                true
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to save watch intervals", e)
+                false
             }
         }
     }

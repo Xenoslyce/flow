@@ -864,6 +864,7 @@ class FlowNeuroEngine internal constructor(
             contentStore.clear()
             categoryStore.clear()
             coWatchStore.clear()
+            watchIntervalStore.clearAll()
             pendingRelated.clear()
         }
     }
@@ -884,12 +885,11 @@ class FlowNeuroEngine internal constructor(
         endMs: Long,
     ): Boolean {
         val interval = runCatching { WatchInterval(startMs, endMs) }.getOrNull() ?: return false
-        watchIntervalStore.record(editionId, interval)
-        return true
+        return withBrainLock { watchIntervalStore.record(editionId, interval) }
     }
 
     /** Unseen target minutes for an edit of a watched source (see [SpanMaps.remaining]). */
-    suspend fun remainingIntervals(
+    fun remainingIntervals(
         sourceEditionId: String,
         targetDurationMs: Long,
         targetAudioEdition: String?,
