@@ -854,6 +854,24 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream PR:** none.
 - **Re-apply or drop:** keep flag, exclusions and tests; drop removes flag and filters.
 
+### 34. Home shadow always-on diagnostics + personal coordinator trial (ULTRA-059), Dec 17
+
+- **Change:** read-only background shadow comparison now runs on settled Home loads without
+  requiring snapshot recording; report adds aggregate-only `liveFormatInventory`,
+  `changedSlotsAtK`, per-format retention and `summaryLine` logging (no ids/titles/impressions/
+  network/persistence). New `homeCoordinatorTrial` preference (default false) with Diagnostics
+  switch and strings; when explicitly enabled, Home applies a pure observed-format
+  `HomeShadowComparison.trialOrder` slate from the already-fetched inventory; default live ranking
+  and snapshot-recording defaults are unchanged. Tests: expanded `HomeShadowComparisonTest`.
+- **Why:** owner asked for background shadow plus a personal opt-in trial toggle; default live
+  ranking must stay unchanged and shadow must not create impressions, requests or recordings.
+- **Upstream files:** `data/local/PlayerPreferences.kt`,
+  `ui/screens/home/{HomeFeedLoader,HomeShadowComparison}.kt`,
+  `ui/screens/settings/diagnostics/{DiagnosticsScreen,DiagnosticsViewModel}.kt`,
+  `ui/screens/settings/index/DiagnosticsIndex.kt`, `res/values/strings.xml`.
+- **Upstream PR:** none. **Re-apply or drop:** keep prefs/toggle/trialOrder/shadow logging; drop
+  reverts to trace-only shadow and removes switch.
+
 ### 35. Video-owned portable archive v1 row contract, fixtures, consent/tombstones (ULTRA-061), Dec 17
 
 - **Change:** new fork-only pure contract `data/backup/portable/video/VideoPortableContract.kt`
@@ -868,3 +886,16 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** none (new package/test resources; common manifest untouched).
 - **Upstream PR:** none. **Re-apply or drop:** keep new contract/fixtures/tests; drop removes package
   and resources.
+
+### 36. Wikidata catalog metadata quality: scored rows, score normalization, bounded LRU (ULTRA-051), Dec 17
+
+- **Change:** `WikidataCatalog` queries `LIMIT 20`, selects a valid scored binding deterministically
+  (highest valid score then lowest QID), normalizes/validates percentage scores (0..100, whitespace
+  tolerated, invalid treated unknown), validates QIDs (`Q1...`), and replaces clear-all cache with a
+  bounded access-order LRU (constructor `maxCacheEntries` for tests; negative hits cached, failed
+  fetches retried). Added `catalog/` test fixtures + `WikidataCatalogQualityTest`.
+- **Why:** first row/score could be blank or malformed and clear-all dropped unrelated cache entries;
+  metadata quality should be deterministic and bounded without extra provider calls.
+- **Upstream files:** `data/catalog/WikidataCatalog.kt`; test/resources only otherwise.
+- **Upstream PR:** none. **Re-apply or drop:** keep parser normalization/LRU/query limit; drop
+  restores first-binding parser and clear-on-cap cache.

@@ -48,6 +48,13 @@ internal object DiagnosticsIndex {
             R.string.settings_section_home_snapshots,
             R.string.settings_diagnostics_export_snapshot_summary,
         )
+    val coordinatorTrial =
+        entry(
+            "coordinator_trial",
+            R.string.diagnostics_home_coordinator_trial,
+            R.string.settings_section_home_snapshots,
+            R.string.settings_diagnostics_coordinator_trial_summary,
+        )
 
     val all =
         listOf(
@@ -58,6 +65,7 @@ internal object DiagnosticsIndex {
             share,
             resetSession,
             recordSnapshots,
+            coordinatorTrial,
             exportSnapshot,
         )
 }

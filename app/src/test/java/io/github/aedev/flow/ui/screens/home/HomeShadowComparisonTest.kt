@@ -162,6 +162,68 @@ class HomeShadowComparisonTest {
     }
 
     @Test
+    fun `changed slots and per-format retention are reported without raw ids`() {
+        val inv =
+            listOf(
+                ShadowCandidate(video("m0", isMusic = true), FeedSource.SUBS, 0),
+                ShadowCandidate(video("v0"), FeedSource.DISCOVERY, 1),
+                ShadowCandidate(video("v1"), FeedSource.DISCOVERY, 2),
+            )
+        val live = listOf(video("v0"), video("v1"), video("m0", isMusic = true))
+        val report = HomeShadowComparison.compare(live, inv)
+        assertThat(report.liveFormatInventory).containsExactly("music", 1, "video", 2)
+        assertThat(report.observedShares.changedSlotsAtK).isEqualTo(3)
+        assertThat(report.observedShares.formatRetentionAtK).containsExactly("music", 1.0, "video", 1.0)
+        val line = HomeShadowComparison.summaryLine(report, trialEnabled = false)
+        assertThat(line).contains("liveFormats={music=1, video=2}")
+        assertThat(line).contains("trial=false")
+        assertThat(line).contains("observedChanged=3")
+        assertThat(line).contains("observedRetention={music=1.0, video=1.0}")
+        assertThat(line).doesNotContain("m0")
+        assertThat(line).doesNotContain("v0")
+    }
+
+    @Test
+    fun `trial order applies coordinator observed mix and preserves noneligible rows`() {
+        val inv =
+            listOf(
+                ShadowCandidate(video("m0", isMusic = true), FeedSource.SUBS, 0),
+                ShadowCandidate(video("v0"), FeedSource.DISCOVERY, 1),
+                ShadowCandidate(video("v1"), FeedSource.DISCOVERY, 2),
+            )
+        val live = listOf(video("v0"), video("v1"), video("m0", isMusic = true))
+
+        val trial = HomeShadowComparison.trialOrder(live, inv)
+        assertThat(trial.map { it.id }).containsExactly("m0", "v0", "v1").inOrder()
+        assertThat(trial).hasSize(live.size)
+
+        // Watched/excluded candidates never enter the trial slate.
+        val filtered = HomeShadowComparison.trialOrder(live, inv, watchedIds = setOf("v0"))
+        assertThat(filtered.map { it.id }).containsExactly("m0", "v1").inOrder()
+        assertThat(filtered.map { it.id }).doesNotContain("v0")
+
+        // Non-eligible cards stay in original order after the selected eligible slate.
+        val upcoming = video("u0", isUpcoming = true)
+        val withUpcoming = live + upcoming
+        val trialWithUpcoming = HomeShadowComparison.trialOrder(withUpcoming, inv)
+        assertThat(trialWithUpcoming.map { it.id })
+            .containsExactly("m0", "v0", "v1", "u0")
+            .inOrder()
+    }
+
+    @Test
+    fun `trial order leaves non-playable-only feed untouched and is pure`() {
+        val onlyShort = video("s0", isShort = true)
+        val live = listOf(onlyShort)
+        val inv = listOf(ShadowCandidate(onlyShort, FeedSource.DISCOVERY, 0))
+        val before = live.map { it.id }
+        val trial = HomeShadowComparison.trialOrder(live, inv)
+        assertThat(trial).isEqualTo(live)
+        assertThat(live.map { it.id }).isEqualTo(before)
+        assertThat(inv.map { it.video.id }).containsExactly("s0").inOrder()
+    }
+
+    @Test
     fun `report exposes no raw identifiers`() {
         val inv = inventory(20)
         val report = HomeShadowComparison.compare(inv.take(5).map { it.video }, inv)

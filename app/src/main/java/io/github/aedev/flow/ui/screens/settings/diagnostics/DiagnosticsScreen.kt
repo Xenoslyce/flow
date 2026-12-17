@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Android
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -149,6 +150,12 @@ internal fun DiagnosticsScreen(
                 state = viewModel.recordingSnapshots,
                 onCheckedChange = viewModel::setRecordingSnapshots,
                 icon = Icons.Outlined.FiberManualRecord,
+            )
+            switch(
+                DiagnosticsIndex.coordinatorTrial,
+                state = viewModel.coordinatorTrial,
+                onCheckedChange = viewModel::setCoordinatorTrial,
+                icon = Icons.Outlined.AutoAwesome,
             )
             if (canPickFile) {
                 nav(
