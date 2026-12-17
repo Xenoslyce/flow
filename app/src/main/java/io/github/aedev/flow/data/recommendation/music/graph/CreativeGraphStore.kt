@@ -88,6 +88,107 @@ class CreativeGraphStore
             dao.insertPassage(passage)
         }
 
+        /** Idempotent ingest helpers: stable deterministic ids, first-seen preserved, observed advanced. */
+        suspend fun upsertRef(
+            namespace: String,
+            externalId: String,
+            label: String,
+        ): String {
+            require(namespace.isNotBlank() && externalId.isNotBlank() && label.isNotBlank()) { "creative ref ids/label must not be blank" }
+            val stableId = "$namespace:$externalId"
+            dao.insertRefIgnore(CreativeRefEntity(stableId, namespace, externalId, label))
+            return dao.refId(namespace, externalId) ?: stableId
+        }
+
+        suspend fun upsertEdge(
+            kind: String,
+            fromRefId: String,
+            toRefId: String,
+        ): String {
+            require(kind in KINDS) { "unknown creative edge kind $kind" }
+            require(fromRefId.isNotBlank() && toRefId.isNotBlank()) { "creative edge ids must not be blank" }
+            require(fromRefId != toRefId) { "creative edge must not join a recording to itself" }
+            val stableId = "$fromRefId|$kind|$toRefId"
+            dao.insertEdgeIgnore(CreativeEdgeEntity(stableId, kind, fromRefId, toRefId))
+            return dao.edgeId(fromRefId, kind, toRefId) ?: stableId
+        }
+
+        suspend fun upsertOrigin(
+            provider: String,
+            primaryKeyText: String,
+        ): String {
+            require(provider.isNotBlank() && primaryKeyText.isNotBlank()) { "creative origin provider/key must not be blank" }
+            val stableId = "$provider:$primaryKeyText"
+            dao.insertOriginIgnore(CreativeOriginEntity(stableId, provider, primaryKeyText))
+            return dao.originId(provider, primaryKeyText) ?: stableId
+        }
+
+        /**
+         * Observes an upstream assertion: inserts it once (firstSeen = [observedAtMs]) and on later
+         * observations advances observedAt, refreshes revision and clears a previous withdrawal.
+         */
+        suspend fun observeAssertion(
+            edgeId: String,
+            originId: String,
+            stance: String,
+            upstreamId: String,
+            revision: String?,
+            observedAtMs: Long,
+        ): String {
+            require(edgeId.isNotBlank() && originId.isNotBlank() && upstreamId.isNotBlank()) { "assertion ids/upstream must not be blank" }
+            require(stance in STANCES) { "unknown assertion stance $stance" }
+            require(observedAtMs >= 0L) { "observedAtMs must not be negative" }
+            val stableId = "$edgeId|$originId|$stance|$upstreamId"
+            dao.insertAssertionIgnore(
+                CreativeAssertionEntity(
+                    assertionId = stableId,
+                    edgeId = edgeId,
+                    originId = originId,
+                    stance = stance,
+                    upstreamId = upstreamId,
+                    revision = revision,
+                    firstSeenMs = observedAtMs,
+                    observedAtMs = observedAtMs,
+                    withdrawnAtMs = null,
+                ),
+            )
+            val assertionId = dao.assertionId(edgeId, originId, stance, upstreamId) ?: stableId
+            dao.observeAssertion(assertionId, revision, observedAtMs)
+            return assertionId
+        }
+
+        suspend fun addCitationIfAbsent(
+            assertionId: String,
+            citationKey: String,
+            url: String?,
+            label: String,
+            observedAtMs: Long,
+        ) {
+            require(assertionId.isNotBlank() && citationKey.isNotBlank() && label.isNotBlank()) { "citation ids/label must not be blank" }
+            require(observedAtMs >= 0L) { "citation observedAtMs must not be negative" }
+            dao.insertCitationIgnore(CreativeCitationEntity(assertionId, citationKey, url, label, observedAtMs))
+        }
+
+        suspend fun addPassageIfAbsent(
+            passage: CreativePassageEntity,
+            fromDurationMs: Long? = null,
+            toDurationMs: Long? = null,
+        ) {
+            require(passage.assertionId.isNotBlank() && passage.passageId.isNotBlank()) { "passage ids must not be blank" }
+            require(validSpan(passage.fromStartMs, passage.fromEndMs, fromDurationMs)) {
+                "passage source span must be both set with 0 <= start < end within duration, or both null"
+            }
+            require(validSpan(passage.toStartMs, passage.toEndMs, toDurationMs)) {
+                "passage target span must be both set with 0 <= start < end within duration, or both null"
+            }
+            require(passage.fromStartMs != null || passage.toStartMs != null) { "passage must have at least one known side" }
+            dao.insertPassageIgnore(passage)
+        }
+
+        suspend fun assertionFirstSeen(assertionId: String): Long? = dao.assertionFirstSeen(assertionId)
+
+        suspend fun assertionObservedAt(assertionId: String): Long? = dao.assertionObservedAt(assertionId)
+
         suspend fun votes(edgeId: String): CreativeVoteRow = dao.votes(edgeId)
 
         suspend fun activeAssertions(
