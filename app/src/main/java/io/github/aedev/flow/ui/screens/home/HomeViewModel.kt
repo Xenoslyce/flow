@@ -412,15 +412,15 @@ class HomeViewModel
             val cachedIds = session.cachedOnScreenIds.orEmpty()
             var settled: List<Video>? = null
             _uiState.update { state ->
-                val pending = state.pendingFeed ?: return@update state
-                val videos =
-                    if (append) {
-                        feedWithPendingAppended(state.videos, pending.videos)
-                    } else {
-                        feedWithPendingApplied(state.videos, cachedIds, pending.videos)
-                    }.filterWatched(session.watchedVideoIds.value)
-                settled = videos
-                state.copy(videos = videos, shorts = pending.shorts, origins = state.origins + pending.origins, pendingFeed = null)
+                val updated =
+                    state.withSettledPendingFeed(
+                        cachedIds = cachedIds,
+                        watchedIds = session.watchedVideoIds.value,
+                        append = append,
+                    )
+                if (updated === state) return@update state
+                settled = updated.videos
+                updated
             }
             session.cachedOnScreenIds = null
             val videos = settled ?: return
