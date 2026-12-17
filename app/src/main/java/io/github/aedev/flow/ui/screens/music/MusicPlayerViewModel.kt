@@ -50,6 +50,7 @@ import io.github.aedev.flow.ui.components.musicplayer.queue.SavedQueueChoice
 import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -113,6 +114,10 @@ class MusicPlayerViewModel
             combine(playerPreferences.queueSwipeLeftAction, playerPreferences.queueSwipeRightAction, ::QueueSwipes)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), QueueSwipes())
 
+        /** Whether removing a download asks first, as the Downloads menus do; a swipe never does. */
+        val downloadsConfirmDelete: StateFlow<Boolean> =
+            playerPreferences.downloadsConfirmDelete.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
         private var isInitialized = false
         private var loadTrackJob: kotlinx.coroutines.Job? = null
         private val seekGuard = MusicSeekGuard()
@@ -145,6 +150,8 @@ class MusicPlayerViewModel
                 musicBrain,
                 playerPreferences,
                 scrobbler,
+                stationEngine,
+                offYouTubeLikes,
             )
 
         init {
@@ -463,7 +470,10 @@ class MusicPlayerViewModel
         }
 
         /** The song's credited artists, looked up once when the track kept only the first one. */
-        suspend fun resolveArtists(track: MusicTrack): List<MusicArtist> = resolveTrackArtists(track, artistLookup)
+        suspend fun resolveArtists(track: MusicTrack): List<MusicArtist> =
+            resolveTrackArtists(track, artistLookup) { videoId, artists ->
+                playlistRepository.updateTrackArtists(videoId, artists)
+            }
 
         /** A YouTube Music link names only the song, so its details are fetched before it plays. */
         suspend fun playFromLink(videoId: String) {
@@ -514,6 +524,18 @@ class MusicPlayerViewModel
          * and leave the previous station running.
          */
         fun startRadio(track: MusicTrack) {
+            if (radioRouteFor(track) == RadioRoute.STATION) {
+                // Cleared first, so no stale seed from an earlier request can be claimed while the
+                // station gathers, or left behind when it comes back too small to start.
+                EnhancedMusicPlayerManager.pendingRadioSeedId = null
+                EnhancedMusicPlayerManager.pendingStationSeedId = null
+                viewModelScope.launch {
+                    val result = startStation(listOf(StationSeed.track(track)), StationDepth.DEFAULT, track)
+                    // Too small for a station: the song itself still plays, without a radio claim.
+                    if (result is StationStart.TooSmall) loadAndPlayTrack(track)
+                }
+                return
+            }
             loadAndPlayTrack(track, asRadio = true)
         }
 
@@ -739,18 +761,13 @@ class MusicPlayerViewModel
             EnhancedMusicPlayerManager.toggleRepeat()
         }
 
-        fun toggleLike() {
-            val track = _uiState.value.currentTrack
-            val liked = !_uiState.value.isLiked
-            trackActions.toggleLike()
-            if (track != null) {
-                viewModelScope.launch(PerformanceDispatcher.diskIO) {
-                    stationEngine.recordLike(track, liked)
-                    // Fork: a file's or a web song's like teaches the engine through its YouTube copy.
-                    if (liked) offYouTubeLikes.learn(track)
-                }
-            }
-        }
+        fun toggleLike() = trackActions.toggleLike()
+
+        fun toggleLike(track: MusicTrack) = trackActions.toggleLike(track)
+
+        /** This song's own like state, for menus opened on a song that is not the one playing. */
+        fun trackLikedState(videoId: String): Flow<Boolean> =
+            likedVideosRepository.getLikeState(videoId).map { it == "LIKED" }.distinctUntilChanged()
 
         fun notInterested(track: MusicTrack) {
             trackActions.notInterested(track)
@@ -785,6 +802,8 @@ class MusicPlayerViewModel
         fun addToQueue(tracks: List<MusicTrack>) = trackActions.addToQueue(tracks)
 
         fun downloadTrack(track: MusicTrack? = null) = trackActions.downloadTrack(track)
+
+        fun removeDownload(track: MusicTrack? = null) = trackActions.removeDownloadTrack(track)
 
         fun downloadTracks(tracks: List<MusicTrack>) = trackActions.downloadTracks(tracks)
 

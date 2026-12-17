@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.QueuePlayNext
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,6 +45,8 @@ import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.ui.components.layout.navigation.FlowTab
 import io.github.aedev.flow.ui.components.library.LibraryKindHeader
 import io.github.aedev.flow.ui.components.library.LibrarySelection
+import io.github.aedev.flow.ui.components.music.sheet.LocalMusicMenus
+import io.github.aedev.flow.ui.components.music.sheet.SongFileActions
 import io.github.aedev.flow.ui.components.shared.FlowErrorState
 import io.github.aedev.flow.ui.components.shared.FlowLoadingIndicator
 import io.github.aedev.flow.ui.components.shared.FlowSelectionAction
@@ -51,6 +55,7 @@ import io.github.aedev.flow.ui.components.shared.FlowSidePanes
 import io.github.aedev.flow.ui.components.shared.MediaKind
 import io.github.aedev.flow.ui.components.shared.dismissKeyboardOnPress
 import io.github.aedev.flow.ui.components.shared.flowGridColumns
+import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionsSheet
 import io.github.aedev.flow.ui.components.shared.quickactions.sharedQuickActionsViewModel
 import io.github.aedev.flow.ui.components.shared.rememberFlowPaneState
 import io.github.aedev.flow.ui.screens.music.sharedMusicPlayerViewModel
@@ -83,6 +88,7 @@ fun LocalMediaScreen(
     val focusManager = LocalFocusManager.current
     val quickActions = sharedQuickActionsViewModel()
     val musicPlayer = sharedMusicPlayerViewModel()
+    val musicMenus = LocalMusicMenus.current
     val isVideos = state.selection.kind == MediaKind.Videos
     LaunchedEffect(initialKind) {
         if (initialKind == MediaKind.Music && state.selection.kind != MediaKind.Music) viewModel.showMusic()
@@ -112,8 +118,9 @@ fun LocalMediaScreen(
     }
 
     var menuItem by remember { mutableStateOf<LocalMediaItem?>(null) }
-    var selectionMode by remember { mutableStateOf(false) }
-    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var coverItem by remember { mutableStateOf<LocalMediaItem?>(null) }
+    var selectionMode by rememberSaveable { mutableStateOf(false) }
+    var selectedIds by rememberSaveable(stateSaver = LocalSelectionIdsSaver) { mutableStateOf<Set<String>>(emptySet()) }
     val exitSelection = {
         selectionMode = false
         selectedIds = emptySet()
@@ -126,6 +133,7 @@ fun LocalMediaScreen(
             isLiked = { state.musicEntries.firstOrNull { entry -> entry.localItem?.mediaId == it.mediaId }?.liked == true },
             onPlayNext = { if (it.isVideo) quickActions.playVideoNext(it.toVideo()) else musicPlayer.playNext(it.toMusicTrack()) },
             onAddToQueue = { if (it.isVideo) quickActions.addVideoToQueue(it.toVideo()) else musicPlayer.addToQueue(it.toMusicTrack()) },
+            onStartRadio = { if (!it.isVideo) musicPlayer.startRadio(it.toMusicTrack()) },
             onShare = shareFiles,
             onHideFolder = { item ->
                 viewModel.hideFolder(item.folderId)
@@ -165,8 +173,18 @@ fun LocalMediaScreen(
     }
     val wideWindow = flowGridColumns(compact = 1, medium = 2, expanded = 2) > 1
     val asGrid = isVideos && (state.settings.videosAsGrid ?: wideWindow)
+    val currentIds = if (isVideos) state.items.map { it.mediaId } else state.musicEntries.map { it.id }
+    val effectiveSelectedIds = prunedSelection(selectedIds, currentIds)
+    val effectiveCount = effectiveSelectedIds.size
+    val selectedMusic = selectedMusicEntries(state.musicEntries, effectiveSelectedIds)
+    val selectedFiles =
+        if (isVideos) {
+            selectedVideoFiles(state.items, effectiveSelectedIds)
+        } else {
+            selectedDeviceFiles(state.musicEntries, effectiveSelectedIds)
+        }
     val selection =
-        LibrarySelection(selectionMode, selectedIds) { id ->
+        LibrarySelection(selectionMode, effectiveSelectedIds) { id ->
             selectedIds =
                 if (id in selectedIds) selectedIds - id else selectedIds + id
         }
@@ -185,6 +203,24 @@ fun LocalMediaScreen(
             onOpenGenre = viewModel::openGenre,
             onManageHidden = onOpenSettings,
             onOpenTagRepair = onOpenTagRepair,
+            onLongClickDownload = { track ->
+                val file = state.musicEntries.firstOrNull { it.track.videoId == track.videoId }?.localItem
+                musicMenus.openSongWithFileActions(
+                    track,
+                    file?.let { item ->
+                        SongFileActions(
+                            folderName = item.folderName,
+                            onHideFolder = {
+                                viewModel.hideFolder(item.folderId)
+                                quickActions.announce(context.getString(R.string.local_folder_hidden, item.folderName))
+                            },
+                            onDelete = { deleteFiles(listOf(item)) },
+                            onFindCover = { coverItem = item },
+                            deleteMovesToTrash = deleteMovesToTrash,
+                        )
+                    },
+                )
+            },
         )
 
     Scaffold(
@@ -194,7 +230,7 @@ fun LocalMediaScreen(
             LocalMediaTopBar(
                 title =
                     when {
-                        selectionMode -> pluralStringResource(R.plurals.selected_count_template, selectedIds.size, selectedIds.size)
+                        selectionMode -> pluralStringResource(R.plurals.selected_count_template, effectiveCount, effectiveCount)
                         openMusicDetail != null -> openMusicDetail
                         openFolder != null && !twoPaneFolders -> openFolder.name
                         else -> stringResource(R.string.local_media_title)
@@ -207,7 +243,7 @@ fun LocalMediaScreen(
                         else -> onBackClick
                     },
                 selectionMode = selectionMode,
-                canSelect = (if (isVideos) state.items.isNotEmpty() else state.musicEntries.isNotEmpty()) && access != MediaAccess.NONE,
+                canSelect = canEnterSelection(state, hasAccess = access != MediaAccess.NONE),
                 showGridToggle = isVideos && access != MediaAccess.NONE,
                 asGrid = asGrid,
                 onSelect = { selectionMode = true },
@@ -330,18 +366,21 @@ fun LocalMediaScreen(
                     }
                 }
             }
-            val selectedMusic = state.musicEntries.filter { it.id in selectedIds }
-            val selectedFiles =
-                if (isVideos) {
-                    state.items.filter { it.mediaId in selectedIds }
-                } else {
-                    selectedMusic.mapNotNull { it.localItem }.filter { it.mediaId in selectedIds }
-                }
             FlowSelectionToolbar(
-                visible = selectionMode && selectedIds.isNotEmpty(),
-                summary = pluralStringResource(R.plurals.selected_count_template, selectedIds.size, selectedIds.size),
+                visible = selectionMode && effectiveSelectedIds.isNotEmpty(),
+                summary = pluralStringResource(R.plurals.selected_count_template, effectiveCount, effectiveCount),
                 actions =
                     buildList {
+                        add(
+                            FlowSelectionAction(Icons.Outlined.PlayArrow, stringResource(R.string.play)) {
+                                if (isVideos) {
+                                    onPlayVideos(selectedFiles, 0, false)
+                                } else {
+                                    onPlayMusic(selectedMusic.map { it.track }, 0, false)
+                                }
+                                exitSelection()
+                            },
+                        )
                         add(
                             FlowSelectionAction(Icons.Outlined.QueuePlayNext, stringResource(R.string.add_to_queue)) {
                                 if (isVideos) {
@@ -352,7 +391,7 @@ fun LocalMediaScreen(
                                 exitSelection()
                             },
                         )
-                        if (selectedFiles.isNotEmpty() && selectedFiles.size == selectedIds.size) {
+                        if (selectedFiles.isNotEmpty()) {
                             add(
                                 FlowSelectionAction(Icons.Outlined.Share, stringResource(R.string.share)) {
                                     shareFiles(selectedFiles)
@@ -371,4 +410,13 @@ fun LocalMediaScreen(
     }
 
     menuItem?.let { item -> LocalFileMenu(item = item, actions = fileActions, onDismiss = { menuItem = null }) }
+
+    // The song sheet's Find cover lands here, on the same page the file menu opens.
+    coverItem?.let { item ->
+        QuickActionsSheet(onDismiss = { coverItem = null }) { sheet ->
+            LocalCoverSearchPage(item = item, onBack = { coverItem = null }, onClose = sheet::close)
+        }
+    }
 }
+
+private val LocalSelectionIdsSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })

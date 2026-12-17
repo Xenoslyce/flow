@@ -84,6 +84,52 @@ internal fun rememberSongStationSeeds(
     }
 }
 
+/**
+ * A source album's station seeds, from its first song's metadata: the song, its artist when it has
+ * a name, its album when it has one, and the liked songs. The album id a source page carries names
+ * no YouTube album, so the seeds work from the song's own names, as a song's seeds do.
+ */
+internal fun sourceAlbumStationSeeds(first: MusicTrack): List<StationSeed> =
+    buildList {
+        add(StationSeed.track(first))
+        StationSeed.artist(first).takeIf { it.name.isNotBlank() }?.let { add(it) }
+        if (first.album.isNotBlank()) {
+            add(StationSeed.album(first))
+        }
+        add(StationSeed.Liked)
+    }
+
+/** A source album's station options: [sourceAlbumStationSeeds] named for the station page. */
+@Composable
+internal fun rememberSourceAlbumStationSeeds(first: MusicTrack): List<StationSeedOption> {
+    val song = stringResource(R.string.station_seed_song)
+    val artist = stringResource(R.string.station_seed_artist)
+    val album = stringResource(R.string.station_seed_album)
+    val liked = stringResource(R.string.station_seed_liked)
+    val likedDesc = stringResource(R.string.station_seed_liked_desc)
+    return remember(first, song, artist, album, liked, likedDesc) {
+        sourceAlbumStationSeeds(first).map { seed ->
+            when (seed.kind) {
+                StationSeedKind.TRACK -> {
+                    StationSeedOption("song", seed, song, first.displayTitle, Icons.Outlined.MusicNote)
+                }
+
+                StationSeedKind.ARTIST -> {
+                    StationSeedOption("artist", seed, artist, seed.name, Icons.Outlined.Person)
+                }
+
+                StationSeedKind.ALBUM -> {
+                    StationSeedOption("album", seed, album, seed.album, Icons.Outlined.Album)
+                }
+
+                else -> {
+                    StationSeedOption("liked", seed, liked, likedDesc, Icons.Outlined.FavoriteBorder)
+                }
+            }
+        }
+    }
+}
+
 /** An album's station seeds: the album itself, then the liked songs. */
 @Composable
 internal fun rememberAlbumStationSeeds(

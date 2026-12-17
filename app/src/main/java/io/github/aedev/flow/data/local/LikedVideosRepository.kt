@@ -21,7 +21,7 @@ internal val Context.likedVideosDataStore: DataStore<Preferences> by safePrefere
     scope = StoreScope.PROFILE_LIBRARY,
 )
 
-class LikedVideosRepository private constructor(
+class LikedVideosRepository internal constructor(
     private val dataStore: DataStore<Preferences>,
 ) {
     companion object {
@@ -121,6 +121,53 @@ class LikedVideosRepository private constructor(
                 preferences[stringPreferencesKey(LIKED_VIDEOS_ORDER_KEY)] = orderList.joinToString(",")
             }
         }
+    }
+
+    /**
+     * Flips a like inside one edit, so the decision and the write cannot race a second toggle:
+     * liked goes to the [removeLikeState] shape and returns false, anything else goes to the
+     * [likeVideo] shape and returns true. [info] runs only on the liking branch.
+     */
+    suspend fun toggleLike(
+        videoId: String,
+        info: () -> LikedVideoInfo,
+    ): Boolean {
+        var nowLiked = false
+        dataStore.edit { preferences ->
+            if (preferences[likeStateKey(videoId)] == "LIKED") {
+                preferences.remove(likeStateKey(videoId))
+
+                val currentOrder = preferences[stringPreferencesKey(LIKED_VIDEOS_ORDER_KEY)] ?: ""
+                if (currentOrder.isNotEmpty()) {
+                    val orderList = currentOrder.split(",").toMutableList()
+                    orderList.remove(videoId)
+                    preferences[stringPreferencesKey(LIKED_VIDEOS_ORDER_KEY)] = orderList.joinToString(",")
+                }
+                nowLiked = false
+            } else {
+                val videoInfo = info()
+                // A like re-applied by sync or a restore carries less than an enriched record already holds.
+                val stored = preferences[videoKey(videoInfo.videoId)]?.let(::deserializeVideo)
+                preferences[videoKey(videoInfo.videoId)] =
+                    serializeVideo(stored?.let(videoInfo::keepingDetailsOf) ?: videoInfo)
+                preferences[likeStateKey(videoInfo.videoId)] = "LIKED"
+
+                val currentOrder = preferences[stringPreferencesKey(LIKED_VIDEOS_ORDER_KEY)] ?: ""
+                val orderList =
+                    if (currentOrder.isEmpty()) {
+                        mutableListOf()
+                    } else {
+                        currentOrder.split(",").toMutableList()
+                    }
+
+                if (!orderList.contains(videoInfo.videoId)) {
+                    orderList.add(0, videoInfo.videoId) // Add to front
+                    preferences[stringPreferencesKey(LIKED_VIDEOS_ORDER_KEY)] = orderList.joinToString(",")
+                }
+                nowLiked = true
+            }
+        }
+        return nowLiked
     }
 
     /** Replaces the stored details of a video that is still liked; its place and like date stay. */

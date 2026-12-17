@@ -30,6 +30,7 @@ private const val NEURO_CANDIDATE_LIMIT = 800
 private const val AVATAR_FETCHES = 5
 private const val SUBSCRIPTION_BATCH = 25
 private const val WATCH_BATCH = 500
+private const val HTML_MUSIC_SPACING_MS = 120_000L
 
 /**
  * The all-in-one Google Takeout import. Takes every archive of one export, since Google splits a
@@ -62,6 +63,10 @@ internal class YouTubeTakeoutImporter(
         val watchedVideoIds = HashSet<String>()
         val adVideoIds = HashSet<String>()
         val musicWatches = mutableListOf<TakeoutWatch>()
+
+        /** Base instant for re-stamping HTML music watches (see ULTRA-038); -1 until the first one. */
+        var htmlMusicBaseMs: Long = -1L
+        var htmlMusicCount: Int = 0
     }
 
     suspend fun import(
@@ -138,11 +143,17 @@ internal class YouTubeTakeoutImporter(
         val found = Found()
         val read =
             input.bufferedReader(Charsets.UTF_8).use { reader ->
-                readTakeoutHtmlActivity(reader, System.currentTimeMillis(), requireActivityMarkup = false) { saveWatches(it, found) }
+                readTakeoutHtmlActivity(
+                    reader,
+                    System.currentTimeMillis(),
+                    requireActivityMarkup = false,
+                ) { saveWatches(it, found, fromHtml = true) }
             }
         found.adVideoIds += read.adVideoIds
         removeImportedAds(found)
         if (found.watches > 0) runCatching { learnFromHistory(found.learnable.values) }
+        // HTML-only imports never reached the music engine before (ULTRA-038).
+        runCatching { learnMusic(found.musicWatches, emptyList()) }
         return found.watches + saveSearches(read.searches)
     }
 
@@ -164,7 +175,7 @@ internal class YouTubeTakeoutImporter(
                         val start = System.currentTimeMillis() - found.watches - found.searches.size
                         val read =
                             readTakeoutHtmlActivity(zip.bufferedReader(Charsets.UTF_8), start, requireActivityMarkup = !english) {
-                                saveWatches(it, found)
+                                saveWatches(it, found, fromHtml = true)
                             }
                         found.searches += read.searches
                         found.adVideoIds += read.adVideoIds
@@ -245,8 +256,21 @@ internal class YouTubeTakeoutImporter(
     private suspend fun saveWatches(
         watches: List<TakeoutWatch>,
         found: Found,
+        fromHtml: Boolean = false,
     ) {
         if (watches.isEmpty()) return
+        if (fromHtml) {
+            // HTML entries carry no readable date (stamped 1ms apart by the reader), which would
+            // collapse every play into one dedupe window. Re-stamp at 120s spacing — wider than
+            // the 90s duplicate window, so genuine consecutive repeats survive (ULTRA-038).
+            // These times are estimated spacing, not real dates; JSON watches keep theirs.
+            watches.filter { it.isMusic }.forEach { watch ->
+                if (found.htmlMusicBaseMs < 0L) found.htmlMusicBaseMs = watch.watchedAt
+                found.musicWatches +=
+                    watch.copy(watchedAt = found.htmlMusicBaseMs - found.htmlMusicCount * HTML_MUSIC_SPACING_MS)
+                found.htmlMusicCount++
+            }
+        }
         val entries = watches.map { it.toHistoryEntry() }
         viewHistory.bulkSaveHistoryEntries(entries)
         watches.filter { it.isMusic }.mapTo(found.musicVideoIds) { it.videoId }

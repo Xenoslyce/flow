@@ -628,3 +628,81 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   delete the fork files; nothing stored changes. To re-apply after a conflict, put the seams back
   from this entry's merge commit.
 - **Not changed:** Room, settings, the music player service, downloads and existing tests.
+
+### 22. The owner-selected launcher icons (ULTRA-010), on Dec 13
+
+- **Change:** all 68 launcher mipmap XMLs across `app/src/main/res/mipmap-anydpi-v26/` and
+  `app/src/nightly/res/mipmap-anydpi-v26/` now carry the art the owner picked from the two
+  proposals in `docs/ultra/icons/`: slots 01–09 and slot 10 from GPT-6.3 Astra (adaptive
+  foreground + monochrome + background, slot 10 a standalone Cuscon vector), slots 11–17 from
+  GPT-6.2 Original (standalone Cuscon vectors). Slot 14 keeps its speed streak: it is one
+  continuous design gesture in the source artwork, not a stray fragment. The Astra layers came
+  with 18 new `astra_*_fg/_mono` drawables per source set and `astra_icon_colors.xml`; nothing
+  else moved. 17 new `icon_name_astra_*` and `icon_name_ultra_expressive_*` strings are appended
+  to the default `strings.xml`.
+- **Why:** the owner's Dec 13 decision: Astra for slots 01–09, Astra's Cuscon Orbit for slot 10,
+  Original for slots 11–17, with `.IconFlowRed` (now Ultra Orbit) confirmed as the default the
+  same way Flow Next is (decision 0009). Geometry check: the chosen Astra adaptive layers reach
+  31.94 units from center, inside the 33-unit safe radius; the not-chosen Original nightly
+  foreground reaches 34.62.
+- **Gain:** none; it is art. Stored selections and the alias list are untouched, so an update
+  keeps every user's pick resolving (the `LauncherAliasManifestTest` invariants hold).
+- **Upstream files:** the 68 mipmap XMLs above, `app/src/main/res/values/strings.xml` (17
+  appended strings). New fork-owned: 36 `astra_*` drawables, `astra_icon_colors.xml`.
+- **Upstream PR:** not planned; it is the fork's visual identity.
+- **Re-apply or drop:** every replaced mipmap is byte-identical to its source file under
+  `docs/ultra/icons/<family>/overlay/`, so re-applying is copying those files again after a
+  conflict; the strings are the 17 `icon_name_*` lines after the live-stream plurals. Dropping it
+  restores upstream's icons and deletes the `astra_*` files; nothing stored changes. The legacy
+  foreground drawables stay referenced by the splash icons and the player artwork either way.
+- **Not changed:** the manifest aliases and their order, `AppIcons.kt`, settings storage, the
+  splash icons (they keep the legacy art), other locales, and every Kotlin file.
+### 23. Lyrics search for device files with no lyrics of their own, on Dec 13
+
+- **Change:** the music service's song change no longer stops at a device file, and neither does a
+  manual lyrics refresh. A `local_*` song still shows its own `.lrc` or embedded lyrics first,
+  exactly as before; only a file with none falls back to the provider lookup a streamed song gets.
+  The service's automatic fallback follows the stream rules (title and artist tags to search by,
+  the on-demand `serviceMayFetch` gate) and, like the ahead-fetch, waits for a connection that is
+  online and not being saved. The lyrics screen's "Refresh lyrics" runs the same fallback for a
+  device file (owner-observed extension: the button no-op'd on a local file), and a refresh
+  overrides the on-demand gate, since the user asked, but no other. Streamed songs fetch exactly
+  as before, a streamed song's refresh included. Follow-ups on the same branch extended the
+  fallback: the lyrics screen's automatic load searches a device file too, behind the same
+  on-demand opening a stream's load waits for; ahead-fetching now warms a device file with no
+  lyrics of its own, under the same load policy; and the three providers that look lyrics up by
+  video id (YouTube, SimpMusic, YouTubeSubtitle) answer a miss at once for a `local_*` id instead
+  of spending a network call on an id that names no video. The routing is the new
+  `SessionLyricsLoadPolicy`.
+- **Why:** a tagged device file holds the title, artist and duration the providers search by, but
+  its lyrics ended at the embedded reader — on the service's song change and on the refresh button
+  — so a file without lyrics showed none forever (ticket ULTRA-034).
+- **Merge:** the change is the local branches of `SessionLyrics.load` and
+  `MusicPlayerLyrics.fetch` in upstream files, so an upstream edit to either may conflict; the
+  resolution is to keep upstream's stream side and re-take the local branches from this entry.
+- **Gain:** none; a fallback.
+- **What existing installs see:** a device file with a `.lrc` beside it or embedded lyrics is
+  unchanged, refresh included. A file with none but with tags gets searched lyrics —
+  automatically for the session's lyrics (lock screen, car) and on a manual refresh for the
+  lyrics screen — cached under its `local_*` id like any other song, and never searched offline or
+  while data is being saved. A file with no artist tag is not searched. The lyrics screen's
+  automatic load now searches the same way, waiting for the same on-demand opening a streamed
+  song waits for, and a device file queued next is warmed ahead when it has no lyrics of its
+  own, exactly like a streamed song queued next.
+- **Fork files:** `service/SessionLyricsLoadPolicy.kt`, `SessionLyricsLoadPolicyTest`,
+  `LocalLyricsFollowUpsTest`.
+- **Upstream files:** `service/SessionLyrics.kt` (the local branch of `load`; `loadDeviceLyrics`
+  became the read half `readDeviceLyrics`), `ui/screens/music/MusicPlayerLyrics.kt` (the local
+  branch of `fetch` and `loadDeviceLyrics`; the stream search body became `searchOnline`),
+  `service/LyricsFetchAhead.kt` (a device file is fetched ahead when it has no lyrics of its
+  own), and the `local_*` guards in `data/lyrics/YouTubeLyricsProvider.kt`,
+  `data/lyrics/SimpMusicLyricsProvider.kt` and `data/lyrics/YouTubeSubtitleLyricsProvider.kt`.
+- **Upstream PR:** none drafted.
+- **Re-apply or drop:** to drop it, restore `load`'s local branch to
+  `if (LocalMediaIds.isLocal(videoId)) { if (isEnabled) loadDeviceLyrics(videoId); return }`,
+  restore `fetch`'s to `if (LocalMediaIds.isLocal(videoId)) { lyricsJob = scope.launch { loadDeviceLyrics(videoId) }; return }`,
+  restore `LyricsFetchAhead`'s local skip and the three provider guards, and delete the policy
+  and its tests; nothing stored changes, though lyrics cached for a `local_*` id stay on disk
+  unused. To re-apply after a conflict, take this entry's commits.
+- **Not changed:** the lyrics panel's layout, Room and settings. The fetch-ahead test gained the
+  embedded input its new signature needs; no other existing test changed.

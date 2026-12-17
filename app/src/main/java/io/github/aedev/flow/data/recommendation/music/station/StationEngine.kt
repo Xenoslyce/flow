@@ -200,9 +200,9 @@ class StationEngine
             val state = store.current()
             if (!state.active) return false
             val emitted = state.emitted.toHashSet()
-            if (current.stationSongKey() !in emitted) return false
+            if (current.stationSongKeys().none { it in emitted }) return false
             val songs = queue.ifEmpty { listOf(current) }
-            return songs.count { it.stationSongKey() in emitted } * 2 >= songs.size
+            return songs.count { it.stationSongKeys().any { key -> key in emitted } } * 2 >= songs.size
         }
 
         /** The listener moved on to something else: the row stays, the station stops refilling. */
@@ -219,7 +219,7 @@ class StationEngine
             val key = track.stationSongKey()
             return mutex.withLock {
                 val state = store.current()
-                if (!state.active || key !in state.emitted) return@withLock false
+                if (!state.active || track.stationSongKeys().none { it in state.emitted }) return@withLock false
                 store.record(key, track.videoId, ban = true)
                 store.update { it.copy(pending = it.pending.filterNot { pending -> pending.songKey() == key }) }
                 true
@@ -237,8 +237,9 @@ class StationEngine
         ) {
             if (playedFraction >= StationParams.SKIP_THRESHOLD) return
             scope.launch {
-                val key = track.stationSongKey()
-                if (isStationSong(key)) store.record(key, track.videoId, skip = 1)
+                mutex.withLock {
+                    if (isStationSong(track)) store.record(track.stationSongKey(), track.videoId, skip = 1)
+                }
             }
         }
 
@@ -247,13 +248,14 @@ class StationEngine
             track: MusicTrack,
             liked: Boolean,
         ) {
-            val key = track.stationSongKey()
-            if (isStationSong(key)) store.record(key, track.videoId, like = if (liked) 1 else -1)
+            mutex.withLock {
+                if (isStationSong(track)) store.record(track.stationSongKey(), track.videoId, like = if (liked) 1 else -1)
+            }
         }
 
-        private suspend fun isStationSong(key: String): Boolean {
+        private suspend fun isStationSong(track: MusicTrack): Boolean {
             val state = store.current()
-            return state.active && key in state.emitted
+            return state.active && track.stationSongKeys().any { it in state.emitted }
         }
 
         private suspend fun rank(
@@ -264,7 +266,7 @@ class StationEngine
             val candidates = StationScoring.merge(pool.sightings, pool.facts, pool.localOnly)
             if (candidates.isEmpty()) return emptyList()
             val banned = store.bannedKeys()
-            val feedback = store.feedback(candidates.map { it.key })
+            val feedback = store.feedback(candidates.flatMap { it.track.stationSongKeys() })
             val tracks = candidates.map { it.track }
             val brainOrder = runCatching { brain.rankTracks(tracks, MusicBrainRanker.SURFACE_RADIO).map { it.videoId } }.getOrNull()
             val read = runCatching { brain.trackSignals(tracks) }.getOrNull()
@@ -275,6 +277,7 @@ class StationEngine
                     read.artistSkips[track.primaryArtistKey()]?.let { artistSkips[track.stationArtistKey()] = it }
                 }
             }
+            val (stationSkips, stationLikes) = stationFeedback(candidates, feedback)
             val signals =
                 StationSignals(
                     plays = read?.plays.orEmpty(),
@@ -283,9 +286,9 @@ class StationEngine
                     restedTracks = read?.restedTracks.orEmpty(),
                     likedTracks = likedIds,
                     hiddenArtists = brain.hiddenArtists.value,
-                    bannedSongs = banned,
-                    stationSkips = feedback.mapValues { it.value.skips }.filterValues { it > 0 },
-                    stationLikes = feedback.filterValues { it.likes > 0 }.keys,
+                    bannedSongs = bannedStationSongs(candidates, banned),
+                    stationSkips = stationSkips,
+                    stationLikes = stationLikes,
                 )
             return StationScoring
                 .rank(candidates, pool.facts, signals, weights, depth, brainOrder, System.currentTimeMillis())

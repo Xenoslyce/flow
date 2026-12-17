@@ -4,11 +4,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.JoinInner
@@ -21,6 +23,8 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -32,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicArtist
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.sources.MusicIds
@@ -41,6 +46,7 @@ import io.github.aedev.flow.ui.components.music.common.shownArtist
 import io.github.aedev.flow.ui.components.music.common.shownTitle
 import io.github.aedev.flow.ui.components.shared.ArtworkThumbnail
 import io.github.aedev.flow.ui.components.shared.ChannelAvatarStack
+import io.github.aedev.flow.ui.components.shared.FlowAlertDialog
 import io.github.aedev.flow.ui.components.shared.FlowNavRow
 import io.github.aedev.flow.ui.components.shared.quickactions.MediaDetailsPage
 import io.github.aedev.flow.ui.components.shared.quickactions.MediaDetailsSubject
@@ -72,7 +78,8 @@ class CrossfadePauseRow(
 
 /**
  * A song's menu. [onAudioEffectsClick], [onSleepTimerClick], [crossfadePause] and [onCastClick] are
- * the player's own, so their rows appear only when the player passes them.
+ * the player's own, so their rows appear only when the player passes them. [fileActions] is the
+ * library's own: a device file's hide, cover and delete rows appear only when it passes them.
  */
 @Composable
 fun MusicQuickActionsSheet(
@@ -83,6 +90,7 @@ fun MusicQuickActionsSheet(
     crossfadePause: CrossfadePauseRow? = null,
     onCastClick: (() -> Unit)? = null,
     onArtworkClick: (() -> Unit)? = null,
+    fileActions: SongFileActions? = null,
     viewModel: MusicPlayerViewModel = sharedMusicPlayerViewModel(),
     quickActions: QuickActionsViewModel = sharedQuickActionsViewModel(),
 ) {
@@ -210,6 +218,20 @@ fun MusicQuickActionsSheet(
                     title = stringResource(R.string.recommendations_header),
                     rows = feedbackRows(track, viewModel, quickActions, close),
                 )
+                // Fork: a device file's own rows, only when the library handed them over.
+                QuickActionsGroup(
+                    title = null,
+                    rows =
+                        songFileActionRows(
+                            bundle = fileActions,
+                            visibility =
+                                songFileActionVisibility(
+                                    isLocal = LocalMediaIds.isLocal(track.videoId),
+                                    bundle = fileActions,
+                                ),
+                            sheet = sheet,
+                        ),
+                )
                 QuickActionsGroup(
                     title = stringResource(R.string.more_header),
                     rows =
@@ -247,6 +269,19 @@ fun MusicQuickActionsSheet(
     }
 }
 
+/** What a song menu's download slot offers: nothing, a download, or removing the download. */
+internal enum class DownloadSlotAction { Hidden, Download, RemoveDownload }
+
+internal fun downloadSlotAction(
+    canDownload: Boolean,
+    isDownloaded: Boolean,
+): DownloadSlotAction =
+    when {
+        !canDownload -> DownloadSlotAction.Hidden
+        isDownloaded -> DownloadSlotAction.RemoveDownload
+        else -> DownloadSlotAction.Download
+    }
+
 @Composable
 private fun SongPrimaryActions(
     track: MusicTrack,
@@ -259,6 +294,14 @@ private fun SongPrimaryActions(
         viewModel.uiState.map { it.downloadedTrackIds }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(emptySet())
     val isDownloaded = track.videoId in downloadedIds
+    // This song's own like state: uiState.isLiked holds only the song that is playing.
+    val liked by remember(track.videoId, viewModel) {
+        viewModel.trackLikedState(track.videoId)
+    }.collectAsStateWithLifecycle(false)
+    val likeRow = songLikeRowState(liked)
+    val slotAction = downloadSlotAction(canDownload, isDownloaded)
+    val confirmDelete by viewModel.downloadsConfirmDelete.collectAsStateWithLifecycle()
+    var confirmRemove by remember { mutableStateOf(false) }
     val shareSong = rememberSongShareAction()
     QuickActionsPrimaryGroup(
         listOfNotNull(
@@ -267,19 +310,47 @@ private fun SongPrimaryActions(
                 label = stringResource(R.string.add_to_playlist),
                 onClick = onSave,
             ),
+            QuickPrimaryAction(
+                icon = Icons.Outlined.FavoriteBorder,
+                checkedIcon = Icons.Filled.Favorite,
+                label = stringResource(likeRow.labelRes),
+                checked = likeRow.liked,
+                onClick = {
+                    viewModel.toggleLike(track)
+                    onDismiss()
+                },
+            ),
             // Fork: a file is on the phone already, and SoundCloud and Bandcamp songs only stream.
             QuickPrimaryAction(
                 icon = Icons.Outlined.Download,
                 checkedIcon = Icons.Filled.DownloadDone,
-                label = stringResource(if (isDownloaded) R.string.downloaded else R.string.download),
+                label =
+                    stringResource(
+                        if (slotAction == DownloadSlotAction.RemoveDownload) R.string.remove_download else R.string.download,
+                    ),
                 checked = isDownloaded,
                 onClick = {
-                    if (!isDownloaded) {
-                        viewModel.downloadTrack(track)
-                        onDismiss()
+                    when (slotAction) {
+                        DownloadSlotAction.Download -> {
+                            viewModel.downloadTrack(track)
+                            onDismiss()
+                        }
+
+                        DownloadSlotAction.RemoveDownload -> {
+                            if (confirmDelete) {
+                                confirmRemove = true
+                            } else {
+                                viewModel.removeDownload(track)
+                                onDismiss()
+                            }
+                        }
+
+                        DownloadSlotAction.Hidden -> {
+                            Unit
+                        }
                     }
                 },
-            ).takeIf { canDownload },
+            ).takeIf { slotAction != DownloadSlotAction.Hidden },
             QuickPrimaryAction(
                 icon = Icons.Outlined.Share,
                 label = stringResource(R.string.share),
@@ -290,6 +361,23 @@ private fun SongPrimaryActions(
             ),
         ),
     )
+    if (confirmRemove) {
+        FlowAlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            title = { Text(stringResource(R.string.delete_download_dialog_title)) },
+            text = { Text(stringResource(R.string.delete_download_dialog_text, track.title)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmRemove = false
+                        viewModel.removeDownload(track)
+                        onDismiss()
+                    },
+                ) { Text(text = stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
 }
 
 /** The rows only the player's own menu shows. */

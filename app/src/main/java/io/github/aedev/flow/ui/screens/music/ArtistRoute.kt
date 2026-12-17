@@ -109,7 +109,7 @@ private fun YouTubeArtistRoute(
         )
     } else {
         uiState.artistDetails?.let { details ->
-            LaunchedEffect(details.name) { otherSources.show(details.name) }
+            LaunchedEffect(details.name) { otherSources.show(details.name, youTubeChannelId = details.channelId) }
             val aiNotice =
                 remember(aiMatcher, details.channelId) {
                     val verdict = aiMatcher.artistVerdict(details.channelId)

@@ -1,5 +1,6 @@
 package io.github.aedev.flow.ui.screens.library
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -27,6 +28,7 @@ import io.github.aedev.flow.data.recommendation.music.station.StationEngine
 import io.github.aedev.flow.ui.components.search.SUGGESTION_DEBOUNCE_MS
 import io.github.aedev.flow.ui.components.shared.MediaKind
 import io.github.aedev.flow.utils.PerformanceDispatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,7 +36,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -226,7 +227,16 @@ class LocalMediaViewModel
         fun openGenre(key: String?) = selection.update { it.copy(openGenreKey = key) }
 
         fun selectMusicSource(source: LocalMusicSource) =
-            selection.update { it.copy(musicSource = source, view = LocalView.ALL, openFolderId = null) }
+            selection.update {
+                it.copy(
+                    musicSource = source,
+                    view = LocalView.ALL,
+                    openFolderId = null,
+                    openArtistKey = null,
+                    openAlbumKey = null,
+                    openGenreKey = null,
+                )
+            }
 
         fun openFolder(folderId: String?) = selection.update { it.copy(openFolderId = folderId) }
 
@@ -245,26 +255,52 @@ class LocalMediaViewModel
         fun toggleLike(entryId: String) {
             val entry = uiState.value.musicEntries.firstOrNull { it.id == entryId } ?: return
             viewModelScope.launch(PerformanceDispatcher.diskIO) {
-                val liked = likedVideos.getLikeState(entryId).first() == "LIKED"
-                // Fork: the like reaches the station and the engine as the player's own like does.
-                stations.recordLike(entry.track, !liked)
-                if (liked) {
-                    playlists.removeFromFavorites(entryId)
-                    likedVideos.removeLikeState(entryId)
-                } else {
-                    playlists.addToFavorites(entry.track)
-                    likedVideos.likeVideo(
-                        LikedVideoInfo(
-                            videoId = entry.id,
-                            title = entry.title,
-                            thumbnail = entry.artworkUri.orEmpty(),
-                            channelName = entry.artist,
-                            isMusic = true,
-                            channelId = entry.track.channelId.takeIf(String::isNotBlank),
-                            durationSeconds = (entry.durationMs / 1_000L).toInt(),
-                        ),
-                    )
-                    if (MusicIds.isOffYouTube(entry.id)) offYouTubeLikes.learn(entry.track) else brain.onExplicitLike(entry.track)
+                val nowLiked =
+                    try {
+                        likedVideos.toggleLike(entry.id) {
+                            LikedVideoInfo(
+                                videoId = entry.id,
+                                title = entry.title,
+                                thumbnail = entry.artworkUri.orEmpty(),
+                                channelName = entry.artist,
+                                isMusic = true,
+                                channelId = entry.track.channelId.takeIf(String::isNotBlank),
+                                durationSeconds = (entry.durationMs / 1_000L).toInt(),
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e("LocalMediaLike", "Like toggle failed", e)
+                        return@launch
+                    }
+                try {
+                    if (nowLiked) playlists.addToFavorites(entry.track) else playlists.removeFromFavorites(entryId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e("LocalMediaLike", "Favorites sync after like toggle failed", e)
+                }
+                // Fork: the like reaches the station and the engine as the player's own like does, after the writes.
+                try {
+                    stations.recordLike(entry.track, nowLiked)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e("LocalMediaLike", "Station like record failed", e)
+                }
+                if (nowLiked) {
+                    try {
+                        if (MusicIds.isOffYouTube(entry.id)) {
+                            offYouTubeLikes.learn(entry.track)
+                        } else {
+                            brain.onExplicitLike(entry.track)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e("LocalMediaLike", "Like learning failed", e)
+                    }
                 }
             }
         }
@@ -297,7 +333,17 @@ internal fun buildState(
         }
     val musicEntries =
         if (selection.kind == MediaKind.Music) {
-            buildMusicEntries(musicDevice, downloads, settings, selection.musicSource, filters, playback, likedIds, nowMs) { item ->
+            buildMusicEntries(
+                musicDevice,
+                downloads,
+                settings,
+                selection.musicSource,
+                filters,
+                playback,
+                likedIds,
+                nowMs,
+                filedById = musicLibrary.songsById,
+            ) { item ->
                 musicLibrary.artworkOf(item.id)
             }
         } else {

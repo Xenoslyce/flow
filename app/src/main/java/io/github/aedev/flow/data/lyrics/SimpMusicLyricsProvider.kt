@@ -4,6 +4,7 @@
 
 package io.github.aedev.flow.data.lyrics
 
+import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import okhttp3.OkHttpClient
 
 /**
@@ -23,5 +24,9 @@ class SimpMusicLyricsProvider(
         artist: String,
         duration: Int,
         album: String?,
-    ): Result<List<LyricsEntry>> = simpMusic.getLyrics(id, duration)
+    ): Result<List<LyricsEntry>> {
+        // A device file's id names no video, so an id-keyed lookup can only miss.
+        if (LocalMediaIds.isLocal(id)) return Result.failure(LyricsNotFoundException())
+        return simpMusic.getLyrics(id, duration)
+    }
 }

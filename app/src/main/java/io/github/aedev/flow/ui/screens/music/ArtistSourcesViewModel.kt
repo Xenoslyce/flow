@@ -12,6 +12,7 @@ import io.github.aedev.flow.data.localmedia.localArtistKey
 import io.github.aedev.flow.data.music.identity.SongIdentity
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.sources.BandcampClient
+import io.github.aedev.flow.data.music.sources.ExternalMusicIds
 import io.github.aedev.flow.data.music.sources.SoundCloudClient
 import io.github.aedev.flow.data.music.sources.SourceSong
 import io.github.aedev.flow.data.music.sources.toMusicTrack
@@ -36,10 +37,16 @@ private const val WEB_SEARCH_ROWS = 40
 private const val WEB_SHELF = 20
 private const val BANDCAMP_DETAILED = 8
 
-/** Which artist the page asked about, and under which device key, when the page already knows it. */
+/**
+ * Which artist the page asked about, and under which device key, when the page already knows it.
+ * [youTubeChannelId] and [bandcampBandId] are the page's own account ids, when it has them: a
+ * YouTube Music artist page knows its channel, a Bandcamp page its band; a device page has neither.
+ */
 private data class ArtistAsk(
     val name: String = "",
     val deviceKey: String? = null,
+    val youTubeChannelId: String? = null,
+    val bandcampBandId: Long? = null,
 )
 
 /** One artist as the device library knows them: the albums filed under them, then everything else that credits them. */
@@ -53,6 +60,17 @@ data class DeviceArtist(
     val isEmpty: Boolean get() = albums.isEmpty() && songs.isEmpty()
 }
 
+/**
+ * The web shelves and the web reads of [ArtistSources] before they are shown: on an id-backed page
+ * the same-name lists hold the name-equal hits that could not prove they are this account's.
+ */
+private data class WebShelves(
+    val soundCloud: List<MusicTrack> = emptyList(),
+    val bandcamp: List<MusicTrack> = emptyList(),
+    val soundCloudSameName: List<MusicTrack> = emptyList(),
+    val bandcampSameName: List<MusicTrack> = emptyList(),
+)
+
 /** Everything other than YouTube Music knows about one artist, for either artist page. */
 @Immutable
 data class ArtistSources(
@@ -61,6 +79,13 @@ data class ArtistSources(
     val bandcamp: List<MusicTrack> = emptyList(),
     /** The artist's YouTube Music page, looked up only for a page opened from the device library. */
     val youTube: FavouriteArtist? = null,
+    /**
+     * Web hits whose credit names this artist but which failed the account check an id-backed
+     * page requires (ULTRA-036 T6): a namesake's or an impersonator's upload stays out of the
+     * main shelves above and lands here, for a shelf that says so rather than mixing them in.
+     */
+    val soundCloudSameName: List<MusicTrack> = emptyList(),
+    val bandcampSameName: List<MusicTrack> = emptyList(),
 )
 
 /**
@@ -69,7 +94,10 @@ data class ArtistSources(
  * uploads and Bandcamp tracks that credit them. The device part follows the library as it changes.
  * The web part is read once, the first time its shelves scroll into view, and keeps only songs
  * whose credit names this artist, so a namesake's or a fan's upload with the name in its title
- * stays out. A page opened from the device library also looks up the artist's YouTube Music page.
+ * stays out. On a page that knows its own account id (a YouTube channel, a Bandcamp band) a web
+ * hit must also prove it belongs to that account to reach the main shelves; name-equal hits that
+ * cannot are kept apart as same-name shelves (see [shelfAdmission]). A page opened from the
+ * device library also looks up the artist's YouTube Music page.
  */
 @HiltViewModel
 class ArtistSourcesViewModel
@@ -81,7 +109,7 @@ class ArtistSourcesViewModel
         private val catalog: FavouriteArtistCatalog,
     ) : ViewModel() {
         private val ask = MutableStateFlow(ArtistAsk())
-        private val web = MutableStateFlow<Pair<List<MusicTrack>, List<MusicTrack>>>(emptyList<MusicTrack>() to emptyList())
+        private val web = MutableStateFlow(WebShelves())
         private val youTube = MutableStateFlow<FavouriteArtist?>(null)
         private var webJob: Job? = null
         private var youTubeJob: Job? = null
@@ -97,26 +125,44 @@ class ArtistSourcesViewModel
             }.flowOn(Dispatchers.Default)
 
         val sources: StateFlow<ArtistSources> =
-            combine(device, web, youTube) { onDevice, (onSoundCloud, onBandcamp), page ->
-                ArtistSources(onDevice, onSoundCloud, onBandcamp, page)
+            combine(device, web, youTube) { onDevice, shelves, page ->
+                ArtistSources(
+                    device = onDevice,
+                    soundCloud = shelves.soundCloud,
+                    bandcamp = shelves.bandcamp,
+                    youTube = page,
+                    soundCloudSameName = shelves.soundCloudSameName,
+                    bandcampSameName = shelves.bandcampSameName,
+                )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(SHARING_TIMEOUT_MS), ArtistSources())
 
         /**
          * Shows [name]. [deviceKey] names the device artist when the page came from the device library,
          * whose key the shown name may not fold to; [findOnYouTube] looks up their YouTube Music page.
+         * [youTubeChannelId] is the page's channel on a YouTube Music artist page and [bandcampBandId]
+         * its band on a Bandcamp page; either makes the page id-backed, so web hits must prove their
+         * account before they reach the main shelves (see [shelfAdmission]). A device page passes neither.
          */
         fun show(
             name: String,
             deviceKey: String? = null,
             findOnYouTube: Boolean = false,
+            youTubeChannelId: String? = null,
+            bandcampBandId: Long? = null,
         ) {
-            val next = ArtistAsk(name.trim(), deviceKey)
+            val next =
+                ArtistAsk(
+                    name = name.trim(),
+                    deviceKey = deviceKey,
+                    youTubeChannelId = youTubeChannelId?.trim()?.takeIf(String::isNotEmpty),
+                    bandcampBandId = bandcampBandId,
+                )
             if (ask.value == next) return
             ask.value = next
             webJob?.cancel()
             youTubeJob?.cancel()
             webRead = false
-            web.value = emptyList<MusicTrack>() to emptyList()
+            web.value = WebShelves()
             youTube.value = null
             if (findOnYouTube && next.name.isNotEmpty()) {
                 youTubeJob = viewModelScope.launch { youTube.value = quietly { youTubePage(next.name) } }
@@ -127,30 +173,58 @@ class ArtistSourcesViewModel
         /** Reads SoundCloud and Bandcamp for the shown artist, once per artist. */
         fun loadWeb() {
             webWanted = true
-            val name = ask.value.name
+            val asked = ask.value
+            val name = asked.name
             if (name.isEmpty() || webRead) return
             webRead = true
             webJob =
                 viewModelScope.launch {
                     coroutineScope {
-                        val onSoundCloud = async { quietly { credited(name, soundCloud.search(name, WEB_SEARCH_ROWS)) }.orEmpty() }
+                        // Admission is worked out from the ask this read started for, so a page
+                        // change mid-read cannot shelve the old artist's hits under the new one.
+                        fun admit(found: List<SourceSong>): ShelfAdmission =
+                            shelfAdmission(
+                                artist = name,
+                                found = found,
+                                youTubeChannelId = asked.youTubeChannelId,
+                                bandcampBandId = asked.bandcampBandId,
+                            )
+                        val onSoundCloud =
+                            async {
+                                quietly { admit(soundCloud.search(name, WEB_SEARCH_ROWS)) }
+                                    ?: ShelfAdmission.EMPTY
+                            }
                         val onBandcamp =
                             async {
                                 quietly {
-                                    val found = credited(name, bandcamp.search(name, detailed = 0))
-                                    bandcamp.detailed(found.take(BANDCAMP_DETAILED)) + found.drop(BANDCAMP_DETAILED)
-                                }.orEmpty()
+                                    val admission = admit(bandcamp.search(name, detailed = 0))
+
+                                    // Each shelf earns the detailed read for its first rows, so a
+                                    // same-name card carries the same length and artwork fallback
+                                    // as a main-shelf one; the cap bounds the extra reads.
+                                    suspend fun detailedFirst(songs: List<SourceSong>): List<SourceSong> =
+                                        bandcamp.detailed(songs.take(BANDCAMP_DETAILED)) + songs.drop(BANDCAMP_DETAILED)
+                                    admission.copy(
+                                        main = detailedFirst(admission.main),
+                                        sameName = detailedFirst(admission.sameName),
+                                    )
+                                } ?: ShelfAdmission.EMPTY
                             }
-                        web.value = onSoundCloud.await().tracks() to onBandcamp.await().tracks()
+                        val soundCloudShelves = onSoundCloud.await()
+                        val bandcampShelves = onBandcamp.await()
+                        web.value =
+                            WebShelves(
+                                soundCloud = soundCloudShelves.main.tracks(),
+                                bandcamp = bandcampShelves.main.tracks(),
+                                soundCloudSameName = soundCloudShelves.sameName.tracks(),
+                                bandcampSameName = bandcampShelves.sameName.tracks(),
+                            )
                     }
                 }
         }
 
         /** The YouTube Music artist whose name is this one's, ignoring case, accents and punctuation. */
-        private suspend fun youTubePage(name: String): FavouriteArtist? {
-            val wanted = SongIdentity.nameKey(name)
-            return catalog.search(name).firstOrNull { SongIdentity.nameKey(it.name) == wanted }
-        }
+        private suspend fun youTubePage(name: String): FavouriteArtist? = youTubeLinkTarget(name, catalog.search(name))
 
         private suspend fun <T> quietly(read: suspend () -> T): T? =
             try {
@@ -167,6 +241,59 @@ internal fun credited(
     artist: String,
     found: List<SourceSong>,
 ): List<SourceSong> = found.filter { SongIdentity.sameArtist(artist, it.artist) }
+
+/**
+ * One search's hits split for the shelves: [main] may be shown as this artist's, [sameName] only
+ * as a namesake's. Both passed the name test ([credited]); what divides them is account proof.
+ */
+internal data class ShelfAdmission(
+    val main: List<SourceSong>,
+    val sameName: List<SourceSong>,
+) {
+    companion object {
+        val EMPTY: ShelfAdmission = ShelfAdmission(emptyList(), emptyList())
+    }
+}
+
+/**
+ * Splits [found] for an artist page showing [artist].
+ *
+ * A page with no account id (a device page) admits every name-equal hit to [ShelfAdmission.main],
+ * as before. An id-backed page ([youTubeChannelId] or [bandcampBandId] given) is stricter: a hit
+ * reaches main only when it also proves its account — for Bandcamp, the band id inside its song
+ * id equals the page's band. SoundCloud song ids carry no user id and web songs carry no YouTube
+ * channel id, so on an id-backed page those hits cannot prove an account and land in
+ * [ShelfAdmission.sameName] when their name matches, rather than mixing into the artist's shelf
+ * beside a namesake's or an impersonator's upload. Hits whose name does not match stay out of both.
+ */
+internal fun shelfAdmission(
+    artist: String,
+    found: List<SourceSong>,
+    youTubeChannelId: String? = null,
+    bandcampBandId: Long? = null,
+): ShelfAdmission {
+    val named = credited(artist, found)
+    if (youTubeChannelId.isNullOrBlank() && bandcampBandId == null) return ShelfAdmission(main = named, sameName = emptyList())
+    val (main, sameName) =
+        named.partition { hit ->
+            bandcampBandId != null && ExternalMusicIds.bandcampIds(hit.id)?.first == bandcampBandId
+        }
+    return ShelfAdmission(main = main, sameName = sameName)
+}
+
+/**
+ * The YouTube Music artist a device page links to: the first search hit whose name is this
+ * one's, ignoring case, accents and punctuation. Kept first-hit on purpose: a hit carries only
+ * a channel id and a name, so choosing among same-named channels by catalog overlap would mean
+ * fetching every candidate's page — the link can still name a namesake, and is a link, not a shelf.
+ */
+internal fun youTubeLinkTarget(
+    name: String,
+    hits: List<FavouriteArtist>,
+): FavouriteArtist? {
+    val wanted = SongIdentity.nameKey(name)
+    return hits.firstOrNull { SongIdentity.nameKey(it.name) == wanted }
+}
 
 private fun List<SourceSong>.tracks(): List<MusicTrack> = take(WEB_SHELF).map(SourceSong::toMusicTrack).distinctBy { it.videoId }
 

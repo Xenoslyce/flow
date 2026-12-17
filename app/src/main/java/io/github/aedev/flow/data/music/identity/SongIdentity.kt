@@ -1,6 +1,7 @@
 package io.github.aedev.flow.data.music.identity
 
 import io.github.aedev.flow.utils.foldForSearch
+import kotlin.math.abs
 
 /**
  * One song wherever Flow plays it from: a YouTube Music song, its video upload, a SoundCloud or
@@ -25,6 +26,10 @@ object SongIdentity {
     private val NonWord = Regex("""[^\p{L}\p{N}]+""")
     private val CreditSplit = Regex("""\s*(?:,|;|/|&|\+|\bx\b|\band\b|\bfeat\.?|\bft\.?|\bfeaturing\b|\bwith\b|\bvs\.?)\s*""")
     private const val TOPIC_SUFFIX = " - topic"
+
+    // Lengths within this many seconds, or a tenth of the longer, are one recording's.
+    private const val LENGTH_SLACK_SECONDS = 15
+    private const val LENGTH_SLACK_SHARE = 10
 
     // Order matters: longer phrases first, so "album version" goes before "version" is looked at.
     private val UploadLabels =
@@ -78,6 +83,34 @@ object SongIdentity {
     ): Boolean {
         val other = readings(titleB, artistB)
         return readings(titleA, artistA).any { (title, artist) -> other.any { same(title, artist, it.first, it.second) } }
+    }
+
+    /** How sure two plays are one recording; see [equivalence]. */
+    enum class Equivalence { STRONG, MEDIUM, WEAK }
+
+    /**
+     * How sure the two plays are one recording, tiered by what their lengths say: [sameSong]
+     * decides whether the strings name one song at all, and the lengths, in seconds as in
+     * `MusicTrack.duration` (0 or less when unknown), tier it from there. Both lengths known and
+     * close, within [LENGTH_SLACK_SECONDS] seconds or a tenth of the longer as radio copies are
+     * judged, is [Equivalence.STRONG]; one song with a length unknown on a side is
+     * [Equivalence.MEDIUM], because nothing contradicts it; one song whose known lengths are far
+     * apart, or strings naming different songs, is [Equivalence.WEAK]. An unlabelled cover with
+     * the same strings and a close length reads STRONG under these rules; that residual is
+     * accepted, since strings and length alone cannot tell it from the song itself.
+     */
+    fun equivalence(
+        aTitle: String,
+        aArtist: String,
+        aDurationSec: Int,
+        bTitle: String,
+        bArtist: String,
+        bDurationSec: Int,
+    ): Equivalence {
+        if (!sameSong(aTitle, aArtist, bTitle, bArtist)) return Equivalence.WEAK
+        if (aDurationSec <= 0 || bDurationSec <= 0) return Equivalence.MEDIUM
+        val slack = maxOf(LENGTH_SLACK_SECONDS, maxOf(aDurationSec, bDurationSec) / LENGTH_SLACK_SHARE)
+        return if (abs(aDurationSec - bDurationSec) <= slack) Equivalence.STRONG else Equivalence.WEAK
     }
 
     /** A song's title and credit as given, then as its title names them ([titleCredit]). */

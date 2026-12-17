@@ -75,10 +75,25 @@ internal fun LazyListScope.deviceSongShelf(
     }
 }
 
+/** A web shelf for hits that carry this artist's name but could not prove this artist's account. */
+internal enum class ArtistSameNameShelf {
+    SoundCloud,
+    Bandcamp,
+}
+
+/** The same-name shelves to show for [sources], SoundCloud first as on the main shelves. */
+internal fun sameNameShelves(sources: ArtistSources): List<ArtistSameNameShelf> =
+    listOfNotNull(
+        ArtistSameNameShelf.SoundCloud.takeIf { sources.soundCloudSameName.isNotEmpty() },
+        ArtistSameNameShelf.Bandcamp.takeIf { sources.bandcampSameName.isNotEmpty() },
+    )
+
 /**
  * The artist's SoundCloud uploads and Bandcamp tracks. Both sites are read the first time this
  * part of the page scrolls into view, so a visit that never gets this far reads neither; a site
- * with nothing credited to the artist shows no shelf.
+ * with nothing credited to the artist shows no shelf. After the main shelves, whatever carried
+ * the name without proving the account gets a same-name shelf of its own, likewise only when
+ * there is anything to show in it.
  */
 internal fun LazyListScope.artistWebShelves(
     sources: ArtistSources,
@@ -105,6 +120,31 @@ internal fun LazyListScope.artistWebShelves(
                 onTrackClick = { onTrackClick(it, sources.bandcamp) },
                 onTrackMenu = onTrackMenu,
             )
+            sameNameShelves(sources).forEach { shelf ->
+                when (shelf) {
+                    ArtistSameNameShelf.SoundCloud -> {
+                        MusicTrackCardShelf(
+                            title = stringResource(R.string.artist_same_name_on_soundcloud),
+                            subtitle = stringResource(R.string.artist_same_name_on_soundcloud_subtitle),
+                            tracks = sources.soundCloudSameName,
+                            keyNamespace = "artist_soundcloud_same_name",
+                            onTrackClick = { onTrackClick(it, sources.soundCloudSameName) },
+                            onTrackMenu = onTrackMenu,
+                        )
+                    }
+
+                    ArtistSameNameShelf.Bandcamp -> {
+                        MusicTrackCardShelf(
+                            title = stringResource(R.string.artist_same_name_on_bandcamp),
+                            subtitle = stringResource(R.string.artist_same_name_on_bandcamp_subtitle),
+                            tracks = sources.bandcampSameName,
+                            keyNamespace = "artist_bandcamp_same_name",
+                            onTrackClick = { onTrackClick(it, sources.bandcampSameName) },
+                            onTrackMenu = onTrackMenu,
+                        )
+                    }
+                }
+            }
         }
     }
 }

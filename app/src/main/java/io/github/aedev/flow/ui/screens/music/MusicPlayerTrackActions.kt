@@ -12,6 +12,8 @@ import io.github.aedev.flow.data.music.PlaylistRepository
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
+import io.github.aedev.flow.data.recommendation.music.OffYouTubeLikes
+import io.github.aedev.flow.data.recommendation.music.station.StationEngine
 import io.github.aedev.flow.data.scrobble.Scrobbler
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.player.radio.RadioLeanKind
@@ -35,40 +37,101 @@ internal class MusicPlayerTrackActions(
     private val musicBrain: MusicBrainEngine,
     private val playerPreferences: PlayerPreferences,
     private val scrobbler: Scrobbler,
+    private val stationEngine: StationEngine? = null,
+    private val offYouTubeLikes: OffYouTubeLikes? = null,
+    private val onToggleLikeFailed: (() -> Unit)? = null,
 ) {
     fun toggleLike() {
-        val currentTrack = uiState.value.currentTrack ?: return
-        val local = LocalMediaIds.isLocal(currentTrack.videoId)
+        uiState.value.currentTrack?.let(::toggleLike)
+    }
 
-        // The like state decides, not the favorites list: a song liked on another device or from
-        // the video player is liked without being a favorite, and flipping the list missed it.
-        val like = !uiState.value.isLiked
-        uiState.update { it.copy(isLiked = like) }
-        if (!local) scrobbler.onLikeChanged(currentTrack, like)
+    /**
+     * Likes or unlikes [trackToToggle], which need not be the playing song: a song's menu opens for
+     * any song in a list, and its Like row reads that song's own state. The optimistic flip and its
+     * rollback touch [MusicPlayerUiState.isLiked] only when the toggled song is the current one.
+     */
+    fun toggleLike(trackToToggle: MusicTrack) {
+        val isCurrent = uiState.value.currentTrack?.videoId == trackToToggle.videoId
+        val local = LocalMediaIds.isLocal(trackToToggle.videoId)
+
+        // Optimistic only: the repository decides inside its edit and its flow corrects this if it landed the other way.
+        val wasLiked = uiState.value.isLiked
+        if (isCurrent) {
+            uiState.update { it.copy(isLiked = !wasLiked) }
+        }
         scope.launch(PerformanceDispatcher.diskIO) {
-            if (like) {
-                playlistRepository.addToFavorites(currentTrack)
-                likedVideosRepository.likeVideo(
-                    LikedVideoInfo(
-                        videoId = currentTrack.videoId,
-                        title = currentTrack.title.takeUnless { it == currentTrack.videoId }.orEmpty(),
-                        thumbnail = currentTrack.thumbnailUrl,
-                        channelName = currentTrack.artist,
-                        isMusic = true,
-                        channelId = currentTrack.channelId.takeIf(String::isNotBlank),
-                        durationSeconds = currentTrack.duration,
-                    ),
-                )
-                if (!MusicIds.isOffYouTube(currentTrack.videoId)) {
-                    musicBrain.onExplicitLike(currentTrack)
-                    // A paused, failed or cancelled download was the listener's own call, so a like never restarts it.
-                    if (playerPreferences.autoDownloadLikedMusic.first() && !downloadManager.hasDownload(currentTrack.videoId)) {
-                        downloadManager.downloadTrack(currentTrack)
+            val nowLiked =
+                try {
+                    likedVideosRepository.toggleLike(trackToToggle.videoId) {
+                        LikedVideoInfo(
+                            videoId = trackToToggle.videoId,
+                            title = trackToToggle.title.takeUnless { it == trackToToggle.videoId }.orEmpty(),
+                            thumbnail = trackToToggle.thumbnailUrl,
+                            channelName = trackToToggle.artist,
+                            isMusic = true,
+                            channelId = trackToToggle.channelId.takeIf(String::isNotBlank),
+                            durationSeconds = trackToToggle.duration,
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.e("MusicLikeToggle", "Like toggle failed", e)
+                    if (isCurrent) {
+                        uiState.update { it.copy(isLiked = wasLiked) }
+                    }
+                    announceToggleLikeFailed()
+                    return@launch
+                }
+            // The like store is the truth from here; a favorites failure is logged, never rolled back over it.
+            try {
+                if (nowLiked) {
+                    playlistRepository.addToFavorites(trackToToggle)
+                } else {
+                    playlistRepository.removeFromFavorites(trackToToggle.videoId)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("MusicLikeToggle", "Favorites sync after like toggle failed", e)
+            }
+            if (!local) {
+                runLikeSideEffect { scrobbler.onLikeChanged(trackToToggle, nowLiked) }
+            }
+            runLikeSideEffect { stationEngine?.recordLike(trackToToggle, nowLiked) }
+            if (nowLiked && MusicIds.isOffYouTube(trackToToggle.videoId)) {
+                runLikeSideEffect { offYouTubeLikes?.learn(trackToToggle) }
+            }
+            if (nowLiked && !MusicIds.isOffYouTube(trackToToggle.videoId)) {
+                runLikeSideEffect { musicBrain.onExplicitLike(trackToToggle) }
+                // A paused, failed or cancelled download was the listener's own call, so a like never restarts it.
+                runLikeSideEffect {
+                    if (playerPreferences.autoDownloadLikedMusic.first() && !downloadManager.hasDownload(trackToToggle.videoId)) {
+                        downloadManager.downloadTrack(trackToToggle)
                     }
                 }
-            } else {
-                playlistRepository.removeFromFavorites(currentTrack.videoId)
-                likedVideosRepository.removeLikeState(currentTrack.videoId)
+            }
+        }
+    }
+
+    /** A side effect of a landed like: logged on failure, so it never flips the UI back over the store. */
+    private suspend fun runLikeSideEffect(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.e("MusicLikeToggle", "Like side effect failed", e)
+        }
+    }
+
+    private suspend fun announceToggleLikeFailed() {
+        val announce = onToggleLikeFailed
+        if (announce != null) {
+            announce()
+        } else {
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                Toast.makeText(context, context.getString(R.string.quick_action_failed), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -133,7 +196,12 @@ internal class MusicPlayerTrackActions(
 
     /** Downloads the songs not downloaded yet, with one message for all of them. */
     fun downloadTracks(tracks: List<MusicTrack>) {
-        val fresh = tracks.filter { it.videoId !in uiState.value.downloadedTrackIds }.distinctBy { it.videoId }
+        // Device files are already on the device and SoundCloud or Bandcamp songs only stream, so none of them download.
+        val fresh =
+            tracks
+                .filterNot { MusicIds.isOffYouTube(it.videoId) }
+                .filter { it.videoId !in uiState.value.downloadedTrackIds }
+                .distinctBy { it.videoId }
         scope.launch {
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 val text =
@@ -159,6 +227,13 @@ internal class MusicPlayerTrackActions(
     fun downloadTrack(track: MusicTrack? = null) {
         val trackToDownload = track ?: uiState.value.currentTrack ?: return
 
+        if (MusicIds.isOffYouTube(trackToDownload.videoId)) {
+            scope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                Toast.makeText(context, context.getString(R.string.songs_download_nothing_new), Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+
         if (uiState.value.downloadedTrackIds.contains(trackToDownload.videoId)) {
             scope.launch(kotlinx.coroutines.Dispatchers.Main) {
                 Toast.makeText(context, context.getString(R.string.already_downloaded_toast), Toast.LENGTH_SHORT).show()
@@ -179,6 +254,33 @@ internal class MusicPlayerTrackActions(
                     val msg = context.getString(R.string.download_error_toast, e.message ?: "")
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
+            }
+        }
+    }
+
+    fun removeDownloadTrack(track: MusicTrack? = null) {
+        val trackToRemove = track ?: uiState.value.currentTrack ?: return
+
+        // Off-YouTube tracks never show the remove row, but a direct call still removes nothing.
+        if (MusicIds.isOffYouTube(trackToRemove.videoId)) return
+
+        if (!uiState.value.downloadedTrackIds.contains(trackToRemove.videoId)) return
+
+        scope.launch {
+            try {
+                downloadManager.deleteDownload(trackToRemove.videoId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("MusicDownload", "Download removal exception", e)
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    val msg = context.getString(R.string.download_error_toast, e.message ?: "")
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+                return@launch
+            }
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                Toast.makeText(context, context.getString(R.string.download_deleted), Toast.LENGTH_SHORT).show()
             }
         }
     }

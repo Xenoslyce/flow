@@ -31,8 +31,10 @@ import io.github.aedev.flow.innertube.models.MusicQueueFilter
 import io.github.aedev.flow.player.error.PlayerDiagnostics
 import io.github.aedev.flow.player.musicvideo.MusicVideoItems
 import io.github.aedev.flow.player.musicvideo.MusicVideoPlanner
+import io.github.aedev.flow.player.radio.RadioLane
 import io.github.aedev.flow.player.radio.RadioLean
 import io.github.aedev.flow.player.radio.RadioLeanKind
+import io.github.aedev.flow.player.radio.RadioSignal
 import io.github.aedev.flow.player.radio.RadioWhy
 import io.github.aedev.flow.service.Media3MusicService
 import io.github.aedev.flow.utils.MusicPlayerUtils
@@ -307,6 +309,42 @@ object EnhancedMusicPlayerManager {
         _automixItems.value.forEach { kept += it.videoId }
         _radioReasons.value = _radioReasons.value.filterKeys(kept::contains) + reasons
     }
+
+    /** The queue's copy-switch state as the store keeps it: only picks with another copy to switch to. */
+    private fun savedRadioCopies(): Map<String, QueuePersistence.SavedRadioCopy> =
+        _radioReasons.value
+            .mapNotNull { (id, why) ->
+                why.original?.let { original ->
+                    id to QueuePersistence.SavedRadioCopy(original, why.playedFrom?.name, why.lane.name, why.signal.name)
+                }
+            }.toMap()
+
+    /** The reasons [copies] come back as on a restored queue, merged over any the run already holds. */
+    private fun restoredRadioReasons(copies: Map<String, QueuePersistence.SavedRadioCopy>): Map<String, RadioWhy> {
+        if (copies.isEmpty()) return emptyMap()
+        val kept = HashSet<String>()
+        _queue.value.forEach { kept += it.videoId }
+        _automixItems.value.forEach { kept += it.videoId }
+        return copies
+            .filterKeys { it in kept }
+            .mapNotNull { (id, saved) ->
+                val original = saved.original ?: return@mapNotNull null
+                val playedFrom = saved.playedFrom?.let(::radioLaneNamed)
+                val why =
+                    _radioReasons.value[id]?.copy(playedFrom = playedFrom, original = original)
+                        ?: RadioWhy(
+                            lane = saved.lane?.let(::radioLaneNamed) ?: playedFrom ?: RadioLane.YOUTUBE_MUSIC,
+                            signal = saved.signal?.let(::radioSignalNamed) ?: RadioSignal.RADIO,
+                            playedFrom = playedFrom,
+                            original = original,
+                        )
+                id to why
+            }.toMap()
+    }
+
+    private fun radioLaneNamed(name: String): RadioLane? = RadioLane.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+    private fun radioSignalNamed(name: String): RadioSignal? = RadioSignal.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
 
     private val _currentQueueIndex = MutableStateFlow(0)
     val currentQueueIndex: StateFlow<Int> = _currentQueueIndex.asStateFlow()
@@ -1020,6 +1058,7 @@ object EnhancedMusicPlayerManager {
                 shuffleEnabled = _shuffleEnabled.value,
                 repeatMode = _repeatMode.value.savedCode,
                 automix = _automixItems.value,
+                radioCopies = savedRadioCopies(),
             )
         }
     }
@@ -1054,6 +1093,7 @@ object EnhancedMusicPlayerManager {
             _currentQueueIndex.value = restored.index
             // A pool saved by an older build can repeat an upload, which the queue list cannot draw.
             _automixItems.value = MusicRadioPlanner.cleanPool(restored.automix)
+            restoredRadioReasons(restored.radioCopies).takeIf { it.isNotEmpty() }?.let { addRadioReasons(it) }
             // A queue the service resumed already carries its shuffle; otherwise it comes back with it.
             if (!resumedBySystem) applySavedShuffle(controller, restored.shuffleEnabled)
 
@@ -1101,6 +1141,7 @@ object EnhancedMusicPlayerManager {
                 shuffleEnabled = _shuffleEnabled.value,
                 repeatMode = _repeatMode.value.savedCode,
                 automix = _automixItems.value,
+                radioCopies = savedRadioCopies(),
             )
         }
     }
@@ -1556,7 +1597,6 @@ object EnhancedMusicPlayerManager {
     fun getDuration(): Long = _playerState.value.duration
 
     fun toggleLike() {
-        _isLiked.value = !_isLiked.value
         emitToggleLikeEvent()
     }
 

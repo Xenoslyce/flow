@@ -229,6 +229,9 @@ android {
         unitTests {
             isReturnDefaultValues = true
             isIncludeAndroidResources = true
+            // Time-bucket tests use fixed instants that straddle DST boundaries in US zones;
+            // pin UTC so results never depend on the machine the suite runs on (ULTRA-046).
+            all { it.systemProperty("user.timezone", "UTC") }
         }
     }
 }

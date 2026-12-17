@@ -47,6 +47,7 @@ class PlaybackSettingsViewModel
     constructor(
         @ApplicationContext private val context: Context,
         private val preferences: PlayerPreferences,
+        private val lyricsHelper: io.github.aedev.flow.data.lyrics.LyricsHelper,
     ) : SettingsViewModel() {
         private val overlay = PlayerOverlayPreferences()
 
@@ -384,7 +385,11 @@ class PlaybackSettingsViewModel
         fun setLyricsProviderEnabled(
             name: String,
             enabled: Boolean,
-        ) = write { preferences.setLyricsProviderEnabled(name, enabled) }
+        ) = write {
+            preferences.setLyricsProviderEnabled(name, enabled)
+            // Switching a provider off purges its cached lyrics (ULTRA-048); hand-picked copies stay.
+            if (!enabled) lyricsHelper.purgeProviderLyrics(name)
+        }
 
         fun setLyricsProviderOrder(names: List<String>) = write { preferences.setLyricsProviderOrder(LyricsProviderOrder.serialize(names)) }
 
