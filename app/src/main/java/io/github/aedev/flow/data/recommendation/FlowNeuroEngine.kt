@@ -688,8 +688,11 @@ class FlowNeuroEngine internal constructor(
         // so recording freezes for the whole project (provisional scope is the brain).
         if (isLearningPaused()) return
         withBrainLock {
-            if (projectBrain != null) return@withBrainLock
-            coWatchStore.record(seed.id, seed.channelId, related)
+            if (projectBrain != null) {
+                projectCoWatchWrites += Triple(seed.id, seed.channelId, related)
+            } else {
+                coWatchStore.record(seed.id, seed.channelId, related)
+            }
         }
     }
 
@@ -703,8 +706,11 @@ class FlowNeuroEngine internal constructor(
     ) {
         if (isLearningPaused()) return
         withBrainLock {
-            if (projectBrain != null) return@withBrainLock
-            coWatchStore.record(video.id, video.channelId, related)
+            if (projectBrain != null) {
+                projectCoWatchWrites += Triple(video.id, video.channelId, related)
+            } else {
+                coWatchStore.record(video.id, video.channelId, related)
+            }
         }
     }
 
@@ -899,7 +905,9 @@ class FlowNeuroEngine internal constructor(
 
     /** Bumped on project start/archive/promote/discard so in-flight learning can detect staleness. */
     private var projectGeneration = 0
-    private val promotedProjects = mutableSetOf<String>()
+
+    // Bounded LRU of promoted project ids: idempotent within this process for recent ids.
+    private val promotedProjects = LinkedHashSet<String>()
     private val projectCategoryWrites = mutableListOf<Pair<String, String>>()
     private val projectCoWatchWrites = mutableListOf<Triple<String, String, List<Video>>>()
     private val projectContentWrites = mutableListOf<Pair<String, Map<String, Double>>>()
@@ -912,6 +920,14 @@ class FlowNeuroEngine internal constructor(
         val impressionCache: Map<String, ImpressionEntry>,
         val watchHistory: Map<String, WatchEntry>,
         val pendingRelated: Map<String, List<Video>>,
+        val tokenizerLanguageProfile: String,
+        val tokenizerKeyLanguage: String,
+        val sessionStartTime: Long,
+        val sessionVideoCount: Int,
+        val sessionTopicHistory: List<String>,
+        val recentInteractions: List<MomentumEntry>,
+        val discoveryRound: Int,
+        val passiveProfiledChannels: Set<String>,
     )
 
     private fun clearProjectState() {
@@ -936,6 +952,14 @@ class FlowNeuroEngine internal constructor(
                     impressionCache = impressionCache.mapValues { (_, e) -> ImpressionEntry(e.count, e.lastSeen) },
                     watchHistory = watchHistory.toMap(),
                     pendingRelated = pendingRelated.toMap(),
+                    tokenizerLanguageProfile = tokenizer.languageProfile,
+                    tokenizerKeyLanguage = tokenizer.keyLanguage,
+                    sessionStartTime = sessionStartTime,
+                    sessionVideoCount = sessionVideoCount,
+                    sessionTopicHistory = sessionTopicHistory.toList(),
+                    recentInteractions = recentInteractions.toList(),
+                    discoveryRound = discoveryRound,
+                    passiveProfiledChannels = passiveProfiledChannels.toSet(),
                 )
             projectCategoryWrites.clear()
             projectCoWatchWrites.clear()
@@ -970,7 +994,20 @@ class FlowNeuroEngine internal constructor(
             watchHistory.putAll(saved.watchHistory)
             pendingRelated.clear()
             pendingRelated.putAll(saved.pendingRelated)
-            resetSessionInternal()
+            // Provisional interactions may have switched the tokenizer's language vote;
+            // restore it with the archived brain so extraction matches again.
+            tokenizer.languageProfile = saved.tokenizerLanguageProfile
+            tokenizer.keyLanguage = saved.tokenizerKeyLanguage
+            // Restore pre-project session state instead of resetting it.
+            sessionStartTime = saved.sessionStartTime
+            sessionVideoCount = saved.sessionVideoCount
+            sessionTopicHistory.clear()
+            sessionTopicHistory.addAll(saved.sessionTopicHistory)
+            recentInteractions.clear()
+            recentInteractions.addAll(saved.recentInteractions)
+            discoveryRound = saved.discoveryRound
+            passiveProfiledChannels.clear()
+            passiveProfiledChannels.addAll(saved.passiveProfiledChannels)
             impressionCache.clear()
             saved.impressionCache.forEach { (id, entry) -> impressionCache[id] = ImpressionEntry(entry.count, entry.lastSeen) }
             synchronized(featureCache) { featureCache.clear() }
@@ -986,13 +1023,21 @@ class FlowNeuroEngine internal constructor(
     suspend fun promoteProject(projectId: String): Boolean {
         return withBrainLock {
             if (projectBrain == null || projectId in promotedProjects) return@withBrainLock false
-            projectCategoryWrites.forEach { (channelId, categoryId) -> categoryStore.record(channelId, categoryId) }
-            projectCoWatchWrites.forEach { (id, channelId, related) -> coWatchStore.record(id, channelId, related) }
-            projectContentWrites.forEach { (id, topics) -> contentStore.put(id, topics) }
-            if (promotedProjects.size >= PROMOTED_PROJECTS_MAX) promotedProjects.clear()
+            // Persist BEFORE clearing project state: a failed or cancelled save leaves the
+            // project active and unflushed so the caller can retry without double side effects.
+            storage.save(deepFlowBookkeeping.persistable(currentUserBrain))
+            val categories = projectCategoryWrites.toList()
+            val coWatch = projectCoWatchWrites.toList()
+            val content = projectContentWrites.toList()
+            if (promotedProjects.size >= PROMOTED_PROJECTS_MAX) {
+                promotedProjects.remove(promotedProjects.first())
+            }
             promotedProjects += projectId
             clearProjectState()
-            storage.save(deepFlowBookkeeping.persistable(currentUserBrain))
+            // Non-suspending in-memory store updates after the save point.
+            categories.forEach { (channelId, categoryId) -> categoryStore.record(channelId, categoryId) }
+            coWatch.forEach { (id, channelId, related) -> coWatchStore.record(id, channelId, related) }
+            content.forEach { (id, topics) -> contentStore.put(id, topics) }
             true
         }
     }

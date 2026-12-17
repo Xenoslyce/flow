@@ -106,8 +106,13 @@ class NeuroProjectSeamTest {
             assertThat(engine.getBrainSnapshot().idfTotalDocuments).isGreaterThan(100)
             engine.archiveProject()
             val docs = engine.getBrainSnapshot().idfTotalDocuments
-            engine.shutdown()
             assertThat(docs).isEqualTo(100)
+            // Live counters were restored too: the next new video counts as 101, not from
+            // the provisional count (103+) or reset (0).
+            engine.onVideoInteraction(video("post-1", "Relativity and spacetime basics"), InteractionType.WATCHED, 0.9f)
+            val afterPost = engine.getBrainSnapshot().idfTotalDocuments
+            engine.shutdown()
+            assertThat(afterPost).isEqualTo(101)
         }
 
     @Test
@@ -153,6 +158,45 @@ class NeuroProjectSeamTest {
             engine.onVideoInteraction(seed, InteractionType.LIKED)
             engine.archiveProject()
             verify(exactly = 0) { coWatch.record(any(), any(), any(), any()) }
+            engine.shutdown()
+        }
+
+    @Test
+    fun `failed promote save keeps project active and retry succeeds`() =
+        runBlocking {
+            var fail = true
+            var saves = 0
+            val storage =
+                mockk<NeuroStorage>(relaxed = true) {
+                    coEvery { load() } returns UserBrain()
+                    coEvery { save(any()) } answers {
+                        saves++
+                        if (fail) throw java.io.IOException("disk full")
+                        Unit
+                    }
+                }
+            val content = mockk<NeuroContentStore>(relaxed = true) { every { topicsFor(any()) } returns null }
+            val engine =
+                FlowNeuroEngine(
+                    mockk(relaxed = true),
+                    storage,
+                    content,
+                    mockk(relaxed = true),
+                    mockk(relaxed = true),
+                    learningPaused = { false },
+                )
+            engine.startProject()
+            engine.onVideoInteraction(video("liked-2", "Quantum gravity explained simply"), InteractionType.LIKED)
+            var failed = false
+            try {
+                engine.promoteProject("p-retry")
+            } catch (e: java.io.IOException) {
+                failed = true
+            }
+            assertThat(failed).isTrue()
+            fail = false
+            assertThat(engine.promoteProject("p-retry")).isTrue()
+            assertThat(engine.getBrainSnapshot().globalVector.topics).isNotEmpty()
             engine.shutdown()
         }
 }
