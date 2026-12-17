@@ -182,4 +182,7 @@ interface CreativeGraphDao {
 
     @Query("SELECT kind FROM creative_edge WHERE edgeId = :edgeId")
     suspend fun edgeKind(edgeId: String): String?
+
+    @Query("SELECT label FROM creative_ref WHERE refId = :refId")
+    suspend fun refLabel(refId: String): String?
 }

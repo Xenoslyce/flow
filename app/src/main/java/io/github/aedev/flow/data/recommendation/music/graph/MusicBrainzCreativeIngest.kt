@@ -1,5 +1,6 @@
 package io.github.aedev.flow.data.recommendation.music.graph
 
+import io.github.aedev.flow.data.localmedia.covers.MusicBrainzQuery
 import io.github.aedev.flow.di.MetadataClient
 import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.delay
@@ -12,6 +13,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -110,22 +112,44 @@ class MusicBrainzClient internal constructor(
 
     suspend fun recordingRelations(recordingMbid: String): String {
         require(MBID.matches(recordingMbid)) { "invalid MusicBrainz recording id" }
-        return rateLock.withLock {
+        return paced("https://musicbrainz.org/ws/2/recording/$recordingMbid?inc=recording-rels+work-rels&fmt=json")
+    }
+
+    /** Searches recordings by title + artist for manual selection; never auto-selects a candidate. */
+    suspend fun searchRecordings(
+        artist: String,
+        title: String,
+    ): String {
+        val query = MusicBrainzQuery.recordings(artist, title) ?: return """{"recordings":[]}"""
+        val url =
+            "https://musicbrainz.org/ws/2/recording"
+                .toHttpUrl()
+                .newBuilder()
+                .addQueryParameter("query", query)
+                .addQueryParameter("fmt", "json")
+                .addQueryParameter("limit", SEARCH_LIMIT.toString())
+                .build()
+                .toString()
+        return paced(url)
+    }
+
+    private suspend fun paced(url: String): String =
+        rateLock.withLock {
             val last = lastRequestAt
             if (last != null) {
                 val wait = last + MIN_INTERVAL_MS - now()
                 if (wait > 0L) sleep(wait)
             }
             try {
-                fetch("https://musicbrainz.org/ws/2/recording/$recordingMbid?inc=recording-rels+work-rels&fmt=json")
+                fetch(url)
             } finally {
                 lastRequestAt = now()
             }
         }
-    }
 
     companion object {
         const val MIN_INTERVAL_MS = 1_000L
+        const val SEARCH_LIMIT = 8
         const val USER_AGENT = "FlowUltra/1.0 (https://github.com/Xenoslyce/flow)"
         private val MBID = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
     }
