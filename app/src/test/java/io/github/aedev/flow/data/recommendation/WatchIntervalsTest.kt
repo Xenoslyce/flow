@@ -181,6 +181,24 @@ class WatchIntervalsTest {
         }
 
     @Test
+    fun `store rolls back to seeded state on failed write`() =
+        runBlocking {
+            var fail = false
+            val ds =
+                mockk<DataStore<WatchIntervalStore.WatchIndex>> {
+                    coEvery { updateData(any()) } answers {
+                        if (fail) throw IOException("disk full")
+                        WatchIntervalStore.WatchIndex()
+                    }
+                }
+            val store = storeWith(ds)
+            assertThat(store.record("ed", interval(0, 5))).isTrue()
+            fail = true
+            assertThat(store.record("ed", interval(10, 15))).isFalse()
+            assertThat(store.intervals("ed")).containsExactly(interval(0, 5)).inOrder()
+        }
+
+    @Test
     fun `store serializes concurrent records`() =
         runBlocking {
             val (file, ds) = tempDatastore()
