@@ -84,4 +84,36 @@ class QueueSnapshotCodecTest {
         assertThat(rejected(snapshot.copy(entries = listOf(manual, owned.copy(pickId = 7L), owned.copy(occurrenceId = 99L)))))
             .isEqualTo(SnapshotReject.ENTRY_PICK_DUP)
     }
+
+    @Test
+    fun `restore keeps a matching sidecar and falls back to legacy tracks as fresh manual entries`() {
+        val snapshot = validSnapshot()
+        val encoded = QueueSnapshotCodec.encode(snapshot)
+        val legacy = listOf(track("x"), track("y"))
+
+        val matched = QueueSnapshotCodec.restore(encoded, lease, legacy, legacyIndex = 1)
+        assertThat(matched.source).isEqualTo(RestoreSource.SNAPSHOT)
+        assertThat(matched.snapshot).isEqualTo(snapshot)
+        assertThat(matched.rejected).isNull()
+
+        val corrupt = QueueSnapshotCodec.restore("{oops", lease, legacy, legacyIndex = 1)
+        assertThat(corrupt.source).isEqualTo(RestoreSource.LEGACY)
+        assertThat(corrupt.rejected).isEqualTo(SnapshotReject.JSON)
+        assertThat(corrupt.snapshot.revision).isEqualTo(0L)
+        assertThat(corrupt.snapshot.entries.map { it.occurrenceId }).containsExactly(1L, 2L).inOrder()
+        assertThat(corrupt.snapshot.entries.map { it.track.videoId }).containsExactly("x", "y").inOrder()
+        assertThat(corrupt.snapshot.entries.all { it.mode == OccurrenceMode.MANUAL && it.owner == null && it.pickId == null }).isTrue()
+        assertThat(corrupt.snapshot.occurrenceOfCurrent).isEqualTo(2L)
+        assertThat(QueueOccurrenceModel.restore(corrupt.snapshot).entries().map { it.track.videoId }).containsExactly("x", "y").inOrder()
+
+        val otherLease = lease.copy(queueId = "other")
+        val mismatched = QueueSnapshotCodec.restore(encoded, otherLease, legacy, legacyIndex = 9)
+        assertThat(mismatched.source).isEqualTo(RestoreSource.LEGACY)
+        assertThat(mismatched.rejected).isEqualTo(SnapshotReject.LEASE)
+        assertThat(mismatched.snapshot.lease).isEqualTo(otherLease)
+        assertThat(mismatched.snapshot.occurrenceOfCurrent).isNull()
+        assertThat(QueueSnapshotCodec.decode(QueueSnapshotCodec.encode(mismatched.snapshot))).isEqualTo(
+            SnapshotDecode.Decoded(mismatched.snapshot),
+        )
+    }
 }

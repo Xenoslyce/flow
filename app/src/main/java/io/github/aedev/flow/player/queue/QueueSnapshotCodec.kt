@@ -30,6 +30,14 @@ sealed interface SnapshotDecode {
     ) : SnapshotDecode
 }
 
+enum class RestoreSource { SNAPSHOT, LEGACY }
+
+data class QueueRestore(
+    val snapshot: QueueSnapshot,
+    val source: RestoreSource,
+    val rejected: SnapshotReject? = null,
+)
+
 @Serializable
 private data class StoredStationClaim(
     val stationId: String,
@@ -90,6 +98,67 @@ object QueueSnapshotCodec {
                 return SnapshotDecode.Rejected(SnapshotReject.JSON)
             }
         return validate(stored)
+    }
+
+    /**
+     * Restores a queue from an optional sidecar envelope: a valid snapshot for [lease] keeps every
+     * occurrence id/owner/current cursor; missing, corrupt or lease-mismatched sidecars fall back to
+     * the readable legacy track order and index as fresh manual occurrences (Astra §1).
+     */
+    fun restore(
+        sidecarText: String?,
+        lease: QueueLease,
+        legacyTracks: List<MusicTrack>,
+        legacyIndex: Int?,
+    ): QueueRestore {
+        require(validLease(lease)) { "restore lease must be complete" }
+        if (sidecarText != null) {
+            when (val decoded = decode(sidecarText)) {
+                is SnapshotDecode.Decoded -> {
+                    if (decoded.snapshot.lease == lease) {
+                        return QueueRestore(decoded.snapshot, RestoreSource.SNAPSHOT)
+                    }
+                }
+
+                is SnapshotDecode.Rejected -> {
+                    return legacy(lease, legacyTracks, legacyIndex, decoded.reject)
+                }
+            }
+            return legacy(lease, legacyTracks, legacyIndex, SnapshotReject.LEASE)
+        }
+        return legacy(lease, legacyTracks, legacyIndex, null)
+    }
+
+    private fun legacy(
+        lease: QueueLease,
+        legacyTracks: List<MusicTrack>,
+        legacyIndex: Int?,
+        rejected: SnapshotReject?,
+    ): QueueRestore {
+        val readable = legacyTracks.filter { it.videoId.isNotBlank() }
+        val entries =
+            readable.mapIndexed { index, track ->
+                QueueOccurrence(
+                    occurrenceId = index + 1L,
+                    track = track,
+                    playable = track,
+                    owner = null,
+                    pickId = null,
+                    mode = OccurrenceMode.MANUAL,
+                )
+            }
+        val current = legacyIndex?.takeIf { it in entries.indices }?.let { entries[it].occurrenceId }
+        return QueueRestore(
+            QueueSnapshot(
+                lease = lease,
+                revision = 0L,
+                laneGeneration = 0L,
+                entries = entries,
+                occurrenceOfCurrent = current,
+            ),
+            RestoreSource.LEGACY,
+            rejected,
+        )
     }
 
     private fun validate(stored: StoredSnapshot): SnapshotDecode {
