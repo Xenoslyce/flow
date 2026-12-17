@@ -1,0 +1,9 @@
+{
+  "head": {"vars": ["item", "score"]},
+  "results": {
+    "bindings": [
+      {"item": {"type": "uri", "value": "http://www.wikidata.org/entity/Q1"}},
+      {"item": {"type": "uri", "value": "http://www.wikidata.org/entity/Q42"}, "score": {"type": "literal", "value": " 94 % "}}
+    ]
+  }
+}

@@ -218,6 +218,42 @@ class CreativeGraphStore
 
         suspend fun edgeKind(edgeId: String): String? = dao.edgeKind(edgeId)
 
+        suspend fun label(refId: String): String? = dao.refLabel(refId)
+
+        /**
+         * Credits for a MusicBrainz recording: active SAMPLE_OF claims in both directions with
+         * their origin counts, dispute state and every active assertion/citation (support and
+         * challenge shown together). Direct edges only; traversal stays in CreativeGraph.
+         */
+        suspend fun creditClaims(recordingMbid: String): CreativeCreditsResult {
+            require(recordingMbid.isNotBlank()) { "recordingMbid must not be blank" }
+            val root = "musicbrainz:$recordingMbid"
+            val forward = neighbors(root, reverse = false)
+            val reverse = neighbors(root, reverse = true)
+            val claims = ArrayList<CreativeCreditClaim>()
+            for ((direction, rows) in listOf(CreativeDirection.SAMPLES to forward.rows, CreativeDirection.SAMPLED_BY to reverse.rows)) {
+                for (row in rows) {
+                    val votes = dao.votes(row.edgeId)
+                    if (votes.supporters == 0 && votes.disputed == 0) continue
+                    claims +=
+                        CreativeCreditClaim(
+                            edgeId = row.edgeId,
+                            kind = dao.edgeKind(row.edgeId) ?: CreativeEdgeKind.SAMPLE_OF.name,
+                            direction = direction,
+                            otherId = row.neighborId,
+                            otherLabel = dao.refLabel(row.neighborId) ?: row.neighborId,
+                            supporters = votes.supporters,
+                            disputed = votes.disputed > 0,
+                            assertions = dao.activeAssertions(row.edgeId, ASSERTION_LIMIT, 0),
+                        )
+                }
+            }
+            return CreativeCreditsResult(
+                claims = claims.sortedWith(compareBy({ it.direction.ordinal }, { it.otherLabel.lowercase() }, { it.edgeId })),
+                truncated = forward.truncated || reverse.truncated,
+            )
+        }
+
         private fun validSpan(
             start: Long?,
             end: Long?,
@@ -232,6 +268,7 @@ class CreativeGraphStore
 
         companion object {
             const val NEIGHBOR_CAP = 16
+            const val ASSERTION_LIMIT = 50
             val KINDS = setOf("SAMPLE_OF", "COVER_OF", "INTERPOLATION_OF")
             val STANCES = setOf("SUPPORT", "CHALLENGE")
         }
