@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.SaveAs
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
@@ -105,6 +106,8 @@ internal data class PlaylistHeaderState(
     val loadingAllOf: Int? = null,
     /** Videos added since this downloaded playlist was last downloaded. */
     val newSinceDownload: Int = 0,
+    /** Watch Later offers a random pick when at least one saved video is playable. */
+    val canPickForMe: Boolean = false,
 )
 
 /** What the header's buttons do; a missing capability in [PlaylistHeaderState] hides its button. */
@@ -120,6 +123,7 @@ internal class PlaylistHeaderActions(
     val onDelete: () -> Unit,
     val onMoveLibrary: () -> Unit,
     val onDownloadNew: () -> Unit = {},
+    val onPickForMe: () -> Unit = {},
 )
 
 /** The header at the top of the list, on windows too narrow for a side pane. */
@@ -138,7 +142,7 @@ internal fun PlaylistHeader(
         Spacer(Modifier.size(4.dp))
         PlaylistTitleBlock(state)
         PlaylistListProgress(state, actions)
-        PlaylistPrimaryActions(actions)
+        PlaylistPrimaryActions(state, actions)
         Row(verticalAlignment = Alignment.CenterVertically) {
             PlaylistSecondaryActions(state, actions)
             Spacer(Modifier.weight(1f))
@@ -164,7 +168,7 @@ internal fun PlaylistHeaderPane(
         PlaylistListProgress(state, actions)
         Spacer(Modifier.weight(1f))
         PlaylistSecondaryActions(state, actions)
-        PlaylistPrimaryActions(actions)
+        PlaylistPrimaryActions(state, actions)
     }
 }
 
@@ -279,11 +283,27 @@ private fun PlaylistNote(text: String) {
 }
 
 @Composable
-private fun PlaylistPrimaryActions(actions: PlaylistHeaderActions) {
-    FlowActionButtonPair(
-        primary = FlowPairAction(Icons.Filled.PlayArrow, stringResource(R.string.play_all), actions.onPlayAll),
-        secondary = FlowPairAction(Icons.Filled.Shuffle, stringResource(R.string.shuffle), actions.onShuffle),
-    )
+private fun PlaylistPrimaryActions(
+    state: PlaylistHeaderState,
+    actions: PlaylistHeaderActions,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowActionButtonPair(
+            primary = FlowPairAction(Icons.Filled.PlayArrow, stringResource(R.string.play_all), actions.onPlayAll),
+            secondary = FlowPairAction(Icons.Filled.Shuffle, stringResource(R.string.shuffle), actions.onShuffle),
+        )
+        if (state.canPickForMe) {
+            FilledTonalButton(onClick = actions.onPickForMe) {
+                Icon(
+                    imageVector = Icons.Rounded.Casino,
+                    contentDescription = null,
+                    modifier = Modifier.size(ButtonDefaults.IconSize),
+                )
+                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                Text(text = stringResource(R.string.watch_later_pick_for_me))
+            }
+        }
+    }
 }
 
 @Composable

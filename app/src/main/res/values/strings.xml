@@ -6353,4 +6353,7 @@
     <string name="icon_name_ultra_expressive_cookie">Cuscon Speed</string>
     <string name="icon_name_ultra_expressive_oval">Cuscon Red</string>
     <string name="icon_name_ultra_expressive_pill">Cuscon Mono</string>
+    <!-- Watch later: pick a saved video -->
+    <string name="watch_later_pick_for_me">Pick for me</string>
+    <string name="watch_later_pick_none">No playable videos to pick in Watch later</string>
 </resources>
