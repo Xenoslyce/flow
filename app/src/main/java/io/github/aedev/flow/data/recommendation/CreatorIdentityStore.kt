@@ -222,14 +222,7 @@ internal class CreatorIdentityStore(
             val updated =
                 groups.filter { it !== groupA && it !== groupB } +
                     LinkGroup(groupId = groupId, members = merged, evidence = strongest, createdAt = createdAt)
-            val previous = groups
-            groups = updated
-            if (persist(updated)) {
-                true
-            } else {
-                groups = previous
-                false
-            }
+            commit(updated)
         }
     }
 
@@ -245,29 +238,32 @@ internal class CreatorIdentityStore(
             val updated =
                 groups.filter { it !== group } +
                     if (remaining.size >= 2) listOf(group.copy(members = remaining)) else emptyList()
-            val previous = groups
-            groups = updated
-            if (persist(updated)) {
-                true
-            } else {
-                groups = previous
-                false
-            }
+            commit(updated)
         }
     }
 
     /** Clears all links. Returns false (keeping state) when the wipe cannot persist. */
     suspend fun clear(): Boolean =
         mutex.withLock {
-            val previous = groups
-            groups = emptyList()
-            if (persist(emptyList())) {
-                true
-            } else {
-                groups = previous
-                false
-            }
+            commit(emptyList())
         }
+
+    /**
+     * Publishes [updated] under the mutex; rolls memory back on failed persist AND on
+     * thrown cancellation (persist rethrows CancellationException).
+     */
+    private suspend fun commit(updated: List<LinkGroup>): Boolean {
+        val previous = groups
+        groups = updated
+        return try {
+            val persisted = persist(updated)
+            if (!persisted) groups = previous
+            persisted
+        } catch (e: Throwable) {
+            groups = previous
+            throw e
+        }
+    }
 
     private fun evidenceRank(evidence: String): Int =
         when (evidence) {

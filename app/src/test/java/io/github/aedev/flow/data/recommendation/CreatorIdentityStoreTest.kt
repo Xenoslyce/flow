@@ -191,6 +191,24 @@ class CreatorIdentityStoreTest {
         }
 
     @Test
+    fun `cancellation during persist rolls back memory and rethrows`() =
+        runBlocking {
+            val canceled =
+                mockk<DataStore<CreatorIdentityStore.CreatorLinkIndex>> {
+                    coEvery { updateData(any()) } throws kotlinx.coroutines.CancellationException("cancelled")
+                }
+            val store = CreatorIdentityStore(mockk<Context>(relaxed = true), canceled)
+            var thrown = false
+            try {
+                store.link(yt, twitch, LinkEvidence.USER_LINK)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                thrown = true
+            }
+            assertThat(thrown).isTrue()
+            assertThat(store.canonicalKey(yt)).isEqualTo(yt.key)
+        }
+
+    @Test
     fun `concurrent disjoint links all survive`() =
         runBlocking {
             val store = store()
