@@ -296,6 +296,7 @@ class WatchIntervalsTest {
                         contentStore,
                         mockk(relaxed = true),
                         mockk(relaxed = true),
+                        mockk(relaxed = true),
                         intervalStore,
                         learningPaused = { false },
                     )
