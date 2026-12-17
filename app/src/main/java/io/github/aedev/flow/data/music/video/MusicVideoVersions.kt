@@ -42,16 +42,11 @@ class MusicVideoVersions internal constructor(
      */
     suspend fun videoFor(song: MusicTrack): MusicTrack? {
         if (song.isVideoSong) return song
+        // A listener-chosen documented performance is read before the automatic-result cache
+        // (ULTRA-060b): a cached miss or earlier search must never mask a new, changed or cleared
+        // choice, and disabling the direction falls straight back to automatic matching.
+        chosenPerformance(song)?.let { return it }
         synchronized(known) { if (song.videoId in known) return known[song.videoId] }
-        // A listener-chosen documented performance beats search (ULTRA-060), behind the
-        // music-to-video direction switch; it is a different recording, played clamped.
-        if (musicToVideoEnabled()) {
-            performanceOverride(song.videoId)?.let { performanceId ->
-                val video = song.copy(videoId = performanceId, isVideoSong = true)
-                synchronized(known) { known[song.videoId] = video }
-                return video
-            }
-        }
         val artist = song.artists.firstOrNull()?.name ?: song.artist
         val match = MusicVideoMatching.pick(song, searchVideos("$artist ${song.title}"))
         val video =
@@ -66,7 +61,16 @@ class MusicVideoVersions internal constructor(
             known[song.videoId] = video
             if (known.size > MAX_REMEMBERED) known.remove(known.keys.first())
         }
+        // A choice made while the search was in flight still wins over the automatic result.
+        chosenPerformance(song)?.let { return it }
         return video
+    }
+
+    /** The listener's chosen performance when the direction is on; never cached in [known]. */
+    private suspend fun chosenPerformance(song: MusicTrack): MusicTrack? {
+        if (!musicToVideoEnabled()) return null
+        val performanceId = performanceOverride(song.videoId) ?: return null
+        return song.copy(videoId = performanceId, isVideoSong = true)
     }
 
     private companion object {
