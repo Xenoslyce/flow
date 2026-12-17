@@ -41,6 +41,9 @@ object PortableManifestSpec {
     val COMPLETENESS_VALUES = setOf("complete", "partial", "absent", "redacted", "failed")
     val REQUIRED_COMPLETENESS_KEYS =
         setOf("library", "musicLedger", "musicBrain", "aliases", "fingerprints", "videoProgress", "queue")
+
+    /** v1 additive completeness extension point; values still use [COMPLETENESS_VALUES]. */
+    val OPTIONAL_COMPLETENESS_KEYS = setOf("videoIntervals", "videoDeletions")
     val ENCODINGS = setOf("jsonl", "json", "binary")
     val UNITS =
         mapOf(
@@ -321,8 +324,15 @@ object PortableManifestValidator {
         if (manifest.authority == "sync") {
             warnings += ManifestIssue("SYNC_NEEDS_REPLICA", "sync archives require replica conflict policy before import")
         }
-        if (manifest.completeness["videoProgress"] == "complete" && manifest.video.neuroKeySpec.isNullOrBlank()) {
-            errors += ManifestIssue("VIDEO_KEY_SPEC", "video progress present without neuroKeySpec")
+        val videoProgressPresent = manifest.completeness["videoProgress"] in setOf("complete", "partial")
+        val videoProgressOrIntervalEntry = manifest.entries.any { it.domain == "video.progress" || it.domain == "video.intervals" }
+        if ((videoProgressPresent || videoProgressOrIntervalEntry) && manifest.video.neuroKeySpec.isNullOrBlank()) {
+            errors += ManifestIssue("VIDEO_KEY_SPEC", "video progress/intervals present without neuroKeySpec")
+        }
+        val videoDomainEntry = manifest.entries.any { it.domain in PortableManifestSpec.VIDEO_DOMAINS }
+        val edition = manifest.video.editionVersion
+        if ((videoDomainEntry || videoProgressPresent) && (edition == null || edition < 1)) {
+            errors += ManifestIssue("VIDEO_EDITION_VERSION", "video data present without editionVersion >= 1")
         }
         return PortableValidation(errors, warnings)
     }
