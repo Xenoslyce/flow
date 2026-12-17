@@ -62,6 +62,8 @@ internal fun LiveStreamVideo(
     qualities: List<LiveQuality>,
     quality: LiveQuality?,
     onQuality: (LiveQuality?) -> Unit,
+    onPause: () -> Unit,
+    onPlay: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -134,14 +136,9 @@ internal fun LiveStreamVideo(
                 }
                 FilledTonalIconButton(
                     onClick = {
-                        if (playing) {
-                            player.pause()
-                        } else {
-                            player.run {
-                                seekToDefaultPosition()
-                                play()
-                            }
-                        }
+                        // Intent goes through the ViewModel so lifecycle foregrounding
+                        // cannot undo a manual pause (ULTRA-021).
+                        if (playing) onPause() else onPlay()
                     },
                     modifier = Modifier.align(Alignment.Center),
                 ) {
