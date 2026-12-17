@@ -119,4 +119,9 @@ object DatabaseModule {
     fun provideImportedListenDao(
         @ProfileDb database: AppDatabase,
     ): io.github.aedev.flow.data.local.dao.ImportedListenDao = database.importedListenDao()
+
+    @Provides
+    fun provideCreativeGraphDao(
+        @ProfileDb database: AppDatabase,
+    ): io.github.aedev.flow.data.local.dao.CreativeGraphDao = database.creativeGraphDao()
 }

@@ -6,6 +6,7 @@ import androidx.room.Database
 import androidx.room.Room.databaseBuilder
 import androidx.room.RoomDatabase
 import io.github.aedev.flow.data.local.dao.CacheDao
+import io.github.aedev.flow.data.local.dao.CreativeGraphDao
 import io.github.aedev.flow.data.local.dao.DownloadCollectionDao
 import io.github.aedev.flow.data.local.dao.DownloadDao
 import io.github.aedev.flow.data.local.dao.HomeFeedCacheDao
@@ -21,6 +22,12 @@ import io.github.aedev.flow.data.local.dao.SyncLogDao
 import io.github.aedev.flow.data.local.dao.SyncPeerDao
 import io.github.aedev.flow.data.local.dao.VideoDao
 import io.github.aedev.flow.data.local.dao.WatchHistoryDao
+import io.github.aedev.flow.data.local.entity.CreativeAssertionEntity
+import io.github.aedev.flow.data.local.entity.CreativeCitationEntity
+import io.github.aedev.flow.data.local.entity.CreativeEdgeEntity
+import io.github.aedev.flow.data.local.entity.CreativeOriginEntity
+import io.github.aedev.flow.data.local.entity.CreativePassageEntity
+import io.github.aedev.flow.data.local.entity.CreativeRefEntity
 import io.github.aedev.flow.data.local.entity.DownloadCollectionEntity
 import io.github.aedev.flow.data.local.entity.DownloadCollectionItemEntity
 import io.github.aedev.flow.data.local.entity.DownloadEntity
@@ -79,6 +86,12 @@ import io.github.aedev.flow.data.profile.ProfileFiles
         MusicStationEntity::class,
         MusicStationFeedbackEntity::class,
         ImportedListenEntity::class,
+        CreativeRefEntity::class,
+        CreativeEdgeEntity::class,
+        CreativeOriginEntity::class,
+        CreativeAssertionEntity::class,
+        CreativeCitationEntity::class,
+        CreativePassageEntity::class,
     ],
     autoMigrations = [
         AutoMigration(from = 24, to = 25, spec = Migration24To25::class),
@@ -95,7 +108,7 @@ import io.github.aedev.flow.data.profile.ProfileFiles
         AutoMigration(from = 36, to = 37),
         AutoMigration(from = 37, to = 38),
     ],
-    version = 38,
+    version = 39,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -130,6 +143,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun musicStationDao(): MusicStationDao
 
     abstract fun importedListenDao(): ImportedListenDao
+
+    abstract fun creativeGraphDao(): CreativeGraphDao
 
     companion object {
         const val DEFAULT_NAME = "flow_database"
