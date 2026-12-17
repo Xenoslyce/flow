@@ -395,11 +395,13 @@ internal class HomeFeedLoader(
                             shadowInventory.forEach { candidate -> putIfAbsent(candidate.video.id, candidate.source) }
                         }
                     val shownForOrigins = if (coordinatorTrial) visibleFeed else spacedMix
+                    val originSourceOf: (String) -> FeedSource? =
+                        if (coordinatorTrial) pageSourceById::get else sourceById::get
                     val renderedIds = shownForOrigins.mapTo(HashSet()) { it.id }
                     val origins =
                         pageOrigins(
                             shownForOrigins,
-                            pageSourceById::get,
+                            originSourceOf,
                             relatedSeedTitles(lanes.relatedCandidates, relatedFetch.seedInputs, session.relatedPickIds),
                             queriesById(discoveryPairs),
                             userSubs,
@@ -455,7 +457,7 @@ internal class HomeFeedLoader(
                             subscriptionFeed = storedFeed,
                             memory = rawMemory,
                             page = recordedPage,
-                            sourceOf = pageSourceById::get,
+                            sourceOf = originSourceOf,
                             trace = trace,
                         )
                         recordShownFeed(trace)
@@ -465,7 +467,7 @@ internal class HomeFeedLoader(
                         scope.launch(PerformanceDispatcher.networkIO) {
                             val enrichTarget = if (coordinatorTrial) visibleFeed else spacedMix
                             enricher.enrichVisibleChannelMetadata(enrichTarget)?.let {
-                                persistentHomeFeedCache.saveLastFeed(if (coordinatorTrial) it else spacedMix)
+                                persistentHomeFeedCache.saveLastFeed(it)
                             }
                         }
 
