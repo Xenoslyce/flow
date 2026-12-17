@@ -290,4 +290,38 @@ class EveningPlannerTest {
         assertThat(plan.slots.map { it.itemId }).containsExactly("ok")
         assertThat(plan.unavailable.map { it.itemId }).containsExactly("weird")
     }
+
+    @Test
+    fun `break never lands at the start before any media when gap-filling`() {
+        // budget 100, break 5 every 30, fixed [30,60), a 35 (prio 2), b 25 (prio 1):
+        // gap-fill places b at the window start without a leading break; a's break
+        // sits chronologically after media.
+        val fixedStart = start + 30 * 60_000L
+        val plan =
+            EveningPlanner.plan(
+                EveningPlanner.PlanRequest(
+                    startEpochMs = start,
+                    budgetMinutes = 100,
+                    breakMinutes = 5,
+                    breakEveryMinutes = 30,
+                    items =
+                        listOf(
+                            item("live", 30, format = "live", kind = EveningPlanner.Kind.LIVE_FIXED, fixedStartEpochMs = fixedStart),
+                            item("a", 35, priority = 2),
+                            item("b", 25, priority = 1),
+                        ),
+                ),
+            )
+        val sorted = plan.slots.sortedBy { it.startEpochMs }
+        assertThat(sorted.first().kind).isNotEqualTo(EveningPlanner.Kind.BREAK)
+        assertThat(sorted.first().itemId).isEqualTo("b")
+        assertThat(sorted.first().startEpochMs).isEqualTo(start)
+        val breaks = sorted.filter { it.kind == EveningPlanner.Kind.BREAK }
+        // With no media chronologically before the gap-filled item, the leading break is dropped.
+        for (brk in breaks) {
+            val mediaBefore = sorted.any { it.kind != EveningPlanner.Kind.BREAK && it.endEpochMs <= brk.startEpochMs }
+            assertThat(mediaBefore).isTrue()
+        }
+        assertThat(plan.shortfallMinutes).isEqualTo(0)
+    }
 }

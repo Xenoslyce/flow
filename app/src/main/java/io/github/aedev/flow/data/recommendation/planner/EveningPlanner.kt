@@ -210,6 +210,25 @@ internal object EveningPlanner {
             mediaSinceBreakMs = if (breakMs > 0) duration else mediaSinceBreakMs + duration
         }
 
+        /**
+         * A break is only meaningful between media: when gap-filling would place the
+         * break before every existing media slot (out-of-order start), drop the break.
+         */
+        fun resolveStart(
+            earliest: Long,
+            rawBreakMs: Long,
+            durationMs: Long,
+            allowOverrun: Boolean,
+        ): Pair<Long, Long>? {
+            var breakMs = rawBreakMs
+            var start = earliestFit(earliest, breakMs, durationMs, allowOverrun) ?: return null
+            if (breakMs > 0 && slots.none { it.kind != Kind.BREAK && it.endEpochMs <= start }) {
+                breakMs = 0L
+                start = earliestFit(earliest, 0L, durationMs, allowOverrun) ?: return null
+            }
+            return start to breakMs
+        }
+
         // Must-include items first (never trimmed; overrun surfaces as shortfall).
         for (item in flexible) {
             if (item.id !in request.mustIncludeIds) continue
@@ -225,8 +244,8 @@ internal object EveningPlanner {
                 } else {
                     0L
                 }
-            val start = earliestFit(cursor, breakMs, duration, allowOverrun = true) ?: cursor
-            place(item, breakMs, start)
+            val resolved = resolveStart(cursor, breakMs, duration, allowOverrun = true) ?: (cursor to 0L)
+            place(item, resolved.second, resolved.first)
         }
 
         // Quota-greedy flexible pass, then backfill any trimmed item into leftover gaps
@@ -254,9 +273,9 @@ internal object EveningPlanner {
                 }
             // Start from the window opening, not the cursor: gaps before reserved fixed
             // slots are filled too, not only by the backfill of trimmed items.
-            val start = earliestFit(request.startEpochMs, breakMs, duration, allowOverrun = false)
-            if (start != null) {
-                place(next, breakMs, start)
+            val resolved = resolveStart(request.startEpochMs, breakMs, duration, allowOverrun = false)
+            if (resolved != null) {
+                place(next, resolved.second, resolved.first)
             } else {
                 dropped += next
             }
