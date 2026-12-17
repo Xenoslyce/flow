@@ -5138,6 +5138,8 @@
     <string name="settings_diagnostics_reset_summary">Try this if videos stop or won\'t play</string>
     <string name="settings_section_home_snapshots">Home snapshots</string>
     <string name="diagnostics_record_home_snapshots">Record Home snapshots</string>
+    <string name="diagnostics_home_coordinator_trial">Home coordinator trial</string>
+    <string name="settings_diagnostics_coordinator_trial_summary">Personal trial: use the Home coordinator slate; off keeps normal Home. Shadow comparison runs in the background without impressions.</string>
     <string name="settings_diagnostics_record_snapshots_summary">Keeps your last 3 Home loads on this device for a recommendation report</string>
     <string name="diagnostics_export_home_snapshot">Export latest snapshot</string>
     <string name="settings_diagnostics_export_snapshot_summary">Contains titles from your watch history</string>
