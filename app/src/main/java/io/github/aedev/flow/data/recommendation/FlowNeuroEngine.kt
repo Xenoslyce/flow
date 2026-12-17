@@ -988,8 +988,9 @@ class FlowNeuroEngine internal constructor(
     // archive restore point. Learning while active is provisional in the live brain;
     // archive discards it (explicit rejections carry over), promote keeps it exactly once.
     // Side stores that cannot be archived are deferred until promote / dropped on archive.
-    // Known limitation: debounced saves still persist provisional learning while a project
-    // is active; a crash mid-project leaves it (same as an un-archived session).
+    // Debounced saves skip the brain while a project is active: provisional learning reaches
+    // disk only through an explicit archive/promote save, so a crash or process kill mid-project
+    // cannot leave it behind.
     @Volatile
     private var projectBrain: UserBrain? = null
     private var projectSnapshot: ProjectState? = null
@@ -1185,7 +1186,11 @@ class FlowNeuroEngine internal constructor(
         saveScope.launch {
             delay(delayMs)
             brainMutex.withLock {
-                storage.save(deepFlowBookkeeping.persistable(currentUserBrain))
+                // A project's baseline brain is already persisted; its provisional learning
+                // stays in memory until archive/promote saves the final state (ULTRA-053).
+                if (projectBrain == null) {
+                    storage.save(deepFlowBookkeeping.persistable(currentUserBrain))
+                }
             }
             contentStore.persistIfDirty()
             categoryStore.persistIfDirty()
