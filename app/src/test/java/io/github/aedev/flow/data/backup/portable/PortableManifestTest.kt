@@ -383,6 +383,7 @@ class PortableManifestTest {
     fun `video domain entries and feature tokens follow the shared proposal`() {
         val manifest =
             baseManifest().copy(
+                video = PortableVideo(neuroKeySpec = "neuroKeySpec-1", editionVersion = 1),
                 requiredFeatures = listOf("portableIds.v1", "videoProgress.v1", "videoIntervals.v1"),
                 completeness =
                     baseManifest().completeness +
@@ -432,5 +433,128 @@ class PortableManifestTest {
                 ),
             ),
         ).contains("UNKNOWN_FEATURE")
+    }
+
+    @Test
+    fun `video key spec and edition version are required for partial progress and video entries`() {
+        val partialNoKey =
+            baseManifest().copy(
+                completeness = baseManifest().completeness + ("videoProgress" to "partial"),
+                video = PortableVideo(neuroKeySpec = null, editionVersion = 1),
+            )
+        assertThat(codes(PortableManifestValidator.validate(partialNoKey))).contains("VIDEO_KEY_SPEC")
+
+        val entryNoKey =
+            baseManifest().copy(
+                video = PortableVideo(neuroKeySpec = null, editionVersion = 1),
+                entries =
+                    listOf(
+                        PortableEntry(
+                            PortableManifestSpec.videoPayloadPath("video.intervals"),
+                            "video.intervals",
+                            1,
+                            true,
+                            "jsonl",
+                            0,
+                            0,
+                            emptySha,
+                        ),
+                    ),
+            )
+        assertThat(codes(PortableManifestValidator.validate(entryNoKey))).contains("VIDEO_KEY_SPEC")
+
+        val entryNoEdition =
+            baseManifest().copy(
+                video = PortableVideo(neuroKeySpec = "neuroKeySpec-1", editionVersion = null),
+                entries =
+                    listOf(
+                        PortableEntry(
+                            PortableManifestSpec.videoPayloadPath("video.identity"),
+                            "video.identity",
+                            1,
+                            true,
+                            "jsonl",
+                            0,
+                            0,
+                            emptySha,
+                        ),
+                    ),
+            )
+        assertThat(codes(PortableManifestValidator.validate(entryNoEdition))).contains("VIDEO_EDITION_VERSION")
+
+        val partialNoEdition =
+            baseManifest().copy(
+                completeness = baseManifest().completeness + ("videoProgress" to "partial"),
+                video = PortableVideo(neuroKeySpec = "neuroKeySpec-1", editionVersion = 0),
+            )
+        assertThat(codes(PortableManifestValidator.validate(partialNoEdition))).contains("VIDEO_EDITION_VERSION")
+
+        val validPartial =
+            baseManifest().copy(
+                completeness =
+                    baseManifest().completeness +
+                        mapOf("videoProgress" to "partial", "videoIntervals" to "partial", "videoDeletions" to "complete"),
+                video = PortableVideo(neuroKeySpec = "neuroKeySpec-1", editionVersion = 1),
+            )
+        assertThat(PortableManifestValidator.validate(validPartial).valid).isTrue()
+        assertThat(PortableManifestSpec.OPTIONAL_COMPLETENESS_KEYS).containsExactly("videoIntervals", "videoDeletions")
+
+        val badOptional =
+            baseManifest().copy(completeness = baseManifest().completeness + ("videoIntervals" to "maybe"))
+        assertThat(codes(PortableManifestValidator.validate(badOptional))).contains("COMPLETENESS")
+    }
+
+    @Test
+    fun `video joint manifest accepts the six expected entries and optional completeness keys`() {
+        val entries =
+            listOf(
+                Triple("video.identity", 317L to 1L, "2f98a3a2547e8135ccd75937da4dac08072468630f0d8acfa849dde9ac36766d"),
+                Triple("video.intent", 299L to 2L, "30dc00a46774c370cf24ab630f7c1eea63cd4a5f6a8e9ac8d894d7644987a7f6"),
+                Triple("video.history", 471L to 2L, "55b3952811574f35a2d2f5bc2b73b0a832e4937e362cdf1efb0dd284c5d6bebc"),
+                Triple("video.progress", 442L to 2L, "ad0e5597d003e8196a35d069cc71c280416b30b034a2f0ca89e75f324d3e5b3f"),
+                Triple("video.intervals", 528L to 2L, "c6d94703d03ff4c4c9a344790dcdbdead3bd44417213eddd7bd2ad76f20c44fc"),
+                Triple("video.deletions", 389L to 2L, "f0d9f46921f6f717c538f0f64006dedcbfd7eb680081a9a1e85d22ef7b220fa3"),
+            )
+        val manifest =
+            baseManifest().copy(
+                video = PortableVideo(neuroKeySpec = "neuroKeySpec-1", editionVersion = 1),
+                requiredFeatures = listOf("portableIds.v1", "videoProgress.v1", "videoIntervals.v1"),
+                completeness =
+                    baseManifest().completeness +
+                        mapOf(
+                            "videoProgress" to "partial",
+                            "videoIntervals" to "partial",
+                            "videoDeletions" to "complete",
+                        ),
+                entries =
+                    entries.map { (domain, meta, hash) ->
+                        PortableEntry(
+                            path = PortableManifestSpec.videoPayloadPath(domain),
+                            domain = domain,
+                            schema = 1,
+                            required = true,
+                            encoding = "jsonl",
+                            size = meta.first,
+                            count = meta.second,
+                            sha256 = hash,
+                        )
+                    },
+            )
+
+        val load = PortableManifestValidator.parseAndValidate(PortableManifestValidator.encode(manifest))
+
+        assertThat(load.validation.valid).isTrue()
+        assertThat(load.manifest?.entries?.map { it.path })
+            .containsExactly(
+                "portable/video/identity.jsonl",
+                "portable/video/intent.jsonl",
+                "portable/video/history.jsonl",
+                "portable/video/progress.jsonl",
+                "portable/video/intervals.jsonl",
+                "portable/video/deletions.jsonl",
+            ).inOrder()
+        assertThat(load.manifest?.entries?.none { it.domain == "video.learning" }).isTrue()
+        assertThat(load.manifest?.completeness?.get("videoIntervals")).isEqualTo("partial")
+        assertThat(load.manifest?.completeness?.get("videoDeletions")).isEqualTo("complete")
     }
 }
