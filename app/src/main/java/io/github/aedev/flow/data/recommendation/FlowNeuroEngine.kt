@@ -927,6 +927,7 @@ class FlowNeuroEngine internal constructor(
 
     /** Stable key for [ref]'s creator group, or the raw provider key when unlinked. */
     fun canonicalCreatorKey(ref: ChannelRef): String = creatorIdentityStore.canonicalKey(ref)
+
     /**
      * Records watched minutes of one edition (ULTRA-058). Player-side recording wiring is a
      * follow-up (player path needs its own plan); this is the engine/store contract.
@@ -2471,10 +2472,16 @@ class FlowNeuroEngine internal constructor(
             val bucket = TimeBucket.current()
             val timeContextVector = brain.timeVectors[bucket] ?: ContentVector()
 
+            val persona = getPersona(brain)
+
             // Skipping several videos in a row earns an exploration slot (see applySmartDiversity); it
             // never reweights scoring, where it once made less relevant videos outscore relevant ones (#907).
             val tasteWeight = 0.8
-            val wContext = tasteWeight * 0.5 * NeuroScoring.timeBucketConfidence(brain, bucket)
+            val wContext =
+                NeuroScoring.personaContextWeight(
+                    tasteWeight * 0.5 * NeuroScoring.timeBucketConfidence(brain, bucket),
+                    persona,
+                )
             val wPersonality = tasteWeight - wContext
             val wNovelty = 0.2
 
@@ -2495,10 +2502,10 @@ class FlowNeuroEngine internal constructor(
             val lemmatizedPreferred = brain.preferredTopics.flatMapTo(HashSet(), tokenizer::keysOf)
 
             // Persona sets exploration appetite: explorers roam, specialists stay focused.
-            // Every other persona deliberately shares the default weight here; their
-            // differences act on format/duration paths, not on exploration.
+            // Remaining personas share the default exploration weight; each owns a distinct
+            // ranking signal via NeuroScoring.personaRankingBonus / personaContextWeight.
             val exploreWeight =
-                when (getPersona(brain)) {
+                when (persona) {
                     FlowPersona.EXPLORER -> 1.0
                     FlowPersona.SPECIALIST -> 0.3
                     FlowPersona.INITIATE -> 0.0
@@ -2525,6 +2532,7 @@ class FlowNeuroEngine internal constructor(
                     candidatePoolSize = gated.size,
                     now = now,
                     exploreWeight = exploreWeight,
+                    persona = persona,
                     categoryOf = categoryStore::categoryOf,
                     coWatchPrior = NeuroCoWatchStore.neighbours(coWatchEdges(brain, now)) { isWatchedChannel(brain, it) },
                 )
