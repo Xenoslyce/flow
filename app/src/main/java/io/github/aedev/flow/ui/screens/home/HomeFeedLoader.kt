@@ -386,6 +386,7 @@ internal class HomeFeedLoader(
                         // would choose from the same pre-truncation lane inventory. Aggregate
                         // counters only; no IDs/titles, no impressions, learning or network.
                         val inventoryById = LinkedHashMap<String, Pair<Video, FeedSource>>()
+
                         fun offerLane(
                             videos: List<Video>,
                             source: FeedSource,
