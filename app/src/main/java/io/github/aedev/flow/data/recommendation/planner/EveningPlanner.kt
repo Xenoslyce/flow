@@ -7,7 +7,8 @@ package io.github.aedev.flow.data.recommendation.planner
  * never silently overruns: optional items that do not fit are trimmed and named, and any
  * overrun forced by fixed slots or must-include items is reported as [Plan.shortfallMinutes].
  * Flexible items are placed gap-aware: they fill gaps before/between reserved fixed live
- * slots (earliest-fit), and trimmed items get a backfill pass for leftover gaps.
+ * slots (earliest-fit), and trimmed items get a backfill pass for leftover gaps. Backfilled
+ * items are inserted without a new break (breaks are placed by the main pass).
  * Format quotas come from declarative user presets (see [PlanRequest.quotaByFormat]) so the
  * representation-vs-satisfaction tradeoff stays visible and user-owned (flood sim, ULTRA-059).
  */
@@ -207,7 +208,6 @@ internal object EveningPlanner {
             plannedByFormat.merge(item.format, duration, Long::plus)
             cursor = maxOf(cursor, itemStart + duration)
             mediaSinceBreakMs = if (breakMs > 0) duration else mediaSinceBreakMs + duration
-            trimmed -= item.id
         }
 
         // Must-include items first (never trimmed; overrun surfaces as shortfall).
@@ -252,7 +252,9 @@ internal object EveningPlanner {
                 } else {
                     0L
                 }
-            val start = earliestFit(cursor, breakMs, duration, allowOverrun = false)
+            // Start from the window opening, not the cursor: gaps before reserved fixed
+            // slots are filled too, not only by the backfill of trimmed items.
+            val start = earliestFit(request.startEpochMs, breakMs, duration, allowOverrun = false)
             if (start != null) {
                 place(next, breakMs, start)
             } else {
