@@ -331,6 +331,9 @@ internal class MusicRadioSession(
     ) {
         tuneJob?.cancel()
         topUpJob?.cancel()
+        // Invalidate any in-flight refill's generation, so its late publish cannot append
+        // pre-tune picks into the tuned pool (ULTRA-041; cancellation alone misses blocking fetches).
+        synchronized(backlog) { laneGeneration++ }
         tuning = RadioTune.of(title)
         manager.setRadioLoading(true)
         tuneJob =
@@ -348,8 +351,8 @@ internal class MusicRadioSession(
                             filters = page?.filters.orEmpty()
                             youTubeMusic(page?.tracks.orEmpty())
                         }
-                    if (!answered && mixed.isEmpty()) return@launch
-                    val picks = spread(mixed, current)
+                    if (!answered && mixed.picks.isEmpty()) return@launch
+                    val picks = spread(mixed.picks, current)
                     manager.setRadioFilters(
                         filters
                             .ifEmpty { manager.radioFilters.value }
@@ -421,16 +424,21 @@ internal class MusicRadioSession(
                 try {
                     val seed = manager.currentTrack.value?.takeIf { host.listenId(it.videoId) == seedId }
                     seedTitle = seed?.title.orEmpty()
-                    val picks =
+                    val gathered =
                         gather(seed, START_BATCH) {
                             val page = feed.start(seedId, playlistId, manager.currentTrack.value, served)
                             if (page == null) Log.d(TAG, "No YouTube Music radio for seed $seedId")
                             manager.setRadioFilters(page?.filters.orEmpty())
                             youTubeMusic(page?.tracks.orEmpty())
                         }
-                    Log.d(TAG, "Radio seeded from $seedId: ${picks.size} songs, continuation=${feed.continues}")
+                    Log.d(TAG, "Radio seeded from $seedId: ${gathered.picks.size} songs, continuation=${feed.continues}")
                     // Ordered once, here: the pool is the up-next list the listener reads, taken from the head.
-                    publish(spread(picks, seed), replace = true, artistCap = MusicRadioPlanner.MAX_TRACKS_PER_ARTIST)
+                    publish(
+                        spread(gathered.picks, seed),
+                        replace = true,
+                        artistCap = MusicRadioPlanner.MAX_TRACKS_PER_ARTIST,
+                        generation = gathered.generation,
+                    )
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -450,16 +458,26 @@ internal class MusicRadioSession(
                 try {
                     val tail = manager.automixItems.value.lastOrNull() ?: manager.queue.value.lastOrNull()
                     val station = stationMode
-                    val picks =
+                    val gathered =
                         gather(tail, REFILL_BATCH) { count ->
                             if (station) stationPicks(count) else youTubeMusic(feed.more(tail, served).orEmpty())
                         }
-                    Log.d(TAG, "Radio pool topped up with ${picks.size} songs (station=$station)")
+                    Log.d(TAG, "Radio pool topped up with ${gathered.picks.size} songs (station=$station)")
                     // A station's own window already spread its artists.
                     if (station) {
-                        publish(picks, replace = false, artistCap = MusicRadioPlanner.NO_ARTIST_CAP)
+                        publish(
+                            gathered.picks,
+                            replace = false,
+                            artistCap = MusicRadioPlanner.NO_ARTIST_CAP,
+                            generation = gathered.generation,
+                        )
                     } else {
-                        publish(spread(picks, tail), replace = false, artistCap = MusicRadioPlanner.MAX_TRACKS_PER_ARTIST)
+                        publish(
+                            spread(gathered.picks, tail),
+                            replace = false,
+                            artistCap = MusicRadioPlanner.MAX_TRACKS_PER_ARTIST,
+                            generation = gathered.generation,
+                        )
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -470,6 +488,12 @@ internal class MusicRadioSession(
                 }
             }
     }
+
+    // One gather's picks with the generation they were mixed under, for the publish recheck.
+    private data class GatheredPicks(
+        val picks: List<RadioPick>,
+        val generation: Int,
+    )
 
     /**
      * One batch for the pool. Each lane on the dials tops up its backlog when it holds less than its
@@ -482,7 +506,7 @@ internal class MusicRadioSession(
         seed: MusicTrack?,
         batch: Int,
         primary: suspend (Int) -> List<RadioPick>,
-    ): List<RadioPick> {
+    ): GatheredPicks {
         val dials = currentShares()
         val generation = synchronized(backlog) { laneGeneration }
         val short = dials.active.filter { lane -> synchronized(backlog) { backlog[lane]?.size ?: 0 } < dials.quota(lane, batch) }
@@ -500,7 +524,7 @@ internal class MusicRadioSession(
         val tune = tuning
         val taste = if (tune == RadioTune.ALL) RadioTaste() else taste(synchronized(backlog) { backlog.values.flatten() })
         return synchronized(backlog) {
-            if (generation != laneGeneration) return emptyList()
+            if (generation != laneGeneration) return GatheredPicks(emptyList(), generation)
             // YouTube Music tuned its own songs already; the other sources follow the same chip here.
             val tuned =
                 backlog.mapValues { (lane, picks) ->
@@ -513,9 +537,10 @@ internal class MusicRadioSession(
                     }
                 }
             val mixed = RadioBlend.mix(tuned, dials, batch, skip = { MusicRadioPlanner.keyOf(it) in served })
+            Log.d(TAG, "blend ledger: ${mixed.ledger}")
             backlog.clear()
             backlog.putAll(mixed.rest)
-            mixed.picks
+            GatheredPicks(mixed.picks, generation)
         }
     }
 
@@ -616,10 +641,20 @@ internal class MusicRadioSession(
         picks: List<RadioPick>,
         replace: Boolean,
         artistCap: Int,
+        generation: Int,
     ) {
         if (picks.isEmpty()) return
+        // Rechecked at the mutation point (ULTRA-041): a tune or reseed that landed while this
+        // batch gathered owns the pool now, and its picks must not append into the new radio.
+        val stale = synchronized(backlog) { generation != laneGeneration }
+        if (stale) {
+            Log.d(TAG, "publish dropped: stale radio generation")
+            return
+        }
         val tracks = picks.map { it.track }
         if (replace) manager.updateAutomixItems(tracks, artistCap) else manager.appendAutomixItems(tracks, artistCap)
+        // Pooled picks are served from here on, so a later refill cannot re-mix them (ULTRA-041).
+        remember(tracks)
         manager.addRadioReasons(brain.radioReasons(picks, manager.currentTrack.value))
         // The queue may already be short, or ended, by the time the songs arrive.
         withContext(Dispatchers.Main) { maybeExtend() }
@@ -645,9 +680,14 @@ internal class MusicRadioSession(
                 try {
                     val seed = manager.currentTrack.value
                     seedTitle = seed?.title.orEmpty()
-                    val picks = gather(seed, StationParams.BATCH, ::stationPicks)
-                    Log.d(TAG, "Station claimed the queue (resumed=$resumed): ${picks.size} songs in the pool")
-                    publish(picks, replace = !resumed, artistCap = MusicRadioPlanner.NO_ARTIST_CAP)
+                    val gathered = gather(seed, StationParams.BATCH, ::stationPicks)
+                    Log.d(TAG, "Station claimed the queue (resumed=$resumed): ${gathered.picks.size} songs in the pool")
+                    publish(
+                        gathered.picks,
+                        replace = !resumed,
+                        artistCap = MusicRadioPlanner.NO_ARTIST_CAP,
+                        generation = gathered.generation,
+                    )
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

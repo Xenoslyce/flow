@@ -173,10 +173,26 @@ data class RadioShares(
  * ranking has already ordered it.
  */
 internal object RadioBlend {
+    /**
+     * Per-batch accounting (ULTRA-041): every offered pick lands in exactly one bucket, so
+     * [balanced] holds by construction and removals never vanish silently.
+     */
+    data class BlendLedger(
+        val offered: Int = 0,
+        val skippedServed: Int = 0,
+        val duplicate: Int = 0,
+        val emittedSkipped: Int = 0,
+        val substituted: Int = 0,
+        val emitted: Int = 0,
+    ) {
+        val balanced: Boolean get() = offered == emitted + skippedServed + duplicate + emittedSkipped
+    }
+
     /** A mixed batch, and what each lane had left once the batch was full, for the next one. */
     data class Mixed(
         val picks: List<RadioPick>,
         val rest: Map<RadioLane, List<RadioPick>>,
+        val ledger: BlendLedger = BlendLedger(),
     )
 
     fun mix(
@@ -194,6 +210,11 @@ internal object RadioBlend {
         val credit = HashMap<RadioLane, Int>()
         val out = ArrayList<RadioPick>(limit)
         val taken = SongIndex(readings)
+        var offered = 0
+        var skippedServed = 0
+        var duplicate = 0
+        var emittedSkipped = 0
+        var substituted = 0
         while (out.size < limit) {
             val open = queues.filterValues { it.isNotEmpty() }.keys
             if (open.isEmpty()) break
@@ -202,7 +223,15 @@ internal object RadioBlend {
             val turn = open.maxWith(compareBy<RadioLane> { credit[it] ?: 0 }.thenBy { -it.ordinal })
             credit[turn] = (credit[turn] ?: 0) - weight
             val pick = queues.getValue(turn).removeFirst()
-            if (skip(pick.track) || !taken.offer(pick.track, turn)) continue
+            offered++
+            if (skip(pick.track)) {
+                skippedServed++
+                continue
+            }
+            if (!taken.offer(pick.track, turn)) {
+                duplicate++
+                continue
+            }
             val best = songs.best(pick.track)
             // The same song id is no other copy: a download the files lane found plays as itself.
             val emitted =
@@ -220,10 +249,23 @@ internal object RadioBlend {
                 }
             // Admission re-checks the copy that will actually play: the lane's own track passing
             // says nothing about a substituted best copy another lane holds (ULTRA-041, B03).
-            if (skip(emitted.track)) continue
+            if (skip(emitted.track)) {
+                emittedSkipped++
+                continue
+            }
+            if (emitted.track.videoId != pick.track.videoId) substituted++
             out += emitted
         }
-        return Mixed(out, queues.mapValues { (_, rest) -> rest.toList() }.filterValues { it.isNotEmpty() })
+        val ledger =
+            BlendLedger(
+                offered = offered,
+                skippedServed = skippedServed,
+                duplicate = duplicate,
+                emittedSkipped = emittedSkipped,
+                substituted = substituted,
+                emitted = out.size,
+            )
+        return Mixed(out, queues.mapValues { (_, rest) -> rest.toList() }.filterValues { it.isNotEmpty() }, ledger)
     }
 
     /**
