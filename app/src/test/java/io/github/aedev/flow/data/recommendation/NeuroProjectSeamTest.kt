@@ -199,4 +199,43 @@ class NeuroProjectSeamTest {
             assertThat(engine.getBrainSnapshot().globalVector.topics).isNotEmpty()
             engine.shutdown()
         }
+
+    @Test
+    fun `failed archive save keeps project active and retry succeeds`() =
+        runBlocking {
+            var fail = true
+            val storage =
+                mockk<NeuroStorage>(relaxed = true) {
+                    coEvery { load() } returns UserBrain()
+                    coEvery { save(any()) } answers {
+                        if (fail) throw java.io.IOException("disk full")
+                        Unit
+                    }
+                }
+            val content = mockk<NeuroContentStore>(relaxed = true) { every { topicsFor(any()) } returns null }
+            val engine =
+                FlowNeuroEngine(
+                    mockk(relaxed = true),
+                    storage,
+                    content,
+                    mockk(relaxed = true),
+                    mockk(relaxed = true),
+                    learningPaused = { false },
+                )
+            engine.startProject()
+            engine.onVideoInteraction(video("liked-3", "Quantum gravity explained simply"), InteractionType.LIKED)
+            var failed = false
+            try {
+                engine.archiveProject()
+            } catch (e: java.io.IOException) {
+                failed = true
+            }
+            assertThat(failed).isTrue()
+            // Project still active with provisional learning until a successful archive.
+            assertThat(engine.getBrainSnapshot().globalVector.topics).isNotEmpty()
+            fail = false
+            engine.archiveProject()
+            assertThat(engine.getBrainSnapshot().globalVector.topics).isEmpty()
+            engine.shutdown()
+        }
 }

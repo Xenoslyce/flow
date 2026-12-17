@@ -975,7 +975,7 @@ class FlowNeuroEngine internal constructor(
             val current = currentUserBrain
             // Explicit rejections made during the project stick (owner decision 2026-12-13,
             // same rule as Deep Flow): suppressions, blocks and rejection patterns carry over.
-            currentUserBrain =
+            val archivedBrain =
                 snapshot.copy(
                     suppressedVideoIds = snapshot.suppressedVideoIds + current.suppressedVideoIds,
                     suppressedChannels = snapshot.suppressedChannels + current.suppressedChannels,
@@ -983,6 +983,10 @@ class FlowNeuroEngine internal constructor(
                     blockedTopics = snapshot.blockedTopics + current.blockedTopics,
                     rejectionPatterns = current.rejectionPatterns,
                 )
+            // Persist BEFORE mutating in-memory state / clearing the project: a failed or
+            // cancelled archive save leaves the project active and retryable.
+            storage.save(deepFlowBookkeeping.persistable(archivedBrain))
+            currentUserBrain = archivedBrain
             // Restore engine state that lives outside UserBrain; otherwise the next
             // interaction would write provisional IDF/history back into the archived brain.
             idfWordFrequency = saved.idfWordFrequency.toMutableMap()
@@ -1012,7 +1016,6 @@ class FlowNeuroEngine internal constructor(
             saved.impressionCache.forEach { (id, entry) -> impressionCache[id] = ImpressionEntry(entry.count, entry.lastSeen) }
             synchronized(featureCache) { featureCache.clear() }
             clearProjectState()
-            storage.save(deepFlowBookkeeping.persistable(currentUserBrain))
         }
     }
 
