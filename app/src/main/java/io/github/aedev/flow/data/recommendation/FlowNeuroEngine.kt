@@ -2362,7 +2362,10 @@ class FlowNeuroEngine internal constructor(
         userSubs: Set<String>,
         minRelevance: Double = 0.0,
         trace: RankTrace? = null,
-    ): List<Video> = traced(TRACE_RANK) { rankTraced(candidates, userSubs, minRelevance, trace) }
+    ): List<Video> =
+        traced(TRACE_RANK) {
+            rankTraced(candidates.filter { it.isPlayable }, userSubs, minRelevance, trace)
+        }
 
     private suspend fun rankTraced(
         candidates: List<Video>,

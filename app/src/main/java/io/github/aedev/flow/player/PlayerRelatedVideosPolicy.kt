@@ -32,7 +32,7 @@ object PlayerRelatedVideosPolicy {
     ): List<Video> {
         val songs = HashSet<String>()
         return candidates
-            .filter { it.id.isNotBlank() && it.id != videoId }
+            .filter { it.isPlayable && it.id.isNotBlank() && it.id != videoId }
             .filter { shortsEnabled || !it.isShort }
             .filterNot { exclusions.hidesFromRecommendations(it) }
             .distinctBy { it.id }

@@ -134,7 +134,7 @@ internal suspend fun buildHomeFeedLanes(
     val rssFresh =
         rssFeed
             .asSequence()
-            .filter { !it.isShort && !it.isUpcoming && (it.duration > 0 || it.isLive) }
+            .filter { it.isPlayable && !it.isShort && !it.isUpcoming && (it.duration > 0 || it.isLive) }
             .filter { (now - it.timestamp) in 0..FRESH_SUB_WINDOW_MS }
             .filterNot(exclusions::hidesFromRecommendations)
             .toList()

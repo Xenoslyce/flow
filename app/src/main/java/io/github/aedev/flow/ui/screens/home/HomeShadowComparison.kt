@@ -53,7 +53,7 @@ internal data class HomeShadowReport(
 )
 
 internal object HomeShadowComparison {
-    fun isPlayableNow(video: Video): Boolean = !video.isUpcoming && !video.isScheduledLive
+    fun isPlayableNow(video: Video): Boolean = video.isPlayable && !video.isUpcoming && !video.isScheduledLive
 
     /** Typed metadata only; unknown duration/kind stays a stable "unknown" bucket. */
     fun formatOf(video: Video): String =

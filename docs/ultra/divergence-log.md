@@ -787,8 +787,8 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   flushed on promote/dropped on archive, save-before-clear durability, explicit rejections
   carried over, generation fence.
 - **Why:** temporary research should not permanently teach; owner chose the Deep Flow pattern.
-- **Gain:** n/a. Known limitation: debounced saves during an active project still persist
-  provisional learning (activation blocker for user rollout).
+- **Gain:** n/a. Debounced/flush saves skip the brain while a project is active; only explicit
+  archive/promote saves persist it (ULTRA-068, `c10b5b63`).
 - **Upstream file:** `data/recommendation/FlowNeuroEngine.kt`.
 - **Upstream PR:** none.
 - **Re-apply or drop:** keep project state/snapshot helpers and guards in interaction/search/
@@ -812,11 +812,44 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Change:** `WikidataCatalog` CC0 SPARQL client (IMDb id -> QID + Rotten Tomatoes score,
   bounded cache with negative-hit wrapper, validated ids, cancellation rethrow, live-verified
   query shape). New pure `HomeShadowComparison` aggregate-only shadow adapter (same-inventory
-  observed-share and equal-share presets, exclusions/pins, no IDs in output) — not wired into
-  Home yet.
+  observed-share and equal-share presets, exclusions/pins, no IDs in output); wired read-only
+  in `HomeFeedLoader` only when snapshot recording is on and the page is not held back
+  (ULTRA-066, `8396ce0f7`), no live selection change.
 - **Why:** first catalog source per provider permissions matrix; shadow test approved before any
   live mixed-format ranking.
 - **Gain:** n/a; no network/product use yet.
 - **Upstream files:** none in this entry (new fork-only files); see entry 26 for `NeuroScoring`.
 - **Upstream PR:** none.
 - **Re-apply or drop:** delete the two files and tests to drop.
+
+### 32. Collapse overlapping exposure penalties to one strongest multiplier (ULTRA-069), Dec 17
+
+- **Change:** `NeuroScoring.calculateRepetitionPenalty` returns the minimum of impression
+  fatigue, feed-history recovery, implicit disinterest, watched penalty and Shorts re-seen
+  penalty; `scoreCandidate` applies it once. `calculateFreshness` keeps session topic fatigue and
+  binge novelty; `calculateImpressionPenalty` extracted; `NeuroEval.selfSuppression` uses the
+  strongest of feed/implicit. Tests: new `NeuroRepetitionPenaltyTest`.
+- **Why:** owner decision 2026-12-17 — a shown/watched video was multiplied by 3–4 layers
+  (e.g. 0.05 impression x 0.92 feed x 0.10 implicit x 0.30 watched), collapsing scores far
+  below any single signal's intended floor. Seen gate remains upstream.
+- **Gain:** fewer over-suppressed repeats; no device benchmark claim yet.
+- **Upstream files:** `data/recommendation/NeuroScoring.kt`, test `eval/NeuroEval.kt`.
+- **Upstream PR:** none.
+- **Re-apply or drop:** keep `calculateRepetitionPenalty` and single multiply; drop restores
+  separate freshness impression and watched/feed/implicit/Shorts multipliers.
+
+### 33. Catalog-only rows are non-playable and excluded (ULTRA-070), Dec 17
+
+- **Change:** `Video.isCatalogOnly` (default false, Gson-safe) + computed `isPlayable`; excluded
+  from Home pools/reels/fresh/missing-lengths, graph candidates, seed inputs, preview eligibility,
+  shadow eligibility, related/autoplay policy and `FlowNeuroEngine.rank`. New
+  `CatalogOnlyEligibilityTest`. Owner-run device check guide `docs/ultra/device-checks-21-62.md`
+  and helper `scripts/ultra/device_checks_21_62.sh` are fork-only files.
+- **Why:** owner decision 2026-12-17 — catalog metadata/rating rows without playable media must
+  enrich metadata only and never appear as suggestions until verified playable.
+- **Gain:** correctness/eligibility guard; no producer sets the flag yet (Wikidata ratings stay
+  enrichment only; API ingestion will need to set it when catalog-only rows are accepted).
+- **Upstream files:** `data/model/Models.kt`, `data/recommendation/FlowNeuroEngine.kt`,
+  `player/PlayerRelatedVideosPolicy.kt`, `ui/screens/home/{HomeFeedFilters,HomeFeedAssembly,HomeFeedSources,HomePreviewEffects,HomeShadowComparison}.kt`.
+- **Upstream PR:** none.
+- **Re-apply or drop:** keep flag, exclusions and tests; drop removes flag and filters.
