@@ -130,6 +130,7 @@ class QueueShadowTracker(
     fun shuffled(
         actual: List<MusicTrack>,
         operation: String = "shuffle",
+        permutation: List<Int>? = null,
     ) {
         runOp(operation, actual) {
             val current = currentOrInstall(actual) ?: return@runOp
@@ -138,21 +139,44 @@ class QueueShadowTracker(
                 compareAndSync(operation, actual)
                 return@runOp
             }
-            val remaining =
-                entries
-                    .groupBy { it.track.videoId }
-                    .mapValues { (_, matches) -> ArrayDeque(matches.map { it.occurrenceId }) }
-            val order = ArrayList<Long>(actual.size)
-            for (track in actual) {
-                val id = remaining[track.videoId]?.removeFirstOrNull()
-                if (id == null) {
-                    record(QueueShadowDrift(operation, detail = "manager shuffle introduced ${track.videoId}"))
-                    install(actual)
-                    return@runOp
+            val mapped = ArrayList<QueueOccurrence>(actual.size)
+            val order = permutation
+            if (order != null &&
+                order.size == entries.size &&
+                order.toSet().size == entries.size &&
+                order.all { it in entries.indices } &&
+                order.indices.all { index -> entries[order[index]].track.videoId == actual[index].videoId }
+            ) {
+                for (index in actual.indices) {
+                    val old = entries[order[index]]
+                    mapped +=
+                        old.copy(
+                            track = actual[index],
+                            playable = if (old.playable == old.track) actual[index] else old.playable,
+                        )
                 }
-                order += id
+            } else {
+                val remaining = entries.toMutableList()
+                for (track in actual) {
+                    var match = remaining.indexOfFirst { it.track === track }
+                    if (match < 0) match = remaining.indexOfFirst { it.track == track }
+                    if (match < 0) match = remaining.indexOfFirst { it.track.videoId == track.videoId }
+                    if (match < 0) {
+                        record(QueueShadowDrift(operation, detail = "manager shuffle introduced ${track.videoId}"))
+                        install(actual)
+                        return@runOp
+                    }
+                    val old = remaining.removeAt(match)
+                    mapped +=
+                        if (old.track === track || old.track == track) {
+                            old
+                        } else {
+                            old.copy(track = track, playable = if (old.playable == old.track) track else old.playable)
+                        }
+                }
             }
-            current.shuffle(order)
+            val snapshot = current.snapshot()
+            model = QueueOccurrenceModel.restore(snapshot.copy(revision = snapshot.revision + 1, entries = mapped))
             compareAndSync(operation, actual)
         }
     }

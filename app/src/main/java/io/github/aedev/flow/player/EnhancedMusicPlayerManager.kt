@@ -317,42 +317,73 @@ object EnhancedMusicPlayerManager {
     /** Why each radio song in the pool or the queue is there, by video id: the queue's "why is this playing" line. */
     val radioReasons: StateFlow<Map<String, RadioWhy>> = _radioReasons.asStateFlow()
 
+    private val radioOccurrences = RadioReasonOccurrences()
+
+    private fun syncRadioReasons() {
+        _radioReasons.value = radioOccurrences.projection()
+    }
+
     /** Adds [reasons]; songs that left both the queue and the pool lose theirs. */
     fun addRadioReasons(reasons: Map<String, RadioWhy>) {
-        val kept = HashSet<String>()
-        _queue.value.forEach { kept += it.videoId }
-        _automixItems.value.forEach { kept += it.videoId }
-        _radioReasons.value = _radioReasons.value.filterKeys(kept::contains) + reasons
+        for ((videoId, why) in reasons) {
+            radioOccurrences.assignReason(videoId, why)
+        }
+        syncRadioReasons()
+    }
+
+    internal fun radioCopyOccurrence(videoId: String): RadioCopyOccurrence? = radioOccurrences.copyOccurrence(videoId)
+
+    internal fun replaceRadioCopy(
+        occurrenceId: Long,
+        oldVideoId: String,
+        track: MusicTrack,
+        why: RadioWhy,
+        rememberLane: RadioLane?,
+    ): Boolean {
+        val queueIndex = radioOccurrences.queueIndexOf(occurrenceId)
+        if (queueIndex >= 0) {
+            if (_queue.value.getOrNull(queueIndex)?.videoId != oldVideoId) return false
+            if (!replaceQueueTrack(queueIndex, oldVideoId, track, showsVideo = false)) return false
+        } else {
+            val poolIndex = radioOccurrences.poolIndexOf(occurrenceId)
+            if (poolIndex < 0) return false
+            if (_automixItems.value.getOrNull(poolIndex)?.videoId != oldVideoId) return false
+            if (!radioOccurrences.replacePoolTrackAt(poolIndex, track)) return false
+            _automixItems.value = radioOccurrences.poolTracks()
+            syncRadioReasons()
+        }
+        radioOccurrences.setReason(occurrenceId, why)
+        radioOccurrences.setRememberedLane(occurrenceId, rememberLane)
+        syncRadioReasons()
+        triggerQueueSave()
+        return true
     }
 
     /** The queue's copy-switch state as the store keeps it: only picks with another copy to switch to. */
     private fun savedRadioCopies(): Map<String, QueuePersistence.SavedRadioCopy> =
-        _radioReasons.value
+        radioOccurrences
+            .projection()
             .mapNotNull { (id, why) ->
                 why.original?.let { original ->
                     id to QueuePersistence.SavedRadioCopy(original, why.playedFrom?.name, why.lane.name, why.signal.name)
                 }
             }.toMap()
 
-    /** The reasons [copies] come back as on a restored queue, merged over any the run already holds. */
+    /** The reasons [copies] come back as on a restored queue; duplicate video ids are ambiguous and dropped. */
     private fun restoredRadioReasons(copies: Map<String, QueuePersistence.SavedRadioCopy>): Map<String, RadioWhy> {
         if (copies.isEmpty()) return emptyMap()
-        val kept = HashSet<String>()
-        _queue.value.forEach { kept += it.videoId }
-        _automixItems.value.forEach { kept += it.videoId }
         return copies
-            .filterKeys { it in kept }
             .mapNotNull { (id, saved) ->
+                if (radioOccurrences.videoIdOccurrenceCount(id) != 1) return@mapNotNull null
                 val original = saved.original ?: return@mapNotNull null
                 val playedFrom = saved.playedFrom?.let(::radioLaneNamed)
                 val why =
-                    _radioReasons.value[id]?.copy(playedFrom = playedFrom, original = original)
-                        ?: RadioWhy(
-                            lane = saved.lane?.let(::radioLaneNamed) ?: playedFrom ?: RadioLane.YOUTUBE_MUSIC,
-                            signal = saved.signal?.let(::radioSignalNamed) ?: RadioSignal.RADIO,
-                            playedFrom = playedFrom,
-                            original = original,
-                        )
+                    RadioWhy(
+                        lane = saved.lane?.let(::radioLaneNamed) ?: playedFrom ?: RadioLane.YOUTUBE_MUSIC,
+                        signal = saved.signal?.let(::radioSignalNamed) ?: RadioSignal.RADIO,
+                        playedFrom = playedFrom,
+                        original = original,
+                    )
                 id to why
             }.toMap()
     }
@@ -633,6 +664,8 @@ object EnhancedMusicPlayerManager {
         Log.d("EnhancedMusicPlayer", "Adopting a queue of ${adopted.size} the app did not set")
         playerItemFiles = emptyMap()
         _queue.value = adopted
+        radioOccurrences.replaceQueue(adopted, preserve = false)
+        syncRadioReasons()
         queueShadowTracker.replaceAll(adopted, "adoptPlayerQueue")
         _currentQueueIndex.value = index
         _currentTrack.value = adopted[index]
@@ -735,6 +768,8 @@ object EnhancedMusicPlayerManager {
         videoIds -= expectedId
         if (showsVideo) videoIds += track.videoId
         _queue.value = queue.toMutableList().also { it[index] = track }
+        radioOccurrences.replaceQueueTrackAt(index, track)
+        syncRadioReasons()
         queueShadowTracker.replaceTrack(index, track, _queue.value, "replaceQueueTrack")
         val isCurrent = p.currentMediaItemIndex == index
         val positionMs = p.currentPosition
@@ -900,6 +935,8 @@ object EnhancedMusicPlayerManager {
 
         val activeQueue = if (queue.isNotEmpty()) queue else listOf(track)
         _queue.value = activeQueue
+        radioOccurrences.replaceQueue(activeQueue, preserve = false)
+        syncRadioReasons()
         queueShadowTracker.replaceAll(activeQueue, "playTrack")
         _currentTrack.value = track
         // Fork: the new song's own length (0 while unknown), not the one it replaces.
@@ -940,6 +977,8 @@ object EnhancedMusicPlayerManager {
         if (newQueue.isEmpty()) return
 
         _queue.value = newQueue
+        radioOccurrences.replaceQueue(newQueue, preserve = false)
+        syncRadioReasons()
         queueShadowTracker.replaceAll(newQueue, "updateQueue")
         if (pendingPlayNextMediaId != null && newQueue.none { it.videoId == pendingPlayNextMediaId }) {
             clearPendingPlayNext()
@@ -980,13 +1019,16 @@ object EnhancedMusicPlayerManager {
             val currentIdx =
                 currentPlaybackQueueIndex().takeIf { it in currentQ.indices }
                     ?: _currentQueueIndex.value.coerceIn(0, currentQ.size - 1)
-            val target =
+            val order =
                 buildList {
-                    add(currentQ[currentIdx])
-                    addAll(currentQ.filterIndexed { index, _ -> index != currentIdx }.shuffled())
+                    add(currentIdx)
+                    addAll(currentQ.indices.filter { it != currentIdx }.shuffled())
                 }
+            val target = order.map { currentQ[it] }
             _queue.value = target
-            queueShadowTracker.shuffled(target, "shuffleQueue")
+            radioOccurrences.shuffleQueue(order)
+            syncRadioReasons()
+            queueShadowTracker.shuffled(target, "shuffleQueue", permutation = order)
             clearPendingPlayNext()
             player?.let { p ->
                 val playerIds = List(p.mediaItemCount) { p.getMediaItemAt(it).mediaId }
@@ -1002,13 +1044,16 @@ object EnhancedMusicPlayerManager {
         items: List<MusicTrack>,
         artistCap: Int = MusicRadioPlanner.MAX_TRACKS_PER_ARTIST,
     ) {
-        _automixItems.value =
+        val pool =
             MusicRadioPlanner.seedPool(
                 candidates = items,
                 current = _currentTrack.value,
                 queue = _queue.value,
                 artistCap = artistCap,
             )
+        _automixItems.value = pool
+        radioOccurrences.replacePool(pool)
+        syncRadioReasons()
         triggerQueueSave()
     }
 
@@ -1029,6 +1074,8 @@ object EnhancedMusicPlayerManager {
             )
         if (grown === existing) return
         _automixItems.value = grown
+        radioOccurrences.appendPool(grown)
+        syncRadioReasons()
         triggerQueueSave()
     }
 
@@ -1041,15 +1088,29 @@ object EnhancedMusicPlayerManager {
         val index = pool.indexOfFirst { it.videoId == videoId }
         if (index < 0) return false
         _automixItems.value = pool.toMutableList().also { it[index] = track }
+        radioOccurrences.replacePoolTrackAt(index, track)
+        syncRadioReasons()
         triggerQueueSave()
         return true
     }
 
     /** Fork: puts [items] at the head of the radio pool, ahead of its other songs; one already in the pool moves up. */
     fun leadAutomixItems(items: List<MusicTrack>) {
+        leadAutomixItems(items, emptyList())
+    }
+
+    internal fun leadAutomixItems(
+        items: List<MusicTrack>,
+        detached: List<RemovedQueueTrack>,
+    ) {
         if (items.isEmpty()) return
+        val oldPool = _automixItems.value
         val keys = items.mapTo(HashSet(), MusicRadioPlanner::keyOf)
-        _automixItems.value = items + _automixItems.value.filterNot { MusicRadioPlanner.keyOf(it) in keys }
+        val keptOld = oldPool.filterNot { MusicRadioPlanner.keyOf(it) in keys }
+        val pool = items + keptOld
+        _automixItems.value = pool
+        radioOccurrences.leadPool(items, keptOld, detached.mapNotNull { it.radioSlot })
+        syncRadioReasons()
         triggerQueueSave()
     }
 
@@ -1057,9 +1118,63 @@ object EnhancedMusicPlayerManager {
         val updated = _automixItems.value.filterNot { it.videoId == videoId }
         if (updated.size != _automixItems.value.size) {
             _automixItems.value = updated
+            radioOccurrences.removePoolByVideoId(videoId)
+            syncRadioReasons()
             triggerQueueSave()
         }
     }
+
+    private fun selectRadioQueueIndices(
+        radioIds: List<String>,
+        afterIndex: Int,
+    ): List<Int> {
+        if (radioIds.isEmpty()) return emptyList()
+        val remaining = radioIds.groupingBy { it }.eachCount().toMutableMap()
+        val slots = radioOccurrences.queueSlots()
+        val candidates = (afterIndex + 1).coerceAtLeast(0) until slots.size
+        val chosen = ArrayList<Int>()
+        for (index in candidates) {
+            val id = slots[index].track.videoId
+            val left = remaining[id] ?: 0
+            if (left > 0 && (slots[index].radioOwned || slots[index].why != null)) {
+                chosen += index
+                remaining[id] = left - 1
+            }
+        }
+        val preferred = chosen.toHashSet()
+        for (index in candidates) {
+            if (index in preferred) continue
+            val id = slots[index].track.videoId
+            val left = remaining[id] ?: 0
+            if (left > 0) {
+                chosen += index
+                remaining[id] = left - 1
+            }
+        }
+        return chosen.sorted()
+    }
+
+    internal fun removeQueuedRadioPicks(
+        radioIds: List<String>,
+        afterIndex: Int,
+    ): List<String> {
+        val slots = radioOccurrences.queueSlots()
+        val chosen = selectRadioQueueIndices(radioIds, afterIndex)
+        val chosenIds = chosen.map { slots[it].track.videoId }
+        chosen.asReversed().forEach { removeFromQueue(it) }
+        val consumed = chosenIds.groupingBy { it }.eachCount().toMutableMap()
+        val leftover = ArrayList<String>(radioIds.size)
+        for (id in radioIds) {
+            val count = consumed[id] ?: 0
+            if (count > 0) consumed[id] = count - 1 else leftover += id
+        }
+        return leftover
+    }
+
+    internal fun radioWaitingIndices(
+        radioIds: List<String>,
+        afterIndex: Int,
+    ): List<Int> = selectRadioQueueIndices(radioIds, afterIndex)
 
     /** Saves an edited queue, and hands it to the device the user drives from here, if any. */
     private fun queueEdited() {
@@ -1111,10 +1226,14 @@ object EnhancedMusicPlayerManager {
                     ?.let { order -> PlaylistQueueOrder.alignTo(restored.queue, order) { it.videoId } }
                     ?: restored.queue
             _queue.value = restoredQueue
+            radioOccurrences.replaceQueue(restoredQueue, preserve = false)
             queueShadowTracker.replaceAll(restoredQueue, "restoreSavedQueue")
             _currentQueueIndex.value = restored.index
             // A pool saved by an older build can repeat an upload, which the queue list cannot draw.
-            _automixItems.value = MusicRadioPlanner.cleanPool(restored.automix)
+            val restoredPool = MusicRadioPlanner.cleanPool(restored.automix)
+            _automixItems.value = restoredPool
+            radioOccurrences.replacePool(restoredPool)
+            syncRadioReasons()
             restoredRadioReasons(restored.radioCopies).takeIf { it.isNotEmpty() }?.let { addRadioReasons(it) }
             // A queue the service resumed already carries its shuffle; otherwise it comes back with it.
             if (!resumedBySystem) applySavedShuffle(controller, restored.shuffleEnabled)
@@ -1189,7 +1308,11 @@ object EnhancedMusicPlayerManager {
         }
     }
 
-    fun playNext(track: MusicTrack) {
+    private fun insertQueueTrackForPlayNext(
+        track: MusicTrack,
+        carried: RadioReasonSlot?,
+        radioOwned: Boolean,
+    ) {
         val currentQ = _queue.value.toMutableList()
         val insertIdx =
             MusicQueuePlanner.playNextInsertionIndex(
@@ -1200,6 +1323,8 @@ object EnhancedMusicPlayerManager {
 
         currentQ.add(insertIdx, track)
         _queue.value = currentQ
+        radioOccurrences.queueAdd(insertIdx, track, carried, radioOwned)
+        syncRadioReasons()
         queueShadowTracker.insert(insertIdx, track, currentQ, "playNext")
         pendingPlayNextMediaId = track.videoId
         pendingPlayNextMediaIndex = insertIdx
@@ -1220,6 +1345,16 @@ object EnhancedMusicPlayerManager {
         queueEdited()
     }
 
+    fun playNext(track: MusicTrack) {
+        insertQueueTrackForPlayNext(track, carried = null, radioOwned = false)
+    }
+
+    internal fun playNextAutomixTrack(track: MusicTrack) {
+        val take = radioOccurrences.takePoolForQueue(track)
+        if (take.removed) _automixItems.value = radioOccurrences.poolTracks()
+        insertQueueTrackForPlayNext(track, take.slot, radioOwned = false)
+    }
+
     /**
      * Replaces the queue with [tracks] around the track playing, which goes on uninterrupted, as a
      * linked device's `cmd queue` asks. False when nothing is loaded. With [newQueue] the swap starts
@@ -1234,6 +1369,8 @@ object EnhancedMusicPlayerManager {
         val (before, after) = aroundCurrent(tracks) { it.videoId == current.videoId }
         val replaced = before + current + after
         _queue.value = replaced
+        radioOccurrences.replaceQueue(replaced, preserve = !newQueue)
+        syncRadioReasons()
         queueShadowTracker.replaceAll(replaced, "replaceQueue")
         playerItemFiles = emptyMap()
         player?.replaceAround(before.map { buildMediaItem(it) }, after.map { buildMediaItem(it) })
@@ -1260,6 +1397,8 @@ object EnhancedMusicPlayerManager {
         _currentTrack.value?.takeIf { it.videoId == videoId }?.let { _currentTrack.value = it.credited() }
         if (updated != _queue.value) {
             _queue.value = updated
+            radioOccurrences.updateQueueTracks(updated)
+            syncRadioReasons()
             queueShadowTracker.replaceAll(updated, "updateArtists")
             triggerQueueSave()
         }
@@ -1298,6 +1437,8 @@ object EnhancedMusicPlayerManager {
             }
             clearPendingPlayNext()
             _queue.value = tracks
+            radioOccurrences.replaceQueue(tracks, preserve = false)
+            syncRadioReasons()
             queueShadowTracker.replaceAll(tracks, "follow")
             _currentQueueIndex.value = index
             _currentTrack.value = track
@@ -1305,10 +1446,16 @@ object EnhancedMusicPlayerManager {
         }
     }
 
-    fun addToQueue(track: MusicTrack) {
+    private fun appendQueueTrack(
+        track: MusicTrack,
+        carried: RadioReasonSlot?,
+        radioOwned: Boolean,
+    ) {
         val currentQ = _queue.value.toMutableList()
         currentQ.add(track)
         _queue.value = currentQ
+        radioOccurrences.queueAdd(null, track, carried, radioOwned)
+        syncRadioReasons()
         queueShadowTracker.append(track, currentQ, "addToQueue")
 
         player?.let { p ->
@@ -1316,6 +1463,19 @@ object EnhancedMusicPlayerManager {
         }
 
         queueEdited()
+    }
+
+    fun addToQueue(track: MusicTrack) {
+        appendQueueTrack(track, carried = null, radioOwned = false)
+    }
+
+    internal fun addAutomixTrackToQueue(
+        track: MusicTrack,
+        radioOwned: Boolean = false,
+    ) {
+        val take = radioOccurrences.takePoolForQueue(track)
+        if (take.removed) _automixItems.value = radioOccurrences.poolTracks()
+        appendQueueTrack(track, take.slot, radioOwned)
     }
 
     fun playNext() {
@@ -1790,6 +1950,8 @@ object EnhancedMusicPlayerManager {
         _queue.value = emptyList()
         queueShadowTracker.clear("resetQueueState")
         _automixItems.value = emptyList()
+        radioOccurrences.reset()
+        syncRadioReasons()
         playContextGenre = null
         pendingRadioSeedId = null
         pendingRadioPlaylistId = null
@@ -1814,12 +1976,15 @@ object EnhancedMusicPlayerManager {
         val track: MusicTrack,
         val index: Int,
         internal val queueAfter: List<String>,
+        internal val radioSlot: RadioReasonSlot? = null,
     )
 
     /** Takes the song at [index] out of the queue; null for the playing song or an index the queue lacks. */
     fun removeFromQueue(index: Int): RemovedQueueTrack? {
         val removal = PlaylistQueueOrder.removeAt(_queue.value, _currentQueueIndex.value, index) ?: return null
         _queue.value = removal.queue.items
+        val removedSlot = radioOccurrences.queueRemove(index)
+        syncRadioReasons()
         queueShadowTracker.remove(index, removal.queue.items, "removeFromQueue")
         _currentQueueIndex.value = removal.queue.currentIndex
         when {
@@ -1828,7 +1993,7 @@ object EnhancedMusicPlayerManager {
         }
         player?.let { p -> if (index < p.mediaItemCount) p.removeMediaItem(index) }
         queueEdited()
-        return RemovedQueueTrack(removal.removedItem, index, removal.queue.items.map { it.videoId })
+        return RemovedQueueTrack(removal.removedItem, index, removal.queue.items.map { it.videoId }, removedSlot)
     }
 
     /**
@@ -1841,6 +2006,8 @@ object EnhancedMusicPlayerManager {
         val index = removed.index.coerceIn(0, queue.size)
         val restored = queue.toMutableList().apply { add(index, removed.track) }
         _queue.value = restored
+        radioOccurrences.queueAdd(index, removed.track, removed.radioSlot, radioOwned = false)
+        syncRadioReasons()
         queueShadowTracker.insert(index, removed.track, restored, "restoreToQueue")
         if (index <= _currentQueueIndex.value) _currentQueueIndex.value += 1
         if (pendingPlayNextMediaIndex >= index) pendingPlayNextMediaIndex++
@@ -1855,6 +2022,8 @@ object EnhancedMusicPlayerManager {
         scope.launch {
             val moved = PlaylistQueueOrder.move(_queue.value, _currentQueueIndex.value, fromIndex, toIndex) ?: return@launch
             _queue.value = moved.items
+            radioOccurrences.moveQueue(fromIndex, toIndex)
+            syncRadioReasons()
             queueShadowTracker.move(fromIndex, toIndex, moved.items, "moveMediaItem")
             // The player reports no transition when songs move around the playing one, so the index follows here.
             _currentQueueIndex.value = moved.currentIndex
@@ -1878,6 +2047,8 @@ object EnhancedMusicPlayerManager {
             val insertIndex = index.coerceIn(0, currentQ.size)
             currentQ.add(insertIndex, track)
             _queue.value = currentQ
+            radioOccurrences.queueAdd(insertIndex, track, carried = null, radioOwned = false)
+            syncRadioReasons()
             queueShadowTracker.insert(insertIndex, track, currentQ, "insertMediaItem")
             if (pendingPlayNextMediaIndex >= insertIndex) {
                 pendingPlayNextMediaIndex++

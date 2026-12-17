@@ -649,13 +649,11 @@ class MusicPlayerViewModel
         }
 
         fun playNextFromRadio(track: MusicTrack) {
-            EnhancedMusicPlayerManager.playNext(track)
-            EnhancedMusicPlayerManager.removeAutomixItem(track.videoId)
+            EnhancedMusicPlayerManager.playNextAutomixTrack(track)
         }
 
         fun addRadioTrackToQueue(track: MusicTrack) {
-            EnhancedMusicPlayerManager.addToQueue(track)
-            EnhancedMusicPlayerManager.removeAutomixItem(track.videoId)
+            EnhancedMusicPlayerManager.addAutomixTrackToQueue(track)
         }
 
         /**

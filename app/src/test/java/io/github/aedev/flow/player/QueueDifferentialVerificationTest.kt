@@ -45,8 +45,7 @@ import kotlin.coroutines.suspendCoroutine
  * Local deterministic differential verification (2026-12-17): the queue occurrence shadow and
  * the legacy manager/radio/reason surface are driven through duplicate manual/radio adds,
  * play-next, shuffle, copy substitution, tune, stale publish cancellation, restore and stale
- * reason cleanup. No production code is modified; tests carrying EXPECTED FAILURE name a minimal
- * trace of a current semantic gap for a later decision.
+ * reason cleanup.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class QueueDifferentialVerificationTest {
@@ -235,12 +234,13 @@ class QueueDifferentialVerificationTest {
             assertThat(queue.first().videoId).isEqualTo("c")
             assertThat(queue.map { it.videoId }).containsExactly("c", "x", "x", "y")
             assertThat(shadowEntries().map { it.track.videoId }).isEqualTo(queue.map { it.videoId })
+            assertThat(shadowEntries().map { it.track.title }).isEqualTo(queue.map { it.title })
             assertThat(EnhancedMusicPlayerManager.queueShadowDrifts).isEmpty()
         }
     }
 
     @Test
-    fun `EXPECTED FAILURE shuffle keeps duplicate occurrence metadata in shadow`() {
+    fun `shuffle keeps duplicate occurrence metadata in shadow`() {
         val tracker = QueueShadowTracker()
         val current = track("c", "current")
         val radio = track("x", "radio X")
@@ -256,8 +256,26 @@ class QueueDifferentialVerificationTest {
         val entries = model.javaClass.getMethod("entries").invoke(model) as List<QueueOccurrence>
         assertThat(tracker.driftCount).isEqualTo(0)
         assertThat(QueueProjection.compare(entries, actual).matches).isTrue()
-        // Trace: expected [current, manual X, radio X], shadow retains [current, radio X, manual X].
         assertThat(entries.map { it.track.title }).isEqualTo(actual.map { it.title })
+    }
+
+    @Test
+    fun `explicit shuffle permutation keeps duplicate occurrence metadata in shadow`() {
+        val tracker = QueueShadowTracker()
+        val current = track("c", "current")
+        val radio = track("x", "radio X")
+        val manual = track("x", "manual X")
+        tracker.replaceAll(listOf(current, radio, manual))
+        val actual = listOf(current, manual, radio)
+
+        tracker.shuffled(actual, "shuffleQueue", permutation = listOf(0, 2, 1))
+
+        val model = field(tracker, "model").get(tracker)!!
+
+        @Suppress("UNCHECKED_CAST")
+        val entries = model.javaClass.getMethod("entries").invoke(model) as List<QueueOccurrence>
+        assertThat(tracker.driftCount).isEqualTo(0)
+        assertThat(entries.map { it.track.title }).isEqualTo(listOf("current", "manual X", "radio X"))
     }
 
     @Test
@@ -282,7 +300,7 @@ class QueueDifferentialVerificationTest {
     }
 
     @Test
-    fun `EXPECTED FAILURE tune does not keep stale reason for removed radio pick`() {
+    fun `tune does not keep stale reason for removed radio pick`() {
         val c = track("c", "current")
         val radioX = track("x", "radio X")
         seedManager(listOf(c, radioX, track("t", "tail")), currentIndex = 0)
@@ -300,12 +318,12 @@ class QueueDifferentialVerificationTest {
 
         assertThat(EnhancedMusicPlayerManager.queue.value.map { it.videoId }).doesNotContain("x")
         assertShadowProjectionAndTitlesMatch()
-        // Trace: tune removes x from the queue but leaves its reason in radioReasons until later.
         assertThat(EnhancedMusicPlayerManager.radioReasons.value.keys).doesNotContain("x")
+        assertThat(EnhancedMusicPlayerManager.radioReasons.value.keys).contains("n1")
     }
 
     @Test
-    fun `EXPECTED FAILURE copy switch does not leave stale reason on manual duplicate`() {
+    fun `copy switch does not leave stale reason on manual duplicate`() {
         val radioY = track("cy", "radio Y")
         val manualY = track("cy", "manual Y")
         seedManager(listOf(radioY, manualY), currentIndex = 0)
@@ -318,12 +336,11 @@ class QueueDifferentialVerificationTest {
 
         assertThat(EnhancedMusicPlayerManager.queue.value.map { it.videoId }).containsExactly("cx", "cy").inOrder()
         assertShadowProjectionAndTitlesMatch()
-        // Trace: reasons retain "cy" because the surviving manual duplicate has the same video id.
         assertThat(EnhancedMusicPlayerManager.radioReasons.value.keys).doesNotContain("cy")
     }
 
     @Test
-    fun `EXPECTED FAILURE re-added manual occurrence does not resurrect stale reason`() {
+    fun `re-added manual occurrence does not resurrect stale reason`() {
         val c = track("c", "current")
         seedManager(listOf(c, track("x", "radio X")), currentIndex = 0)
         EnhancedMusicPlayerManager.addRadioReasons(mapOf("x" to RadioWhy(RadioLane.SOUNDCLOUD, RadioSignal.RELATED)))
@@ -333,7 +350,6 @@ class QueueDifferentialVerificationTest {
         EnhancedMusicPlayerManager.addToQueue(track("x", "manual X"))
         EnhancedMusicPlayerManager.addRadioReasons(emptyMap())
 
-        // Trace: kept-id pruning sees the re-added "x" and retains the old radio reason.
         assertThat(EnhancedMusicPlayerManager.radioReasons.value.keys).doesNotContain("x")
     }
 
@@ -418,4 +434,183 @@ class QueueDifferentialVerificationTest {
             assertThat(EnhancedMusicPlayerManager.shuffleEnabled.value).isTrue()
             assertThat(EnhancedMusicPlayerManager.currentTrack.value?.videoId).isEqualTo("a")
         }
+
+    @Test
+    fun `tune keeps manual duplicate when manual is first and removes the radio occurrence`() {
+        val c = track("c", "current")
+        val radioX = track("x", "radio X")
+        val manualX = track("x", "manual X")
+        val tail = track("t", "tail")
+        seedManager(listOf(c, radioX, manualX, tail), currentIndex = 0)
+        EnhancedMusicPlayerManager.addRadioReasons(mapOf("x" to RadioWhy(RadioLane.SOUNDCLOUD, RadioSignal.RELATED)))
+        EnhancedMusicPlayerManager.moveMediaItem(2, 1)
+        assertThat(EnhancedMusicPlayerManager.queue.value.map { it.title })
+            .containsExactly("current", "manual X", "radio X", "tail")
+            .inOrder()
+        assertShadowProjectionAndTitlesMatch()
+        EnhancedMusicPlayerManager.updateAutomixItems(listOf(track("n1", "new 1", artist = "Artist One")))
+        val session = newSession()
+        addedIds(session).add("x")
+
+        applyTunedPool(session)
+
+        assertThat(EnhancedMusicPlayerManager.queue.value.map { it.title })
+            .containsExactly("current", "manual X", "tail", "new 1")
+            .inOrder()
+        assertShadowProjectionAndTitlesMatch()
+        assertThat(EnhancedMusicPlayerManager.radioReasons.value.keys).doesNotContain("x")
+    }
+
+    @Test
+    fun `removing manual duplicate preserves radio occurrence reason and owner removal prunes it`() {
+        val c = track("c", "current")
+        val radioX = track("x", "radio X")
+        val manualX = track("x", "manual X")
+        seedManager(listOf(c, radioX, manualX), currentIndex = 0)
+        EnhancedMusicPlayerManager.addRadioReasons(mapOf("x" to RadioWhy(RadioLane.SOUNDCLOUD, RadioSignal.RELATED)))
+
+        assertThat(EnhancedMusicPlayerManager.removeFromQueue(2)).isNotNull()
+        assertThat(EnhancedMusicPlayerManager.queue.value.map { it.title }).containsExactly("current", "radio X").inOrder()
+        assertThat(EnhancedMusicPlayerManager.radioReasons.value.keys).contains("x")
+        assertShadowProjectionAndTitlesMatch()
+
+        assertThat(EnhancedMusicPlayerManager.removeFromQueue(1)).isNotNull()
+        assertThat(EnhancedMusicPlayerManager.queue.value.map { it.title }).containsExactly("current")
+        assertThat(EnhancedMusicPlayerManager.radioReasons.value.keys).doesNotContain("x")
+        assertShadowProjectionAndTitlesMatch()
+    }
+
+    @Test
+    fun `undo restore returns reason to same occurrence and manual readd does not inherit it`() {
+        seedManager(listOf(track("c", "current"), track("x", "radio X")), currentIndex = 0)
+        EnhancedMusicPlayerManager.addRadioReasons(mapOf("x" to RadioWhy(RadioLane.SOUNDCLOUD, RadioSignal.RELATED)))
+        val removed = EnhancedMusicPlayerManager.removeFromQueue(1)!!
+        assertThat(EnhancedMusicPlayerManager.radioReasons.value.keys).doesNotContain("x")
+
+        EnhancedMusicPlayerManager.restoreToQueue(removed)
+        assertThat(EnhancedMusicPlayerManager.queue.value.map { it.videoId }).containsExactly("c", "x").inOrder()
+        assertThat(EnhancedMusicPlayerManager.radioReasons.value.keys).contains("x")
+        assertShadowProjectionAndTitlesMatch()
+
+        assertThat(EnhancedMusicPlayerManager.removeFromQueue(1)).isNotNull()
+        EnhancedMusicPlayerManager.addToQueue(track("x", "manual X"))
+        EnhancedMusicPlayerManager.addRadioReasons(emptyMap())
+        assertThat(EnhancedMusicPlayerManager.radioReasons.value.keys).doesNotContain("x")
+        assertShadowProjectionAndTitlesMatch()
+    }
+
+    @Test
+    fun `copy switch toggles back on same occurrence and removal prunes metadata before readd`() {
+        val radioY = track("cy", "radio Y")
+        val manualY = track("cy", "manual Y")
+        seedManager(listOf(radioY, manualY), currentIndex = 0)
+        installPlayer()
+        EnhancedMusicPlayerManager.addRadioReasons(
+            mapOf(
+                "cy" to
+                    RadioWhy(
+                        RadioLane.SOUNDCLOUD,
+                        RadioSignal.RELATED,
+                        playedFrom = RadioLane.FILES,
+                        original = track("cx", "copy X"),
+                    ),
+            ),
+        )
+
+        assertThat(RadioCopySwitch.switch("cy")).isTrue()
+        assertThat(EnhancedMusicPlayerManager.queue.value.map { it.videoId }).containsExactly("cx", "cy").inOrder()
+        assertThat(EnhancedMusicPlayerManager.radioReasons.value.keys).containsExactly("cx")
+        assertShadowProjectionAndTitlesMatch()
+
+        assertThat(RadioCopySwitch.switch("cx")).isTrue()
+        assertThat(EnhancedMusicPlayerManager.queue.value.map { it.title }).containsExactly("radio Y", "manual Y").inOrder()
+        assertThat(EnhancedMusicPlayerManager.radioReasons.value.keys).containsExactly("cy")
+        assertShadowProjectionAndTitlesMatch()
+
+        state<Int>("_currentQueueIndex").value = 1
+        state<MusicTrack?>("_currentTrack").value = manualY
+        assertThat(EnhancedMusicPlayerManager.removeFromQueue(0)).isNotNull()
+        assertThat(EnhancedMusicPlayerManager.queue.value.map { it.title }).containsExactly("manual Y")
+        assertThat(EnhancedMusicPlayerManager.radioReasons.value.keys).doesNotContain("cy")
+        EnhancedMusicPlayerManager.addToQueue(track("cy", "manual Y2"))
+        assertThat(EnhancedMusicPlayerManager.radioReasons.value.keys).doesNotContain("cy")
+        assertShadowProjectionAndTitlesMatch()
+    }
+
+    @Test
+    fun `restore drops ambiguous copy metadata for duplicate video ids`() =
+        runBlocking<Unit> {
+            seedManager(listOf(track("old", "old")), currentIndex = 0)
+            EnhancedMusicPlayerManager.addRadioReasons(
+                mapOf(
+                    "old" to RadioWhy(RadioLane.SOUNDCLOUD, RadioSignal.RELATED),
+                    "ghost" to RadioWhy(RadioLane.FILES, RadioSignal.SAME_ARTIST),
+                ),
+            )
+            val restoredQueue = listOf(track("dup", "dup 1"), track("dup", "dup 2"), track("u", "U"))
+            val saved =
+                QueuePersistence.QueueState(
+                    queue = restoredQueue,
+                    currentIndex = 2,
+                    currentPosition = 0L,
+                    currentTrackId = "u",
+                    shuffleEnabled = false,
+                    repeatMode = 0,
+                    savedAt = 1L,
+                    radioCopies =
+                        mapOf(
+                            "dup" to
+                                QueuePersistence.SavedRadioCopy(
+                                    original = track("origDup", "orig dup"),
+                                    playedFrom = "FILES",
+                                    lane = "SOUNDCLOUD",
+                                    signal = "RELATED",
+                                ),
+                            "u" to
+                                QueuePersistence.SavedRadioCopy(
+                                    original = track("origU", "orig U"),
+                                    playedFrom = "FILES",
+                                    lane = "SOUNDCLOUD",
+                                    signal = "RELATED",
+                                ),
+                        ),
+                )
+            val persistence = mockk<QueuePersistence>(relaxed = true)
+            coEvery { persistence.restoreQueue() } returns saved
+            field(EnhancedMusicPlayerManager, "queuePersistence").set(EnhancedMusicPlayerManager, persistence)
+
+            callPrivateSuspend(EnhancedMusicPlayerManager, "restoreSavedQueue")
+
+            assertThat(EnhancedMusicPlayerManager.queue.value.map { it.title })
+                .containsExactly("dup 1", "dup 2", "U")
+                .inOrder()
+            assertShadowProjectionAndTitlesMatch()
+            assertThat(EnhancedMusicPlayerManager.radioReasons.value.keys).containsExactly("u")
+            assertThat(
+                EnhancedMusicPlayerManager.radioReasons.value
+                    .getValue("u")
+                    .original
+                    ?.videoId,
+            ).isEqualTo("origU")
+        }
+
+    @Test
+    fun `moving pool pick to queue preserves reason and removing queue occurrence prunes it`() {
+        seedManager(listOf(track("c", "current")), currentIndex = 0)
+        val poolTrack = track("pool", "pool song")
+        EnhancedMusicPlayerManager.updateAutomixItems(listOf(poolTrack))
+        EnhancedMusicPlayerManager.addRadioReasons(mapOf("pool" to RadioWhy(RadioLane.SOUNDCLOUD, RadioSignal.RELATED)))
+        assertThat(EnhancedMusicPlayerManager.radioReasons.value.keys).contains("pool")
+
+        EnhancedMusicPlayerManager.addAutomixTrackToQueue(poolTrack, radioOwned = true)
+
+        assertThat(EnhancedMusicPlayerManager.queue.value.map { it.videoId }).containsExactly("c", "pool").inOrder()
+        assertThat(EnhancedMusicPlayerManager.automixItems.value).isEmpty()
+        assertThat(EnhancedMusicPlayerManager.radioReasons.value.keys).contains("pool")
+        assertShadowProjectionAndTitlesMatch()
+
+        assertThat(EnhancedMusicPlayerManager.removeFromQueue(1)).isNotNull()
+        assertThat(EnhancedMusicPlayerManager.radioReasons.value.keys).doesNotContain("pool")
+        assertShadowProjectionAndTitlesMatch()
+    }
 }
