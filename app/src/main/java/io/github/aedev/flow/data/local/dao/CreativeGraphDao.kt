@@ -35,6 +35,70 @@ data class CreativeAssertionDetail(
 
 @Dao
 interface CreativeGraphDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertRefIgnore(ref: CreativeRefEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertEdgeIgnore(edge: CreativeEdgeEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertOriginIgnore(origin: CreativeOriginEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAssertionIgnore(assertion: CreativeAssertionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertCitationIgnore(citation: CreativeCitationEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPassageIgnore(passage: CreativePassageEntity)
+
+    @Query("SELECT refId FROM creative_ref WHERE namespace = :namespace AND externalId = :externalId")
+    suspend fun refId(
+        namespace: String,
+        externalId: String,
+    ): String?
+
+    @Query("SELECT edgeId FROM creative_edge WHERE fromId = :fromId AND kind = :kind AND toId = :toId")
+    suspend fun edgeId(
+        fromId: String,
+        kind: String,
+        toId: String,
+    ): String?
+
+    @Query("SELECT originId FROM creative_origin WHERE provider = :provider AND primaryKeyText = :primaryKeyText")
+    suspend fun originId(
+        provider: String,
+        primaryKeyText: String,
+    ): String?
+
+    @Query(
+        "SELECT assertionId FROM creative_assertion WHERE edgeId = :edgeId AND originId = :originId " +
+            "AND stance = :stance AND upstreamId = :upstreamId",
+    )
+    suspend fun assertionId(
+        edgeId: String,
+        originId: String,
+        stance: String,
+        upstreamId: String,
+    ): String?
+
+    @Query(
+        "UPDATE creative_assertion SET revision = :revision, observedAtMs = MAX(observedAtMs, :observedAtMs), " +
+            "withdrawnAtMs = NULL WHERE assertionId = :assertionId",
+    )
+    suspend fun observeAssertion(
+        assertionId: String,
+        revision: String?,
+        observedAtMs: Long,
+    )
+
+    @Query("SELECT firstSeenMs FROM creative_assertion WHERE assertionId = :assertionId")
+    suspend fun assertionFirstSeen(assertionId: String): Long?
+
+    @Query("SELECT observedAtMs FROM creative_assertion WHERE assertionId = :assertionId")
+    suspend fun assertionObservedAt(assertionId: String): Long?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertRef(ref: CreativeRefEntity)
 
