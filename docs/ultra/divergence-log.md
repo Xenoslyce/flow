@@ -899,3 +899,22 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `data/catalog/WikidataCatalog.kt`; test/resources only otherwise.
 - **Upstream PR:** none. **Re-apply or drop:** keep parser normalization/LRU/query limit; drop
   restores first-binding parser and clear-on-cap cache.
+
+### 37. Watch Later "Pick for me" (Dec 17)
+
+- **Change:** new pure `WatchLaterPick.kt` chooses a random saved video that is playable
+  (catalog-only excluded), not upcoming/scheduled/members-only, and has playable length; it prefers
+  videos not marked watched by existing progress evidence and avoids the immediately previous pick
+  when another candidate exists. `PlaylistDetailScreen` adds a Watch Later-only tonal button under
+  Play all/Shuffle (`PlaylistDetailHeader.kt`, `PlaylistHeaderStateMapping.kt`), using the existing
+  `LocalVideoWatchProgress` evidence and opening the chosen video through the existing playlist play
+  route; in-memory previous id only. Adds English `watch_later_pick_for_me` and
+  `watch_later_pick_none` strings and `WatchLaterPickTest`. No network, tracking, database,
+  preference, player or default-feed changes.
+- **Why:** owner-requested small Watch Later feature to choose something saved to watch now.
+- **Gain:** UX only; O(n) local selection on tap, no background work or measured perf claim.
+- **Upstream files:** `ui/screens/playlists/PlaylistDetailScreen.kt`,
+  `ui/components/library/PlaylistDetailHeader.kt`, `res/values/strings.xml`; new
+  `ui/screens/playlists/WatchLaterPick.kt`; test only otherwise.
+- **Upstream PR:** none. **Re-apply or drop:** keep selector/button/action and tests; drop removes
+  `WatchLaterPick.kt`, header button, strings and test, restoring the screen/header unchanged.

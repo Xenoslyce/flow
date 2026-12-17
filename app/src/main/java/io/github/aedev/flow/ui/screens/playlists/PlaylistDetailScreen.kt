@@ -51,6 +51,8 @@ import io.github.aedev.flow.ui.components.shared.FlowLoadingIndicator
 import io.github.aedev.flow.ui.components.shared.FlowSelectionAction
 import io.github.aedev.flow.ui.components.shared.FlowSelectionToolbar
 import io.github.aedev.flow.ui.components.shared.FlowSidePanes
+import io.github.aedev.flow.ui.components.shared.card.LocalVideoWatchProgress
+import io.github.aedev.flow.ui.components.shared.card.isWatchedProgress
 import io.github.aedev.flow.ui.components.shared.quickactions.sharedQuickActionsViewModel
 import io.github.aedev.flow.ui.components.shared.rememberFlowPaneState
 import io.github.aedev.flow.ui.components.shared.rememberShareLinksWithoutText
@@ -80,10 +82,12 @@ fun PlaylistDetailScreen(
     val newSinceDownload by viewModel.newSinceDownload.collectAsStateWithLifecycle()
     val mergeTargets by viewModel.userCreatedPlaylists.collectAsStateWithLifecycle()
     val quickActions = sharedQuickActionsViewModel()
+    val watchProgress = LocalVideoWatchProgress.current
     val context = LocalContext.current
     val shareLinkOnly by rememberShareLinksWithoutText()
 
     var dialog by remember { mutableStateOf<PlaylistDialog?>(null) }
+    var lastPickedVideoId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectionMode by remember { mutableStateOf(false) }
     // Set while "Download all" picks: the videos left out, so pages that arrive later join the pick.
@@ -224,6 +228,21 @@ fun PlaylistDetailScreen(
             onDelete = { dialog = PlaylistDialog.Delete },
             onMoveLibrary = viewModel::moveToOtherLibrary,
             onDownloadNew = viewModel::downloadNew,
+            onPickForMe = {
+                val picked =
+                    pickWatchLaterVideo(
+                        videos = displayVideos,
+                        isWatched = { video -> isWatchedProgress(watchProgress.progressFor(video.id)) },
+                        previousId = lastPickedVideoId,
+                    )
+                if (picked == null) {
+                    quickActions.announce(context.getString(R.string.watch_later_pick_none))
+                } else {
+                    lastPickedVideoId = picked.id
+                    val index = displayVideos.indexOfFirst { it.id == picked.id }
+                    if (index >= 0) play(index, false)
+                }
+            },
         )
 
     Scaffold(

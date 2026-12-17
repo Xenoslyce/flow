@@ -68,5 +68,6 @@ internal fun rememberPlaylistHeaderState(
         isInMusicLibrary = uiState.isInMusicLibrary,
         loadingAllOf = if (uiState.isLoadingAll) uiState.videoCount ?: 0 else null,
         newSinceDownload = newSinceDownload,
+        canPickForMe = uiState.isWatchLater && videos.any { it.canPickFromWatchLater() },
     )
 }
