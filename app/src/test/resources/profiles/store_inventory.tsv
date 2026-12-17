@@ -196,3 +196,6 @@ room_table	creative_assertion	main:data/local/entity/CreativeGraphEntities.kt	PR
 room_table	creative_citation	main:data/local/entity/CreativeGraphEntities.kt	PROFILE	private	Fork only (ULTRA-047): assertion citations; never backed up or synced.
 room_table	creative_passage	main:data/local/entity/CreativeGraphEntities.kt	PROFILE	private	Fork only (ULTRA-047): recording-local passage bounds; never backed up or synced.
 room_dao	CreativeGraphDao	main:data/local/AppDatabase.kt	PROFILE	private	Fork only (ULTRA-047): provided from @ProfileDb; provenance store access.
+room_table	ledger_generation	main:data/local/entity/LedgerGenerationEntities.kt	PROFILE	private	Fork only (ULTRA-044): committed ledger generation pointer/epoch/sequence; never backed up or synced.
+room_table	import_ledger_operations	main:data/local/entity/LedgerGenerationEntities.kt	PROFILE	private	Fork only (ULTRA-044): versioned import replay payloads and tombstones; never backed up or synced.
+room_dao	LedgerGenerationDao	main:data/local/AppDatabase.kt	PROFILE	private	Fork only (ULTRA-044): provided from @ProfileDb; generation pointer and import operation access.

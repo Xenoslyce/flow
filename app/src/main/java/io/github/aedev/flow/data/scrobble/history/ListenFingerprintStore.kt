@@ -63,6 +63,18 @@ internal class ListenFingerprintStore(
 
     suspend fun current(): ListenFingerprints = store.data.first()
 
+    suspend fun encodePrints(prints: ListenFingerprints): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        PrintSerializer.writeTo(prints, out)
+        return out.toByteArray()
+    }
+
+    suspend fun decodePrints(bytes: ByteArray): ListenFingerprints? =
+        runCatching { PrintSerializer.readFrom(bytes.inputStream()) }.getOrNull()
+
+    internal fun generationFiles(): LedgerGenerationFiles =
+        LedgerGenerationFiles(java.io.File(journalFile(FILE_NAME).parentFile, "flow_ledger_generations"))
+
     suspend fun save(prints: ListenFingerprints) {
         store.updateData { prints }
     }

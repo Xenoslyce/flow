@@ -11,6 +11,7 @@ import io.github.aedev.flow.data.local.dao.DownloadCollectionDao
 import io.github.aedev.flow.data.local.dao.DownloadDao
 import io.github.aedev.flow.data.local.dao.HomeFeedCacheDao
 import io.github.aedev.flow.data.local.dao.ImportedListenDao
+import io.github.aedev.flow.data.local.dao.LedgerGenerationDao
 import io.github.aedev.flow.data.local.dao.MusicGraphDao
 import io.github.aedev.flow.data.local.dao.MusicStationDao
 import io.github.aedev.flow.data.local.dao.NoteDao
@@ -33,7 +34,9 @@ import io.github.aedev.flow.data.local.entity.DownloadCollectionItemEntity
 import io.github.aedev.flow.data.local.entity.DownloadEntity
 import io.github.aedev.flow.data.local.entity.DownloadItemEntity
 import io.github.aedev.flow.data.local.entity.HomeFeedCacheEntity
+import io.github.aedev.flow.data.local.entity.ImportLedgerOperationEntity
 import io.github.aedev.flow.data.local.entity.ImportedListenEntity
+import io.github.aedev.flow.data.local.entity.LedgerGenerationEntity
 import io.github.aedev.flow.data.local.entity.MusicGraphAlbumEntity
 import io.github.aedev.flow.data.local.entity.MusicGraphArtistEntity
 import io.github.aedev.flow.data.local.entity.MusicGraphEdgeEntity
@@ -92,6 +95,8 @@ import io.github.aedev.flow.data.profile.ProfileFiles
         CreativeAssertionEntity::class,
         CreativeCitationEntity::class,
         CreativePassageEntity::class,
+        LedgerGenerationEntity::class,
+        ImportLedgerOperationEntity::class,
     ],
     autoMigrations = [
         AutoMigration(from = 24, to = 25, spec = Migration24To25::class),
@@ -108,7 +113,7 @@ import io.github.aedev.flow.data.profile.ProfileFiles
         AutoMigration(from = 36, to = 37),
         AutoMigration(from = 37, to = 38),
     ],
-    version = 39,
+    version = 40,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -145,6 +150,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun importedListenDao(): ImportedListenDao
 
     abstract fun creativeGraphDao(): CreativeGraphDao
+
+    abstract fun ledgerGenerationDao(): LedgerGenerationDao
 
     companion object {
         const val DEFAULT_NAME = "flow_database"

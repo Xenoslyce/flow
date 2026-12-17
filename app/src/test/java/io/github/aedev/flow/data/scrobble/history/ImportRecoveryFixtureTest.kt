@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import io.github.aedev.flow.data.local.TakeoutLike
 import io.github.aedev.flow.data.local.dao.ImportedListenDao
+import io.github.aedev.flow.data.local.dao.LedgerGenerationDao
 import io.github.aedev.flow.data.profile.ProfileFiles
 import io.github.aedev.flow.data.profile.StoreScope
 import io.github.aedev.flow.data.recommendation.music.FavouriteArtistCatalog
@@ -56,6 +57,7 @@ class ImportRecoveryFixtureTest {
         engine = engine,
         catalog = mockk<FavouriteArtistCatalog>(relaxed = true),
         ledgerDao = ledgerDao,
+        generationDao = mockk<LedgerGenerationDao>(relaxed = true),
     )
 
     @Test
@@ -73,7 +75,7 @@ class ImportRecoveryFixtureTest {
 
                 assertThat(result.isFailure).isTrue()
                 assertThat(file.readBytes()).isEqualTo(corrupt)
-                coVerify(exactly = 0) { engine.mergeImportedHistory(any()) }
+                coVerify(exactly = 0) { engine.mergeImportedHistory(any(), any()) }
                 coVerify(exactly = 0) { ledgerDao.insertAll(any()) }
             } finally {
                 scope.cancel()
@@ -98,7 +100,7 @@ class ImportRecoveryFixtureTest {
 
                 assertThat(result.isFailure).isTrue()
                 assertThat(prints.readJournalState()).isEqualTo(before)
-                coVerify(exactly = 0) { engine.mergeImportedHistory(any()) }
+                coVerify(exactly = 0) { engine.mergeImportedHistory(any(), any()) }
                 coVerify(exactly = 0) { ledgerDao.insertAll(any()) }
             } finally {
                 scope.cancel()

@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import io.github.aedev.flow.data.local.TakeoutLike
 import io.github.aedev.flow.data.local.dao.ImportedListenDao
+import io.github.aedev.flow.data.local.dao.LedgerGenerationDao
 import io.github.aedev.flow.data.local.entity.ImportedListenEntity
 import io.github.aedev.flow.data.recommendation.music.FavouriteArtistCatalog
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
@@ -41,6 +42,7 @@ class LedgerRemovalGateTest {
                         engine = mockk<MusicBrainEngine>(relaxed = true),
                         catalog = mockk<FavouriteArtistCatalog>(relaxed = true),
                         ledgerDao = mockk<ImportedListenDao>(relaxed = true),
+                        generationDao = mockk<LedgerGenerationDao>(relaxed = true),
                     )
 
                 assertThat(importer.removeImportedBatch("any-batch")).isFalse()
@@ -59,7 +61,7 @@ class LedgerRemovalGateTest {
                 coEvery { engine.totalPlays() } returns 0
                 coEvery { engine.ownTrackPlays() } returns emptyList()
                 coEvery { engine.brainSnapshotBytes() } returns byteArrayOf(1, 2, 3)
-                coEvery { engine.mergeImportedHistory(any()) } returns MusicImportMerge(0, 0, 0)
+                coEvery { engine.mergeImportedHistory(any(), any()) } returns MusicImportMerge(0, 0, 0)
                 val inserted = mutableListOf<ImportedListenEntity>()
                 val ledgerDao = mockk<ImportedListenDao>(relaxed = true)
                 coEvery { ledgerDao.countAll() } returns 0
@@ -71,6 +73,7 @@ class LedgerRemovalGateTest {
                         engine = engine,
                         catalog = mockk<FavouriteArtistCatalog>(relaxed = true),
                         ledgerDao = ledgerDao,
+                        generationDao = mockk<LedgerGenerationDao>(relaxed = true),
                     )
                 val like =
                     TakeoutLike(
@@ -111,12 +114,13 @@ class LedgerRemovalGateTest {
                         engine = engine,
                         catalog = mockk<FavouriteArtistCatalog>(relaxed = true),
                         ledgerDao = ledgerDao,
+                        generationDao = mockk<LedgerGenerationDao>(relaxed = true),
                     )
 
                 assertThat(importer.removeImportedBatch("b1")).isFalse()
 
                 coVerify(exactly = 0) { ledgerDao.deleteBatch(any()) }
-                coVerify(exactly = 0) { engine.rebuildFromLedger(any(), any()) }
+                coVerify(exactly = 0) { engine.rebuildFromLedger(any(), any(), any()) }
                 coVerify(exactly = 0) { engine.brainSnapshotBytes() }
                 assertThat(prints.baseSnapshot()).isEqualTo(byteArrayOf(9, 8, 7))
             } finally {

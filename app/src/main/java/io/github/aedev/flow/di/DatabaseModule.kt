@@ -124,4 +124,9 @@ object DatabaseModule {
     fun provideCreativeGraphDao(
         @ProfileDb database: AppDatabase,
     ): io.github.aedev.flow.data.local.dao.CreativeGraphDao = database.creativeGraphDao()
+
+    @Provides
+    fun provideLedgerGenerationDao(
+        @ProfileDb database: AppDatabase,
+    ): io.github.aedev.flow.data.local.dao.LedgerGenerationDao = database.ledgerGenerationDao()
 }

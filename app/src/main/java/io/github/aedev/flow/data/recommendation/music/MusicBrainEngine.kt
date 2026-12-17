@@ -11,6 +11,7 @@ import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.contentfilter.aislist.AiListRepository
 import io.github.aedev.flow.data.local.PlayerPreferences
+import io.github.aedev.flow.data.local.entity.ImportLedgerOperationEntity
 import io.github.aedev.flow.data.local.entity.ImportedListenEntity
 import io.github.aedev.flow.data.music.model.ArtistDetails
 import io.github.aedev.flow.data.music.model.MusicArtist
@@ -838,73 +839,51 @@ class MusicBrainEngine
             return true
         }
 
-        // Rebuilds the brain from [baseBytes] by replaying [events] in ledger order (ULTRA-044 v2):
-        // import rows replay at their recorded percent, native rows through the same apply calls
-        // that recorded them. Every event must carry its artistKey (the importer fills import rows).
+        // Rebuilds the brain from [baseBytes] by replaying surviving ledger rows and versioned
+        // import operations in apply order (ULTRA-044 generation writer): imports replay through
+        // the same detached-brain reducer and merge as live learning, native rows through the
+        // same apply calls that recorded them. Unsupported payloads fail closed.
         internal suspend fun rebuildFromLedger(
             baseBytes: ByteArray,
             events: List<ImportedListenEntity>,
+            operations: List<ImportLedgerOperationEntity>,
         ): Boolean {
             ensureInitialized()
-            val restored = storage.deserializeBrain(baseBytes) ?: return false
+            val rebuiltBytes = replayLedgerToBytes(baseBytes, events, operations) ?: return false
+            val restored = storage.deserializeBrain(rebuiltBytes) ?: return false
             mutex.withLock {
                 brain = restored
-                var replayLastCounted: CountedSession? = null
-                for (event in events) {
-                    val artistKey = event.artistKey.orEmpty()
-                    if (artistKey.isEmpty()) continue
-                    val pct = event.pctPermille.coerceIn(0, 1000) / 1000.0
-                    val signal =
-                        MusicSignal(
-                            trackId = event.videoId.orEmpty(),
-                            artistKey = artistKey,
-                            artistDisplay = event.artist,
-                            genre = event.genre,
-                            percentPlayed = pct,
-                            isExplicitLike = event.kind == NativeListenLedger.KIND_LIKE,
-                            title = event.title,
-                            thumbnail = event.thumbnail.orEmpty(),
-                            album = event.album.orEmpty(),
-                        )
-                    when (event.kind) {
-                        NativeListenLedger.KIND_LISTEN -> {
-                            val crossed = MusicBrainLearn.newlyCrossed(0.0, pct)
-                            if (crossed.isNotEmpty()) {
-                                val previous =
-                                    replayLastCounted?.takeIf { event.atMs - it.atMs < MusicBrainParams.SESSION_GAP_MS }
-                                val counted =
-                                    MusicBrainLearn.applyMusicSignal(
-                                        brain,
-                                        signal.copy(isExplicitLike = false),
-                                        crossed,
-                                        event.atMs,
-                                        previous?.artistKey?.takeIf { it != artistKey },
-                                        previous?.trackId?.takeIf { it != signal.trackId },
-                                    )
-                                if (counted) replayLastCounted = CountedSession(artistKey, signal.trackId, event.atMs)
-                            }
-                        }
-
-                        NativeListenLedger.KIND_SKIP -> {
-                            MusicBrainSkips.apply(brain, signal.trackId, artistKey, pct, lane = null, event.atMs)
-                        }
-
-                        NativeListenLedger.KIND_LIKE -> {
-                            if (event.source == NativeListenLedger.NATIVE_SOURCE) {
-                                val counted =
-                                    MusicBrainLearn.applyMusicSignal(brain, signal, emptyList(), event.atMs, coArtist = null)
-                                if (counted) replayLastCounted = CountedSession(artistKey, signal.trackId, event.atMs)
-                            } else {
-                                MusicBrainImport.markLiked(brain, artistKey, event.artist)
-                            }
-                        }
-                    }
-                }
                 refreshHiddenArtistsLocked()
             }
             pendingSaveJob?.cancel()
             saveNow()
-            Log.i(TAG, "brain rebuilt from ledger base + ${events.size} events")
+            Log.i(TAG, "brain rebuilt from ledger base + ${events.size} events / ${operations.size} imports")
+            return true
+        }
+
+        /** Replays a ledger generation off the live brain, returning serialized bytes or null. */
+        internal fun replayLedgerToBytes(
+            baseBytes: ByteArray,
+            events: List<ImportedListenEntity>,
+            operations: List<ImportLedgerOperationEntity>,
+        ): ByteArray? {
+            val restored = storage.deserializeBrain(baseBytes) ?: return null
+            val rebuilt =
+                runCatching { LedgerReplay.replayLedger(restored, events, operations) }.getOrNull()
+                    ?: return null
+            return storage.serializeBrain(rebuilt)
+        }
+
+        /** Publishes already-validated generation bytes as the live brain and persists them. */
+        internal suspend fun adoptBrainBytes(bytes: ByteArray): Boolean {
+            ensureInitialized()
+            val parsed = storage.deserializeBrain(bytes) ?: return false
+            mutex.withLock {
+                brain = parsed
+                refreshHiddenArtistsLocked()
+            }
+            pendingSaveJob?.cancel()
+            saveNow()
             return true
         }
 
@@ -912,11 +891,14 @@ class MusicBrainEngine
          * Fork: folds listening history from other apps, replayed by [MusicBrainImport.replay], into the
          * brain and saves at once. An import is the user's own request, so Deep Flow doesn't hold it back.
          */
-        internal suspend fun mergeImportedHistory(imported: MusicBrain): MusicImportMerge {
+        internal suspend fun mergeImportedHistory(
+            imported: MusicBrain,
+            nowMs: Long = System.currentTimeMillis(),
+        ): MusicImportMerge {
             ensureInitialized()
             val merge =
                 mutex.withLock {
-                    MusicBrainImport.mergeInto(brain, imported, System.currentTimeMillis()).also { refreshHiddenArtistsLocked() }
+                    MusicBrainImport.mergeInto(brain, imported, nowMs).also { refreshHiddenArtistsLocked() }
                 }
             pendingSaveJob?.cancel()
             saveNow()
@@ -1021,13 +1003,6 @@ class MusicBrainEngine
                 statsStorage.save(ledger)
             }
     }
-
-/** The last counted session, as the co-occurrence anchor for the next one. */
-private data class CountedSession(
-    val artistKey: String,
-    val trackId: String,
-    val atMs: Long,
-)
 
 /** Primary-artist key for a UI track: browseId when known, lowercased name otherwise. */
 internal fun MusicTrack.primaryArtistKey(): String {
