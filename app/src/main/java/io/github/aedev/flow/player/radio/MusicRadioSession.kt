@@ -734,17 +734,14 @@ internal class MusicRadioSession(
             val ids = queue.map { it.videoId }
             val current = manager.currentQueueIndex.value
             // The radio's waiting picks after the song come out of the queue and go back into the pool behind the new ones.
-            val waiting =
-                manager.radioWaitingIndices(
+            val (remaining, detached) =
+                manager.detachQueuedRadioPicks(
                     addedIds,
                     afterIndex = maxOf(current, RadioLeaning.anchor(ids, current, anchorId)),
                 )
-            val detached = ArrayList<EnhancedMusicPlayerManager.RemovedQueueTrack>()
-            waiting.asReversed().forEach { index ->
-                addedIds.remove(ids[index])
-                manager.removeFromQueue(index)?.let { detached += it }
-            }
-            manager.leadAutomixItems(tracks + waiting.map(queue::get), detached)
+            addedIds.clear()
+            addedIds.addAll(remaining)
+            manager.leadAutomixItems(tracks + detached.map { it.track }, detached)
             // The radio's own edit must not read as a new queue on the next skip.
             lastQueueIds = manager.queue.value.map { host.listenId(it.videoId) }
             maybeExtend()
