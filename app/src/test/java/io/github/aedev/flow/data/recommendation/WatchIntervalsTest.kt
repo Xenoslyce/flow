@@ -7,6 +7,7 @@ import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -159,6 +160,24 @@ class WatchIntervalsTest {
             assertThat(store.record("ed1", interval(0, 5))).isFalse()
             assertThat(store.intervals("ed1")).isEmpty()
             assertThat(store.record("", interval(0, 5))).isFalse()
+        }
+
+    @Test
+    fun `cancellation during persist rolls back memory and rethrows`() =
+        runBlocking {
+            val canceled =
+                mockk<DataStore<WatchIntervalStore.WatchIndex>> {
+                    coEvery { updateData(any()) } throws CancellationException("cancelled")
+                }
+            val store = storeWith(canceled)
+            var thrown = false
+            try {
+                store.record("ed", interval(0, 5))
+            } catch (e: CancellationException) {
+                thrown = true
+            }
+            assertThat(thrown).isTrue()
+            assertThat(store.intervals("ed")).isEmpty()
         }
 
     @Test

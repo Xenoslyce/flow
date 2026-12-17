@@ -118,46 +118,41 @@ internal class WatchIntervalStore(
                 } else {
                     updated
                 }
-            val previous = editions
-            editions = capped
-            if (persist(capped)) {
-                true
-            } else {
-                editions = previous
-                false
-            }
+            commit(capped)
         }
     }
 
     fun intervals(editionId: String): List<WatchInterval> = editions[editionId].orEmpty()
 
-    suspend fun clear(editionId: String): Boolean {
-        return mutex.withLock {
+    suspend fun clear(editionId: String): Boolean =
+        mutex.withLock {
             if (editionId !in editions) return@withLock true
-            val updated = editions - editionId
-            val previous = editions
-            editions = updated
-            if (persist(updated)) {
-                true
-            } else {
-                editions = previous
-                false
-            }
+            commit(editions - editionId)
         }
-    }
 
     /** Drops every edition's intervals (used by resetBrain). */
     suspend fun clearAll(): Boolean =
         mutex.withLock {
-            val previous = editions
-            editions = emptyMap()
-            if (persist(emptyMap())) {
-                true
-            } else {
-                editions = previous
-                false
-            }
+            commit(emptyMap())
         }
+
+    /**
+     * Publishes [updated], persisting under the mutex. Rolls memory back on a failed
+     * write or on cancellation (persist rethrows CancellationException), so memory
+     * never keeps an unpersisted state.
+     */
+    private suspend fun commit(updated: Map<String, List<WatchInterval>>): Boolean {
+        val previous = editions
+        editions = updated
+        return try {
+            val persisted = persist(updated)
+            if (!persisted) editions = previous
+            persisted
+        } catch (e: Throwable) {
+            editions = previous
+            throw e
+        }
+    }
 
     private suspend fun persist(updated: Map<String, List<WatchInterval>>): Boolean {
         val stored =
