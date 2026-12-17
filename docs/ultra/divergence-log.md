@@ -853,3 +853,18 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `player/PlayerRelatedVideosPolicy.kt`, `ui/screens/home/{HomeFeedFilters,HomeFeedAssembly,HomeFeedSources,HomePreviewEffects,HomeShadowComparison}.kt`.
 - **Upstream PR:** none.
 - **Re-apply or drop:** keep flag, exclusions and tests; drop removes flag and filters.
+
+### 35. Video-owned portable archive v1 row contract, fixtures, consent/tombstones (ULTRA-061), Dec 17
+
+- **Change:** new fork-only pure contract `data/backup/portable/video/VideoPortableContract.kt`
+  (serializable video domain rows, validators for identity/intent/history/progress/intervals/
+  deletions/learning, suppressible VERIFIED-span selection, consent-off restore decision,
+  tombstone precedence) plus six synthetic JSONL fixtures and `VideoPortableContractTest`.
+  No production archive writer or restore; Music owns `PortableManifest.kt`; scoped interface
+  notes exchanged in `/home/bandit/scratch/opencode/flow-joint-61/VIDEO.md`/`MUSIC.md`.
+- **Why:** joint portable-archive contract with Music; video owns edition progress, interval
+  uncertainty, consent-off and tombstones; destination consent wins and backup never enables
+  history/learning/sync.
+- **Upstream files:** none (new package/test resources; common manifest untouched).
+- **Upstream PR:** none. **Re-apply or drop:** keep new contract/fixtures/tests; drop removes package
+  and resources.

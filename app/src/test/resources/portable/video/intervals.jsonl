@@ -1,0 +1,2 @@
+{"portableId":"video:yt:vid1","editionId":"yt:vid1:v1","audioEditionId":"dub-en","durationMs":1200000,"state":"partial","spans":[{"startMs":0,"endMs":60000,"basis":"VERIFIED","evidence":"player"},{"startMs":90000,"endMs":120000,"basis":"INFERRED","evidence":"guess"}],"updatedAtMs":1797465606000,"revision":5}
+{"portableId":"video:yt:vid2","editionId":"yt:vid2:v1","audioEditionId":"orig","durationMs":900000,"state":"complete","spans":[{"startMs":0,"endMs":900000,"basis":"VERIFIED"}],"updatedAtMs":1797465607000,"revision":2}
