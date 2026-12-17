@@ -38,7 +38,7 @@ internal object UniversalCoordinator {
             require(satisfaction == null || (satisfaction.isFinite() && satisfaction in 0.0..1.0)) {
                 "satisfaction must be null or within 0..1"
             }
-            require(liveUrgency.isFinite()) { "liveUrgency must be finite" }
+            require(liveUrgency.isFinite() && liveUrgency in 0.0..1.0) { "liveUrgency must be within 0..1" }
         }
     }
 
@@ -65,11 +65,17 @@ internal object UniversalCoordinator {
         request: CoordRequest,
     ): List<CoordItem> {
         if (request.slateSize <= 0) return emptyList()
+        // Dedup is deterministic: the canonical row per id is chosen from sorted fields,
+        // never from input order.
         val eligible =
             items
                 .filter { it.available }
-                .distinctBy { it.id }
-                .sortedBy { it.id }
+                .sortedWith(
+                    compareBy<CoordItem> { it.id }
+                        .thenBy { it.format }
+                        .thenByDescending { effectiveSatisfaction(it, request.liveTieBreakEnabled) }
+                        .thenByDescending { it.engineScore },
+                ).distinctBy { it.id }
         if (eligible.isEmpty()) return emptyList()
 
         val byFormat = eligible.groupBy { it.format }
@@ -92,9 +98,11 @@ internal object UniversalCoordinator {
 
     /** Sums above 1 are scaled proportionally so presets stay usable but never over-allocate. */
     private fun normalize(quota: Map<String, Double>): Map<String, Double> {
-        val total = quota.values.sum()
-        if (total <= 1.0) return quota
-        return quota.mapValues { (_, share) -> share / total }
+        // Sum over sorted keys so the floating-point total does not depend on map order.
+        val sorted = quota.toSortedMap()
+        val total = sorted.values.sum()
+        if (total <= 1.0) return sorted
+        return sorted.mapValues { (_, share) -> share / total }
     }
 
     /**
@@ -134,21 +142,14 @@ internal object UniversalCoordinator {
             .thenBy { it.id }
 
     /**
-     * Refill ordering across formats: calibrated satisfaction only, never raw engine
-     * scores across formats; raw score breaks ties only between same-format items.
+     * Refill ordering across formats: calibrated satisfaction then id — a transitive
+     * total order. Raw engine scores are never consulted here (a conditional
+     * same-format score tie-break interleaved with cross-format id ties is
+     * non-transitive and violates the Comparator contract).
      */
     private fun refillRanking(liveTieBreakEnabled: Boolean): Comparator<CoordItem> =
-        Comparator { a, b ->
-            val satisfaction =
-                effectiveSatisfaction(b, liveTieBreakEnabled)
-                    .compareTo(effectiveSatisfaction(a, liveTieBreakEnabled))
-            if (satisfaction != 0) return@Comparator satisfaction
-            if (a.format == b.format) {
-                val score = b.engineScore.compareTo(a.engineScore)
-                if (score != 0) return@Comparator score
-            }
-            a.id.compareTo(b.id)
-        }
+        compareByDescending<CoordItem> { effectiveSatisfaction(it, liveTieBreakEnabled) }
+            .thenBy { it.id }
 
     private fun effectiveSatisfaction(
         item: CoordItem,

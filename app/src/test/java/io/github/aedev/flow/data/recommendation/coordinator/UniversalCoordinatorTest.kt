@@ -168,6 +168,56 @@ class UniversalCoordinatorTest {
     }
 
     @Test
+    fun `refill is a transitive total order across formats`() {
+        // Reviewer cycle case: (a/A/5), (m/B/0), (z/A/10) equal satisfaction.
+        val items =
+            listOf(
+                item("a", "A", 5.0),
+                item("m", "B", 0.0),
+                item("z", "A", 10.0),
+            )
+        val expected = listOf("a", "m", "z")
+        assertThat(UniversalCoordinator.select(items, UniversalCoordinator.CoordRequest(slateSize = 3)).map { it.id })
+            .containsExactlyElementsIn(expected)
+            .inOrder()
+        assertThat(
+            UniversalCoordinator.select(items.reversed(), UniversalCoordinator.CoordRequest(slateSize = 3)).map { it.id },
+        ).containsExactlyElementsIn(expected).inOrder()
+    }
+
+    @Test
+    fun `uncalibrated volume never beats calibrated satisfaction in refill`() {
+        val items =
+            (1..5_000).map { item("yt$it", "youtube", 999.0, satisfaction = 0.3) } +
+                listOf(item("calm-film", "cinema", 0.01, satisfaction = 0.9))
+        val slate =
+            UniversalCoordinator.select(
+                items,
+                UniversalCoordinator.CoordRequest(slateSize = 1),
+            )
+        assertThat(slate.map { it.id }).containsExactly("calm-film")
+    }
+
+    @Test
+    fun `out-of-range urgency, negative share and blank quota key are rejected`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            item("x", "youtube", 1.0, liveUrgency = 1.5)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            item("x", "youtube", 1.0, liveUrgency = -0.1)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            item("x", "youtube", 1.0, liveUrgency = Double.NaN)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            UniversalCoordinator.CoordRequest(slateSize = 5, quotaByFormat = mapOf("youtube" to -0.2))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            UniversalCoordinator.CoordRequest(slateSize = 5, quotaByFormat = mapOf(" " to 0.5))
+        }
+    }
+
+    @Test
     fun `invalid scores and shares are rejected`() {
         assertThrows(IllegalArgumentException::class.java) {
             item("x", "youtube", 1.0, satisfaction = Double.NaN)
