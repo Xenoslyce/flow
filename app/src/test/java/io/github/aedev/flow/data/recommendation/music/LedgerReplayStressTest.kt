@@ -10,7 +10,7 @@ import org.junit.Test
 /**
  * Local ULTRA-044 synthetic stress verification (2026-12-17): deterministic duplicate import
  * batches, duplicate ledger rows for one batch, overlapping native events, and an out-of-order
- * native gap probe. Metrics are wall time and approximate heap delta; no production code changes.
+ * native session boundaries. Metrics are wall time and approximate heap delta.
  */
 class LedgerReplayStressTest {
     private val now = 1_800_000_000_000L
@@ -238,7 +238,7 @@ class LedgerReplayStressTest {
     }
 
     @Test
-    fun `EXPECTED FAILURE older native event replayed after newer one must not invent co-occurrence`() {
+    fun `older native event replayed after newer one does not invent co-occurrence`() {
         val newer = nativeListen(1, "Newer Artist", "UCnewer", "newer-track", now)
         val older = nativeListen(2, "Older Artist", "UColder", "older-track", now - 60_000_000L)
 
@@ -249,9 +249,66 @@ class LedgerReplayStressTest {
                 "trackCooc=${brain.trackCooc} transitions=${brain.trackTransitions}",
         )
         assertThat(brain.totalPlays).isEqualTo(2)
-        // Trace: negative event.atMs - previous.atMs passes the < SESSION_GAP_MS upper-bound check.
         assertThat(brain.artistCooc).isEmpty()
         assertThat(brain.trackCooc).isEmpty()
         assertThat(brain.trackTransitions).isEmpty()
+    }
+
+    @Test
+    fun `negative one millisecond gap does not link sessions`() {
+        val later = nativeListen(1, "Later Artist", "UClater", "later-track", now)
+        val oneMsOlder = nativeListen(2, "Earlier Artist", "UCearlier", "earlier-track", now - 1L)
+
+        val brain = LedgerReplay.replayLedger(MusicBrain(), listOf(later, oneMsOlder), emptyList())
+
+        assertThat(brain.totalPlays).isEqualTo(2)
+        assertThat(brain.artistCooc).isEmpty()
+        assertThat(brain.trackCooc).isEmpty()
+        assertThat(brain.trackTransitions).isEmpty()
+    }
+
+    @Test
+    fun `same-time native events remain one session`() {
+        val first = nativeListen(1, "First Artist", "UCfirst", "first-track", now)
+        val second = nativeListen(2, "Second Artist", "UCsecond", "second-track", now)
+
+        val brain = LedgerReplay.replayLedger(MusicBrain(), listOf(first, second), emptyList())
+
+        assertThat(brain.totalPlays).isEqualTo(2)
+        assertThat(brain.artistCooc).isNotEmpty()
+        assertThat(brain.trackCooc).isNotEmpty()
+        assertThat(brain.trackTransitions).isNotEmpty()
+    }
+
+    @Test
+    fun `session gap boundary links just inside and splits exactly at the gap`() {
+        val gap = MusicBrainParams.SESSION_GAP_MS
+        val inside =
+            LedgerReplay.replayLedger(
+                MusicBrain(),
+                listOf(
+                    nativeListen(1, "First Artist", "UCfirst", "first-track", now),
+                    nativeListen(2, "Next Artist", "UCnext", "next-track", now + gap - 1L),
+                ),
+                emptyList(),
+            )
+        val boundary =
+            LedgerReplay.replayLedger(
+                MusicBrain(),
+                listOf(
+                    nativeListen(1, "First Artist", "UCfirst", "first-track", now),
+                    nativeListen(2, "Next Artist", "UCnext", "next-track", now + gap),
+                ),
+                emptyList(),
+            )
+
+        assertThat(inside.totalPlays).isEqualTo(2)
+        assertThat(inside.artistCooc).isNotEmpty()
+        assertThat(inside.trackCooc).isNotEmpty()
+        assertThat(inside.trackTransitions).isNotEmpty()
+        assertThat(boundary.totalPlays).isEqualTo(2)
+        assertThat(boundary.artistCooc).isEmpty()
+        assertThat(boundary.trackCooc).isEmpty()
+        assertThat(boundary.trackTransitions).isEmpty()
     }
 }
