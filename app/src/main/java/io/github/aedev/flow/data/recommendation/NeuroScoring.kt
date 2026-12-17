@@ -33,6 +33,14 @@ internal object NeuroScoring {
     /** Channel-boredom multiplier at the 0.5 starting EMA — the neutral point. */
     const val CHANNEL_SIGNAL_NEUTRAL = 0.7801
     const val SERENDIPITY_BONUS = 0.10
+    const val PERSONA_AUDIOPHILE_MUSIC_BONUS = 0.06
+    const val PERSONA_LIVEWIRE_LIVE_BONUS = 0.06
+    const val PERSONA_BINGER_DURATION_MAX_BONUS = 0.05
+    const val PERSONA_DEEP_DIVER_DURATION_MAX_BONUS = 0.08
+    const val PERSONA_SCHOLAR_COMPLEXITY_BONUS = 0.08
+    const val PERSONA_SKIMMER_SHORT_MAX_BONUS = 0.07
+    const val NIGHT_OWL_CONTEXT_MULTIPLIER = 1.6
+    const val NIGHT_OWL_CONTEXT_WEIGHT_CAP = 0.64
     const val CURIOSITY_GAP_BONUS = 0.10
     const val NOT_INTERESTED_CHANNEL_FLOOR = 0.20
     const val CHANNEL_EMA_ALPHA = 0.05
@@ -337,6 +345,94 @@ internal object NeuroScoring {
             "edm",
             "mix",
         )
+
+    /**
+     * Persona-specific additive ranking tendency (ULTRA-064). Each FlowPersona description
+     * maps to one measurable signal: Audiophile favors music tracks, Livewire favors
+     * live/premiere content, Binger and Deep Diver favor longer watches, Scholar favors
+     * complexity, Skimmer favors short videos. Specialist/Explorer/Initiate already act
+     * through exploreWeight and onboarding; Night Owl acts through context weighting.
+     * Added before the multiplicative gates (watched, rejected, blocked floors), so a
+     * persona boost can never resurrect a suppressed candidate.
+     */
+    fun personaRankingBonus(
+        video: Video,
+        videoVector: ContentVector,
+        persona: FlowPersona,
+    ): Double {
+        val durationSec = video.duration
+        return when (persona) {
+            FlowPersona.AUDIOPHILE -> {
+                if (isMusicTrack(video)) PERSONA_AUDIOPHILE_MUSIC_BONUS else 0.0
+            }
+
+            FlowPersona.LIVEWIRE -> {
+                if (
+                    video.isLive ||
+                    video.isUpcoming ||
+                    video.isScheduledLive ||
+                    video.title.contains("premiere", ignoreCase = true)
+                ) {
+                    PERSONA_LIVEWIRE_LIVE_BONUS
+                } else {
+                    0.0
+                }
+            }
+
+            FlowPersona.BINGER -> {
+                if (durationSec <= 0) {
+                    0.0
+                } else {
+                    PERSONA_BINGER_DURATION_MAX_BONUS * (durationSec.coerceAtMost(3600) / 3600.0)
+                }
+            }
+
+            FlowPersona.DEEP_DIVER -> {
+                if (durationSec <= 0) {
+                    0.0
+                } else {
+                    PERSONA_DEEP_DIVER_DURATION_MAX_BONUS *
+                        ((durationSec - 600).coerceIn(0, 2400) / 2400.0)
+                }
+            }
+
+            FlowPersona.SCHOLAR -> {
+                PERSONA_SCHOLAR_COMPLEXITY_BONUS * videoVector.complexity.coerceIn(0.0, 1.0)
+            }
+
+            FlowPersona.SKIMMER -> {
+                if (durationSec <= 0) {
+                    0.0
+                } else {
+                    PERSONA_SKIMMER_SHORT_MAX_BONUS *
+                        (1.0 - ((durationSec - 300).coerceIn(0, 600) / 600.0))
+                }
+            }
+
+            FlowPersona.NIGHT_OWL,
+            FlowPersona.SPECIALIST,
+            FlowPersona.EXPLORER,
+            FlowPersona.INITIATE,
+            -> {
+                0.0
+            }
+        }
+    }
+
+    /**
+     * Night Owls watch mainly after midnight, so their time-of-day vectors carry more
+     * weight in ranking; capped so personality relevance keeps a floor.
+     */
+    fun personaContextWeight(
+        baseContextWeight: Double,
+        persona: FlowPersona,
+    ): Double =
+        if (persona == FlowPersona.NIGHT_OWL) {
+            (baseContextWeight * NIGHT_OWL_CONTEXT_MULTIPLIER)
+                .coerceAtMost(NIGHT_OWL_CONTEXT_WEIGHT_CAP)
+        } else {
+            baseContextWeight
+        }
 
     /** The item's own kind when it carries one; the title and channel wording only when it does not. */
     fun isMusicTrack(video: Video): Boolean {
@@ -1348,6 +1444,8 @@ internal object NeuroScoring {
         totalScore += (p.coWatchPrior[video.channelId] ?: 0.0) * FlowNeuroEngine.COWATCH_MAX_PRIOR
 
         totalScore += calculateSerendipity(noveltyScore, contextScore)
+
+        totalScore += personaRankingBonus(video, videoVector, p.persona)
 
         if (p.isColdStart && video.viewCount > 0) {
             val popularityBoost = log10(1.0 + video.viewCount.toDouble()) / 10.0 * 0.05

@@ -363,6 +363,8 @@ internal data class ScoringParams(
     val candidatePoolSize: Int,
     val now: Long,
     val exploreWeight: Double = 0.0,
+    /** Learned persona for this brain; drives persona-specific ranking preferences. */
+    val persona: FlowPersona = FlowPersona.EXPLORER,
     val categoryOf: (channelId: String) -> ChannelCategory? = { null },
     /** Channel to the strength (0..1) of its strongest pair with a channel the viewer watches ([NeuroCoWatchStore]). */
     val coWatchPrior: Map<String, Double> = emptyMap(),
