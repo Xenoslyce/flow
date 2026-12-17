@@ -871,3 +871,16 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `ui/screens/settings/index/DiagnosticsIndex.kt`, `res/values/strings.xml`.
 - **Upstream PR:** none. **Re-apply or drop:** keep prefs/toggle/trialOrder/shadow logging; drop
   reverts to trace-only shadow and removes switch.
+
+### 36. Wikidata catalog metadata quality: scored rows, score normalization, bounded LRU (ULTRA-051), Dec 17
+
+- **Change:** `WikidataCatalog` queries `LIMIT 20`, selects a valid scored binding deterministically
+  (highest valid score then lowest QID), normalizes/validates percentage scores (0..100, whitespace
+  tolerated, invalid treated unknown), validates QIDs (`Q1...`), and replaces clear-all cache with a
+  bounded access-order LRU (constructor `maxCacheEntries` for tests; negative hits cached, failed
+  fetches retried). Added `catalog/` test fixtures + `WikidataCatalogQualityTest`.
+- **Why:** first row/score could be blank or malformed and clear-all dropped unrelated cache entries;
+  metadata quality should be deterministic and bounded without extra provider calls.
+- **Upstream files:** `data/catalog/WikidataCatalog.kt`; test/resources only otherwise.
+- **Upstream PR:** none. **Re-apply or drop:** keep parser normalization/LRU/query limit; drop
+  restores first-binding parser and clear-on-cap cache.
