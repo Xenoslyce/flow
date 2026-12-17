@@ -217,15 +217,21 @@ class ListeningHistoryImport
             // Write-ahead (ULTRA-038): journal the delta + brain snapshot before merging, so a
             // crash between merge and fingerprint save recovers by restore-and-retry instead of
             // teaching the same plays twice (Last.fm plays carry no videoId for the own-plays check).
-            // The same pre-merge snapshot seeds the ledger base on the first ledgered import.
+            // The same pre-merge snapshot seeds the ledger base on the first ledgered batch,
+            // including a likes-only batch (ULTRA-044 review).
             val batchId =
                 java.util.UUID
                     .randomUUID()
                     .toString()
+            val ledgerRows =
+                ImportedListenLedger.listenRows(batchId, history.listens) +
+                    ImportedListenLedger.likeRows(batchId, batch.likes)
+            val snapshot = engine.brainSnapshotBytes()
             if (history.listens.isNotEmpty()) {
                 val delta = LongArray(history.keys.size) { ListenFingerprints.of(history.keys[it], history.listens[it].atMs) }
-                val snapshot = engine.brainSnapshotBytes()
                 prints.writeJournal(ImportJournal(delta, snapshot))
+            }
+            if (ledgerRows.isNotEmpty()) {
                 runCatching {
                     if (ledgerDao.countAll() == 0) prints.saveBaseSnapshot(snapshot)
                 }.onFailure {
@@ -239,10 +245,7 @@ class ListeningHistoryImport
             // Ledger rows land after the fingerprint save (ULTRA-044): a crash in between leaves
             // a pre-lineage batch the brain learned but removal cannot see — disclosed, never guessed.
             runCatching {
-                val rows =
-                    ImportedListenLedger.listenRows(batchId, history.listens) +
-                        ImportedListenLedger.likeRows(batchId, batch.likes)
-                if (rows.isNotEmpty()) ledgerDao.insertAll(rows)
+                if (ledgerRows.isNotEmpty()) ledgerDao.insertAll(ledgerRows)
             }.onFailure {
                 if (it is CancellationException) throw it
                 Log.w(TAG, "import ledger rows not saved", it)
