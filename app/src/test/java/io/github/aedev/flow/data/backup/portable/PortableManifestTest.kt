@@ -378,4 +378,59 @@ class PortableManifestTest {
         assertThat(serialized).doesNotContain("startMs")
         assertThat(serialized).doesNotContain("scene")
     }
+
+    @Test
+    fun `video domain entries and feature tokens follow the shared proposal`() {
+        val manifest =
+            baseManifest().copy(
+                requiredFeatures = listOf("portableIds.v1", "videoProgress.v1", "videoIntervals.v1"),
+                completeness =
+                    baseManifest().completeness +
+                        mapOf(
+                            "video.progress" to "partial",
+                            "video.intervals" to "partial",
+                            "video.history" to "absent",
+                        ),
+                entries =
+                    listOf(
+                        PortableEntry(
+                            PortableManifestSpec.videoPayloadPath("video.progress"),
+                            "video.progress",
+                            1,
+                            true,
+                            "jsonl",
+                            0,
+                            0,
+                            emptySha,
+                        ),
+                        PortableEntry(
+                            PortableManifestSpec.videoPayloadPath("video.intervals"),
+                            "video.intervals",
+                            1,
+                            true,
+                            "jsonl",
+                            0,
+                            0,
+                            emptySha,
+                        ),
+                    ),
+            )
+
+        val load = PortableManifestValidator.parseAndValidate(PortableManifestValidator.encode(manifest))
+
+        assertThat(load.validation.valid).isTrue()
+        assertThat(load.manifest?.entries?.map { it.path })
+            .containsExactly("portable/video/progress.jsonl", "portable/video/intervals.jsonl")
+            .inOrder()
+        assertThat(PortableManifestSpec.VIDEO_DOMAINS).containsAtLeast("video.identity", "video.learning")
+        // video.learning stays absent until a video brain exists; absent is valid.
+        assertThat(load.manifest?.completeness?.get("video.learning")).isNull()
+        assertThat(
+            codes(
+                PortableManifestValidator.validate(
+                    manifest.copy(requiredFeatures = listOf("videoHologram.v1")),
+                ),
+            ),
+        ).contains("UNKNOWN_FEATURE")
+    }
 }

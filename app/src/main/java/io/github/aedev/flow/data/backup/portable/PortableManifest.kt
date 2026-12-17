@@ -21,7 +21,22 @@ object PortableManifestSpec {
     const val MAX_EXPANDED_BYTES = 2L * 1024 * 1024 * 1024
     const val MAX_JSONL_RECORD_BYTES = 1_048_576
 
-    val KNOWN_FEATURES = setOf("portableIds.v1")
+    val KNOWN_FEATURES = setOf("portableIds.v1", "videoProgress.v1", "videoIntervals.v1")
+
+    /** Video-owned payload domains (joint proposal 2026-12-17); payload path `portable/video/<name>.jsonl`. */
+    val VIDEO_DOMAINS =
+        listOf(
+            "video.identity",
+            "video.intent",
+            "video.history",
+            "video.progress",
+            "video.intervals",
+            "video.deletions",
+            "video.learning",
+        )
+
+    fun videoPayloadPath(domain: String): String = "portable/video/${domain.removePrefix("video.")}.jsonl"
+
     val AUTHORITIES = setOf("coldArchive", "sync")
     val COMPLETENESS_VALUES = setOf("complete", "partial", "absent", "redacted", "failed")
     val REQUIRED_COMPLETENESS_KEYS =
