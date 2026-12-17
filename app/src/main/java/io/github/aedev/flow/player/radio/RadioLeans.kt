@@ -43,7 +43,7 @@ internal class RadioLeans(
         val served: Set<String>
 
         /** Changes with every new radio, so a lean for the last one is dropped. */
-        val generation: Int
+        val generation: Long
 
         /** [picks] from [lane] in the radio's own order, less the songs Flow hides from radio. */
         suspend fun order(
