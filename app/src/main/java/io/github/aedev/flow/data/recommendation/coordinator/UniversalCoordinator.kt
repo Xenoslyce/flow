@@ -73,8 +73,9 @@ internal object UniversalCoordinator {
                 .sortedWith(
                     compareBy<CoordItem> { it.id }
                         .thenBy { it.format }
-                        .thenByDescending { effectiveSatisfaction(it, request.liveTieBreakEnabled) }
-                        .thenByDescending { it.engineScore },
+                        .thenByDescending { it.satisfaction ?: -1.0 }
+                        .thenByDescending { it.engineScore }
+                        .thenByDescending { it.liveUrgency },
                 ).distinctBy { it.id }
         if (eligible.isEmpty()) return emptyList()
 
