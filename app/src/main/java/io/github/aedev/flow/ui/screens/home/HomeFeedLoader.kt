@@ -380,6 +380,52 @@ internal class HomeFeedLoader(
                             settled.copy(videos = visibleFeed, origins = origins)
                         }
                     }
+                    if (trace != null && !holdBack) {
+                        // Read-only shadow diagnostic (ULTRA-059): only with snapshot recording
+                        // enabled, comparing the committed visible slate with what the coordinator
+                        // would choose from the same pre-truncation lane inventory. Aggregate
+                        // counters only; no IDs/titles, no impressions, learning or network.
+                        val inventoryById = LinkedHashMap<String, Pair<Video, FeedSource>>()
+                        fun offerLane(
+                            videos: List<Video>,
+                            source: FeedSource,
+                        ) {
+                            videos.forEach { video -> inventoryById.putIfAbsent(video.id, video to source) }
+                        }
+                        // Live mix first keeps live order for the slots the live feed chose...
+                        mix.sourceMix.items.forEach { candidate ->
+                            inventoryById.putIfAbsent(candidate.video.id, candidate.video to candidate.source)
+                        }
+                        offerLane(lanes.pinnedFresh, FeedSource.SUBS)
+                        offerLane(lanes.overflowFresh, FeedSource.SUBS)
+                        offerLane(lanes.shownFresh, FeedSource.SUBS)
+                        offerLane(lanes.bestSubs, FeedSource.SUBS)
+                        offerLane(lanes.bestDiscovery, FeedSource.DISCOVERY)
+                        offerLane(lanes.bestMemory, FeedSource.CHANNEL_MEMORY)
+                        offerLane(lanes.bestNeighbours, FeedSource.NEIGHBOURS)
+                        offerLane(lanes.bestRelated, FeedSource.RELATED)
+                        offerLane(lanes.subsByRecency, FeedSource.SUBS)
+                        val shadowInventory =
+                            inventoryById.values.mapIndexed { index, (video, source) ->
+                                ShadowCandidate(video = video, source = source, liveIndex = index)
+                            }
+                        val shadow =
+                            HomeShadowComparison.compare(
+                                liveFeed = visibleFeed,
+                                inventory = shadowInventory,
+                                watchedIds = session.watchedVideoIds.value,
+                                pinnedIds = lanes.pinnedFresh.mapTo(HashSet()) { it.id },
+                            )
+                        Log.d(
+                            HOME_LOG_TAG,
+                            "Home shadow (read-only): inv=${shadow.inventoryCount} live=${shadow.liveSlateCount} " +
+                                "observedOverlap=${shadow.observedShares.overlapAtK} " +
+                                "equalOverlap=${shadow.equalShares.overlapAtK} " +
+                                "observedLeaks=${shadow.observedShares.excludedLeaks} " +
+                                "equalLeaks=${shadow.equalShares.excludedLeaks} " +
+                                "shortfall=${shadow.equalShares.shortfall}",
+                        )
+                    }
                     HomeFeedCache.update(visibleFeed, rankedShorts ?: uiState.value.shorts)
                     persistentHomeFeedCache.saveLastFeed(spacedMix)
                     persistentHomeFeedCache.saveReserve(reserveCandidates)

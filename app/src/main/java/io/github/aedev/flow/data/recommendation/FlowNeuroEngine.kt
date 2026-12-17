@@ -442,7 +442,11 @@ class FlowNeuroEngine internal constructor(
     @Volatile
     internal var beforeDiscoveryMergeHook: (suspend () -> Unit)? = null
 
-    private fun invalidateFeatureCache() {
+    /** Test-only hook run after feature extraction and before cache insertion. */
+    @Volatile
+    internal var beforeFeatureCacheInsertHook: (() -> Unit)? = null
+
+    internal fun invalidateFeatureCache() {
         synchronized(featureCache) {
             featureCache.clear()
             featureCacheGeneration++
@@ -3357,6 +3361,7 @@ class FlowNeuroEngine internal constructor(
             contentStore.topicsFor(video.id)?.let { storedTopics ->
                 vector = vector.copy(topics = storedTopics)
             }
+            beforeFeatureCacheInsertHook?.invoke()
             synchronized(featureCache) {
                 // If the cache was invalidated (language switch, import, reset, archive)
                 // while this extraction ran, its vector is obsolete: do not repopulate.
