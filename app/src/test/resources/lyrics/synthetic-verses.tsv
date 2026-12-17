@@ -1,0 +1,21 @@
+id	themes	text
+hometown_folk	HOMETOWN_CHANGED	The orchard behind my childhood street is a parking lot now. The corner shop where we traded comics for warm bread was demolished last spring. I drove past the house and did not recognize my own front door.
+hometown_rap	HOMETOWN_CHANGED	Grew up on that block, now the block got a new name. Corner store gone, replaced by glass towers and coffee chains. My old stoop don't exist no more, strangers live where my memories stay.
+hometown_paved	HOMETOWN_CHANGED	They paved the field where we played, put up fences and signs, my old street is a stranger's shortcut.
+leaving_train	LEAVING	I packed one bag and left before the sunrise, the platform was empty, my mother's hand slipped from mine. I swore I would never watch this town shrink in a rear-view mirror.
+leaving_dawn	LEAVING	Suitcase by the door at dawn, I walked out while the house slept. The train pulled away and the rooftops folded into fields. Nobody waved. I kept walking anyway.
+leaving_porch	LEAVING	She waved from the porch as the truck turned the corner, I kept my eyes forward so I would not cry at the wheel.
+never_left	HOMETOWN_CHANGED	I never left this valley, I never wanted the road. Every morning returns me to the same river bend and the same kitchen light.
+left_for_good	LEAVING	I left this valley, I never looked back at the road. Every morning carries me further from the river bend and the kitchen light.
+night_neon	NIGHT_CITY	Neon spills on wet pavement at midnight, taxis hiss through the avenues, the city hums its electric hymn.
+night_rooftop	NIGHT_CITY	Rooftop radio at 2am, sirens far below, we are two shadows lit by a vending machine glow.
+night_bus	NIGHT_CITY	The night bus crosses the river of headlights, every window lit, nobody sleeping in this bright machine.
+domestic_kitchen	DOMESTIC	Simmer the onions low until they turn sweet, add thyme and a splash of broth, let the pot forgive its hunger slowly.
+domestic_home	DOMESTIC	Laundry hums, kettle sings, children's shoes by the door, this small apartment keeps its own weather.
+domestic_promises	DOMESTIC	Fold the warm towels, water the fern, dinner at six, home is a list of small kept promises.
+grief_tuesday	GRIEF	We buried him on a Tuesday, rain on the tent canvas, his brother read the psalm with shaking hands.
+grief_cups	GRIEF	Her chair at the table stays empty now, I still set two cups out of habit before I remember.
+grief_room	GRIEF	Grief is a room I keep tidying, folding his sweaters smaller, smaller, until there is nothing left to fold.
+hook_verse	LEAVING	Counting coins for a bus ticket, rehearsing goodbye in the mirror, wings made of receipts and noise. we shine all night long, baby hold on tight, we shine all night long. we shine all night long, baby hold on tight, we shine all night long. we shine all night long, baby hold on tight, we shine all night long. we shine all night long, baby hold on tight, we shine all night long.
+weather_rain	WEATHER	Rain stitches the window all night, the gutter keeps time, the street outside holds its breath between streetlights.
+mixed_leaving_grief	LEAVING,GRIEF	Leaving was the easiest part, staying would have broken me, so I stayed and learned to leave inwardly.

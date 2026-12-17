@@ -14,6 +14,7 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.JoinInner
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.QueuePlayNext
 import androidx.compose.material.icons.outlined.Radio
@@ -104,7 +105,6 @@ fun MusicQuickActionsSheet(
     val avatars by produceState(emptyMap<String, String>(), artists) {
         value = quickActions.channelAvatars(artists.mapNotNull { it.id })
     }
-
     if (page == SongMenuPage.Save) {
         SaveSongSheet(track = track, onDismiss = onDismiss)
         return
@@ -398,6 +398,8 @@ private fun playbackRows(
     onStation: () -> Unit,
 ): List<QuickActionRow> {
     val navigator = LocalMediaNavigator.current
+    // Fork: listener-held soundtrack credits (ULTRA-060); display-only rows, no timing claimed.
+    val soundtrackCredits by quickActions.creditsFor(track.videoId).collectAsStateWithLifecycle(emptyList())
     return buildList {
         if (viewModel.canStartRadio(track)) {
             // Fork: one Start radio. A tap plays this song's radio now; the dial picks what it starts from and how far it goes.
@@ -444,6 +446,19 @@ private fun playbackRows(
             },
         )
         radioCopyRow(track, viewModel, onDismiss)?.let(::add)
+        soundtrackCredits.forEach { credit ->
+            add(
+                actionRow(
+                    "soundtrack_${credit.filmTitle}",
+                    Icons.Outlined.Movie,
+                    stringResource(R.string.music_appears_in, credit.filmTitle),
+                    stringResource(R.string.music_appears_in_desc),
+                ) {
+                    credit.filmVideoId?.let { navigator.openLink(YouTubeLink.Video(it, isMusic = false)) }
+                    onDismiss()
+                },
+            )
+        }
         if (!MusicIds.isOffYouTube(track.videoId)) {
             add(
                 actionRow(

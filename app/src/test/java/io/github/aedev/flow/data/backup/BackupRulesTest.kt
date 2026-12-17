@@ -94,6 +94,9 @@ class BackupRulesTest {
             "fork_recognition_queue",
             "fork_music_queues",
             "fork_music_titles",
+            "fork_cross_media",
+            "soundtrack_credits",
+            "daily_mix_edition",
             "scrobble_lists",
             "fork_backup_encryption",
         )

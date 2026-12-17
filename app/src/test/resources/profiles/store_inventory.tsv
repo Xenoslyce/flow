@@ -184,3 +184,15 @@ cache_dir	sealed_master_plain.zip	main:data/backup/SealedBackups.kt	CACHE	-	Fork
 cache_dir	sealed_master_plain.zip	main:data/backup/BackupCoordinator.kt	CACHE	-	Fork only: the opened master backup of a sealed restore; deleted once it is restored.
 prefs_datastore	fork_backup_encryption	main:data/backup/BackupEncryption.kt	DEVICE	-	Fork only (Flow Ultra): the Encrypt backups switch and its key, locked with this phone's Keystore; never backed up or synced.
 cache_dir	sealed_master_plain_auto.zip	main:data/backup/SealedBackups.kt	CACHE	-	Fork only (Flow Ultra): the plain master backup while an automatic backup is sealed with Encrypt backups on; deleted as soon as it is sealed.
+prefs_datastore	daily_mix_edition	main:data/recommendation/music/DailyMixStore.kt	PROFILE	private	Fork only (ULTRA-042): today's daily mix edition, kept across relaunch and retired when the date changes; never backed up or synced.
+prefs_datastore	fork_cross_media	main:data/music/video/ForkCrossMedia.kt	DEVICE	-	Fork only (ULTRA-060): cross-media direction switches and chosen performance overrides; never backed up or synced.
+prefs_datastore	soundtrack_credits	main:data/music/video/SoundtrackCredits.kt	PROFILE	private	Fork only (ULTRA-060): listener-held soundtrack credits; never backed up or synced.
+room_table	imported_listen_events	main:data/local/entity/ImportedListenEntity.kt	PROFILE	private	Fork only (ULTRA-044): ledger of imported listens/likes by batch; batch removal rebuilds the music brain by replay.
+room_dao	ImportedListenDao	main:data/local/AppDatabase.kt	PROFILE	private	Fork only (ULTRA-044): provided from @ProfileDb; ledger access for history import/removal.
+room_table	creative_ref	main:data/local/entity/CreativeGraphEntities.kt	PROFILE	private	Fork only (ULTRA-047): creative-relationship reference records; never backed up or synced.
+room_table	creative_edge	main:data/local/entity/CreativeGraphEntities.kt	PROFILE	private	Fork only (ULTRA-047): creative-relationship edges; never backed up or synced.
+room_table	creative_origin	main:data/local/entity/CreativeGraphEntities.kt	PROFILE	private	Fork only (ULTRA-047): claim origins/provenance; never backed up or synced.
+room_table	creative_assertion	main:data/local/entity/CreativeGraphEntities.kt	PROFILE	private	Fork only (ULTRA-047): support/challenge assertions; never backed up or synced.
+room_table	creative_citation	main:data/local/entity/CreativeGraphEntities.kt	PROFILE	private	Fork only (ULTRA-047): assertion citations; never backed up or synced.
+room_table	creative_passage	main:data/local/entity/CreativeGraphEntities.kt	PROFILE	private	Fork only (ULTRA-047): recording-local passage bounds; never backed up or synced.
+room_dao	CreativeGraphDao	main:data/local/AppDatabase.kt	PROFILE	private	Fork only (ULTRA-047): provided from @ProfileDb; provenance store access.

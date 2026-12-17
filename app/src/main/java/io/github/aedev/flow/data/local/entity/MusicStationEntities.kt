@@ -16,9 +16,9 @@ data class MusicStationEntity(
     val depth: Int,
     val weights: String,
     val filledDepth: Int,
-    /** The ordered reserve the next batch is taken from. */
+    /** The ordered reserve the next batch is taken from, with the offered-but-unplayed songs. */
     val pending: String,
-    /** Song keys the station already handed the queue, oldest first. */
+    /** Song keys the station already played, oldest first. */
     val emitted: String,
     /** Artist keys of the last songs, for the diversity window across batches. */
     val recentArtists: String,

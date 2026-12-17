@@ -88,6 +88,7 @@ internal class ListenFingerprintStore(
     /** Persists the write-ahead journal (atomic replace: torn writes read back as absent). */
     suspend fun writeJournal(journal: ImportJournal) {
         val target = journalFile(JOURNAL_NAME)
+        target.parentFile?.mkdirs()
         val tmp = journalFile("$JOURNAL_NAME.tmp")
         tmp.writeBytes(ImportJournalCodec.encode(journal))
         if (!tmp.renameTo(target)) {
@@ -96,14 +97,47 @@ internal class ListenFingerprintStore(
         }
     }
 
-    suspend fun readJournal(): ImportJournal? {
-        val file = journalFile(JOURNAL_NAME)
-        if (!file.isFile) return null
-        return runCatching { file.inputStream().use { ImportJournalCodec.decode(it) } }.getOrNull()
+    /** A journal file exists but cannot be decoded: fail closed instead of treating it as absent. */
+    sealed interface JournalState {
+        data object Absent : JournalState
+
+        data object Corrupt : JournalState
+
+        data class Valid(
+            val journal: ImportJournal,
+        ) : JournalState
     }
+
+    suspend fun readJournalState(): JournalState {
+        val file = journalFile(JOURNAL_NAME)
+        if (!file.isFile) return JournalState.Absent
+        val journal =
+            runCatching { file.inputStream().use { ImportJournalCodec.decode(it) } }.getOrNull()
+                ?: return JournalState.Corrupt
+        return JournalState.Valid(journal)
+    }
+
+    suspend fun readJournal(): ImportJournal? = (readJournalState() as? JournalState.Valid)?.journal
 
     suspend fun clearJournal() {
         runCatching { journalFile(JOURNAL_NAME).delete() }
+    }
+
+    /** Brain bytes from before the first ledgered import; the base batch removal rebuilds from. */
+    suspend fun baseSnapshot(): ByteArray? {
+        val file = journalFile(BASE_SNAPSHOT_NAME)
+        return if (file.isFile) runCatching { file.readBytes() }.getOrNull() else null
+    }
+
+    suspend fun saveBaseSnapshot(bytes: ByteArray) {
+        val target = journalFile(BASE_SNAPSHOT_NAME)
+        target.parentFile?.mkdirs()
+        val tmp = journalFile("$BASE_SNAPSHOT_NAME.tmp")
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(target)) {
+            target.writeBytes(tmp.readBytes())
+            tmp.delete()
+        }
     }
 
     private fun journalFile(name: String) =
@@ -112,6 +146,7 @@ internal class ListenFingerprintStore(
     private companion object {
         const val FILE_NAME = "flow_listen_imports_v1.bin"
         const val JOURNAL_NAME = "flow_listen_imports_journal.bin"
+        const val BASE_SNAPSHOT_NAME = "flow_import_ledger_base.brain"
         const val MAGIC = 0x464c4849
         const val VERSION = 1
     }

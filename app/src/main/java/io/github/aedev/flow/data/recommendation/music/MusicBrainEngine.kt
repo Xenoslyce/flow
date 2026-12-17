@@ -11,6 +11,7 @@ import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.contentfilter.aislist.AiListRepository
 import io.github.aedev.flow.data.local.PlayerPreferences
+import io.github.aedev.flow.data.local.entity.ImportedListenEntity
 import io.github.aedev.flow.data.music.model.ArtistDetails
 import io.github.aedev.flow.data.music.model.MusicArtist
 import io.github.aedev.flow.data.music.model.MusicPlaylist
@@ -53,6 +54,7 @@ class MusicBrainEngine
         private val aiList: AiListRepository,
         private val titleSeeding: ForkMusicTitleSeeding,
         private val graph: MusicGraphStore,
+        private val listenLedger: NativeListenLedger,
     ) {
         companion object {
             private const val TAG = "MusicBrainEngine"
@@ -84,6 +86,41 @@ class MusicBrainEngine
          * combine this so feedback removes an artist from every section at once.
          */
         val hiddenArtists: kotlinx.coroutines.flow.StateFlow<Set<String>> = _hiddenArtists
+
+        /**
+         * Ledger write for an event about to apply (ULTRA-044 v2). Must run with the mutex held,
+         * before the apply: the first event ever pins the pre-apply snapshot as the rebuild base.
+         * Failures are logged, never allowed to break learning — a missing row degrades removal
+         * to the pre-lineage path, which refuses rather than guessing.
+         */
+        private suspend fun recordLedgerLocked(event: ImportedListenEntity) {
+            runCatching {
+                if (listenLedger.isEmpty()) listenLedger.saveBaseSnapshot(storage.serializeBrain(brain))
+                listenLedger.record(event)
+            }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                Log.w(TAG, "listen ledger write failed", it)
+            }
+        }
+
+        private fun ledgerEvent(
+            kind: String,
+            signal: MusicSignal,
+            now: Long,
+        ) = ImportedListenEntity(
+            batchId = NativeListenLedger.NATIVE_BATCH,
+            source = NativeListenLedger.NATIVE_SOURCE,
+            kind = kind,
+            artist = signal.artistDisplay,
+            title = signal.title,
+            atMs = now,
+            videoId = signal.trackId,
+            artistKey = signal.artistKey,
+            pctPermille = (signal.percentPlayed * 1000).toInt(),
+            genre = signal.genre,
+            thumbnail = signal.thumbnail.takeIf { it.isNotEmpty() },
+            album = signal.album.takeIf { it.isNotEmpty() },
+        )
 
         /** Must run with the mutex held (or during single-threaded init). */
         private fun refreshHiddenArtistsLocked() {
@@ -204,6 +241,7 @@ class MusicBrainEngine
                     } else {
                         val coArtist = previous?.artistKey?.takeIf { it != signal.artistKey }
                         val coTrack = previous?.trackId?.takeIf { it != signal.trackId }
+                        recordLedgerLocked(ledgerEvent(NativeListenLedger.KIND_LISTEN, signal, now))
                         counted = MusicBrainLearn.applyMusicSignal(brain, signal, crossed, now, coArtist, coTrack)
                         if (counted) lastCounted = CountedSession(signal.artistKey, signal.trackId, now)
                         Log.i(
@@ -216,6 +254,7 @@ class MusicBrainEngine
                     // five seconds it is a mis-tap and teaches nothing; a censored or replaced
                     // end teaches no skip verdict at all (ULTRA-039, L02).
                     if (playedMs >= MusicStatsParams.MIN_SKIP_LISTEN_MS && !suppressesSkipVerdict(cause)) {
+                        recordLedgerLocked(ledgerEvent(NativeListenLedger.KIND_SKIP, signal, now))
                         val outcome =
                             MusicBrainSkips.apply(
                                 brain,
@@ -289,6 +328,7 @@ class MusicBrainEngine
             val now = System.currentTimeMillis()
             mutex.withLock {
                 val wasNewArtist = signal.artistKey !in brain.seenArtists
+                recordLedgerLocked(ledgerEvent(NativeListenLedger.KIND_LIKE, signal, now))
                 val counted = MusicBrainLearn.applyMusicSignal(brain, signal, emptyList(), now, coArtist = null)
                 if (counted) {
                     lastCounted = CountedSession(signal.artistKey, signal.trackId, now)
@@ -795,6 +835,76 @@ class MusicBrainEngine
             pendingSaveJob?.cancel()
             saveNow()
             Log.i(TAG, "restored brain from import journal snapshot (${restored.totalPlays} plays)")
+            return true
+        }
+
+        // Rebuilds the brain from [baseBytes] by replaying [events] in ledger order (ULTRA-044 v2):
+        // import rows replay at their recorded percent, native rows through the same apply calls
+        // that recorded them. Every event must carry its artistKey (the importer fills import rows).
+        internal suspend fun rebuildFromLedger(
+            baseBytes: ByteArray,
+            events: List<ImportedListenEntity>,
+        ): Boolean {
+            ensureInitialized()
+            val restored = storage.deserializeBrain(baseBytes) ?: return false
+            mutex.withLock {
+                brain = restored
+                var replayLastCounted: CountedSession? = null
+                for (event in events) {
+                    val artistKey = event.artistKey.orEmpty()
+                    if (artistKey.isEmpty()) continue
+                    val pct = event.pctPermille.coerceIn(0, 1000) / 1000.0
+                    val signal =
+                        MusicSignal(
+                            trackId = event.videoId.orEmpty(),
+                            artistKey = artistKey,
+                            artistDisplay = event.artist,
+                            genre = event.genre,
+                            percentPlayed = pct,
+                            isExplicitLike = event.kind == NativeListenLedger.KIND_LIKE,
+                            title = event.title,
+                            thumbnail = event.thumbnail.orEmpty(),
+                            album = event.album.orEmpty(),
+                        )
+                    when (event.kind) {
+                        NativeListenLedger.KIND_LISTEN -> {
+                            val crossed = MusicBrainLearn.newlyCrossed(0.0, pct)
+                            if (crossed.isNotEmpty()) {
+                                val previous =
+                                    replayLastCounted?.takeIf { event.atMs - it.atMs < MusicBrainParams.SESSION_GAP_MS }
+                                val counted =
+                                    MusicBrainLearn.applyMusicSignal(
+                                        brain,
+                                        signal.copy(isExplicitLike = false),
+                                        crossed,
+                                        event.atMs,
+                                        previous?.artistKey?.takeIf { it != artistKey },
+                                        previous?.trackId?.takeIf { it != signal.trackId },
+                                    )
+                                if (counted) replayLastCounted = CountedSession(artistKey, signal.trackId, event.atMs)
+                            }
+                        }
+
+                        NativeListenLedger.KIND_SKIP -> {
+                            MusicBrainSkips.apply(brain, signal.trackId, artistKey, pct, lane = null, event.atMs)
+                        }
+
+                        NativeListenLedger.KIND_LIKE -> {
+                            if (event.source == NativeListenLedger.NATIVE_SOURCE) {
+                                val counted =
+                                    MusicBrainLearn.applyMusicSignal(brain, signal, emptyList(), event.atMs, coArtist = null)
+                                if (counted) replayLastCounted = CountedSession(artistKey, signal.trackId, event.atMs)
+                            } else {
+                                MusicBrainImport.markLiked(brain, artistKey, event.artist)
+                            }
+                        }
+                    }
+                }
+                refreshHiddenArtistsLocked()
+            }
+            pendingSaveJob?.cancel()
+            saveNow()
+            Log.i(TAG, "brain rebuilt from ledger base + ${events.size} events")
             return true
         }
 
