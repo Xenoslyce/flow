@@ -34,6 +34,12 @@ import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Destructive batch removal gate (ULTRA-044 review): stays false until a no-op ledger rebuild
+ * reproduces normal learning exactly and row deletion/fingerprint save commit as one generation.
+ */
+internal const val LEDGER_DESTRUCTIVE_REMOVAL_ENABLED = false
+
 sealed interface HistoryImportState {
     data object Idle : HistoryImportState
 
@@ -253,13 +259,20 @@ class ListeningHistoryImport
         /**
          * Removes one imported batch by rebuilding from the ledger base snapshot plus every
          * surviving event — imports AND native learning, replayed in ledger order (ULTRA-044 v2),
-         * so native taste accrued after the base survives removal. Refuses pre-lineage batches
-         * (no base snapshot) instead of guessing. Ledger rows delete only after a successful
-         * rebuild; a crash mid-rebuild retries from the same base. Returns false when refused
-         * or rolled back.
+         * so native taste accrued after the base survives removal.
+         *
+         * HELD (ULTRA-044 review): destructive removal stays refused until the ledger generation
+         * writer ships. Replay from the base currently learns listens as native signals instead of
+         * re-running the import merge, so a no-op rebuild does not yet reproduce the original
+         * learning semantics, and a failure after row deletion can lose lineage. The UI may still
+         * list batches; removal returns false until the rewrite lands.
          */
         suspend fun removeImportedBatch(batchId: String): Boolean =
             lock.withLock {
+                if (!LEDGER_DESTRUCTIVE_REMOVAL_ENABLED) {
+                    Log.w(TAG, "batch removal is held pending the ledger generation writer (batch $batchId)")
+                    return@withLock false
+                }
                 val base =
                     prints.baseSnapshot() ?: run {
                         Log.w(TAG, "no ledger base snapshot; batch $batchId predates the ledger")
