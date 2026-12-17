@@ -571,19 +571,15 @@ internal object NeuroScoring {
     }
 
     /**
-     * Unified freshness factor combining:
-     * - Session topic repetition (fatigue)
-     * - Impression fatigue (exponentially decaying)
-     * - Session momentum (positive for 1-2 repeats, negative for 3+)
-     * - Binge novelty injection (when session is long)
+     * Session freshness: topic repetition fatigue and binge novelty only. The
+     * per-video exposure penalty is folded into [calculateRepetitionPenalty] so
+     * exposure signals are never multiplied together on the same candidate.
      */
     fun calculateFreshness(
         videoVector: ContentVector,
         personalityScore: Double,
         sessionTopics: List<String>,
         sessionVideoCount: Int,
-        impressionEntry: ImpressionEntry?,
-        now: Long,
     ): Double {
         val primaryTopic = videoVector.topics.maxByOrNull { it.value }?.key ?: ""
 
@@ -602,25 +598,6 @@ internal object NeuroScoring {
                 1.0
             }
 
-        // ── Impression decay ──
-        val impressionFactor =
-            if (impressionEntry != null) {
-                val hoursSince = (now - impressionEntry.lastSeen) / 3_600_000.0
-                val decayedCount =
-                    (
-                        impressionEntry.count *
-                            exp(-IMPRESSION_DECAY_RATE * hoursSince)
-                    ).toInt()
-                when {
-                    decayedCount >= IMPRESSION_THRESHOLD_DROP -> IMPRESSION_PENALTY_HEAVY
-                    decayedCount >= IMPRESSION_THRESHOLD_HEAVY -> IMPRESSION_PENALTY_MEDIUM
-                    decayedCount >= IMPRESSION_THRESHOLD_LIGHT -> IMPRESSION_PENALTY_LIGHT
-                    else -> 1.0
-                }
-            } else {
-                1.0
-            }
-
         // ── Binge novelty injection ──
         val bingeFactor =
             if (sessionVideoCount > BINGE_THRESHOLD) {
@@ -630,8 +607,61 @@ internal object NeuroScoring {
                 1.0
             }
 
-        return (momentumFactor * impressionFactor * bingeFactor)
+        return (momentumFactor * bingeFactor)
             .coerceIn(0.05, 1.3)
+    }
+
+    /** Exponential impression fatigue for one video, independent of feed-history memory. */
+    fun calculateImpressionPenalty(
+        impressionEntry: ImpressionEntry?,
+        now: Long,
+    ): Double {
+        if (impressionEntry == null) return 1.0
+        val hoursSince = (now - impressionEntry.lastSeen) / 3_600_000.0
+        val decayedCount =
+            (
+                impressionEntry.count *
+                    exp(-IMPRESSION_DECAY_RATE * hoursSince)
+            ).toInt()
+        return when {
+            decayedCount >= IMPRESSION_THRESHOLD_DROP -> IMPRESSION_PENALTY_HEAVY
+            decayedCount >= IMPRESSION_THRESHOLD_HEAVY -> IMPRESSION_PENALTY_MEDIUM
+            decayedCount >= IMPRESSION_THRESHOLD_LIGHT -> IMPRESSION_PENALTY_LIGHT
+            else -> 1.0
+        }
+    }
+
+    private fun calculateSeenShortPenalty(
+        video: Video,
+        seenTimestamp: Long?,
+        now: Long,
+    ): Double {
+        if (!video.isShort || seenTimestamp == null) return 1.0
+        val daysSinceSeen = (now - seenTimestamp) / (24.0 * 60 * 60 * 1000)
+        if (daysSinceSeen >= SEEN_SHORT_EXPIRY_DAYS) return 1.0
+        val recovery = (daysSinceSeen / SEEN_SHORT_EXPIRY_DAYS).coerceIn(0.0, 1.0)
+        return SEEN_SHORT_PENALTY + (1.0 - SEEN_SHORT_PENALTY) * recovery
+    }
+
+    /**
+     * One exposure/repetition multiplier per candidate: the strongest (minimum)
+     * of impression fatigue, feed-history recovery, implicit disinterest,
+     * watched penalty and Shorts re-seen penalty. These used to multiply on the
+     * same video, letting a few exposures collapse its score far below any one
+     * signal's intended floor. The seen gate still removes repeats upstream.
+     */
+    fun calculateRepetitionPenalty(
+        video: Video,
+        p: ScoringParams,
+    ): Double {
+        val brain = p.brain
+        return minOf(
+            calculateImpressionPenalty(p.impressions[video.id], p.now),
+            calculateFeedHistoryPenalty(video.id, brain.feedHistory, p.now, p.candidatePoolSize),
+            calculateImplicitDisinterestPenalty(video.id, brain.feedHistory, p.watchHistory, p.now),
+            calculateWatchedPenalty(video, p.watchHistory[video.id]),
+            calculateSeenShortPenalty(video, brain.seenShortsHistory[video.id], p.now),
+        )
     }
 
     /**
@@ -1500,8 +1530,6 @@ internal object NeuroScoring {
                 personalityScore,
                 p.sessionTopics,
                 p.sessionVideoCount,
-                p.impressions[video.id],
-                p.now,
             )
 
         if (p.isOnboarding) {
@@ -1511,7 +1539,7 @@ internal object NeuroScoring {
             }
         }
 
-        totalScore *= calculateWatchedPenalty(video, p.watchHistory[video.id])
+        totalScore *= calculateRepetitionPenalty(video, p)
 
         totalScore *= calculateAntiRecommendationPenalty(videoVector, brain)
 
@@ -1519,37 +1547,9 @@ internal object NeuroScoring {
 
         totalScore *= calculateRelevanceFloor(personalityScore, brain.totalInteractions, isSub)
 
-        totalScore *=
-            calculateFeedHistoryPenalty(
-                video.id,
-                brain.feedHistory,
-                p.now,
-                p.candidatePoolSize,
-            )
-
-        totalScore *=
-            calculateImplicitDisinterestPenalty(
-                video.id,
-                brain.feedHistory,
-                p.watchHistory,
-                p.now,
-            )
-
         totalScore += calculateMomentumBoost(videoVector, p.recentInteractions, personalityScore)
 
         totalScore += explorationBonus(videoVector, brain, p.exploreWeight)
-
-        if (video.isShort) {
-            val seenTimestamp = brain.seenShortsHistory[video.id]
-            if (seenTimestamp != null) {
-                val daysSinceSeen = (p.now - seenTimestamp) / (24.0 * 60 * 60 * 1000)
-                if (daysSinceSeen < SEEN_SHORT_EXPIRY_DAYS) {
-                    val recovery = (daysSinceSeen / SEEN_SHORT_EXPIRY_DAYS).coerceIn(0.0, 1.0)
-                    val seenPenalty = SEEN_SHORT_PENALTY + (1.0 - SEEN_SHORT_PENALTY) * recovery
-                    totalScore *= seenPenalty
-                }
-            }
-        }
 
         return totalScore
     }
