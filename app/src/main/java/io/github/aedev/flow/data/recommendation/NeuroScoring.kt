@@ -109,7 +109,6 @@ internal object NeuroScoring {
     const val CHANNEL_PROFILE_MAX_CHANNELS = 200
     const val CHANNEL_PROFILE_BLEND_WEIGHT = 0.3
     const val CHANNEL_PROFILE_MIN_VIDEOS = 3
-    const val NOT_INTERESTED_GLOBAL_RATE = -0.35
     const val NOT_INTERESTED_TIME_RATE = -0.25
     const val PERSONA_STABILITY_THRESHOLD = 3
     const val PERSONA_MAX_STABILITY = 10
@@ -462,7 +461,6 @@ internal object NeuroScoring {
      * - Binge novelty injection (when session is long)
      */
     fun calculateFreshness(
-        video: Video,
         videoVector: ContentVector,
         personalityScore: Double,
         sessionTopics: List<String>,
@@ -573,7 +571,6 @@ internal object NeuroScoring {
      */
     fun calculateAntiRecommendationPenalty(
         videoVector: ContentVector,
-        video: Video,
         brain: UserBrain,
     ): Double {
         val negativeChannels =
@@ -1380,7 +1377,6 @@ internal object NeuroScoring {
 
         totalScore *=
             calculateFreshness(
-                video,
                 videoVector,
                 personalityScore,
                 p.sessionTopics,
@@ -1398,7 +1394,7 @@ internal object NeuroScoring {
 
         totalScore *= calculateWatchedPenalty(video, p.watchHistory[video.id])
 
-        totalScore *= calculateAntiRecommendationPenalty(videoVector, video, brain)
+        totalScore *= calculateAntiRecommendationPenalty(videoVector, brain)
 
         totalScore *= calculateRejectionPatternPenalty(videoVector, brain.rejectionPatterns, p.now)
 
