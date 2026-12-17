@@ -1,0 +1,4 @@
+{"portableId":"video:yt:doc","workId":"work:doc","editionId":"yt:doc:v1","audioEditionId":null,"durationMs":3600000,"providerIds":{"youtube":"doc"},"editionVersion":1,"revision":4,"updatedAtMs":1710504000000}
+{"portableId":"video:yt:concert","workId":"work:concert","editionId":"yt:concert:v1","audioEditionId":"dub-en","durationMs":2400000,"providerIds":{"youtube":"concert"},"editionVersion":1,"revision":5,"updatedAtMs":1793904300000}
+{"portableId":"video:yt:lecture","editionId":"yt:lecture:v1","audioEditionId":null,"durationMs":null,"providerIds":{"youtube":"lecture"},"editionVersion":1,"revision":7,"updatedAtMs":1796256000000}
+{"portableId":"video:yt:unknown","editionId":null,"audioEditionId":null,"durationMs":null,"providerIds":{},"editionVersion":1,"revision":1,"updatedAtMs":1673308800000}
