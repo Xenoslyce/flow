@@ -1,9 +1,9 @@
 package io.github.aedev.flow.data.catalog
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -38,17 +38,30 @@ class WikidataCatalog(
     private val http: OkHttpClient = OkHttpClient(),
     private val fetch: suspend (url: String) -> String? = { url -> defaultFetch(http, url) },
 ) {
-    private val cache = ConcurrentHashMap<String, WikidataTitle?>()
+    // ConcurrentHashMap forbids null values, so the cache stores a wrapper: a successful
+    // lookup with no match is cached as a negative hit, while a failed fetch is not cached
+    // (so a transient outage can be retried).
+    private data class CachedTitle(
+        val title: WikidataTitle?,
+    )
+
+    private val cache = ConcurrentHashMap<String, CachedTitle>()
 
     suspend fun ratingsFor(imdbId: String): WikidataTitle? {
         if (!IMDB_ID.matches(imdbId)) return null
-        cache[imdbId]?.let { return it }
+        cache[imdbId]?.let { return it.title }
         val json =
-            withContext(Dispatchers.IO) {
-                runCatching { fetch(endpointFor(ratingsQuery(imdbId))) }.getOrNull()
+            try {
+                withContext(Dispatchers.IO) { fetch(endpointFor(ratingsQuery(imdbId))) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
             } ?: return null
         val parsed = parseRatings(json, imdbId)
-        cache[imdbId] = parsed
+        // Bound the cache; a clear is rare (thousands of distinct titles in one session).
+        if (cache.size >= MAX_CACHE_ENTRIES && !cache.containsKey(imdbId)) cache.clear()
+        cache[imdbId] = CachedTitle(parsed)
         return parsed
     }
 
@@ -56,9 +69,11 @@ class WikidataCatalog(
         const val ENDPOINT = "https://query.wikidata.org/bigdata/namespace/wdq/sparql"
         const val USER_AGENT = "FlowUltra/1.0 (https://github.com/Xenoslyce/flow)"
 
+        const val MAX_CACHE_ENTRIES = 4_096
+
         private val IMDB_ID = Regex("""tt\d{7,8}""")
 
-        fun ratingsQuery(imdbId: String): String =
+        internal fun ratingsQuery(imdbId: String): String =
             """
             SELECT ?item ?score WHERE {
               ?item <http://www.wikidata.org/prop/direct/P345> "$imdbId".
@@ -77,26 +92,35 @@ class WikidataCatalog(
             json: String,
             imdbId: String,
         ): WikidataTitle? {
-            val root =
-                runCatching { Json.parseToJsonElement(json).jsonObject }
-                    .getOrNull() ?: return null
-            val bindings =
-                root["results"]?.jsonObject?.get("bindings")?.jsonArray ?: return null
-            val first = bindings.firstOrNull()?.jsonObject ?: return null
+            // Malformed shapes at any nesting level mean "no usable row", never a throw.
+            val first =
+                runCatching {
+                    val root = Json.parseToJsonElement(json).jsonObject
+                    root["results"]
+                        ?.jsonObject
+                        ?.get("bindings")
+                        ?.jsonArray
+                        ?.firstOrNull()
+                        ?.jsonObject
+                }.getOrNull() ?: return null
             val itemUri =
-                first["item"]
-                    ?.jsonObject
-                    ?.get("value")
-                    ?.jsonPrimitive
-                    ?.contentOrNull ?: return null
+                runCatching {
+                    first["item"]
+                        ?.jsonObject
+                        ?.get("value")
+                        ?.jsonPrimitive
+                        ?.contentOrNull
+                }.getOrNull() ?: return null
             val qid = itemUri.substringAfterLast('/')
             if (qid.isBlank()) return null
             val score =
-                first["score"]
-                    ?.jsonObject
-                    ?.get("value")
-                    ?.jsonPrimitive
-                    ?.contentOrNull
+                runCatching {
+                    first["score"]
+                        ?.jsonObject
+                        ?.get("value")
+                        ?.jsonPrimitive
+                        ?.contentOrNull
+                }.getOrNull()
             return WikidataTitle(qid = qid, imdbId = imdbId, rottenTomatoesScore = score)
         }
 

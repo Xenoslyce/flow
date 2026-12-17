@@ -66,6 +66,42 @@ class WikidataCatalogTest {
         }
 
     @Test
+    fun `missing title is cached as negative and fetch failure can retry`() =
+        runBlocking {
+            val empty = """{"results":{"bindings":[]}}"""
+            var fetches = 0
+            val store =
+                WikidataCatalog(fetch = {
+                    fetches++
+                    empty
+                })
+            assertThat(store.ratingsFor("tt0000001")).isNull()
+            assertThat(store.ratingsFor("tt0000001")).isNull()
+            assertThat(fetches).isEqualTo(1)
+
+            var failures = 0
+            val flaky =
+                WikidataCatalog(fetch = {
+                    failures++
+                    if (failures == 1) null else liveFixture
+                })
+            assertThat(flaky.ratingsFor("tt0468569")).isNull()
+            assertThat(flaky.ratingsFor("tt0468569")).isEqualTo(WikidataTitle("Q163872", "tt0468569", "94%"))
+            assertThat(failures).isEqualTo(2)
+        }
+
+    @Test
+    fun `malformed nested shapes return null instead of throwing`() {
+        assertThat(WikidataCatalog.parseRatings("""{"results":"oops"}""", "tt0000001")).isNull()
+        assertThat(
+            WikidataCatalog.parseRatings(
+                """{"results":{"bindings":[{"item":{"value":"http://www.wikidata.org/entity/Q1"},"score":"notobject"}]}}""",
+                "tt0000001",
+            ),
+        ).isEqualTo(WikidataTitle("Q1", "tt0000001", null))
+    }
+
+    @Test
     fun `invalid imdb ids never reach the network`() =
         runBlocking {
             var fetches = 0
