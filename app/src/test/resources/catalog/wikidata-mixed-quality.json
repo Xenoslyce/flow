@@ -1,0 +1,8 @@
+{
+  "results": {
+    "bindings": [
+      {"item": {"type": "uri", "value": "http://www.wikidata.org/entity/Q10"}, "score": {"type": "literal", "value": "150%"}},
+      {"item": {"type": "uri", "value": "http://www.wikidata.org/entity/Q11"}, "score": {"type": "literal", "value": "87"}}
+    ]
+  }
+}

@@ -11,7 +11,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.net.URLEncoder
-import java.util.concurrent.ConcurrentHashMap
+import java.util.LinkedHashMap
 
 /** One catalog title resolved through Wikidata (CC0 structured data, ULTRA-051). */
 data class WikidataTitle(
@@ -37,19 +37,38 @@ data class WikidataTitle(
 class WikidataCatalog(
     private val http: OkHttpClient = OkHttpClient(),
     private val fetch: suspend (url: String) -> String? = { url -> defaultFetch(http, url) },
+    private val maxCacheEntries: Int = MAX_CACHE_ENTRIES,
 ) {
-    // ConcurrentHashMap forbids null values, so the cache stores a wrapper: a successful
-    // lookup with no match is cached as a negative hit, while a failed fetch is not cached
-    // (so a transient outage can be retried).
+    init {
+        require(maxCacheEntries > 0) { "maxCacheEntries must be > 0" }
+    }
+
+    // Wrapper lets a successful miss be cached while a failed fetch is not (so it can retry).
     private data class CachedTitle(
         val title: WikidataTitle?,
     )
 
-    private val cache = ConcurrentHashMap<String, CachedTitle>()
+    private val cacheLock = Any()
+
+    // Access-order LRU: evict the least recently used resolved/negative entry, never clear
+    // every cached title just because the next lookup happens to be new.
+    private val cache =
+        object : LinkedHashMap<String, CachedTitle>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedTitle>?): Boolean = size > maxCacheEntries
+        }
+
+    private fun cached(imdbId: String): CachedTitle? = synchronized(cacheLock) { cache[imdbId] }
+
+    private fun cacheTitle(
+        imdbId: String,
+        title: WikidataTitle?,
+    ) {
+        synchronized(cacheLock) { cache[imdbId] = CachedTitle(title) }
+    }
 
     suspend fun ratingsFor(imdbId: String): WikidataTitle? {
         if (!IMDB_ID.matches(imdbId)) return null
-        cache[imdbId]?.let { return it.title }
+        cached(imdbId)?.let { return it.title }
         val json =
             try {
                 withContext(Dispatchers.IO) { fetch(endpointFor(ratingsQuery(imdbId))) }
@@ -59,9 +78,7 @@ class WikidataCatalog(
                 null
             } ?: return null
         val parsed = parseRatings(json, imdbId)
-        // Bound the cache; a clear is rare (thousands of distinct titles in one session).
-        if (cache.size >= MAX_CACHE_ENTRIES && !cache.containsKey(imdbId)) cache.clear()
-        cache[imdbId] = CachedTitle(parsed)
+        cacheTitle(imdbId, parsed)
         return parsed
     }
 
@@ -72,6 +89,8 @@ class WikidataCatalog(
         const val MAX_CACHE_ENTRIES = 4_096
 
         private val IMDB_ID = Regex("""tt\d{7,8}""")
+        private val QID = Regex("""^Q[1-9][0-9]*$""")
+        private val SCORE = Regex("""^([0-9]{1,3})%?$""")
 
         internal fun ratingsQuery(imdbId: String): String =
             """
@@ -83,8 +102,19 @@ class WikidataCatalog(
                 ?st <http://www.wikidata.org/prop/qualifier/P447> <http://www.wikidata.org/entity/Q105584>.
               }
             }
-            LIMIT 1
+            LIMIT 20
             """.trimIndent()
+
+        /** Normalizes a recorded percentage to `N%`; invalid/out-of-range values are unknown (null). */
+        internal fun normalizeScore(raw: String?): String? {
+            if (raw == null) return null
+            val compact = raw.filterNot { it.isWhitespace() }
+            if (compact.isEmpty()) return null
+            val match = SCORE.matchEntire(compact) ?: return null
+            val value = match.groupValues[1].toIntOrNull() ?: return null
+            if (value !in 0..100) return null
+            return "$value%"
+        }
 
         fun endpointFor(query: String): String = "$ENDPOINT?query=${URLEncoder.encode(query, "UTF-8")}&format=json"
 
@@ -93,35 +123,48 @@ class WikidataCatalog(
             imdbId: String,
         ): WikidataTitle? {
             // Malformed shapes at any nesting level mean "no usable row", never a throw.
-            val first =
+            val bindings =
                 runCatching {
-                    val root = Json.parseToJsonElement(json).jsonObject
-                    root["results"]
+                    Json
+                        .parseToJsonElement(json)
+                        .jsonObject["results"]
                         ?.jsonObject
                         ?.get("bindings")
                         ?.jsonArray
-                        ?.firstOrNull()
-                        ?.jsonObject
                 }.getOrNull() ?: return null
-            val itemUri =
-                runCatching {
-                    first["item"]
-                        ?.jsonObject
-                        ?.get("value")
-                        ?.jsonPrimitive
-                        ?.contentOrNull
-                }.getOrNull() ?: return null
-            val qid = itemUri.substringAfterLast('/')
-            if (qid.isBlank()) return null
-            val score =
-                runCatching {
-                    first["score"]
-                        ?.jsonObject
-                        ?.get("value")
-                        ?.jsonPrimitive
-                        ?.contentOrNull
-                }.getOrNull()
-            return WikidataTitle(qid = qid, imdbId = imdbId, rottenTomatoesScore = score)
+            var best: WikidataTitle? = null
+            var bestScore = -1
+            for (element in bindings) {
+                val row = runCatching { element.jsonObject }.getOrNull() ?: continue
+                val itemUri =
+                    runCatching {
+                        row["item"]
+                            ?.jsonObject
+                            ?.get("value")
+                            ?.jsonPrimitive
+                            ?.contentOrNull
+                    }.getOrNull() ?: continue
+                val qid = itemUri.substringAfterLast('/')
+                if (!QID.matches(qid)) continue
+                val rawScore =
+                    runCatching {
+                        row["score"]
+                            ?.jsonObject
+                            ?.get("value")
+                            ?.jsonPrimitive
+                            ?.contentOrNull
+                    }.getOrNull()
+                val score = normalizeScore(rawScore)
+                val scoreValue = score?.removeSuffix("%")?.toIntOrNull() ?: -1
+                // Prefer a valid scored row over an unscored one, highest score then lowest QID
+                // for deterministic output independent of SPARQL binding order.
+                val current = best
+                if (current == null || scoreValue > bestScore || (scoreValue == bestScore && qid < current.qid)) {
+                    best = WikidataTitle(qid = qid, imdbId = imdbId, rottenTomatoesScore = score)
+                    bestScore = scoreValue
+                }
+            }
+            return best
         }
 
         private fun defaultFetch(
