@@ -1147,15 +1147,11 @@ object EnhancedMusicPlayerManager {
         return chosen.sorted()
     }
 
-    internal fun removeQueuedRadioPicks(
+    private fun leftoverRadioIds(
         radioIds: List<String>,
-        afterIndex: Int,
+        consumedKeys: List<String>,
     ): List<String> {
-        val slots = radioOccurrences.queueSlots()
-        val chosen = selectRadioQueueIndices(radioIds, afterIndex)
-        val chosenIds = chosen.map { slots[it].track.videoId }
-        chosen.asReversed().forEach { removeFromQueue(it) }
-        val consumed = chosenIds.groupingBy { it }.eachCount().toMutableMap()
+        val consumed = consumedKeys.groupingBy { it }.eachCount().toMutableMap()
         val leftover = ArrayList<String>(radioIds.size)
         for (id in radioIds) {
             val count = consumed[id] ?: 0
@@ -1164,10 +1160,30 @@ object EnhancedMusicPlayerManager {
         return leftover
     }
 
-    internal fun radioWaitingIndices(
+    internal fun removeQueuedRadioPicks(
         radioIds: List<String>,
         afterIndex: Int,
-    ): List<Int> = selectRadioQueueIndices(radioIds, afterIndex)
+    ): List<String> {
+        val slots = radioOccurrences.queueSlots()
+        val chosen = selectRadioQueueIndices(radioIds, afterIndex)
+        val chosenKeys = chosen.map { radioMatchKey(slots[it]) ?: slots[it].track.videoId }
+        chosen.asReversed().forEach { removeFromQueue(it) }
+        return leftoverRadioIds(radioIds, chosenKeys)
+    }
+
+    internal fun detachQueuedRadioPicks(
+        radioIds: List<String>,
+        afterIndex: Int,
+    ): Pair<List<String>, List<RemovedQueueTrack>> {
+        val slots = radioOccurrences.queueSlots()
+        val chosen = selectRadioQueueIndices(radioIds, afterIndex)
+        val chosenKeys = chosen.map { radioMatchKey(slots[it]) ?: slots[it].track.videoId }
+        val detached = ArrayList<RemovedQueueTrack>()
+        chosen.asReversed().forEach { index ->
+            removeFromQueue(index)?.let(detached::add)
+        }
+        return leftoverRadioIds(radioIds, chosenKeys) to detached.asReversed()
+    }
 
     /** Saves an edited queue, and hands it to the device the user drives from here, if any. */
     private fun queueEdited() {

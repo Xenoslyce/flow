@@ -5,6 +5,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import io.github.aedev.flow.data.local.QueuePersistence
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.sources.ExternalMusicIds
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
@@ -15,9 +16,11 @@ import io.github.aedev.flow.player.radio.MusicRadioSession
 import io.github.aedev.flow.player.radio.RadioCopySwitch
 import io.github.aedev.flow.player.radio.RadioLane
 import io.github.aedev.flow.player.radio.RadioLanes
+import io.github.aedev.flow.player.radio.RadioPick
 import io.github.aedev.flow.player.radio.RadioSignal
 import io.github.aedev.flow.player.radio.RadioWhy
 import io.github.aedev.flow.player.radio.YouTubeRadioFeed
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -28,12 +31,16 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.suspendCoroutine
 import kotlin.random.Random
 
 private class Oracle {
@@ -99,7 +106,7 @@ private class Oracle {
             val left = remaining[key] ?: 0
             if (left > 0) {
                 remaining[key] = left - 1
-                consumed += queue[index].track.videoId
+                consumed += key
             }
         }
         val leftover = ArrayList<String>()
@@ -155,8 +162,11 @@ class RadioOccurrenceLifecycleOracleTest {
     private fun <T> state(name: String): MutableStateFlow<T> =
         field(EnhancedMusicPlayerManager, name).get(EnhancedMusicPlayerManager) as MutableStateFlow<T>
 
+    private fun store(): RadioReasonOccurrences =
+        field(EnhancedMusicPlayerManager, "radioOccurrences").get(EnhancedMusicPlayerManager) as RadioReasonOccurrences
+
     private fun shadowEntries(): List<QueueOccurrence> {
-        val tracker = field(EnhancedMusicPlayerManager, "queueShadowTracker").get(EnhancedMusicPlayerManager)
+        val tracker = field(EnhancedMusicPlayerManager, "queueShadowTracker").get(EnhancedMusicPlayerManager) ?: return emptyList()
         val model = field(tracker, "model").get(tracker) ?: return emptyList()
         @Suppress("UNCHECKED_CAST")
         return model.javaClass.getMethod("entries").invoke(model) as List<QueueOccurrence>
@@ -207,6 +217,31 @@ class RadioOccurrenceLifecycleOracleTest {
             .invoke(session)
     }
 
+    private fun runsField(session: MusicRadioSession): Any = field(session, "runs").get(session)!!
+
+    private fun generation(session: MusicRadioSession): Long =
+        runsField(session).javaClass.getMethod("generation").invoke(runsField(session)) as Long
+
+    private fun invalidateRuns(session: MusicRadioSession): Long =
+        runsField(session).javaClass.getMethod("invalidate").invoke(runsField(session)) as Long
+
+    private suspend fun callPrivateSuspend(
+        owner: Any,
+        name: String,
+        vararg args: Any?,
+    ): Any? =
+        suspendCoroutine { continuation ->
+            val method =
+                owner.javaClass.declaredMethods.firstOrNull {
+                    it.name == name &&
+                        it.parameterCount == args.size + 1 &&
+                        Continuation::class.java.isAssignableFrom(it.parameterTypes.last())
+                } ?: error("missing suspend method $name(${args.size}) on ${owner.javaClass.name}")
+            method.isAccessible = true
+            val result = method.invoke(owner, *(args.toList() + continuation).toTypedArray())
+            if (result !== COROUTINE_SUSPENDED) continuation.resumeWith(Result.success(result))
+        }
+
     @Suppress("UNCHECKED_CAST")
     private fun storePoolSlots(store: RadioReasonOccurrences): List<RadioReasonSlot> {
         val pool = field(store, "pool").get(store) as List<RadioReasonSlot>
@@ -253,9 +288,9 @@ class RadioOccurrenceLifecycleOracleTest {
             RadioReasonOccurrences::class.java.declaredFields.mapNotNull { f ->
                 f.isAccessible = true
                 val value = f.get(store)
-                when (value) {
-                    is Collection<*> -> f.name to value.size
-                    is Map<*, *> -> f.name to value.size
+                when {
+                    value is Collection<*> -> f.name to value.size
+                    value is Map<*, *> -> f.name to value.size
                     else -> null
                 }
             }
@@ -429,6 +464,9 @@ class RadioOccurrenceLifecycleOracleTest {
                     EnhancedMusicPlayerManager.restoreToQueue(removed)
                     val queueAfter = removed.queueAfter
                     if (oracle.queue.take(queueAfter.size).map { it.track.videoId } == queueAfter) {
+                        if (slot.radioSourceId == null && (slot.radioOwned || slot.why != null)) {
+                            slot.radioSourceId = slot.track.videoId
+                        }
                         oracle.queue.add(removedIndex.coerceIn(0, oracle.queue.size), slot)
                     }
                 }
@@ -489,7 +527,7 @@ class RadioOccurrenceLifecycleOracleTest {
                     val slot = oracle.pool.removeAt(rnd.nextInt(oracle.pool.size))
                     EnhancedMusicPlayerManager.addAutomixTrackToQueue(slot.track, radioOwned = true)
                     slot.radioOwned = true
-                    slot.radioSourceId = slot.radioSourceId ?: slot.track.videoId
+                    slot.radioSourceId = slot.track.videoId
                     oracle.queue += slot
                     oracle.radioAdded += slot.track.videoId
                     radioAdded += slot.track.videoId
@@ -499,6 +537,8 @@ class RadioOccurrenceLifecycleOracleTest {
                     op = "poolToQueueManual"
                     val slot = oracle.pool.removeAt(rnd.nextInt(oracle.pool.size))
                     EnhancedMusicPlayerManager.addAutomixTrackToQueue(slot.track)
+                    slot.radioSourceId =
+                        slot.radioSourceId ?: slot.track.videoId.takeIf { slot.radioOwned || slot.why != null }
                     oracle.queue += slot
                 }
 
@@ -506,6 +546,8 @@ class RadioOccurrenceLifecycleOracleTest {
                     op = "poolPlayNext"
                     val slot = oracle.pool.removeAt(rnd.nextInt(oracle.pool.size))
                     EnhancedMusicPlayerManager.playNextAutomixTrack(slot.track)
+                    slot.radioSourceId =
+                        slot.radioSourceId ?: slot.track.videoId.takeIf { slot.radioOwned || slot.why != null }
                     oracle.queue.add(1.coerceAtMost(oracle.queue.size), slot)
                 }
 
@@ -542,6 +584,12 @@ class RadioOccurrenceLifecycleOracleTest {
                         val newWhy = why.copy(playedFrom = lane, original = playing)
                         val remember = why.playedFrom
                         assertWithMessage("seed=$seed step=$step copySwitch id=$id").that(RadioCopySwitch.switch(id)).isTrue()
+                        slot.radioSourceId =
+                            if (inQueue) {
+                                slot.radioSourceId ?: slot.track.videoId.takeIf { slot.radioOwned || slot.why != null }
+                            } else {
+                                null
+                            }
                         slot.track = other
                         slot.why = newWhy
                         slot.rememberedLane = remember
@@ -567,6 +615,7 @@ class RadioOccurrenceLifecycleOracleTest {
                             showsVideo = false,
                         ),
                     ).isTrue()
+                    old.radioSourceId = old.radioSourceId ?: old.track.videoId.takeIf { old.radioOwned || old.why != null }
                     old.track = replacement
                     old.why = null
                     old.rememberedLane = null
@@ -584,7 +633,7 @@ class RadioOccurrenceLifecycleOracleTest {
                         oracle.pool.removeAll { it in batch }
                         for (slot in batch) {
                             slot.radioOwned = true
-                            slot.radioSourceId = slot.radioSourceId ?: slot.track.videoId
+                            slot.radioSourceId = slot.track.videoId
                             oracle.queue += slot
                             appended += slot.track.videoId
                         }
@@ -664,6 +713,205 @@ class RadioOccurrenceLifecycleOracleTest {
     }
 
     @Test
+    fun `tune removes copy switched radio occurrence and preserves manual duplicate`() {
+        installPlayer()
+        val current = track("c", "current")
+        val radioX = track("x", "radio X")
+        val copyX = track("alt-x", "copy X")
+        EnhancedMusicPlayerManager.updateQueue(listOf(current))
+        state<Int>("_currentQueueIndex").value = 0
+        state<MusicTrack?>("_currentTrack").value = current
+        EnhancedMusicPlayerManager.updateAutomixItems(listOf(radioX), artistCap = Int.MAX_VALUE)
+        EnhancedMusicPlayerManager.addRadioReasons(
+            mapOf("x" to RadioWhy(RadioLane.SOUNDCLOUD, RadioSignal.RELATED, original = copyX)),
+        )
+        EnhancedMusicPlayerManager.addAutomixTrackToQueue(radioX, radioOwned = true)
+        val session = newSession()
+        addedIds(session).add("x")
+        val manualX = track("x", "manual X")
+        EnhancedMusicPlayerManager.addToQueue(manualX)
+
+        assertThat(RadioCopySwitch.switch("x")).isTrue()
+        assertThat(EnhancedMusicPlayerManager.queue.value.map { it.title })
+            .containsExactly("current", "copy X", "manual X")
+            .inOrder()
+        EnhancedMusicPlayerManager.updateAutomixItems(
+            listOf(track("n1", "new 1")),
+            artistCap = Int.MAX_VALUE,
+        )
+
+        applyTunedPool(session)
+
+        assertThat(EnhancedMusicPlayerManager.queue.value.map { it.title })
+            .containsExactly("current", "manual X", "new 1")
+            .inOrder()
+        assertThat(EnhancedMusicPlayerManager.radioReasons.value.keys).doesNotContain("alt-x")
+        assertThat(addedIds(session)).containsExactly("n1")
+        assertThat(EnhancedMusicPlayerManager.queueShadowDrifts).isEmpty()
+    }
+
+    @Test
+    fun `detach waiting radio pick keeps copy metadata for pool and consumes source id`() {
+        installPlayer()
+        val current = track("c", "current")
+        val radioX = track("x", "radio X")
+        val copyX = track("alt-x", "copy X")
+        val manualX = track("x", "manual X")
+        EnhancedMusicPlayerManager.updateQueue(listOf(current))
+        state<Int>("_currentQueueIndex").value = 0
+        state<MusicTrack?>("_currentTrack").value = current
+        EnhancedMusicPlayerManager.updateAutomixItems(listOf(radioX), artistCap = Int.MAX_VALUE)
+        EnhancedMusicPlayerManager.addRadioReasons(
+            mapOf("x" to RadioWhy(RadioLane.SOUNDCLOUD, RadioSignal.RELATED, original = copyX)),
+        )
+        EnhancedMusicPlayerManager.addAutomixTrackToQueue(radioX, radioOwned = true)
+        val session = newSession()
+        addedIds(session).add("x")
+        EnhancedMusicPlayerManager.addToQueue(manualX)
+        assertThat(RadioCopySwitch.switch("x")).isTrue()
+
+        val (remaining, detached) =
+            EnhancedMusicPlayerManager.detachQueuedRadioPicks(addedIds(session), afterIndex = 0)
+        addedIds(session).clear()
+        addedIds(session).addAll(remaining)
+        EnhancedMusicPlayerManager.leadAutomixItems(detached.map { it.track }, detached)
+
+        assertThat(remaining).isEmpty()
+        assertThat(addedIds(session)).isEmpty()
+        assertThat(EnhancedMusicPlayerManager.queue.value.map { it.title }).containsExactly("current", "manual X").inOrder()
+        assertThat(EnhancedMusicPlayerManager.automixItems.value.map { it.title }).containsExactly("copy X")
+        assertThat(EnhancedMusicPlayerManager.radioReasons.value.keys).containsExactly("alt-x")
+        @Suppress("UNCHECKED_CAST")
+        val slot = (field(store(), "pool").get(store()) as List<RadioReasonSlot>).single()
+        assertThat(slot.radioOwned).isTrue()
+        assertThat(slot.radioSourceId).isEqualTo("x")
+        assertThat(slot.why?.original?.videoId).isEqualTo("x")
+        assertThat(EnhancedMusicPlayerManager.queueShadowDrifts).isEmpty()
+    }
+
+    @Test
+    fun `delayed old publish after invalidation leaves queue pool and reasons unchanged`() {
+        val current = track("c", "current")
+        val oldPool = track("oldp", "old pool")
+        EnhancedMusicPlayerManager.updateQueue(listOf(current))
+        state<Int>("_currentQueueIndex").value = 0
+        state<MusicTrack?>("_currentTrack").value = current
+        EnhancedMusicPlayerManager.updateAutomixItems(listOf(oldPool), artistCap = Int.MAX_VALUE)
+        EnhancedMusicPlayerManager.addRadioReasons(mapOf("oldp" to RadioWhy(RadioLane.YOUTUBE_MUSIC, RadioSignal.RADIO)))
+        val session = newSession()
+        val oldGeneration = generation(session)
+        invalidateRuns(session)
+        val beforeQueue = EnhancedMusicPlayerManager.queue.value
+        val beforePool = EnhancedMusicPlayerManager.automixItems.value
+        val beforeReasons = EnhancedMusicPlayerManager.radioReasons.value
+
+        runBlocking {
+            callPrivateSuspend(
+                session,
+                "publish",
+                listOf(RadioPick(track("stale", "stale pick"), RadioWhy(RadioLane.YOUTUBE_MUSIC, RadioSignal.RADIO))),
+                true,
+                2,
+                oldGeneration,
+            )
+        }
+
+        assertThat(EnhancedMusicPlayerManager.queue.value).isEqualTo(beforeQueue)
+        assertThat(EnhancedMusicPlayerManager.automixItems.value).isEqualTo(beforePool)
+        assertThat(EnhancedMusicPlayerManager.radioReasons.value).isEqualTo(beforeReasons)
+        assertThat(EnhancedMusicPlayerManager.queueShadowDrifts).isEmpty()
+    }
+
+    @Test
+    fun `restore drops legacy copy metadata duplicated across queue and pool`() =
+        runBlocking<Unit> {
+            val restoredQueue = listOf(track("u", "queue U"))
+            val saved =
+                QueuePersistence.QueueState(
+                    queue = restoredQueue,
+                    currentIndex = 0,
+                    currentPosition = 0L,
+                    currentTrackId = "u",
+                    shuffleEnabled = false,
+                    repeatMode = 0,
+                    savedAt = 1L,
+                    automix = listOf(track("u", "pool U")),
+                    radioCopies =
+                        mapOf(
+                            "u" to
+                                QueuePersistence.SavedRadioCopy(
+                                    original = track("orig", "orig U"),
+                                    playedFrom = "FILES",
+                                    lane = "SOUNDCLOUD",
+                                    signal = "RELATED",
+                                ),
+                        ),
+                )
+            val persistence = mockk<QueuePersistence>(relaxed = true)
+            coEvery { persistence.restoreQueue() } returns saved
+            field(EnhancedMusicPlayerManager, "queuePersistence").set(EnhancedMusicPlayerManager, persistence)
+
+            callPrivateSuspend(EnhancedMusicPlayerManager, "restoreSavedQueue")
+
+            assertThat(EnhancedMusicPlayerManager.queue.value.map { it.videoId }).containsExactly("u")
+            assertThat(EnhancedMusicPlayerManager.automixItems.value.map { it.videoId }).containsExactly("u")
+            assertThat(EnhancedMusicPlayerManager.radioReasons.value).isEmpty()
+            assertThat(EnhancedMusicPlayerManager.queueShadowDrifts).isEmpty()
+        }
+
+    @Test
+    fun `station replacement prunes old queue and pool reasons`() {
+        EnhancedMusicPlayerManager.updateQueue(listOf(track("oldq", "old queue")))
+        state<Int>("_currentQueueIndex").value = 0
+        state<MusicTrack?>("_currentTrack").value = track("oldq", "old queue")
+        EnhancedMusicPlayerManager.updateAutomixItems(listOf(track("oldp", "old pool")), artistCap = Int.MAX_VALUE)
+        EnhancedMusicPlayerManager.addRadioReasons(
+            mapOf(
+                "oldq" to RadioWhy(RadioLane.SOUNDCLOUD, RadioSignal.RELATED),
+                "oldp" to RadioWhy(RadioLane.YOUTUBE_MUSIC, RadioSignal.RADIO),
+            ),
+        )
+        assertThat(EnhancedMusicPlayerManager.radioReasons.value.keys).containsExactly("oldq", "oldp")
+
+        EnhancedMusicPlayerManager.updateQueue(listOf(track("newq", "new queue")))
+        EnhancedMusicPlayerManager.updateAutomixItems(listOf(track("newp", "new pool")), artistCap = Int.MAX_VALUE)
+
+        assertThat(EnhancedMusicPlayerManager.radioReasons.value).isEmpty()
+        assertThat(store().queueSlots()).hasSize(1)
+        assertThat(store().queueSlots().single().why).isNull()
+        assertThat(store().poolTracks()).hasSize(1)
+        assertThat(EnhancedMusicPlayerManager.queueShadowDrifts).isEmpty()
+    }
+
+    @Test
+    fun `projection cache avoids rebuilds without reason changes and invalidates with them`() {
+        val store = RadioReasonOccurrences()
+        val first = track("a", "a")
+        val second = track("b", "b")
+        val initial = store.queueAdd(null, first, carried = null)
+        store.queueAdd(null, second, carried = null)
+        val emptyProjection = store.projection()
+        store.moveQueue(0, 1)
+        assertThat(store.projection()).isSameInstanceAs(emptyProjection)
+        store.queueRemove(0)
+        assertThat(store.projection()).isSameInstanceAs(emptyProjection)
+
+        val why = RadioWhy(RadioLane.SOUNDCLOUD, RadioSignal.RELATED)
+        store.assignReason(first.videoId, why)
+        val withReason = store.projection()
+        assertThat(withReason).isNotSameInstanceAs(emptyProjection)
+        assertThat(withReason[first.videoId]).isEqualTo(why)
+        assertThat(store.projection()).isSameInstanceAs(withReason)
+
+        store.setRememberedLane(initial.id, RadioLane.FILES)
+        assertThat(store.projection()).isSameInstanceAs(withReason)
+        store.setReason(initial.id, why.copy(playedFrom = RadioLane.FILES))
+        val updated = store.projection()
+        assertThat(updated).isNotSameInstanceAs(withReason)
+        assertThat(updated[first.videoId]?.playedFrom).isEqualTo(RadioLane.FILES)
+    }
+
+    @Test
     fun `shuffle permutations preserve duplicate shadow metadata across fixed seeds`() {
         for (seed in listOf(3L, 11L, 99L)) {
             val rnd = Random(seed)
@@ -674,8 +922,9 @@ class RadioOccurrenceLifecycleOracleTest {
                 val perm = tracks.indices.shuffled(rnd)
                 val actual = perm.map { tracks[it] }
                 tracker.shuffled(actual, permutation = perm)
-                @Suppress("UNCHECKED_CAST")
                 val model = field(tracker, "model").get(tracker)!!
+
+                @Suppress("UNCHECKED_CAST")
                 val entries = model.javaClass.getMethod("entries").invoke(model) as List<QueueOccurrence>
                 assertThat(entries.map { it.track.title }).isEqualTo(actual.map { it.title })
                 assertThat(tracker.driftCount).isEqualTo(0)
