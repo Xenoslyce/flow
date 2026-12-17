@@ -288,6 +288,7 @@ class QueueDifferentialVerificationTest {
         val new1 = track("n1", "new 1", artist = "Artist One")
         val new2 = track("n2", "new 2", artist = "Artist Two")
         EnhancedMusicPlayerManager.updateAutomixItems(listOf(new1, new2))
+        EnhancedMusicPlayerManager.addRadioReasons(mapOf("x" to RadioWhy(RadioLane.SOUNDCLOUD, RadioSignal.RELATED)))
         val session = newSession()
         addedIds(session).add("x")
 

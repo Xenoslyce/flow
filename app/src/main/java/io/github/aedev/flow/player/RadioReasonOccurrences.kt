@@ -10,6 +10,7 @@ data class RadioReasonSlot(
     val why: RadioWhy? = null,
     val rememberedLane: RadioLane? = null,
     val radioOwned: Boolean = false,
+    val radioSourceId: String? = null,
 )
 
 internal data class RadioCopyOccurrence(
@@ -168,11 +169,22 @@ internal class RadioReasonOccurrences {
         carried: RadioReasonSlot?,
         radioOwned: Boolean = false,
     ): RadioReasonSlot {
+        val sourceId =
+            when {
+                carried?.radioSourceId != null -> carried.radioSourceId
+                carried != null && carried.radioOwned -> carried.track.videoId
+                radioOwned -> track.videoId
+                else -> null
+            }
         val slot =
             if (carried != null) {
-                carried.copy(track = track, radioOwned = carried.radioOwned || radioOwned)
+                carried.copy(
+                    track = track,
+                    radioOwned = carried.radioOwned || radioOwned,
+                    radioSourceId = sourceId,
+                )
             } else {
-                newSlot(track).copy(radioOwned = radioOwned)
+                newSlot(track).copy(radioOwned = radioOwned, radioSourceId = sourceId)
             }
         if (index == null) queue += slot else queue.add(index.coerceIn(0, queue.size), slot)
         return slot
@@ -272,6 +284,8 @@ internal class RadioReasonOccurrences {
     fun queueIndexOf(occurrenceId: Long): Int = queue.indexOfFirst { it.id == occurrenceId }
 
     fun poolIndexOf(occurrenceId: Long): Int = pool.indexOfFirst { it.id == occurrenceId }
+
+    fun containsOccurrence(occurrenceId: Long): Boolean = queue.any { it.id == occurrenceId } || pool.any { it.id == occurrenceId }
 
     fun poolTracks(): List<MusicTrack> = pool.map { it.track }
 

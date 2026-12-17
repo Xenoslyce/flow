@@ -1124,6 +1124,9 @@ object EnhancedMusicPlayerManager {
         }
     }
 
+    private fun radioMatchKey(slot: RadioReasonSlot): String? =
+        slot.radioSourceId ?: slot.track.videoId.takeIf { slot.radioOwned || slot.why != null }
+
     private fun selectRadioQueueIndices(
         radioIds: List<String>,
         afterIndex: Int,
@@ -1134,21 +1137,11 @@ object EnhancedMusicPlayerManager {
         val candidates = (afterIndex + 1).coerceAtLeast(0) until slots.size
         val chosen = ArrayList<Int>()
         for (index in candidates) {
-            val id = slots[index].track.videoId
-            val left = remaining[id] ?: 0
-            if (left > 0 && (slots[index].radioOwned || slots[index].why != null)) {
-                chosen += index
-                remaining[id] = left - 1
-            }
-        }
-        val preferred = chosen.toHashSet()
-        for (index in candidates) {
-            if (index in preferred) continue
-            val id = slots[index].track.videoId
-            val left = remaining[id] ?: 0
+            val key = radioMatchKey(slots[index]) ?: continue
+            val left = remaining[key] ?: 0
             if (left > 0) {
                 chosen += index
-                remaining[id] = left - 1
+                remaining[key] = left - 1
             }
         }
         return chosen.sorted()
@@ -2006,7 +1999,8 @@ object EnhancedMusicPlayerManager {
         val index = removed.index.coerceIn(0, queue.size)
         val restored = queue.toMutableList().apply { add(index, removed.track) }
         _queue.value = restored
-        radioOccurrences.queueAdd(index, removed.track, removed.radioSlot, radioOwned = false)
+        val carried = removed.radioSlot?.takeIf { !radioOccurrences.containsOccurrence(it.id) }
+        radioOccurrences.queueAdd(index, removed.track, carried, radioOwned = false)
         syncRadioReasons()
         queueShadowTracker.insert(index, removed.track, restored, "restoreToQueue")
         if (index <= _currentQueueIndex.value) _currentQueueIndex.value += 1
