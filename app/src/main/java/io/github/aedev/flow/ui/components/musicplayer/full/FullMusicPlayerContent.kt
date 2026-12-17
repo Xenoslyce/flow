@@ -85,6 +85,8 @@ internal fun FullMusicPlayerContent(
     val uiState by viewModel.uiState.collectAsState()
     val artistScope = rememberCoroutineScope()
     val positionState = viewModel.currentPositionMs.collectAsState()
+    val currentDurationMs =
+        uiState.duration.takeIf { it > 0L } ?: ((uiState.currentTrack?.duration ?: 0) * 1_000L)
     val density = LocalDensity.current
     val colorScheme = MaterialTheme.colorScheme
 
@@ -436,6 +438,7 @@ internal fun FullMusicPlayerContent(
                         uiState = uiState,
                         viewModel = viewModel,
                         positionState = positionState,
+                        currentDurationMs = currentDurationMs,
                         isPlayerSheetExpanded = isPlayerSheetExpanded,
                         showLyricsSheet = showLyricsSheet,
                         queueSwipes = queueSwipes,
@@ -454,7 +457,15 @@ internal fun FullMusicPlayerContent(
             } else {
                 Modifier
             }
-        NowPlayingQueueSheet(queueState, uiState, queueSwipes, queueActions, queueSheetModifier)
+        NowPlayingQueueSheet(
+            queueState,
+            uiState,
+            currentDurationMs,
+            positionState,
+            queueSwipes,
+            queueActions,
+            queueSheetModifier,
+        )
 
         val largeLyrics = layout == MusicPlayerLayout.WIDE || layout == MusicPlayerLayout.PORTRAIT_LARGE
         NowPlayingLyricsSheet(

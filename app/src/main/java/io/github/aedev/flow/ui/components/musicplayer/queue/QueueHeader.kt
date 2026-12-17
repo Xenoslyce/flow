@@ -33,6 +33,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,14 +50,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.player.RepeatMode
 import io.github.aedev.flow.ui.components.shared.FlowAlertDialog
 import io.github.aedev.flow.ui.theme.FlowNextDimensions
 
-/** Title, track count, the queue picker, Select, and the shuffle and repeat pair shared by the sheet and side pane. */
+/** Title, count with estimated time left, the queue picker, Select, and shuffle and repeat shared by sheet and side pane. */
 @Composable
 internal fun QueueHeader(
-    trackCount: Int,
+    queue: List<MusicTrack>,
+    currentIndex: Int,
+    currentDurationMs: Long,
+    positionState: State<Long>,
     shuffleEnabled: Boolean,
     repeatMode: RepeatMode,
     namedQueues: List<SavedQueueChoice>,
@@ -69,6 +74,7 @@ internal fun QueueHeader(
     onSelect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val trackCount = queue.size
     val haptics = LocalHapticFeedback.current
     var queuePickerOpen by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
@@ -115,10 +121,11 @@ internal fun QueueHeader(
                 letterSpacing = 1.sp,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            Text(
-                text = pluralStringResource(R.plurals.queue_track_count, trackCount, trackCount),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            QueueSummary(
+                queue = queue,
+                currentIndex = currentIndex,
+                currentDurationMs = currentDurationMs,
+                positionState = positionState,
             )
         }
         IconButton(onClick = { queuePickerOpen = true }) {
