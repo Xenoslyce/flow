@@ -88,6 +88,7 @@ internal class ListenFingerprintStore(
     /** Persists the write-ahead journal (atomic replace: torn writes read back as absent). */
     suspend fun writeJournal(journal: ImportJournal) {
         val target = journalFile(JOURNAL_NAME)
+        target.parentFile?.mkdirs()
         val tmp = journalFile("$JOURNAL_NAME.tmp")
         tmp.writeBytes(ImportJournalCodec.encode(journal))
         if (!tmp.renameTo(target)) {
@@ -114,6 +115,7 @@ internal class ListenFingerprintStore(
 
     suspend fun saveBaseSnapshot(bytes: ByteArray) {
         val target = journalFile(BASE_SNAPSHOT_NAME)
+        target.parentFile?.mkdirs()
         val tmp = journalFile("$BASE_SNAPSHOT_NAME.tmp")
         tmp.writeBytes(bytes)
         if (!tmp.renameTo(target)) {
