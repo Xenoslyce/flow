@@ -47,7 +47,7 @@ class CreativeCreditsTest {
 
     @Test
     fun `client search URL carries query json and limit and shares the rate limit`() =
-        runBlocking {
+        runBlocking<Unit> {
             var time = 0L
             val urls = mutableListOf<String>()
             val sleeps = mutableListOf<Long>()
