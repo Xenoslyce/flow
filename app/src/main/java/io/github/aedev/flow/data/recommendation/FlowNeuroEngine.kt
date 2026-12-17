@@ -73,6 +73,7 @@ class FlowNeuroEngine internal constructor(
 
     companion object {
         private const val TAG = "FlowNeuroEngine"
+        private const val PROMOTED_PROJECTS_MAX = 500
 
         // ── Orchestrator-only constants ──
         // Trace sections the startup and Home benchmarks read (#1301).
@@ -685,8 +686,11 @@ class FlowNeuroEngine internal constructor(
         if (seed.source != GraphSeedSource.WATCH_HISTORY && seed.source != GraphSeedSource.LIKED) return
         // Co-watch records live in their own store and cannot be withdrawn on archive,
         // so recording freezes for the whole project (provisional scope is the brain).
-        if (isLearningPaused() || projectBrain != null) return
-        withBrainLock { coWatchStore.record(seed.id, seed.channelId, related) }
+        if (isLearningPaused()) return
+        withBrainLock {
+            if (projectBrain != null) return@withBrainLock
+            coWatchStore.record(seed.id, seed.channelId, related)
+        }
     }
 
     /**
@@ -697,8 +701,11 @@ class FlowNeuroEngine internal constructor(
         video: Video,
         related: List<Video>,
     ) {
-        if (isLearningPaused() || projectBrain != null) return
-        withBrainLock { coWatchStore.record(video.id, video.channelId, related) }
+        if (isLearningPaused()) return
+        withBrainLock {
+            if (projectBrain != null) return@withBrainLock
+            coWatchStore.record(video.id, video.channelId, related)
+        }
     }
 
     fun specificity(key: String): Double = tokenizer.specificity(key)
@@ -843,6 +850,7 @@ class FlowNeuroEngine internal constructor(
     /** Forgets what was learned; what the viewer chose to hide stays hidden. */
     suspend fun resetBrain() {
         withBrainLock {
+            clearProjectState()
             currentUserBrain = withLanguageProfile(currentUserBrain.keepingHiddenContent().copy(languageProfile = null, keyLanguage = null))
             deepFlowBookkeeping.forget()
             featureCache.clear()
@@ -882,20 +890,64 @@ class FlowNeuroEngine internal constructor(
     // Temporary research project (ULTRA-053): the brain snapshot taken at start is the
     // archive restore point. Learning while active is provisional in the live brain;
     // archive discards it (explicit rejections carry over), promote keeps it exactly once.
-    // Known limitation: provisional topic vectors can reach storage via debounced saves
-    // while a project is active under Deep Flow; co-watch recording freezes (see guards).
+    // Side stores that cannot be archived are deferred until promote / dropped on archive.
+    // Known limitation: debounced saves still persist provisional learning while a project
+    // is active; a crash mid-project leaves it (same as an un-archived session).
+    @Volatile
     private var projectBrain: UserBrain? = null
+    private var projectSnapshot: ProjectState? = null
+
+    /** Bumped on project start/archive/promote/discard so in-flight learning can detect staleness. */
+    private var projectGeneration = 0
     private val promotedProjects = mutableSetOf<String>()
+    private val projectCategoryWrites = mutableListOf<Pair<String, String>>()
+    private val projectCoWatchWrites = mutableListOf<Triple<String, String, List<Video>>>()
+    private val projectContentWrites = mutableListOf<Pair<String, Map<String, Double>>>()
+
+    private class ProjectState(
+        val brain: UserBrain,
+        val idfWordFrequency: Map<String, Int>,
+        val idfTotalDocuments: Int,
+        val countedDocuments: Map<String, Unit>,
+        val impressionCache: Map<String, ImpressionEntry>,
+        val watchHistory: Map<String, WatchEntry>,
+        val pendingRelated: Map<String, List<Video>>,
+    )
+
+    private fun clearProjectState() {
+        projectBrain = null
+        projectSnapshot = null
+        projectCategoryWrites.clear()
+        projectCoWatchWrites.clear()
+        projectContentWrites.clear()
+        projectGeneration++
+    }
 
     suspend fun startProject() {
         withBrainLock {
-            if (projectBrain == null) projectBrain = currentUserBrain
+            if (projectBrain != null) return@withBrainLock
+            projectBrain = currentUserBrain
+            projectSnapshot =
+                ProjectState(
+                    brain = currentUserBrain,
+                    idfWordFrequency = idfWordFrequency.toMap(),
+                    idfTotalDocuments = idfTotalDocuments,
+                    countedDocuments = countedDocuments.toMap(),
+                    impressionCache = impressionCache.mapValues { (_, e) -> ImpressionEntry(e.count, e.lastSeen) },
+                    watchHistory = watchHistory.toMap(),
+                    pendingRelated = pendingRelated.toMap(),
+                )
+            projectCategoryWrites.clear()
+            projectCoWatchWrites.clear()
+            projectContentWrites.clear()
+            projectGeneration++
         }
     }
 
     suspend fun archiveProject() {
         withBrainLock {
             val snapshot = projectBrain ?: return@withBrainLock
+            val saved = projectSnapshot ?: return@withBrainLock
             val current = currentUserBrain
             // Explicit rejections made during the project stick (owner decision 2026-12-13,
             // same rule as Deep Flow): suppressions, blocks and rejection patterns carry over.
@@ -907,17 +959,40 @@ class FlowNeuroEngine internal constructor(
                     blockedTopics = snapshot.blockedTopics + current.blockedTopics,
                     rejectionPatterns = current.rejectionPatterns,
                 )
-            projectBrain = null
+            // Restore engine state that lives outside UserBrain; otherwise the next
+            // interaction would write provisional IDF/history back into the archived brain.
+            idfWordFrequency = saved.idfWordFrequency.toMutableMap()
+            idfTotalDocuments = saved.idfTotalDocuments
+            idfSnapshotCache = null
+            countedDocuments.clear()
+            countedDocuments.putAll(saved.countedDocuments)
+            watchHistory.clear()
+            watchHistory.putAll(saved.watchHistory)
+            pendingRelated.clear()
+            pendingRelated.putAll(saved.pendingRelated)
+            resetSessionInternal()
+            impressionCache.clear()
+            saved.impressionCache.forEach { (id, entry) -> impressionCache[id] = ImpressionEntry(entry.count, entry.lastSeen) }
+            synchronized(featureCache) { featureCache.clear() }
+            clearProjectState()
             storage.save(deepFlowBookkeeping.persistable(currentUserBrain))
         }
     }
 
-    /** Keeps provisional learning. Returns false when [projectId] was already promoted. */
+    /**
+     * Keeps provisional learning and flushes the deferred side-store writes. Returns false
+     * when no project is active or [projectId] was already promoted in this process.
+     */
     suspend fun promoteProject(projectId: String): Boolean {
         return withBrainLock {
-            if (projectId in promotedProjects) return@withBrainLock false
+            if (projectBrain == null || projectId in promotedProjects) return@withBrainLock false
+            projectCategoryWrites.forEach { (channelId, categoryId) -> categoryStore.record(channelId, categoryId) }
+            projectCoWatchWrites.forEach { (id, channelId, related) -> coWatchStore.record(id, channelId, related) }
+            projectContentWrites.forEach { (id, topics) -> contentStore.put(id, topics) }
+            if (promotedProjects.size >= PROMOTED_PROJECTS_MAX) promotedProjects.clear()
             promotedProjects += projectId
-            projectBrain = null
+            clearProjectState()
+            storage.save(deepFlowBookkeeping.persistable(currentUserBrain))
             true
         }
     }
@@ -2445,9 +2520,9 @@ class FlowNeuroEngine internal constructor(
         // Deep Flow mode: freeze vector learning while active and not yet expired.
         // An active project overrides the pause: its learning is provisional in memory
         // and is discarded on archive unless promoted (ULTRA-053).
-        if (isLearningPaused() && projectBrain == null) return
-
-        val idfSnapshot = withBrainLock { takeIdfSnapshot() }
+        val pausedAtEntry = isLearningPaused()
+        val (idfSnapshot, entryGeneration) = withBrainLock { takeIdfSnapshot() to projectGeneration }
+        if (pausedAtEntry && projectBrain == null) return
         val videoVector = getOrExtractFeatures(video, idfSnapshot)
 
         val absoluteMinutesWatched =
@@ -2497,6 +2572,10 @@ class FlowNeuroEngine internal constructor(
         var strength = learningRate / NeuroVectorMath.DECAY_REFERENCE_RATE
 
         withBrainLock {
+            // Project state may have changed while vectors were extracted (archive/promote/
+            // reset): stale learning must not land in a brain it did not start against.
+            if (projectGeneration != entryGeneration) return@withBrainLock
+            if (pausedAtEntry && projectBrain == null) return@withBrainLock
             // Maturity damping slows duration, pacing and complexity; topic evidence needs no brake (see NeuroVectorMath.Horizon).
             if (learningRate > 0) {
                 val maturityDamping =
@@ -2567,11 +2646,23 @@ class FlowNeuroEngine internal constructor(
             // A watch session ends in one WATCHED or SKIPPED; either way the channel posted in that category.
             val categoryId = NeuroCategories.idOf(video.category)
             val sessionEnded = interactionType == InteractionType.WATCHED || interactionType == InteractionType.SKIPPED
-            if (categoryId != null && sessionEnded) categoryStore.record(video.channelId, categoryId)
+            if (categoryId != null && sessionEnded) {
+                if (projectBrain != null) {
+                    projectCategoryWrites += video.channelId to categoryId
+                } else {
+                    categoryStore.record(video.channelId, categoryId)
+                }
+            }
             if (isStrongSignal &&
                 !video.isShort
             ) {
-                pendingRelated.remove(video.id)?.let { coWatchStore.record(video.id, video.channelId, it) }
+                pendingRelated.remove(video.id)?.let { related ->
+                    if (projectBrain != null) {
+                        projectCoWatchWrites += Triple(video.id, video.channelId, related)
+                    } else {
+                        coWatchStore.record(video.id, video.channelId, related)
+                    }
+                }
             }
 
             // 1b. Shorts-specific vector (not dampened by SHORTS_LEARNING_PENALTY)
@@ -2708,7 +2799,11 @@ class FlowNeuroEngine internal constructor(
             // and record tag co-occurrence edges for interest clustering.
             var newTagAffinities = currentUserBrain.tagAffinities
             if (learningRate > 0 && video.tags.isNotEmpty()) {
-                contentStore.put(video.id, videoVector.topics)
+                if (projectBrain != null) {
+                    projectContentWrites += video.id to videoVector.topics
+                } else {
+                    contentStore.put(video.id, videoVector.topics)
+                }
 
                 val tagTokens =
                     video.tags
@@ -3043,8 +3138,12 @@ class FlowNeuroEngine internal constructor(
      * (see NeuroSearchLearning) without counting as a full interaction.
      */
     suspend fun onSearchQuery(rawQuery: String) {
-        if (rawQuery.isBlank() || (isLearningPaused() && projectBrain == null)) return
+        if (rawQuery.isBlank()) return
+        val paused = isLearningPaused()
         withBrainLock {
+            // Re-check under the lock: a project archived while paused must not let a
+            // queued search teach the restored brain.
+            if (paused && projectBrain == null) return@withBrainLock
             val learned =
                 NeuroSearchLearning.learn(currentUserBrain, rawQuery, tokenizer, System.currentTimeMillis())
                     ?: return
@@ -3162,6 +3261,7 @@ class FlowNeuroEngine internal constructor(
                         ?: return@withContext false
 
                 withBrainLock {
+                    clearProjectState()
                     // Imported brains may pre-date the current maintenance, so run it.
                     val maintained = runMaintenanceIfNeeded(withLanguageProfile(finalBrain))
                     currentUserBrain = if (afterSync) NeuroKeyMigration.afterSync(maintained, tokenizer) else maintained

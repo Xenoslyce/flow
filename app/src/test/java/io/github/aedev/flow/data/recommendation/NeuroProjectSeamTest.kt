@@ -3,6 +3,10 @@ package io.github.aedev.flow.data.recommendation
 import com.google.common.truth.Truth.assertThat
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.recommendation.eval.NeuroLearningBenchmark
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
@@ -74,4 +78,81 @@ class NeuroProjectSeamTest {
             assertThat(distinctDocs).isEqualTo(110)
         }
     }
+
+    private fun recordingEngine(
+        saved: MutableList<UserBrain>,
+        coWatch: NeuroCoWatchStore = mockk(relaxed = true),
+        category: NeuroCategoryStore = mockk(relaxed = true),
+        content: NeuroContentStore = mockk(relaxed = true) { every { topicsFor(any()) } returns null },
+    ): FlowNeuroEngine {
+        val storage: NeuroStorage =
+            mockk(relaxed = true) {
+                coEvery { load() } returns UserBrain()
+                coEvery { save(any()) } answers {
+                    saved += firstArg<UserBrain>()
+                    Unit
+                }
+            }
+        return FlowNeuroEngine(mockk(relaxed = true), storage, content, category, coWatch, learningPaused = { false })
+    }
+
+    @Test
+    fun `archive restores document counting and live state`() =
+        runBlocking {
+            val engine = NeuroLearningBenchmark.engine(UserBrain(idfTotalDocuments = 100))
+            engine.startProject()
+            val watched = video("provisional-1", "Quantum gravity explained simply")
+            repeat(3) { engine.onVideoInteraction(watched, InteractionType.WATCHED, 0.9f) }
+            assertThat(engine.getBrainSnapshot().idfTotalDocuments).isGreaterThan(100)
+            engine.archiveProject()
+            val docs = engine.getBrainSnapshot().idfTotalDocuments
+            engine.shutdown()
+            assertThat(docs).isEqualTo(100)
+        }
+
+    @Test
+    fun `promote requires an active project and persists exactly once`() =
+        runBlocking {
+            val saved = mutableListOf<UserBrain>()
+            val engine = recordingEngine(saved)
+            assertThat(engine.promoteProject("p1")).isFalse()
+            engine.startProject()
+            engine.onVideoInteraction(video("liked-1", "Quantum gravity explained simply"), InteractionType.LIKED)
+            val savesBefore = saved.size
+            assertThat(engine.promoteProject("p1")).isTrue()
+            assertThat(saved.size).isGreaterThan(savesBefore)
+            assertThat(engine.promoteProject("p1")).isFalse()
+            assertThat(engine.getBrainSnapshot().globalVector.topics).isNotEmpty()
+            engine.shutdown()
+        }
+
+    @Test
+    fun `co-watch writes are deferred during project and flushed on promote`() =
+        runBlocking {
+            val coWatch = mockk<NeuroCoWatchStore>(relaxed = true)
+            val engine = recordingEngine(mutableListOf(), coWatch)
+            val seed = video("seed-1", "Physics lecture")
+            val related = listOf(video("rel-1", "Physics notes"))
+            engine.startProject()
+            engine.noteRelated(seed.id, related)
+            engine.onVideoInteraction(seed, InteractionType.LIKED)
+            verify(exactly = 0) { coWatch.record(any(), any(), any(), any()) }
+            assertThat(engine.promoteProject("p2")).isTrue()
+            verify(exactly = 1) { coWatch.record(seed.id, seed.channelId, related, any()) }
+            engine.shutdown()
+        }
+
+    @Test
+    fun `co-watch writes are dropped on archive`() =
+        runBlocking {
+            val coWatch = mockk<NeuroCoWatchStore>(relaxed = true)
+            val engine = recordingEngine(mutableListOf(), coWatch)
+            val seed = video("seed-2", "Physics lecture")
+            engine.startProject()
+            engine.noteRelated(seed.id, listOf(video("rel-2", "Physics notes")))
+            engine.onVideoInteraction(seed, InteractionType.LIKED)
+            engine.archiveProject()
+            verify(exactly = 0) { coWatch.record(any(), any(), any(), any()) }
+            engine.shutdown()
+        }
 }
