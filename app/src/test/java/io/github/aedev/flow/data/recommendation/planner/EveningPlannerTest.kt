@@ -1,6 +1,7 @@
 package io.github.aedev.flow.data.recommendation.planner
 
 import com.google.common.truth.Truth.assertThat
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.time.Instant
 import java.time.ZoneId
@@ -205,5 +206,88 @@ class EveningPlannerTest {
             )
         assertThat(plan.slots.map { it.itemId }).containsExactly("known")
         assertThat(plan.unavailable.map { it.itemId }).containsExactly("mystery")
+    }
+
+    @Test
+    fun `flexible items fill the gap before a reserved live slot`() {
+        // Reviewer case: fixed live [30,60), a 50min (priority 2), b 30min (priority 1), 120 budget.
+        // Old cursor-only loop jumped a past the fixed slot and trimmed b; gap-aware backfill
+        // places b in [0,30) and a in [60,110) with nothing trimmed.
+        val fixedStart = start + 30 * 60_000L
+        val plan =
+            EveningPlanner.plan(
+                EveningPlanner.PlanRequest(
+                    startEpochMs = start,
+                    budgetMinutes = 120,
+                    items =
+                        listOf(
+                            item("live", 30, format = "live", kind = EveningPlanner.Kind.LIVE_FIXED, fixedStartEpochMs = fixedStart),
+                            item("a", 50, priority = 2),
+                            item("b", 30, priority = 1),
+                        ),
+                ),
+            )
+        assertThat(plan.trimmedIds).isEmpty()
+        val byId = plan.slots.associateBy { it.itemId }
+        assertThat(byId.getValue("b").startEpochMs).isEqualTo(start)
+        assertThat(byId.getValue("live").startEpochMs).isEqualTo(fixedStart)
+        assertThat(byId.getValue("a").startEpochMs).isEqualTo(fixedStart + 30 * 60_000L)
+        val sorted = plan.slots.sortedBy { it.startEpochMs }
+        for (i in 1 until sorted.size) {
+            assertThat(sorted[i].startEpochMs).isAtLeast(sorted[i - 1].endEpochMs)
+        }
+        assertThat(plan.shortfallMinutes).isEqualTo(0)
+    }
+
+    @Test
+    fun `fixed slots outside the window and overlapping fixed slots are reported`() {
+        val plan =
+            EveningPlanner.plan(
+                EveningPlanner.PlanRequest(
+                    startEpochMs = start,
+                    budgetMinutes = 60,
+                    items =
+                        listOf(
+                            item("early", 10, kind = EveningPlanner.Kind.LIVE_FIXED, fixedStartEpochMs = start - 30 * 60_000L),
+                            item("first", 40, kind = EveningPlanner.Kind.LIVE_FIXED, fixedStartEpochMs = start + 10 * 60_000L),
+                            item("overlap", 20, kind = EveningPlanner.Kind.LIVE_FIXED, fixedStartEpochMs = start + 20 * 60_000L),
+                        ),
+                ),
+            )
+        assertThat(plan.slots.map { it.itemId }).containsExactly("first")
+        assertThat(plan.unavailable.map { it.itemId }).containsExactly("early", "overlap").inOrder()
+    }
+
+    @Test
+    fun `must include items are never trimmed and overrun reported as shortfall`() {
+        val plan =
+            EveningPlanner.plan(
+                EveningPlanner.PlanRequest(
+                    startEpochMs = start,
+                    budgetMinutes = 30,
+                    mustIncludeIds = setOf("long"),
+                    items = listOf(item("short", 20), item("long", 45)),
+                ),
+            )
+        assertThat(plan.slots.map { it.itemId }).contains("long")
+        assertThat(plan.trimmedIds).containsExactly("short")
+        assertThat(plan.shortfallMinutes).isEqualTo(15)
+    }
+
+    @Test
+    fun `invalid break schedule and reserved break item are rejected`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            EveningPlanner.PlanRequest(startEpochMs = start, budgetMinutes = 60, breakEveryMinutes = 0, items = emptyList())
+        }
+        val plan =
+            EveningPlanner.plan(
+                EveningPlanner.PlanRequest(
+                    startEpochMs = start,
+                    budgetMinutes = 60,
+                    items = listOf(item("weird", 10, kind = EveningPlanner.Kind.BREAK), item("ok", 10)),
+                ),
+            )
+        assertThat(plan.slots.map { it.itemId }).containsExactly("ok")
+        assertThat(plan.unavailable.map { it.itemId }).containsExactly("weird")
     }
 }

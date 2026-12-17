@@ -6,6 +6,8 @@ package io.github.aedev.flow.data.recommendation.planner
  * Pure and deterministic: all times come from [PlanRequest], no clock reads. The planner
  * never silently overruns: optional items that do not fit are trimmed and named, and any
  * overrun forced by fixed slots or must-include items is reported as [Plan.shortfallMinutes].
+ * Flexible items are placed gap-aware: they fill gaps before/between reserved fixed live
+ * slots (earliest-fit), and trimmed items get a backfill pass for leftover gaps.
  * Format quotas come from declarative user presets (see [PlanRequest.quotaByFormat]) so the
  * representation-vs-satisfaction tradeoff stays visible and user-owned (flood sim, ULTRA-059).
  */
@@ -36,7 +38,19 @@ internal object EveningPlanner {
         val quotaByFormat: Map<String, Double> = emptyMap(),
         val mustIncludeIds: Set<String> = emptySet(),
         val items: List<PlanItem>,
-    )
+    ) {
+        init {
+            require(budgetMinutes >= 0) { "budgetMinutes must not be negative" }
+            require(breakMinutes >= 0) { "breakMinutes must not be negative" }
+            require(breakEveryMinutes == null || breakEveryMinutes > 0) {
+                "breakEveryMinutes must be positive when set"
+            }
+            quotaByFormat.forEach { (format, share) ->
+                require(format.isNotBlank()) { "quota format must be non-blank" }
+                require(share.isFinite() && share in 0.0..1.0) { "quota for $format must be within 0..1" }
+            }
+        }
+    }
 
     data class PlannedSlot(
         val itemId: String,
@@ -62,11 +76,16 @@ internal object EveningPlanner {
 
     fun plan(request: PlanRequest): Plan {
         val budgetMs = request.budgetMinutes * MINUTE_MS
+        val windowEndMs = request.startEpochMs + budgetMs
         val unavailable = mutableListOf<Unavailable>()
         val eligible = mutableListOf<PlanItem>()
         for (item in request.items) {
             val duration = item.effectiveDurationMs
             when {
+                item.kind == Kind.BREAK -> {
+                    unavailable += Unavailable(item.id, "invalid item kind")
+                }
+
                 duration == null -> {
                     unavailable += Unavailable(item.id, "unknown duration")
                 }
@@ -90,11 +109,30 @@ internal object EveningPlanner {
         }
 
         val slots = mutableListOf<PlannedSlot>()
-        // Fixed live slots are reserved at their absolute times first.
-        val fixed =
-            eligible
-                .filter { it.kind == Kind.LIVE_FIXED }
-                .sortedBy { it.fixedStartEpochMs }
+        // Fixed live slots inside the evening window are reserved at their absolute
+        // times first; overlapping fixed slots and slots outside the window are reported.
+        val fixed = mutableListOf<PlanItem>()
+        for (item in eligible.filter { it.kind == Kind.LIVE_FIXED }.sortedWith(compareBy({ it.fixedStartEpochMs }, { it.id }))) {
+            val start = item.fixedStartEpochMs!!
+            val end = start + item.effectiveDurationMs!!
+            when {
+                start < request.startEpochMs || end > windowEndMs -> {
+                    unavailable += Unavailable(item.id, "outside the evening window")
+                }
+
+                fixed.any { other ->
+                    val otherStart = other.fixedStartEpochMs!!
+                    val otherEnd = otherStart + other.effectiveDurationMs!!
+                    start < otherEnd && otherStart < end
+                } -> {
+                    unavailable += Unavailable(item.id, "overlaps another fixed slot")
+                }
+
+                else -> {
+                    fixed += item
+                }
+            }
+        }
         for (item in fixed) {
             val start = item.fixedStartEpochMs!!
             slots += PlannedSlot(item.id, item.kind, start, start + item.effectiveDurationMs!!)
@@ -103,16 +141,16 @@ internal object EveningPlanner {
 
         val flexible =
             eligible
-                .filter { it.id !in fixedIds }
+                .filter { it.kind != Kind.LIVE_FIXED && it.id !in fixedIds }
                 .sortedWith(
                     compareByDescending<PlanItem> { it.id in request.mustIncludeIds }
                         .thenByDescending { it.priority }
                         .thenBy { it.id },
                 )
 
-        // Quota targets are shares of the media budget; formats without a quota share
-        // whatever remains after must-include items.
-        val mediaBudgetMs = budgetMs - fixed.sumOf { it.effectiveDurationMs!! }
+        // Quota targets are shares of the in-window media budget; formats without a quota
+        // share whatever remains after must-include items.
+        val mediaBudgetMs = (budgetMs - fixed.sumOf { it.effectiveDurationMs!! }).coerceAtLeast(0L)
         val quotaTargetMs =
             request.quotaByFormat.mapValues { (_, share) -> (share * mediaBudgetMs).toLong() }
         val plannedByFormat = mutableMapOf<String, Long>()
@@ -126,21 +164,56 @@ internal object EveningPlanner {
         }
 
         val trimmed = mutableListOf<String>()
+        val pending =
+            flexible.filterNot { it.id in request.mustIncludeIds }.toMutableList()
         var cursor = request.startEpochMs
         var mediaSinceBreakMs = 0L
 
-        val pending = flexible.toMutableList()
-        while (pending.isNotEmpty()) {
-            // Must-include first, then furthest below quota, then priority, then id.
-            val next =
-                pending.minWithOrNull(
-                    compareByDescending<PlanItem> { it.id in request.mustIncludeIds }
-                        .thenBy { quotaStanding(it.format) }
-                        .thenByDescending { it.priority }
-                        .thenBy { it.id },
-                )!!
-            val duration = next.effectiveDurationMs!!
-            val must = next.id in request.mustIncludeIds
+        fun occupied(): List<WatchPair> = slots.map { WatchPair(it.startEpochMs, it.endEpochMs) }.sortedBy { it.start }
+
+        /**
+         * Earliest start >= [earliest] at which a block of [breakMs] + [durationMs] does not
+         * overlap any reserved block. Returns null when it would end past the window.
+         */
+        fun earliestFit(
+            earliest: Long,
+            breakMs: Long,
+            durationMs: Long,
+            allowOverrun: Boolean,
+        ): Long? {
+            val blocks = occupied()
+            var start = earliest
+            while (true) {
+                val end = start + breakMs + durationMs
+                val hit = blocks.firstOrNull { start < it.end && end > it.start } ?: break
+                start = hit.end
+            }
+            val end = start + breakMs + durationMs
+            if (!allowOverrun && end > windowEndMs) return null
+            return start
+        }
+
+        fun place(
+            item: PlanItem,
+            breakMs: Long,
+            start: Long,
+        ) {
+            val duration = item.effectiveDurationMs!!
+            if (breakMs > 0) {
+                slots += PlannedSlot(BREAK_ID, Kind.BREAK, start, start + breakMs)
+            }
+            val itemStart = start + breakMs
+            slots += PlannedSlot(item.id, item.kind, itemStart, itemStart + duration)
+            plannedByFormat.merge(item.format, duration, Long::plus)
+            cursor = maxOf(cursor, itemStart + duration)
+            mediaSinceBreakMs = if (breakMs > 0) duration else mediaSinceBreakMs + duration
+            trimmed -= item.id
+        }
+
+        // Must-include items first (never trimmed; overrun surfaces as shortfall).
+        for (item in flexible) {
+            if (item.id !in request.mustIncludeIds) continue
+            val duration = item.effectiveDurationMs!!
             val breakMs =
                 if (
                     request.breakMinutes > 0 &&
@@ -152,38 +225,57 @@ internal object EveningPlanner {
                 } else {
                     0L
                 }
-            // Flexible items fill gaps but never overlap a reserved fixed slot:
-            // advance past any fixed interval the item would cross.
-            var start = cursor
-            var end = start + breakMs + duration
-            for (slot in slots) {
-                if (slot.kind == Kind.LIVE_FIXED && start < slot.endEpochMs && end > slot.startEpochMs) {
-                    start = slot.endEpochMs
-                    end = start + breakMs + duration
-                }
-            }
-            val overrun = end - (request.startEpochMs + budgetMs)
-            if (overrun > 0 && !must) {
-                trimmed += next.id
-                pending.remove(next)
-                continue
-            }
-            if (breakMs > 0) {
-                slots += PlannedSlot(BREAK_ID, Kind.BREAK, start, start + breakMs)
-                mediaSinceBreakMs = 0
-            }
-            slots += PlannedSlot(next.id, next.kind, start + breakMs, end)
-            plannedByFormat.merge(next.format, duration, Long::plus)
-            cursor = end
-            mediaSinceBreakMs += duration
-            pending.remove(next)
+            val start = earliestFit(cursor, breakMs, duration, allowOverrun = true) ?: cursor
+            place(item, breakMs, start)
         }
 
-        slots.sortBy { it.startEpochMs }
+        // Quota-greedy flexible pass, then backfill any trimmed item into leftover gaps
+        // (e.g. before a reserved live slot) in the same deterministic priority order.
+        val dropped = mutableListOf<PlanItem>()
+        while (pending.isNotEmpty()) {
+            val next =
+                pending.minWithOrNull(
+                    compareBy<PlanItem> { quotaStanding(it.format) }
+                        .thenByDescending { it.priority }
+                        .thenBy { it.id },
+                )!!
+            pending.remove(next)
+            val duration = next.effectiveDurationMs!!
+            val breakMs =
+                if (
+                    request.breakMinutes > 0 &&
+                    request.breakEveryMinutes != null &&
+                    mediaSinceBreakMs > 0 &&
+                    mediaSinceBreakMs + duration > request.breakEveryMinutes * MINUTE_MS
+                ) {
+                    request.breakMinutes * MINUTE_MS
+                } else {
+                    0L
+                }
+            val start = earliestFit(cursor, breakMs, duration, allowOverrun = false)
+            if (start != null) {
+                place(next, breakMs, start)
+            } else {
+                dropped += next
+            }
+        }
+        // Backfill passes fill remaining gaps before/between reserved slots, no new break.
+        for (item in dropped) {
+            val start = earliestFit(request.startEpochMs, 0L, item.effectiveDurationMs!!, allowOverrun = false)
+            if (start != null) place(item, 0L, start) else trimmed += item.id
+        }
+        trimmed.sortWith(compareBy({ flexible.indexOfFirst { f -> f.id == it } }))
+
+        slots.sortWith(compareBy({ it.startEpochMs }, { it.endEpochMs }, { it.itemId }))
         val plannedEnd = slots.maxOfOrNull { it.endEpochMs } ?: request.startEpochMs
-        val overrunMs = plannedEnd - (request.startEpochMs + budgetMs)
+        val overrunMs = plannedEnd - windowEndMs
         val shortfallMinutes =
             if (overrunMs > 0) ((overrunMs + MINUTE_MS - 1) / MINUTE_MS).toInt() else 0
         return Plan(slots, shortfallMinutes, trimmed, unavailable)
     }
+
+    private data class WatchPair(
+        val start: Long,
+        val end: Long,
+    )
 }
