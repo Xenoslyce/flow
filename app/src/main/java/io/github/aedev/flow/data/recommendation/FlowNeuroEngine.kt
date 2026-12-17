@@ -1668,6 +1668,9 @@ class FlowNeuroEngine internal constructor(
                 videos
                     .asSequence()
                     .filter { it.id.isNotBlank() && it.title.isNotBlank() }
+                    // A repeated watchlist/history import or an already-watched video must not
+                    // be learned twice: every learning step here is idempotent only per id.
+                    .filter { it.id !in watchHistory }
                     .distinctBy { it.id }
                     .sortedByDescending { it.timestamp }
                     .filter { video ->
@@ -1682,6 +1685,7 @@ class FlowNeuroEngine internal constructor(
                         }
                     }.take(maxToProcess)
                     .toList()
+            if (toProcess.isEmpty()) return@withBrainLock
 
             toProcess.forEachIndexed { index, video ->
                 val videoVector = tokenizer.extractFeatures(video, idfSnapshot)
