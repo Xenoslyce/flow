@@ -44,6 +44,7 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - `.github/README.md`: the fork's front page. GitHub shows it ahead of the root `README.md`, which
   stays upstream's (entry 19).
 - `docs/flow-ultra.md`: the Flow Ultra brief and its decision log.
+- Video-intelligence campaign files (2026-12-17): `data/recommendation/CreatorIdentityStore.kt`, `WatchIntervals.kt`, `WatchIntervalStore.kt`, `data/recommendation/planner/EveningPlanner.kt`, `data/catalog/WikidataCatalog.kt`, `data/recommendation/coordinator/UniversalCoordinator.kt`, `UniversalQueue.kt`, `ui/screens/home/HomeShadowComparison.kt`, plus their tests, watch interval/creator link stores, and evaluation fixtures. Described in entries 24-31.
 
 ## Entries
 
@@ -706,3 +707,116 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   unused. To re-apply after a conflict, take this entry's commits.
 - **Not changed:** the lyrics panel's layout, Room and settings. The fetch-ahead test gained the
   embedded input its new signature needs; no other existing test changed.
+
+### 24. Live stream pause survives lifecycle and stale resolutions (ULTRA-021), Dec 16
+
+- **Change:** `LiveStreamViewModel` stores user play intent separate from visibility, retries
+  gated by a load revision (rechecked after every suspend point, cancellation rethrown), emotes
+  guarded by the revision; `LiveStreamVideo` routes play/pause through the ViewModel.
+- **Why:** manual pause was overwritten on rotation/background return, and a late stream
+  resolution could take over a retried/replaced one.
+- **Gain:** correctness fix; no performance claim (JVM tests pass; device acceptance pending).
+- **Upstream files:** `ui/screens/live/LiveStreamViewModel.kt`, `LiveStreamVideo.kt`,
+  `LiveStreamScreen.kt`.
+- **Upstream PR:** none drafted (fork Ultra).
+- **Re-apply or drop:** keep intent+revision fields and publish guards; to drop, restore the
+  original `setInFront`/`play`/button calls.
+
+### 25. FlowNeuro lock-free discovery and impression snapshot copy (ULTRA-062), Dec 16
+
+- **Change:** rank snapshots deep-copy mutable `ImpressionEntry`; discovery generation runs
+  outside `brainMutex` with brain-epoch + project-generation fencing, post-filter cluster
+  rotation recomputation and blocked-topic re-filter.
+- **Why:** race on shared mutable impression entries; long lock hold blocked learning/rank
+  during discovery.
+- **Gain:** unmeasured pending phone/benchmark (`scripts/ultra/bench.sh`, trace); correctness
+  covered by new tests. Not claimed until measured.
+- **Upstream file:** ``data/recommendation/FlowNeuroEngine.kt``.
+- **Upstream PR:** none.
+- **Re-apply or drop:** keep the snapshot/fence helpers and the merge that copies only
+  `recentQueryTokens`/`clusterRotation` into the current brain; drop restores lock-held generation.
+
+### 26. Video engine tokenizer sharing, import reset, dead-code cleanup and language cache (ULTRA-063), Dec 16
+
+- **Change:** `GraphSeedSelector` shares the engine tokenizer instead of a default-English
+  private one; `importBrainFromStream` clears session/feature state; caller-less accessors/unused
+  params removed; `NeuroClusters` KDoc matches code; language vote switch invalidates feature
+  cache and insertion is generation-guarded; reset reports failed store clears.
+- **Why:** non-English seed clustering was wrong; imported brain inherited prior session state;
+  stale vectors survived language changes.
+- **Gain:** correctness only.
+- **Upstream files:** `data/recommendation/FlowNeuroEngine.kt`, `NeuroScoring.kt`,
+  `NeuroClusters.kt`, `GraphSeedSelector.kt`.
+- **Upstream PR:** none.
+- **Re-apply or drop:** keep `useTokenizer` sync in `withLanguageProfile`, import clears,
+  `invalidateFeatureCache` + `featureCacheGeneration` guard; drop reverts dead-code removals.
+
+### 27. Profile-private creator identity links (ULTRA-054/065), Dec 16-17
+
+- **Change:** new profile-private `CreatorIdentityStore` with evidence ladder (only
+  VERIFIED_LINK/USER_LINK merge), immutable UUID group ids independent of member names, load
+  collision/duplicate sanitization, follower-aware confidence that never merges; engine wiring +
+  store inventory/backup classification. No production consumer yet.
+- **Why:** same display names across providers must never merge; legacy member-keyed group ids
+  could collide after founder unlink/relink.
+- **Gain:** n/a (foundation; wiring held until unlink semantics approved).
+- **Upstream files:** `data/recommendation/FlowNeuroEngine.kt`,
+  `app/src/test/resources/profiles/store_inventory.tsv`,
+  `app/src/test/java/io/github/aedev/flow/data/backup/BackupRulesTest.kt`.
+- **Upstream PR:** none.
+- **Re-apply or drop:** keep store files + constructor/load/reset hooks and registration rows.
+
+### 28. Per-edition watched intervals and verified-span remaining (ULTRA-058), Dec 16
+
+- **Change:** new `WatchIntervals` algebra + `SpanMaps.remaining` (verified-only, strict audio
+  edition equality, clipping, insertion offsets) and `WatchIntervalStore` with serialized
+  commit/rollback; engine interval APIs and reset clear; store registration.
+- **Why:** "only what I missed" needs which minutes were watched; scalar percent cannot map
+  edits; cautious mapping never auto-hides unverified material.
+- **Gain:** correctness only; player wiring is a follow-up.
+- **Upstream files:** `data/recommendation/FlowNeuroEngine.kt`, `store_inventory.tsv`,
+  `BackupRulesTest.kt`.
+- **Upstream PR:** none.
+- **Re-apply or drop:** keep `recordWatchedInterval`/`remainingIntervals`, clearAll on reset and
+  registration rows.
+
+### 29. Temporary project seam on the Deep Flow pattern (ULTRA-053), Dec 16-17
+
+- **Change:** start/archive/promote project lifecycle with full live-state snapshot restore
+  (brain/IDF/docs/impressions/watch history/tokenizer/session), deferred side-store writes
+  flushed on promote/dropped on archive, save-before-clear durability, explicit rejections
+  carried over, generation fence.
+- **Why:** temporary research should not permanently teach; owner chose the Deep Flow pattern.
+- **Gain:** n/a. Known limitation: debounced saves during an active project still persist
+  provisional learning (activation blocker for user rollout).
+- **Upstream file:** `data/recommendation/FlowNeuroEngine.kt`.
+- **Upstream PR:** none.
+- **Re-apply or drop:** keep project state/snapshot helpers and guards in interaction/search/
+  co-watch paths; drop restores original guards.
+
+### 30. Pure evening planner (ULTRA-056) and format coordinator/queue (ULTRA-059), Dec 16-17
+
+- **Change:** pure `EveningPlanner` (gap-aware earliest-fit with backfill, fixed-live handling,
+  validation, honest shortfall/trim reporting); `UniversalCoordinator` preset-quota slate
+  selection with calibrated satisfaction and transitive refill; `UniversalQueue` occurrence
+  model preserving manual duplicates and expired manual visibility. No UI/live callers yet.
+- **Why:** owner-approved planner core and anti-flood quota design; measured flood simulation
+  showed volume-merged slates give cinema <2% of slots.
+- **Gain:** unmeasured on device; synthetic fixtures only.
+- **Upstream files:** none (new files in fork-only paths); tests only.
+- **Upstream PR:** none.
+- **Re-apply or drop:** whole files; drop deletes planner/coordinator/queue files and tests.
+
+### 31. Wikidata CC0 catalog client (ULTRA-051) and Home shadow comparison adapter (ULTRA-059), Dec 16-17
+
+- **Change:** `WikidataCatalog` CC0 SPARQL client (IMDb id -> QID + Rotten Tomatoes score,
+  bounded cache with negative-hit wrapper, validated ids, cancellation rethrow, live-verified
+  query shape). New pure `HomeShadowComparison` aggregate-only shadow adapter (same-inventory
+  observed-share and equal-share presets, exclusions/pins, no IDs in output) — not wired into
+  Home yet.
+- **Why:** first catalog source per provider permissions matrix; shadow test approved before any
+  live mixed-format ranking.
+- **Gain:** n/a; no network/product use yet.
+- **Upstream files:** none in this entry (new fork-only files); see entry 26 for `NeuroScoring`.
+- **Upstream PR:** none.
+- **Re-apply or drop:** delete the two files and tests to drop.

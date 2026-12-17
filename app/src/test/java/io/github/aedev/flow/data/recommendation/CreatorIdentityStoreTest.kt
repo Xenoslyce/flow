@@ -126,11 +126,71 @@ class CreatorIdentityStoreTest {
     }
 
     @Test
-    fun `canonical key is pinned to the founding pair minimum`() =
+    fun `canonical key is an immutable unique group id`() =
         runBlocking {
             val store = store()
             assertThat(store.link(twitch, yt, LinkEvidence.USER_LINK)).isTrue()
-            assertThat(store.canonicalKey(yt)).isEqualTo("creator:twitch:comfy")
+            val key = store.canonicalKey(yt)
+            assertThat(key).startsWith("creator:g-")
+            assertThat(key).isNotEqualTo("creator:twitch:comfy")
+            // A separate identity store mints a different id for the same members.
+            val other = store()
+            assertThat(other.link(twitch, yt, LinkEvidence.USER_LINK)).isTrue()
+            assertThat(other.canonicalKey(yt)).isNotEqualTo(key)
+        }
+
+    @Test
+    fun `founder departure and relink never creates colliding canonical keys`() =
+        runBlocking {
+            val store = store()
+            val a = ChannelRef("youtube", "UCa")
+            val b = ChannelRef("twitch", "b")
+            val c = ChannelRef("kick", "c")
+            val d = ChannelRef("youtube", "UCd")
+            assertThat(store.link(a, b, LinkEvidence.USER_LINK)).isTrue()
+            assertThat(store.link(c, a, LinkEvidence.USER_LINK)).isTrue()
+            val firstKey = store.canonicalKey(a)
+            store.unlink(a)
+            assertThat(store.canonicalKey(b)).isEqualTo(firstKey)
+            assertThat(store.canonicalKey(c)).isEqualTo(firstKey)
+            assertThat(store.canonicalKey(a)).isEqualTo(a.key)
+            assertThat(store.link(a, d, LinkEvidence.USER_LINK)).isTrue()
+            val secondKey = store.canonicalKey(a)
+            assertThat(secondKey).isNotEqualTo(firstKey)
+            assertThat(store.canonicalKey(d)).isEqualTo(secondKey)
+            assertThat(store.canonicalKey(b)).isNotEqualTo(secondKey)
+        }
+
+    @Test
+    fun `load repairs duplicate group ids and duplicate members without losing distinct groups`() =
+        runBlocking {
+            val file = Files.createTempFile("creator-links-repair", ".json").toFile()
+            try {
+                file.writeText(
+                    """{"groups":[""" +
+                        """{"groupId":"dup","members":["youtube:UCa","twitch:b"],"evidence":"USER_LINK","createdAt":1},""" +
+                        """{"groupId":"dup","members":["kick:c","youtube:UCd"],"evidence":"VERIFIED_LINK","createdAt":2},""" +
+                        """{"groupId":"g3","members":["twitch:b","youtube:UCe"],"evidence":"USER_LINK","createdAt":3}""" +
+                        """]}""",
+                )
+                val ds: DataStore<CreatorIdentityStore.CreatorLinkIndex> =
+                    DataStoreFactory.create(
+                        serializer = CreatorIdentityStore.LinkSerializer,
+                        produceFile = { file },
+                    )
+                val store = CreatorIdentityStore(mockk<Context>(relaxed = true), ds)
+                store.load()
+                val a = ChannelRef("youtube", "UCa")
+                val c = ChannelRef("kick", "c")
+                val d = ChannelRef("youtube", "UCd")
+                val e = ChannelRef("youtube", "UCe")
+                assertThat(store.canonicalKey(a)).isEqualTo("creator:dup")
+                assertThat(store.canonicalKey(c)).isEqualTo(store.canonicalKey(d))
+                assertThat(store.canonicalKey(c)).isNotEqualTo("creator:dup")
+                assertThat(store.canonicalKey(e)).isEqualTo(e.key)
+            } finally {
+                file.delete()
+            }
         }
 
     @Test

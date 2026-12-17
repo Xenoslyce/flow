@@ -424,6 +424,10 @@ class FlowNeuroEngine internal constructor(
     private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pendingSaveJob: Job? = null
 
+    // Bumped whenever the cache is invalidated so an out-of-lock extraction that started
+    // before the clear cannot insert a stale vector afterwards (ULTRA-063 behavior).
+    private var featureCacheGeneration = 0L
+
     // Feature vector cache (LRU)
     private val featureCache =
         object : LinkedHashMap<String, ContentVector>(
@@ -433,6 +437,17 @@ class FlowNeuroEngine internal constructor(
         ) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ContentVector>?): Boolean = size > FEATURE_CACHE_MAX
         }
+
+    /** Test-only hook run after discovery generation, before the merge/fence check. */
+    @Volatile
+    internal var beforeDiscoveryMergeHook: (suspend () -> Unit)? = null
+
+    private fun invalidateFeatureCache() {
+        synchronized(featureCache) {
+            featureCache.clear()
+            featureCacheGeneration++
+        }
+    }
 
     // Session tracking
     private var sessionStartTime: Long = System.currentTimeMillis()
@@ -889,7 +904,7 @@ class FlowNeuroEngine internal constructor(
             clearProjectState()
             currentUserBrain = withLanguageProfile(currentUserBrain.keepingHiddenContent().copy(languageProfile = null, keyLanguage = null))
             deepFlowBookkeeping.forget()
-            synchronized(featureCache) { featureCache.clear() }
+            invalidateFeatureCache()
             idfWordFrequency.clear()
             idfTotalDocuments = 0
             idfSnapshotCache = null
@@ -903,8 +918,8 @@ class FlowNeuroEngine internal constructor(
             contentStore.clear()
             categoryStore.clear()
             coWatchStore.clear()
-            creatorIdentityStore.clear()
-            watchIntervalStore.clearAll()
+            if (!creatorIdentityStore.clear()) Log.e(TAG, "resetBrain: failed to clear creator identity links")
+            if (!watchIntervalStore.clearAll()) Log.e(TAG, "resetBrain: failed to clear watched intervals")
             pendingRelated.clear()
         }
     }
@@ -1059,6 +1074,8 @@ class FlowNeuroEngine internal constructor(
             // cancelled archive save leaves the project active and retryable.
             storage.save(deepFlowBookkeeping.persistable(archivedBrain))
             currentUserBrain = archivedBrain
+            // Wholesale brain replacement: in-flight lock-free work must discard its result.
+            brainEpoch++
             // Restore engine state that lives outside UserBrain; otherwise the next
             // interaction would write provisional IDF/history back into the archived brain.
             idfWordFrequency = saved.idfWordFrequency.toMutableMap()
@@ -1086,7 +1103,7 @@ class FlowNeuroEngine internal constructor(
             passiveProfiledChannels.addAll(saved.passiveProfiledChannels)
             impressionCache.clear()
             saved.impressionCache.forEach { (id, entry) -> impressionCache[id] = ImpressionEntry(entry.count, entry.lastSeen) }
-            synchronized(featureCache) { featureCache.clear() }
+            invalidateFeatureCache()
             clearProjectState()
         }
     }
@@ -1742,7 +1759,7 @@ class FlowNeuroEngine internal constructor(
             compactIdfIfNeeded()
 
             storage.save(deepFlowBookkeeping.persistable(currentUserBrain))
-            synchronized(featureCache) { featureCache.clear() }
+            invalidateFeatureCache()
 
             Log.i(
                 TAG,
@@ -1887,10 +1904,12 @@ class FlowNeuroEngine internal constructor(
             val brain: UserBrain
             val depth: Int
             val epoch: Int
+            val projectGen: Int
             withBrainLock {
                 syncBookkeeping(deepFlow)
                 brain = currentUserBrain
                 epoch = brainEpoch
+                projectGen = projectGeneration
 
                 // Tree depth: a refresh starts broad (depth 0); each load-more
                 // regeneration digs one level deeper into every cluster's branches.
@@ -1899,6 +1918,8 @@ class FlowNeuroEngine internal constructor(
                 discoveryRound++
             }
             val blocked = brain.blockedTopics
+            val blockedMatchers =
+                NeuroScoring.buildBlockedMatchers(blocked, NeuroTopicCatalog.TOPIC_CATEGORIES, tokenizer::keyOf)
             val discoveryQueries =
                 discovery.generateQueries(
                     brain,
@@ -1911,9 +1932,7 @@ class FlowNeuroEngine internal constructor(
                     discoveryQueries
                         .map { it.query }
                         .filter { query ->
-                            !blocked.any { blockedTerm ->
-                                query.lowercase().contains(blockedTerm)
-                            }
+                            !NeuroScoring.isBlockedByText(query, "", blockedMatchers, tokenizer::keyOf)
                         }
                 } else {
                     val preferred = brain.preferredTopics.toList()
@@ -1947,29 +1966,40 @@ class FlowNeuroEngine internal constructor(
                 }
             }
 
-            // ── Advance cluster rotation for the interest clusters actually served ──
-            val candidateSet = candidates.toHashSet()
-            val servedClusters =
-                discoveryQueries
-                    .asSequence()
-                    .filter { it.query in candidateSet }
-                    .mapNotNull { it.clusterKey }
-                    .toSet()
-
+            // Test seam only (default null): lets tests mutate the brain/project state
+            // deterministically between lock-free generation and the merge decision.
+            beforeDiscoveryMergeHook?.invoke()
             ensureActive()
+            var accepted = false
             withBrainLock {
-                // Re-filter against the current brain: a topic blocked during generation
-                // must not be served from the stale snapshot.
-                val currentBlocked = currentUserBrain.blockedTopics
-                if (currentBlocked.isNotEmpty()) {
-                    candidates =
-                        candidates.filter { query ->
-                            !currentBlocked.any { query.lowercase().contains(it) }
-                        }
-                }
-                // Brain replaced (reset/import/Deep Flow restore) mid-generation: stale
-                // rotation must not merge into or persist over the new brain.
-                if (epoch == brainEpoch) {
+                // Fence both the brain identity/epoch and project lifecycle: a reset,
+                // import, Deep Flow restore or project start/archive/promote while
+                // generating means these queries belong to the old brain and must
+                // neither merge rotation nor be dispatched to a fetch.
+                if (epoch == brainEpoch && projectGen == projectGeneration) {
+                    // Re-filter against the current brain: a topic blocked during generation
+                    // (or a category block) must not be served from the stale snapshot.
+                    val currentBlocked = currentUserBrain.blockedTopics
+                    if (currentBlocked != blocked) {
+                        val currentBlockedMatchers =
+                            NeuroScoring.buildBlockedMatchers(
+                                currentBlocked,
+                                NeuroTopicCatalog.TOPIC_CATEGORIES,
+                                tokenizer::keyOf,
+                            )
+                        candidates =
+                            candidates.filter { query ->
+                                !NeuroScoring.isBlockedByText(query, "", currentBlockedMatchers, tokenizer::keyOf)
+                            }
+                    }
+                    // Compute cluster rotation only from the final surviving queries.
+                    val candidateSet = candidates.toHashSet()
+                    val servedClusters =
+                        discoveryQueries
+                            .asSequence()
+                            .filter { it.query in candidateSet }
+                            .mapNotNull { it.clusterKey }
+                            .toSet()
                     val current = currentUserBrain
                     // Track used queries for future rotation; fallback searches were never learned.
                     val updatedRecentTokens =
@@ -2000,8 +2030,11 @@ class FlowNeuroEngine internal constructor(
                             clusterRotation = updatedRotation,
                         )
                     scheduleDebouncedSave(bookkeeping = true)
+                    accepted = true
                 }
             }
+
+            if (!accepted) return@withContext emptyList()
 
             Log.d(TAG, "Discovery queries (${candidates.size}): ${candidates.take(6)}")
 
@@ -2477,10 +2510,13 @@ class FlowNeuroEngine internal constructor(
             // Skipping several videos in a row earns an exploration slot (see applySmartDiversity); it
             // never reweights scoring, where it once made less relevant videos outscore relevant ones (#907).
             val tasteWeight = 0.8
+            val bucketConfidence = NeuroScoring.timeBucketConfidence(brain, bucket)
             val wContext =
                 NeuroScoring.personaContextWeight(
-                    tasteWeight * 0.5 * NeuroScoring.timeBucketConfidence(brain, bucket),
+                    tasteWeight * 0.5 * bucketConfidence,
                     persona,
+                    bucket,
+                    bucketConfidence,
                 )
             val wPersonality = tasteWeight - wContext
             val wNovelty = 0.2
@@ -3005,7 +3041,7 @@ class FlowNeuroEngine internal constructor(
                 compactIdfIfNeeded()
 
                 if (idfTotalDocuments % 100 == 0) {
-                    synchronized(featureCache) { featureCache.clear() }
+                    invalidateFeatureCache()
                 }
             }
 
@@ -3139,7 +3175,7 @@ class FlowNeuroEngine internal constructor(
                 Log.i(TAG, "Language profile $profile → ${language.first}")
                 tokenizer.languageProfile = language.first
                 // Vectors extracted under the old stop-word set must not keep being served.
-                synchronized(featureCache) { featureCache.clear() }
+                invalidateFeatureCache()
             }
 
             currentUserBrain =
@@ -3307,8 +3343,10 @@ class FlowNeuroEngine internal constructor(
     ): ContentVector {
         val cacheKey = video.id
         val hasTags = video.tags.isNotEmpty()
+        var generationAtStart = 0L
         if (!hasTags) {
             synchronized(featureCache) {
+                generationAtStart = featureCacheGeneration
                 featureCache[cacheKey]?.let { return it }
             }
         }
@@ -3320,7 +3358,11 @@ class FlowNeuroEngine internal constructor(
                 vector = vector.copy(topics = storedTopics)
             }
             synchronized(featureCache) {
-                featureCache[cacheKey] = vector
+                // If the cache was invalidated (language switch, import, reset, archive)
+                // while this extraction ran, its vector is obsolete: do not repopulate.
+                if (featureCacheGeneration == generationAtStart) {
+                    featureCache[cacheKey] = vector
+                }
             }
         }
         return vector
@@ -3415,7 +3457,7 @@ class FlowNeuroEngine internal constructor(
                     // An imported brain must not inherit the old session: feature vectors,
                     // impressions and discovery depth were extracted under the previous
                     // brain's words and language (mirrors resetBrain, ULTRA-063).
-                    synchronized(featureCache) { featureCache.clear() }
+                    invalidateFeatureCache()
                     pendingRelated.clear()
                     resetSessionInternal()
                     finalBrain.watchHistoryMap.forEach { (id, pct) ->

@@ -18,6 +18,7 @@ import kotlinx.serialization.json.Json
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.Locale
+import java.util.UUID
 
 /**
  * A channel identity in one provider's namespace. The same human can hold several
@@ -122,7 +123,7 @@ internal class CreatorIdentityStore(
 
     @Serializable
     data class LinkGroup(
-        /** Founding member key; the canonical id never changes as members join. */
+        /** Immutable, member-independent unique group id (repr. as creator:<id>). */
         val groupId: String = "",
         val members: List<String> = emptyList(),
         val evidence: String = LinkEvidence.USER_LINK.name,
@@ -170,7 +171,16 @@ internal class CreatorIdentityStore(
         mutex.withLock {
             withContext(Dispatchers.IO) {
                 try {
-                    groups = linkDataStore.data.first().groups
+                    val raw = linkDataStore.data.first().groups
+                    val sanitized = sanitizeLoadedGroups(raw)
+                    groups = sanitized
+                    // Repair legacy collisions/duplicates durably without transferring
+                    // evidence: colliding ids are assigned fresh immutable unique ids.
+                    if (sanitized != raw) {
+                        if (!persist(sanitized)) {
+                            Log.e(TAG, "Failed to persist repaired creator links")
+                        }
+                    }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -180,7 +190,40 @@ internal class CreatorIdentityStore(
         }
     }
 
-    /** The stable group key for [ref]: its founding member, prefixed. Never changes on join. */
+    private fun generateGroupId(): String = "g-" + UUID.randomUUID().toString()
+
+    /**
+     * Validates persisted groups: unique non-blank immutable group ids, members unique
+     * across groups, at least two members per group. Legacy member-derived colliding ids
+     * are replaced by fresh unique ids (membership and evidence retained).
+     */
+    private fun sanitizeLoadedGroups(raw: List<LinkGroup>): List<LinkGroup> {
+        val result = mutableListOf<LinkGroup>()
+        val usedIds = mutableSetOf<String>()
+        val claimedMembers = mutableSetOf<String>()
+        for (g in raw) {
+            val members =
+                g.members
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .filter { claimedMembers.add(it) }
+            if (members.size < 2) {
+                members.forEach { claimedMembers.remove(it) }
+                continue
+            }
+            var id = g.groupId.trim()
+            if (id.isEmpty() || !usedIds.add(id)) {
+                var next = generateGroupId()
+                while (!usedIds.add(next)) next = generateGroupId()
+                id = next
+            }
+            result += g.copy(groupId = id, members = members)
+        }
+        return result
+    }
+
+    /** The stable immutable group key for [ref], or its raw provider key when unlinked. */
     fun canonicalKey(ref: ChannelRef): String {
         val group = groups.firstOrNull { ref.key in it.members }
         return if (group == null) ref.key else "creator:" + group.canonical
@@ -211,10 +254,12 @@ internal class CreatorIdentityStore(
                     else -> listOf(a.key, b.key)
                 }
             val now = System.currentTimeMillis()
-            val groupId =
-                groupA?.canonical?.takeIf { it.isNotEmpty() }
-                    ?: groupB?.canonical?.takeIf { it.isNotEmpty() }
-                    ?: minOf(a.key, b.key)
+            val occupiedIds = groups.filter { it !== groupA && it !== groupB }.mapTo(HashSet()) { it.groupId }
+            var groupId =
+                groupA?.groupId?.takeIf { it.isNotBlank() }
+                    ?: groupB?.groupId?.takeIf { it.isNotBlank() }
+                    ?: generateGroupId()
+            while (groupId in occupiedIds) groupId = generateGroupId()
             // Re-linking never downgrades evidence or resets the creation time.
             val strongest =
                 listOfNotNull(groupA?.evidence, groupB?.evidence, evidence.name).maxByOrNull { evidenceRank(it) } ?: evidence.name
