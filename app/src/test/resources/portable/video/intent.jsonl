@@ -1,0 +1,2 @@
+{"intentId":"intent:preset:1","kind":"savedPreset","scope":"profile","revision":1,"updatedAtMs":1797465600000,"origin":"explicit"}
+{"intentId":"intent:exclude:channel:1","kind":"excludedChannel","targetId":"ch-blocked","scope":"profile","revision":2,"updatedAtMs":1797465601000,"origin":"explicit"}

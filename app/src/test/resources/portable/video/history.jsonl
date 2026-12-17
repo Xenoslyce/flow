@@ -1,0 +1,2 @@
+{"eventId":"evt:watch:1","videoId":"video:yt:vid1","editionId":"yt:vid1:v1","audioEditionId":"dub-en","eventKind":"WATCHED","startMs":0,"endMs":120000,"positionMs":120000,"completion":"partial","source":"import","dedupeVersion":1,"observedAtMs":1797465602000,"revision":2}
+{"eventId":"evt:like:2","videoId":"video:yt:vid1","editionId":"yt:vid1:v1","eventKind":"LIKED","completion":"complete","source":"import","dedupeVersion":1,"observedAtMs":1797465603000,"revision":3}

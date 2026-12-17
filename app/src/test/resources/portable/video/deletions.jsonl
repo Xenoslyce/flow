@@ -1,0 +1,2 @@
+{"tombstoneId":"del:progress:1","targetDomain":"video.progress","targetId":"video:yt:vid1","deletedAtMs":1797465608000,"deletionRevision":4,"scope":"profile","origin":"userDelete"}
+{"tombstoneId":"del:identity:reset:1","targetDomain":"video.identity","targetId":"video:yt:vid2","deletedAtMs":1797465609000,"deletionRevision":2,"scope":"profile","resetWatermark":1000,"origin":"userReset"}
