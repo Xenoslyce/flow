@@ -4109,7 +4109,7 @@
     <string name="cross_media_music_to_video_summary">When watching a song, use a performance you chose for it over search results</string>
     <string name="creative_credits_title">Creative credits</string>
     <string name="creative_credits_lookup">Look up credits on MusicBrainz</string>
-    <string name="creative_credits_lookup_desc">Credits from MusicBrainz recording relationships. Sends only this song's title and artist; nothing else leaves the device</string>
+    <string name="creative_credits_lookup_desc">Credits from MusicBrainz recording relationships. Sends only this song\'s title and artist; nothing else leaves the device</string>
     <string name="creative_credits_searching">Searching MusicBrainz…</string>
     <string name="creative_credits_no_matches">No matching recording found</string>
     <string name="creative_credits_choose">Choose the matching recording</string>
@@ -4124,8 +4124,8 @@
     <string name="creative_credits_assertion">%1$s · %2$s · %3$s</string>
     <string name="creative_credits_open_citation">Open source</string>
     <string name="creative_credits_truncated">Showing the first 16 results per direction</string>
-    <string name="creative_credits_search_failed">Couldn't reach MusicBrainz</string>
-    <string name="creative_credits_ingest_failed">Couldn't load credits for that recording</string>
+    <string name="creative_credits_search_failed">Couldn\'t reach MusicBrainz</string>
+    <string name="creative_credits_ingest_failed">Couldn\'t load credits for that recording</string>
     <string name="music_appears_in">Appears in %1$s</string>
     <string name="music_appears_in_desc">Soundtrack credit</string>
     <string name="music_player_title_align">Player title alignment</string>
