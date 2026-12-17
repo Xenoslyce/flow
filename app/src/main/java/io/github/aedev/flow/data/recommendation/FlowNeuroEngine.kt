@@ -30,6 +30,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -637,8 +638,15 @@ class FlowNeuroEngine internal constructor(
 
     /** Lines the bookkeeping up with Deep Flow before it is written. Call under brainMutex. */
     private fun syncBookkeeping(deepFlowActive: Boolean) {
+        val before = currentUserBrain
         currentUserBrain = deepFlowBookkeeping.beforeWrite(currentUserBrain, deepFlowActive)
+        if (currentUserBrain !== before) brainEpoch++
     }
+
+    // Bumped (under brainMutex) whenever the brain is replaced wholesale or Deep Flow
+    // bookkeeping is restored into it, so lock-free work started from a snapshot can tell
+    // its results are stale before merging back (ULTRA-062 review).
+    private var brainEpoch = 0
 
     private fun clustersOf(brain: UserBrain): List<NeuroClusters.TopicCluster> =
         NeuroClusters.buildClusters(
@@ -862,6 +870,7 @@ class FlowNeuroEngine internal constructor(
     /** Forgets what was learned; what the viewer chose to hide stays hidden. */
     suspend fun resetBrain() {
         withBrainLock {
+            brainEpoch++
             currentUserBrain = withLanguageProfile(currentUserBrain.keepingHiddenContent().copy(languageProfile = null, keyLanguage = null))
             deepFlowBookkeeping.forget()
             synchronized(featureCache) { featureCache.clear() }
@@ -1603,6 +1612,9 @@ class FlowNeuroEngine internal constructor(
         idfSnapshotCache = null
     }
 
+    // Deliberately no Deep Flow pause check (owner decision 2026-12-13): an explicit
+    // rejection sticks even while learning is paused, like blockChannel, because the viewer
+    // tapped it on purpose. Incidental exposure still teaches nothing during Deep Flow.
     suspend fun markNotInterested(video: Video) {
         val videoVector = getOrExtractFeatures(video, takeIdfSnapshotSafe())
 
@@ -1698,109 +1710,133 @@ class FlowNeuroEngine internal constructor(
     suspend fun generateDiscoveryQueries(resetDepth: Boolean = false): List<String> =
         withContext(Dispatchers.Default) {
             val deepFlow = isLearningPaused()
+            // Snapshot under the lock, then generate lock-free: holding brainMutex across
+            // cluster building and all nine strategies blocks every learning/rank snapshot
+            // for the whole generation (ULTRA-062). Only the depth assignment, the snapshot,
+            // and the final bookkeeping merge run under the lock; the merge applies to the
+            // current brain so learning that landed meanwhile is not overwritten.
+            val brain: UserBrain
+            val depth: Int
+            val epoch: Int
             withBrainLock {
                 syncBookkeeping(deepFlow)
-                val brain = currentUserBrain
-                val blocked = brain.blockedTopics
+                brain = currentUserBrain
+                epoch = brainEpoch
 
                 // Tree depth: a refresh starts broad (depth 0); each load-more
                 // regeneration digs one level deeper into every cluster's branches.
                 if (resetDepth) discoveryRound = 0
-                val depth = discoveryRound
+                depth = discoveryRound
                 discoveryRound++
-
-                val discoveryQueries =
-                    discovery.generateQueries(
-                        brain,
-                        depth = depth,
-                        channelEdges = coWatchEdges(brain),
-                    ) { b -> getPersona(b) }
-
-                var candidates =
-                    if (discoveryQueries.isNotEmpty()) {
-                        discoveryQueries
-                            .map { it.query }
-                            .filter { query ->
-                                !blocked.any { blockedTerm ->
-                                    query.lowercase().contains(blockedTerm)
-                                }
-                            }
-                    } else {
-                        val preferred = brain.preferredTopics.toList()
-                        if (preferred.isNotEmpty()) {
-                            preferred.shuffled().take(5)
-                        } else {
-                            NeuroDiscovery.STARTER_QUERIES
-                        }
-                    }
-
-                // ── Query rotation: filter queries too similar to recently used ones ──
-                if (brain.recentQueryTokens.isNotEmpty() && candidates.size > 3) {
-                    candidates = NeuroScoring.rotateQueries(candidates, brain.recentQueryTokens) { tokenizer.tokenize(it).toSet() }
-                }
-
-                // ── Skip queries whose recent RESULTS were mostly already shown ──
-                val staleExpiryCutoff =
-                    System.currentTimeMillis() -
-                        NeuroScoring.STALE_QUERY_EXPIRY_HOURS * 60 * 60 * 1000L
-                val activeStaleKeys =
-                    brain.staleQueries
-                        .filter { (_, ts) -> ts > staleExpiryCutoff }
-                        .keys
-                if (activeStaleKeys.isNotEmpty()) {
-                    val fresh =
-                        candidates.filter { query ->
-                            queryStaleKey(query)?.let { it !in activeStaleKeys } ?: true
-                        }
-                    if (fresh.size >= 3) {
-                        candidates = fresh
-                    }
-                }
-
-                // ── Track used queries for future rotation; fallback searches were never learned ──
-                val updatedRecentTokens =
-                    if (discoveryQueries.isEmpty()) {
-                        brain.recentQueryTokens
-                    } else {
-                        (brain.recentQueryTokens + candidates.map { tokenizer.tokenize(it).toSet() })
-                            .takeLast(NeuroScoring.RECENT_QUERY_TOKENS_MAX)
-                    }
-
-                // ── Advance cluster rotation for the interest clusters actually served ──
-                val candidateSet = candidates.toHashSet()
-                val servedClusters =
-                    discoveryQueries
-                        .asSequence()
-                        .filter { it.query in candidateSet }
-                        .mapNotNull { it.clusterKey }
-                        .toSet()
-                val rotationNow = System.currentTimeMillis()
-                val updatedRotation =
-                    if (servedClusters.isEmpty()) {
-                        brain.clusterRotation
-                    } else {
-                        val merged = brain.clusterRotation + servedClusters.associateWith { rotationNow }
-                        if (merged.size > NeuroScoring.CLUSTER_ROTATION_MAX) {
-                            merged.entries
-                                .sortedByDescending { it.value }
-                                .take(NeuroScoring.CLUSTER_ROTATION_MAX)
-                                .associate { it.key to it.value }
-                        } else {
-                            merged
-                        }
-                    }
-
-                currentUserBrain =
-                    currentUserBrain.copy(
-                        recentQueryTokens = updatedRecentTokens,
-                        clusterRotation = updatedRotation,
-                    )
-                scheduleDebouncedSave(bookkeeping = true)
-
-                Log.d(TAG, "Discovery queries (${candidates.size}): ${candidates.take(6)}")
-
-                candidates
             }
+            val blocked = brain.blockedTopics
+            val discoveryQueries =
+                discovery.generateQueries(
+                    brain,
+                    depth = depth,
+                    channelEdges = coWatchEdges(brain),
+                ) { b -> getPersona(b) }
+
+            var candidates =
+                if (discoveryQueries.isNotEmpty()) {
+                    discoveryQueries
+                        .map { it.query }
+                        .filter { query ->
+                            !blocked.any { blockedTerm ->
+                                query.lowercase().contains(blockedTerm)
+                            }
+                        }
+                } else {
+                    val preferred = brain.preferredTopics.toList()
+                    if (preferred.isNotEmpty()) {
+                        preferred.shuffled().take(5)
+                    } else {
+                        NeuroDiscovery.STARTER_QUERIES
+                    }
+                }
+
+            // ── Query rotation: filter queries too similar to recently used ones ──
+            if (brain.recentQueryTokens.isNotEmpty() && candidates.size > 3) {
+                candidates = NeuroScoring.rotateQueries(candidates, brain.recentQueryTokens) { tokenizer.tokenize(it).toSet() }
+            }
+
+            // ── Skip queries whose recent RESULTS were mostly already shown ──
+            val staleExpiryCutoff =
+                System.currentTimeMillis() -
+                    NeuroScoring.STALE_QUERY_EXPIRY_HOURS * 60 * 60 * 1000L
+            val activeStaleKeys =
+                brain.staleQueries
+                    .filter { (_, ts) -> ts > staleExpiryCutoff }
+                    .keys
+            if (activeStaleKeys.isNotEmpty()) {
+                val fresh =
+                    candidates.filter { query ->
+                        queryStaleKey(query)?.let { it !in activeStaleKeys } ?: true
+                    }
+                if (fresh.size >= 3) {
+                    candidates = fresh
+                }
+            }
+
+            // ── Advance cluster rotation for the interest clusters actually served ──
+            val candidateSet = candidates.toHashSet()
+            val servedClusters =
+                discoveryQueries
+                    .asSequence()
+                    .filter { it.query in candidateSet }
+                    .mapNotNull { it.clusterKey }
+                    .toSet()
+
+            ensureActive()
+            withBrainLock {
+                // Re-filter against the current brain: a topic blocked during generation
+                // must not be served from the stale snapshot.
+                val currentBlocked = currentUserBrain.blockedTopics
+                if (currentBlocked.isNotEmpty()) {
+                    candidates =
+                        candidates.filter { query ->
+                            !currentBlocked.any { query.lowercase().contains(it) }
+                        }
+                }
+                // Brain replaced (reset/import/Deep Flow restore) mid-generation: stale
+                // rotation must not merge into or persist over the new brain.
+                if (epoch == brainEpoch) {
+                    val current = currentUserBrain
+                    // Track used queries for future rotation; fallback searches were never learned.
+                    val updatedRecentTokens =
+                        if (discoveryQueries.isEmpty()) {
+                            current.recentQueryTokens
+                        } else {
+                            (current.recentQueryTokens + candidates.map { tokenizer.tokenize(it).toSet() })
+                                .takeLast(NeuroScoring.RECENT_QUERY_TOKENS_MAX)
+                        }
+                    val rotationNow = System.currentTimeMillis()
+                    val updatedRotation =
+                        if (servedClusters.isEmpty()) {
+                            current.clusterRotation
+                        } else {
+                            val merged = current.clusterRotation + servedClusters.associateWith { rotationNow }
+                            if (merged.size > NeuroScoring.CLUSTER_ROTATION_MAX) {
+                                merged.entries
+                                    .sortedByDescending { it.value }
+                                    .take(NeuroScoring.CLUSTER_ROTATION_MAX)
+                                    .associate { it.key to it.value }
+                            } else {
+                                merged
+                            }
+                        }
+                    currentUserBrain =
+                        current.copy(
+                            recentQueryTokens = updatedRecentTokens,
+                            clusterRotation = updatedRotation,
+                        )
+                    scheduleDebouncedSave(bookkeeping = true)
+                }
+            }
+
+            Log.d(TAG, "Discovery queries (${candidates.size}): ${candidates.take(6)}")
+
+            candidates
         }
 
     /**
@@ -2145,7 +2181,10 @@ class FlowNeuroEngine internal constructor(
                 brain = currentUserBrain
                 idfSnapshot = takeIdfSnapshot()
                 sessionTopics = sessionTopicHistory.toList()
-                impressionSnapshot = impressionCache.toMap()
+                // Deep copy: ImpressionEntry fields are mutable and recordFeedImpressionsLocked
+                // rewrites them in place under this lock while rank reads them lock-free.
+                impressionSnapshot =
+                    impressionCache.mapValues { (_, entry) -> ImpressionEntry(entry.count, entry.lastSeen) }
                 watchHistorySnapshot = watchHistory.toMap()
                 recentInteractionsSnapshot = recentInteractions.toList()
             }
@@ -3159,6 +3198,7 @@ class FlowNeuroEngine internal constructor(
                         ?: return@withContext false
 
                 withBrainLock {
+                    brainEpoch++
                     // Imported brains may pre-date the current maintenance, so run it.
                     val maintained = runMaintenanceIfNeeded(withLanguageProfile(finalBrain))
                     currentUserBrain = if (afterSync) NeuroKeyMigration.afterSync(maintained, tokenizer) else maintained
