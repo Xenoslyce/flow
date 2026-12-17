@@ -184,3 +184,4 @@ cache_dir	sealed_master_plain.zip	main:data/backup/SealedBackups.kt	CACHE	-	Fork
 cache_dir	sealed_master_plain.zip	main:data/backup/BackupCoordinator.kt	CACHE	-	Fork only: the opened master backup of a sealed restore; deleted once it is restored.
 prefs_datastore	fork_backup_encryption	main:data/backup/BackupEncryption.kt	DEVICE	-	Fork only (Flow Ultra): the Encrypt backups switch and its key, locked with this phone's Keystore; never backed up or synced.
 cache_dir	sealed_master_plain_auto.zip	main:data/backup/SealedBackups.kt	CACHE	-	Fork only (Flow Ultra): the plain master backup while an automatic backup is sealed with Encrypt backups on; deleted as soon as it is sealed.
+prefs_datastore	daily_mix_edition	main:data/recommendation/music/DailyMixStore.kt	PROFILE	private	Fork only (ULTRA-042): today's daily mix edition, kept across relaunch and retired when the date changes; never backed up or synced.
