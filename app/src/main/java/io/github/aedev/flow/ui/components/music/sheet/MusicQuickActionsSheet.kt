@@ -127,6 +127,7 @@ fun MusicQuickActionsSheet(
                 // Fork: a file or a SoundCloud or Bandcamp song has no YouTube media info; its own page says where it really is.
                 if (MusicIds.isOffYouTube(track.videoId)) {
                     SongSourceDetailsPage(track)
+                    CreativeCreditsSection(track)
                     return@QuickActionsSheet
                 }
                 MediaDetailsPage(
@@ -142,6 +143,7 @@ fun MusicQuickActionsSheet(
                             track = track,
                         ),
                 )
+                CreativeCreditsSection(track)
                 SongTagWriteEntry(videoId = track.videoId, onOpen = { page = SongMenuPage.WriteTags })
             }
 
