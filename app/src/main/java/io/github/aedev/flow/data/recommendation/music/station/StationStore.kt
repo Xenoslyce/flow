@@ -115,6 +115,15 @@ internal fun stationFeedback(
 
 internal val StationJson = Json { ignoreUnknownKeys = true }
 
+/** Pending payload writes its schema version explicitly; legacy rows without it read as v1. */
+private val PendingJson =
+    Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+private const val PENDING_SCHEMA_VERSION = 1
+
 private val SeedList = ListSerializer(StationSeed.serializer())
 private val TrackList = ListSerializer(StationTrack.serializer())
 private val KeyList = ListSerializer(String.serializer())
@@ -142,17 +151,20 @@ private fun <T> decode(
 private data class PendingRow(
     val reserve: List<StationTrack> = emptyList(),
     val offered: List<StationTrack> = emptyList(),
+    val version: Int = PENDING_SCHEMA_VERSION,
 )
 
 private fun decodePending(raw: String): PendingRow {
     try {
-        return StationJson.decodeFromString(PendingRow.serializer(), raw)
+        val row = PendingJson.decodeFromString(PendingRow.serializer(), raw)
+        // A future payload shape is not guessed at; the column reads empty so the station rebuilds.
+        return if (row.version == PENDING_SCHEMA_VERSION) row else PendingRow()
     } catch (_: SerializationException) {
     } catch (_: IllegalArgumentException) {
     }
     val reserve =
         try {
-            StationJson.decodeFromString(TrackList, raw)
+            PendingJson.decodeFromString(TrackList, raw)
         } catch (_: SerializationException) {
             emptyList()
         } catch (_: IllegalArgumentException) {
@@ -184,7 +196,11 @@ internal fun StationState.toEntity(): MusicStationEntity =
         depth = depth,
         weights = StationJson.encodeToString(StationWeights.serializer(), weights),
         filledDepth = filledDepth,
-        pending = StationJson.encodeToString(PendingRow.serializer(), PendingRow(reserve = pending, offered = offered)),
+        pending =
+            PendingJson.encodeToString(
+                PendingRow.serializer(),
+                PendingRow(reserve = pending, offered = offered, version = PENDING_SCHEMA_VERSION),
+            ),
         emitted = StationJson.encodeToString(KeyList, emitted),
         recentArtists = StationJson.encodeToString(KeyList, recentArtists),
         active = active,

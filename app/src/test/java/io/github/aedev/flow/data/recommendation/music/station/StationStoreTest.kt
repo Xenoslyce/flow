@@ -47,4 +47,27 @@ class StationStoreTest {
         assertThat(read.pending).isEqualTo(reserve)
         assertThat(read.offered).isEmpty()
     }
+
+    @Test
+    fun thePendingWrapperCarriesItsSchemaVersion() {
+        val encoded = state.toEntity().pending
+
+        assertThat(encoded).contains("\"version\":1")
+        assertThat(state.toEntity().toState().pending).isEqualTo(state.pending)
+        assertThat(state.toEntity().toState().offered).isEqualTo(state.offered)
+    }
+
+    @Test
+    fun anUnversionedPendingWrapperStillReadsAndAnUnknownVersionReadsEmpty() {
+        val encoded = state.toEntity().pending
+        val unversioned = encoded.replace(",\"version\":1", "")
+
+        val readOld = state.toEntity().copy(pending = unversioned).toState()
+        val future = state.toEntity().copy(pending = "{\"version\":2,\"reserve\":[],\"offered\":[]}").toState()
+
+        assertThat(readOld.pending).isEqualTo(state.pending)
+        assertThat(readOld.offered).isEqualTo(state.offered)
+        assertThat(future.pending).isEmpty()
+        assertThat(future.offered).isEmpty()
+    }
 }
