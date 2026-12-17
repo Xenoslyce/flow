@@ -329,6 +329,13 @@
         <item quantity="one">%1$d track</item>
         <item quantity="other">%1$d tracks</item>
     </plurals>
+    <string name="queue_time_left">~%1$s left</string>
+    <string name="queue_time_left_under_minute">&lt;1m left</string>
+    <string name="queue_time_length_unknown">length unknown</string>
+    <plurals name="queue_time_unknown_lengths">
+        <item quantity="one">%1$d unknown length</item>
+        <item quantity="other">%1$d unknown lengths</item>
+    </plurals>
     <string name="queue_save">Save queue</string>
     <string name="queue_no_saved">No saved queues</string>
     <string name="queue_saved_title">Saved queues</string>
