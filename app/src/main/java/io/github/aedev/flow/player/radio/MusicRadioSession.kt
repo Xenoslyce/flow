@@ -656,10 +656,16 @@ internal class MusicRadioSession(
     private fun endStation() {
         stationMode = false
         if (stationRowActive == false) return
+        // Capture the row this queue saw NOW, before any coroutine delay: reading the generation
+        // inside the launched coroutine could pick up a newer station's claim and stop it (ULTRA-024).
+        val expected = stations.cachedGenerationOrNull()
+        if (expected == null) {
+            Log.w(TAG, "station stop skipped: no cached station row to target")
+            return
+        }
         scope.launch {
             try {
-                // Targeted stop (ULTRA-024): only the claim this queue saw may be stopped.
-                stations.stopIfUnchanged(stations.generation())
+                stations.stopIfUnchanged(expected)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

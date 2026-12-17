@@ -36,6 +36,9 @@ class StationStore
 
         @Volatile private var cached: StationState? = null
 
+        /** The cached row's update stamp, readable without suspension for delayed-stop targeting. */
+        fun cachedUpdatedAtOrNull(): Long? = cached?.updatedAt
+
         suspend fun current(): StationState {
             cached?.let { return it }
             val read =

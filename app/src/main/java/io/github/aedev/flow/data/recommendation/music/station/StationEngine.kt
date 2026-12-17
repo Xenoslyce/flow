@@ -213,6 +213,9 @@ class StationEngine
         /** The stored row's last-write stamp; a claim token for targeted stops (ULTRA-024). */
         suspend fun generation(): Long = store.current().updatedAt
 
+        /** The last known row stamp without suspension, for capturing before a delayed stop is queued. */
+        fun cachedGenerationOrNull(): Long? = store.cachedUpdatedAtOrNull()
+
         /**
          * Stops the station only if its row is still the one the caller saw: a delayed stop from
          * a replaced queue must not deactivate a fresh claim that landed in between.
