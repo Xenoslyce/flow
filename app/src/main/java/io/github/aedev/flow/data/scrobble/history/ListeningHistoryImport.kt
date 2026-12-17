@@ -159,26 +159,37 @@ class ListeningHistoryImport
          * Settles an interrupted earlier import before anything new is learned (ULTRA-038):
          * a journal whose fingerprints never landed means the merge may be half-applied, so the
          * brain rolls back to the journal snapshot and this batch dedupes from clean state.
+         * A corrupt journal or an unreadable snapshot fails closed (ULTRA-044 review): the journal
+         * and ledger stay untouched for a later recovery instead of being overwritten by a new learn.
          */
-        private suspend fun recoverInterruptedImport() {
-            val journal = prints.readJournal() ?: return
+        private suspend fun recoverInterruptedImport(): Boolean {
+            val state = prints.readJournalState()
+            if (state is ListenFingerprintStore.JournalState.Absent) return true
+            if (state is ListenFingerprintStore.JournalState.Corrupt) {
+                Log.e(TAG, "import journal unreadable; refusing new learning to preserve recovery")
+                return false
+            }
+            val journal = (state as ListenFingerprintStore.JournalState.Valid).journal
             val current = prints.current()
-            when (importRecovery(journal, current)) {
+            return when (importRecovery(journal, current)) {
                 ImportRecovery.NONE -> {
-                    Unit
+                    true
                 }
 
                 ImportRecovery.DISCARD_JOURNAL -> {
                     Log.i(TAG, "import journal already applied; discarding")
                     prints.clearJournal()
+                    true
                 }
 
                 ImportRecovery.RESTORE_SNAPSHOT -> {
                     Log.w(TAG, "interrupted import found; restoring journal snapshot before learning")
                     if (engine.restoreBrainSnapshot(journal.brainSnapshot)) {
                         prints.clearJournal()
+                        true
                     } else {
                         Log.e(TAG, "journal snapshot unreadable; keeping journal for the next retry")
+                        false
                     }
                 }
             }
@@ -188,7 +199,9 @@ class ListeningHistoryImport
             batch: HistoryBatch,
             searchSongs: Boolean,
         ): HistoryImportResult {
-            recoverInterruptedImport()
+            if (!recoverInterruptedImport()) {
+                throw IllegalStateException("interrupted import recovery failed; journal kept")
+            }
             val now = System.currentTimeMillis()
             val cache = HistoryKeyCache()
             val earlier = prints.current().takeIf { it.importedPlays <= engine.totalPlays() } ?: ListenFingerprints()

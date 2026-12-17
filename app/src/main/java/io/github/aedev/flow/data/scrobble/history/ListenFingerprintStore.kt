@@ -97,11 +97,27 @@ internal class ListenFingerprintStore(
         }
     }
 
-    suspend fun readJournal(): ImportJournal? {
-        val file = journalFile(JOURNAL_NAME)
-        if (!file.isFile) return null
-        return runCatching { file.inputStream().use { ImportJournalCodec.decode(it) } }.getOrNull()
+    /** A journal file exists but cannot be decoded: fail closed instead of treating it as absent. */
+    sealed interface JournalState {
+        data object Absent : JournalState
+
+        data object Corrupt : JournalState
+
+        data class Valid(
+            val journal: ImportJournal,
+        ) : JournalState
     }
+
+    suspend fun readJournalState(): JournalState {
+        val file = journalFile(JOURNAL_NAME)
+        if (!file.isFile) return JournalState.Absent
+        val journal =
+            runCatching { file.inputStream().use { ImportJournalCodec.decode(it) } }.getOrNull()
+                ?: return JournalState.Corrupt
+        return JournalState.Valid(journal)
+    }
+
+    suspend fun readJournal(): ImportJournal? = (readJournalState() as? JournalState.Valid)?.journal
 
     suspend fun clearJournal() {
         runCatching { journalFile(JOURNAL_NAME).delete() }
