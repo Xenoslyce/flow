@@ -372,4 +372,97 @@ class HomeTrialBoundaryVerificationTest {
             coVerify(exactly = 0) { FlowNeuroEngine.recordFeedImpressions(any()) }
             assertThat(searchCalls).isEmpty()
         }
+
+    @Test
+    fun `cached launch holds pending feed across generations and trial toggles`() =
+        runTest(dispatcher) {
+            val cachedV0 = video("v0").copy(title = "Cached v0")
+            val cachedExtra = video("cached-extra")
+            val cached = listOf(cachedV0, cachedExtra)
+            val priorOrigins =
+                mapOf(
+                    "v0" to HomeCardOrigin.channelMemory,
+                    "cached-extra" to HomeCardOrigin.related("old seed"),
+                )
+            session.uiState.value = HomeUiState(videos = cached, origins = priorOrigins, isFlowFeed = true)
+            session.cachedOnScreenIds = cached.mapTo(HashSet()) { it.id }
+            searchHandler = { _, _ -> Result.success(mixedFixture() to null) }
+            val loader = loader(this)
+
+            trialFlow.value = false
+            loader.loadFlowFeed(forceRefresh = true)
+            advanceUntilIdle()
+
+            val offState = session.uiState.value
+            assertThat(offState.videos).isEqualTo(cached)
+            assertThat(offState.origins).isEqualTo(priorOrigins)
+            val generation1 = session.feedGeneration
+            val pendingOff = checkNotNull(offState.pendingFeed)
+            assertThat(pendingOff.videos.map { it.id }).containsExactly("v0", "m0", "l0", "v1").inOrder()
+            assertThat(pendingOff.origins.keys).containsExactly("v0", "m0", "l0", "v1")
+            pendingOff.origins.values.forEach { assertThat(it).isEqualTo(HomeCardOrigin.search("fixture query")) }
+
+            val cachedIds = checkNotNull(session.cachedOnScreenIds)
+            val appendedOff = offState.withSettledPendingFeed(cachedIds, watchedIds = emptySet(), append = true)
+            assertThat(appendedOff.videos.map { it.id })
+                .containsExactly("v0", "cached-extra", "m0", "l0", "v1")
+                .inOrder()
+            assertThat(appendedOff.videos.first().title).isEqualTo("Cached v0")
+            assertThat(appendedOff.origins["v0"]).isEqualTo(HomeCardOrigin.channelMemory)
+            assertThat(appendedOff.origins["cached-extra"]).isEqualTo(HomeCardOrigin.related("old seed"))
+            val appliedOff = offState.withSettledPendingFeed(cachedIds, watchedIds = emptySet(), append = false)
+            assertThat(appliedOff.videos.map { it.id }).containsExactly("v0", "m0", "l0", "v1").inOrder()
+            assertThat(appliedOff.origins["v0"]).isEqualTo(HomeCardOrigin.search("fixture query"))
+
+            trialFlow.value = true
+            loader.loadFlowFeed(forceRefresh = true)
+            advanceUntilIdle()
+
+            val onState = session.uiState.value
+            assertThat(session.feedGeneration).isEqualTo(generation1 + 1)
+            assertThat(onState.videos).isEqualTo(cached)
+            assertThat(onState.origins).isEqualTo(priorOrigins)
+            val pendingOn = checkNotNull(onState.pendingFeed)
+            assertThat(pendingOn).isNotSameInstanceAs(pendingOff)
+            assertThat(pendingOn.videos.map { it.id }).containsExactly("l0", "m0", "v0", "v1").inOrder()
+            assertThat(pendingOff.videos.map { it.id }).containsExactly("v0", "m0", "l0", "v1").inOrder()
+
+            val appendedOn = onState.withSettledPendingFeed(cachedIds, watchedIds = emptySet(), append = true)
+            assertThat(appendedOn.videos.map { it.id })
+                .containsExactly("v0", "cached-extra", "l0", "m0", "v1")
+                .inOrder()
+            assertThat(appendedOn.origins["v0"]).isEqualTo(HomeCardOrigin.channelMemory)
+            val appliedOn = onState.withSettledPendingFeed(cachedIds, watchedIds = emptySet(), append = false)
+            assertThat(appliedOn.videos.map { it.id }).containsExactly("l0", "m0", "v0", "v1").inOrder()
+            assertThat(appliedOn.origins["v0"]).isEqualTo(HomeCardOrigin.search("fixture query"))
+            coVerify(exactly = 0) { FlowNeuroEngine.recordFeedImpressions(any()) }
+        }
+
+    @Test
+    fun `fresh account session loads direct feed without pending carryover or old origins`() =
+        runTest(dispatcher) {
+            HomeFeedCache.clear()
+            searchHandler = { _, _ -> Result.success(mixedFixture() to null) }
+            session =
+                HomeFeedSession(
+                    subscriptionRepository = subscriptionRepository,
+                    playerPreferences = playerPreferences,
+                    searchPages =
+                        HomeSearchPages({ queryText, continuation ->
+                            searchCalls += queryText to continuation
+                            searchHandler(queryText, continuation)
+                        }),
+                )
+            val loader = loader(this)
+
+            loader.loadFlowFeed(forceRefresh = true)
+            advanceUntilIdle()
+
+            val state = session.uiState.value
+            assertThat(state.pendingFeed).isNull()
+            assertThat(state.videos.map { it.id }).containsExactly("v0", "m0", "l0", "v1").inOrder()
+            assertThat(state.origins.keys).containsExactly("v0", "m0", "l0", "v1")
+            state.origins.values.forEach { assertThat(it).isEqualTo(HomeCardOrigin.search("fixture query")) }
+            coVerify(exactly = 0) { FlowNeuroEngine.recordFeedImpressions(any()) }
+        }
 }
