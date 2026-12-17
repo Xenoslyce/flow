@@ -148,7 +148,12 @@ class HomeLateMergeVerificationTest {
     fun `late uploads deduplicate identities and reject catalog-only short and zero-length rows`() =
         runTest(dispatcher) {
             val feed = (0 until 12).map { video("f$it") }
-            session.uiState.value = HomeUiState(videos = feed, isFlowFeed = true)
+            val priorOrigins =
+                mapOf(
+                    "f0" to HomeCardOrigin.related("seed-old"),
+                    "f5" to HomeCardOrigin.search("q-old"),
+                )
+            session.uiState.value = HomeUiState(videos = feed, origins = priorOrigins, isFlowFeed = true)
             session.lastVisibleVideoIndex = 3
             val uploads =
                 listOf(
@@ -178,8 +183,13 @@ class HomeLateMergeVerificationTest {
             assertThat(ids.count { it == "new-a" }).isEqualTo(1)
             assertThat(ids).containsNoneOf("catalog", "short", "zero")
 
-            assertThat(state.origins.keys).containsExactly("new-a", "new-b", "live")
-            state.origins.values.forEach { assertThat(it).isEqualTo(HomeCardOrigin.subscription) }
+            assertThat(state.origins.keys).containsExactly("f0", "f5", "new-a", "new-b", "live")
+            assertThat(state.origins["f0"]).isEqualTo(priorOrigins["f0"])
+            assertThat(state.origins["f5"]).isEqualTo(priorOrigins["f5"])
+            assertThat(state.origins.keys).containsNoneOf("f2", "catalog", "short", "zero")
+            assertThat(state.origins["new-a"]).isEqualTo(HomeCardOrigin.subscription)
+            assertThat(state.origins["new-b"]).isEqualTo(HomeCardOrigin.subscription)
+            assertThat(state.origins["live"]).isEqualTo(HomeCardOrigin.subscription)
             assertThat(HomeFeedCache.videos.map { it.id }).isEqualTo(ids)
 
             val candidates = candidatesSlot.captured.map { it.id }
@@ -198,7 +208,8 @@ class HomeLateMergeVerificationTest {
     fun `cancel store refreshes drops a stale top-up before it can merge or persist`() =
         runTest(dispatcher) {
             val feed = (0 until 8).map { video("f$it") }
-            session.uiState.value = HomeUiState(videos = feed, isFlowFeed = true)
+            val priorOrigins = mapOf("f0" to HomeCardOrigin.related("seed-old"))
+            session.uiState.value = HomeUiState(videos = feed, origins = priorOrigins, isFlowFeed = true)
             session.lastVisibleVideoIndex = 3
             val gate = CompletableDeferred<List<Video>>()
             coEvery { homeSubscriptionUploads.fetch(any(), any(), any(), any()) } coAnswers { gate.await() }
@@ -215,7 +226,7 @@ class HomeLateMergeVerificationTest {
                 session.uiState.value.videos
                     .map { it.id },
             ).containsExactlyElementsIn(feed.map { it.id }).inOrder()
-            assertThat(session.uiState.value.origins).isEmpty()
+            assertThat(session.uiState.value.origins).isEqualTo(priorOrigins)
             assertThat(HomeFeedCache.videos).isEmpty()
             coVerify(exactly = 0) { FlowNeuroEngine.rank(any(), any(), any(), any()) }
             coVerify(exactly = 0) { subscriptionFeedRepository.mergeChannelTabUploads(any()) }
@@ -226,7 +237,8 @@ class HomeLateMergeVerificationTest {
     fun `a late merge that finishes during reload is ignored without touching the settled state`() =
         runTest(dispatcher) {
             val feed = (0 until 8).map { video("f$it") }
-            session.uiState.value = HomeUiState(videos = feed, isLoading = true, isFlowFeed = true)
+            val priorOrigins = mapOf("f0" to HomeCardOrigin.related("seed-old"))
+            session.uiState.value = HomeUiState(videos = feed, origins = priorOrigins, isLoading = true, isFlowFeed = true)
             session.lastVisibleVideoIndex = 3
             val uploads = listOf(video("late", channelId = "UCa"))
             coEvery { homeSubscriptionUploads.fetch(any(), any(), any(), any()) } returns uploads
@@ -235,7 +247,7 @@ class HomeLateMergeVerificationTest {
             advanceUntilIdle()
 
             assertThat(session.uiState.value.videos).isEqualTo(feed)
-            assertThat(session.uiState.value.origins).isEmpty()
+            assertThat(session.uiState.value.origins).isEqualTo(priorOrigins)
             assertThat(HomeFeedCache.videos).isEmpty()
             coVerify(exactly = 0) { persistentHomeFeedCache.saveLastFeed(any(), any()) }
             coVerify(exactly = 1) { subscriptionFeedRepository.mergeChannelTabUploads(uploads) }
@@ -258,10 +270,11 @@ class HomeLateMergeVerificationTest {
         }
 
     @Test
-    fun `a late upload dropped by channel proximity leaves a stale origin entry as a documented boundary`() =
+    fun `a late upload dropped by channel proximity gets no attribution and admitted card keeps prior origins`() =
         runTest(dispatcher) {
             val feed = (0 until 8).map { video("f$it") }
-            session.uiState.value = HomeUiState(videos = feed, isFlowFeed = true)
+            val priorOrigins = mapOf("f0" to HomeCardOrigin.related("seed-old"))
+            session.uiState.value = HomeUiState(videos = feed, origins = priorOrigins, isFlowFeed = true)
             session.lastVisibleVideoIndex = 3
             val uploads =
                 listOf(
@@ -280,8 +293,10 @@ class HomeLateMergeVerificationTest {
             assertThat(ids.take(8)).containsExactlyElementsIn(feed.map { it.id }).inOrder()
             assertThat(ids.drop(8)).containsExactly("other")
             assertThat(ids).doesNotContain("jack2")
-            // Finding: origins are built from the ranked late list, not from the cards actually inserted.
-            assertThat(state.origins.keys).containsExactly("jack2", "other")
+            assertThat(state.origins.keys).containsExactly("f0", "other")
+            assertThat(state.origins["f0"]).isEqualTo(priorOrigins["f0"])
+            assertThat(state.origins["jack2"]).isNull()
+            assertThat(state.origins["other"]).isEqualTo(HomeCardOrigin.subscription)
             assertThat(saved.captured.map { it.id }).doesNotContain("jack2")
             assertThat(saved.captured.map { it.id }).contains("other")
         }
@@ -290,7 +305,8 @@ class HomeLateMergeVerificationTest {
     fun `channel memory refresh drops duplicates catalog-only and over-quota rows below the viewport`() =
         runTest(dispatcher) {
             val feed = (0 until 8).map { video("f$it") }
-            session.uiState.value = HomeUiState(videos = feed, isFlowFeed = true)
+            val priorOrigins = mapOf("f0" to HomeCardOrigin.related("seed-old"))
+            session.uiState.value = HomeUiState(videos = feed, origins = priorOrigins, isFlowFeed = true)
             session.lastVisibleVideoIndex = 3
             session.channelMemoryQuota = 2
             coEvery { channelMemory.refresh(any()) } returns
@@ -313,9 +329,118 @@ class HomeLateMergeVerificationTest {
             assertThat(ids.count { it == "f3" }).isEqualTo(1)
             assertThat(ids).doesNotContain("mem-a2")
             assertThat(ids).doesNotContain("catalog")
-            assertThat(state.origins.keys).containsExactly("mem-a", "mem-b")
-            state.origins.values.forEach { assertThat(it).isEqualTo(HomeCardOrigin.channelMemory) }
+            assertThat(state.origins.keys).containsExactly("f0", "mem-a", "mem-b")
+            assertThat(state.origins["f0"]).isEqualTo(priorOrigins["f0"])
+            assertThat(state.origins["mem-a"]).isEqualTo(HomeCardOrigin.channelMemory)
+            assertThat(state.origins["mem-b"]).isEqualTo(HomeCardOrigin.channelMemory)
+            assertThat(state.origins.keys).containsNoneOf("mem-a2", "mem-c", "catalog", "f3")
             assertThat(HomeFeedCache.videos.map { it.id }).isEqualTo(ids)
+            coVerify(exactly = 0) { FlowNeuroEngine.recordFeedImpressions(any()) }
+        }
+
+    @Test
+    fun `an all-rejected subscription top-up leaves origins cache and persistence untouched`() =
+        runTest(dispatcher) {
+            val feed = (0 until 8).map { video("f$it") }
+            val priorOrigins =
+                mapOf(
+                    "f0" to HomeCardOrigin.related("seed-old"),
+                    "f1" to HomeCardOrigin.search("q-old"),
+                )
+            session.uiState.value = HomeUiState(videos = feed, origins = priorOrigins, isFlowFeed = true)
+            session.watchedVideoIds.value = setOf("watched")
+            session.lastVisibleVideoIndex = 3
+            val uploads =
+                listOf(
+                    video("f2"),
+                    video("watched", channelId = "UCa"),
+                    video("catalog", channelId = "UCb", isCatalogOnly = true),
+                    video("short", channelId = "UCc", isShort = true),
+                    video("zero", channelId = "UCd", duration = 0),
+                )
+            coEvery { homeSubscriptionUploads.fetch(any(), any(), any(), any()) } returns uploads
+
+            lateMerges(this).startSubscriptionTopUp(setOf("UCa", "UCb", "UCc", "UCd"), feed)
+            advanceUntilIdle()
+
+            assertThat(session.uiState.value.videos).isEqualTo(feed)
+            assertThat(session.uiState.value.origins).isEqualTo(priorOrigins)
+            assertThat(HomeFeedCache.videos).isEmpty()
+            coVerify(exactly = 0) { persistentHomeFeedCache.saveLastFeed(any(), any()) }
+            coVerify(exactly = 1) { subscriptionFeedRepository.mergeChannelTabUploads(uploads) }
+            coVerify(exactly = 0) { FlowNeuroEngine.recordFeedImpressions(any()) }
+        }
+
+    @Test
+    fun `an all-rejected channel memory batch leaves origins and cache untouched`() =
+        runTest(dispatcher) {
+            val feed = (0 until 8).map { video("f$it") }
+            val priorOrigins = mapOf("f0" to HomeCardOrigin.related("seed-old"))
+            session.uiState.value = HomeUiState(videos = feed, origins = priorOrigins, isFlowFeed = true)
+            session.watchedVideoIds.value = setOf("watched")
+            session.lastVisibleVideoIndex = 3
+            session.channelMemoryQuota = 2
+            coEvery { channelMemory.refresh(any()) } returns
+                listOf(
+                    video("f2"),
+                    video("watched", channelId = "UCa"),
+                    video("catalog", channelId = "UCb", isCatalogOnly = true),
+                    video("short", channelId = "UCc", isShort = true),
+                    video("zero", channelId = "UCd", duration = 0),
+                )
+
+            lateMerges(this).startChannelMemoryRefresh(setOf("UCa"))
+            advanceUntilIdle()
+
+            assertThat(session.uiState.value.videos).isEqualTo(feed)
+            assertThat(session.uiState.value.origins).isEqualTo(priorOrigins)
+            assertThat(HomeFeedCache.videos).isEmpty()
+            coVerify(exactly = 0) { FlowNeuroEngine.recordFeedImpressions(any()) }
+        }
+
+    @Test
+    fun `zero channel memory quota drops a valid batch without attribution`() =
+        runTest(dispatcher) {
+            val feed = (0 until 8).map { video("f$it") }
+            val priorOrigins = mapOf("f0" to HomeCardOrigin.related("seed-old"))
+            session.uiState.value = HomeUiState(videos = feed, origins = priorOrigins, isFlowFeed = true)
+            session.lastVisibleVideoIndex = 3
+            session.channelMemoryQuota = 0
+            coEvery { channelMemory.refresh(any()) } returns listOf(video("mem-a", channelId = "UCa"))
+
+            lateMerges(this).startChannelMemoryRefresh(setOf("UCa"))
+            advanceUntilIdle()
+
+            assertThat(session.uiState.value.videos).isEqualTo(feed)
+            assertThat(session.uiState.value.origins).isEqualTo(priorOrigins)
+            assertThat(session.uiState.value.origins.keys).doesNotContain("mem-a")
+            assertThat(HomeFeedCache.videos).isEmpty()
+            coVerify(exactly = 0) { FlowNeuroEngine.recordFeedImpressions(any()) }
+        }
+
+    @Test
+    fun `cancel store refreshes drops a stale channel memory refresh before merge`() =
+        runTest(dispatcher) {
+            val feed = (0 until 8).map { video("f$it") }
+            val priorOrigins = mapOf("f0" to HomeCardOrigin.related("seed-old"))
+            session.uiState.value = HomeUiState(videos = feed, origins = priorOrigins, isFlowFeed = true)
+            session.lastVisibleVideoIndex = 3
+            session.channelMemoryQuota = 2
+            val gate = CompletableDeferred<List<Video>>()
+            coEvery { channelMemory.refresh(any()) } coAnswers { gate.await() }
+
+            val merges = lateMerges(this)
+            merges.startChannelMemoryRefresh(setOf("UCa"))
+            runCurrent()
+
+            merges.cancelStoreRefreshes()
+            gate.complete(listOf(video("mem-a", channelId = "UCa")))
+            advanceUntilIdle()
+
+            assertThat(session.uiState.value.videos).isEqualTo(feed)
+            assertThat(session.uiState.value.origins).isEqualTo(priorOrigins)
+            assertThat(HomeFeedCache.videos).isEmpty()
+            coVerify(exactly = 0) { FlowNeuroEngine.rank(any(), any(), any(), any()) }
             coVerify(exactly = 0) { FlowNeuroEngine.recordFeedImpressions(any()) }
         }
 }
