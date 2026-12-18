@@ -219,6 +219,11 @@ class ListeningHistoryImport
             val plays = HistoryLearning.plays(history)
             val brain = withContext(Dispatchers.Default) { MusicBrainImport.replay(plays, now) }
             val steps = ArrayList<ImportStepPayload>()
+            val knownTracks = HistoryLearning.knownTracks(history)
+            MusicBrainImport.addTracks(brain, knownTracks)
+            if (knownTracks.isNotEmpty()) {
+                steps += ImportStepPayload(kind = ImportStepPayload.KIND_TRACKS, tracks = knownTracks.map { it.toPayload() })
+            }
             for (like in batch.likes) {
                 val artistKey = HistoryLearning.engineArtistKey(like.artist, like.artistId)
                 val display = HistoryKeys.displayArtist(like.artist)
@@ -483,6 +488,11 @@ class ListeningHistoryImport
                 artistDisplay = artistDisplay,
                 thumbnail = thumbnail,
                 stamps = stamps,
+                historyPlays = history?.plays ?: 0,
+                historyFirstPlayedMs = history?.firstPlayedMs ?: 0L,
+                historyLastPlayedMs = history?.lastPlayedMs ?: 0L,
+                historyBurstPlays = history?.burstPlays ?: 0,
+                historyBurstStartMs = history?.burstStartMs ?: 0L,
             )
 
         private fun displayName(uri: Uri): String =

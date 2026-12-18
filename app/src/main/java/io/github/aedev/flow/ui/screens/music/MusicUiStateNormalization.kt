@@ -84,6 +84,10 @@ internal fun MusicUiState.withHiddenArtists(
     val filteredOnRepeat = onRepeatTracks.dropHidden()
     val filteredRediscover = rediscoverTracks.dropHidden()
     val filteredDeepCuts = deepCutTracks.dropHidden()
+    val filteredForgotten =
+        forgottenObsessionTracks
+            .filterNot { it.track.isHidden() }
+            .let { if (it.size == forgottenObsessionTracks.size) forgottenObsessionTracks else it }
     val filteredArtistsForYou =
         artistsForYou
             .filterNot { it.isHidden() }
@@ -116,6 +120,7 @@ internal fun MusicUiState.withHiddenArtists(
         filteredOnRepeat === onRepeatTracks &&
         filteredRediscover === rediscoverTracks &&
         filteredDeepCuts === deepCutTracks &&
+        filteredForgotten === forgottenObsessionTracks &&
         filteredArtistsForYou === artistsForYou &&
         filteredRotation === rotationTracks &&
         filteredSpeedDial === speedDialTracks &&
@@ -148,6 +153,7 @@ internal fun MusicUiState.withHiddenArtists(
         onRepeatTracks = filteredOnRepeat,
         rediscoverTracks = filteredRediscover,
         deepCutTracks = filteredDeepCuts,
+        forgottenObsessionTracks = filteredForgotten,
         artistsForYou = filteredArtistsForYou,
         rotationTracks = filteredRotation,
         speedDialTracks = filteredSpeedDial,
@@ -180,6 +186,8 @@ internal fun MusicUiState.withUniqueLazyContent(): MusicUiState {
         }
     val uniqueForYou = forYouTracks.uniqueMusicTracks()
     val uniqueDeepCuts = deepCutTracks.uniqueMusicTracks()
+    val uniqueForgotten =
+        forgottenObsessionTracks.distinctByNonBlankKeyOrSelf { it.track.videoId }
     val uniqueArtistsForYou = artistsForYou.distinctByNonBlankKeyOrSelf(ArtistDetails::channelId)
     val uniqueRecommended = recommendedTracks.uniqueMusicTracks()
     val uniqueListenAgain = listenAgain.uniqueMusicTracks()
@@ -220,6 +228,7 @@ internal fun MusicUiState.withUniqueLazyContent(): MusicUiState {
         uniqueDailyDiscover === dailyDiscover &&
         uniqueForYou === forYouTracks &&
         uniqueDeepCuts === deepCutTracks &&
+        uniqueForgotten === forgottenObsessionTracks &&
         uniqueArtistsForYou === artistsForYou &&
         uniqueRecommended === recommendedTracks &&
         uniqueListenAgain === listenAgain &&
@@ -254,6 +263,7 @@ internal fun MusicUiState.withUniqueLazyContent(): MusicUiState {
         dailyDiscover = uniqueDailyDiscover,
         forYouTracks = uniqueForYou,
         deepCutTracks = uniqueDeepCuts,
+        forgottenObsessionTracks = uniqueForgotten,
         artistsForYou = uniqueArtistsForYou,
         recommendedTracks = uniqueRecommended,
         listenAgain = uniqueListenAgain,

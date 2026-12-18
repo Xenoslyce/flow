@@ -899,3 +899,34 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `data/catalog/WikidataCatalog.kt`; test/resources only otherwise.
 - **Upstream PR:** none. **Re-apply or drop:** keep parser normalization/LRU/query limit; drop
   restores first-binding parser and clear-on-cap cache.
+
+### 37. Music discovery from imported history: forgotten obsessions and Surprise me (ULTRA-071), Dec 18
+
+- **Change:** `MusicBrain` gains a device-local bounded `trackHistory` summary (play count, first/last
+  play, 7-day burst) persisted in `flow_music_brain_v1.json` with backward-compatible defaults;
+  import learning (`HistoryLearning.knownTracks`/`tracks`) carries summaries into
+  `MusicBrainImport.addTracks`, ledger `ImportTrackPayload` and `LedgerReplay` so replay/removal
+  rebuilds them, while existing imports without summaries fall back to the latest `trackPlays`
+  ring. Preserves Ultra `MusicTrackMeta.album/albumId/year` in import and backfill metadata. New
+  pure `MusicBrainDiscovery` (forgotten obsessions + weighted surprise pick), engine APIs, Music
+  home shelf/button, hidden-artist filtering, source labels, strings and tests. History-only or
+  undated entries keep truthful summaries without inventing ring timestamps; metadata is only kept
+  for tracks with a non-empty play ring (load, add, merge, prune and serialize all enforce this), so the
+  music-brain diagnostic `trackMeta ⊆ trackPlays` invariant holds after imports, replay, pruning
+  and missing dates. The Surprise me callback is optional so the original home-feed key test still
+  compiles and no dead button renders when a caller omits it. No Room schema, player or storage
+  changes.
+- **Why:** let imported listening history surface dormant heavily replayed tracks and an
+  unexpected resident song without reimporting existing Last.fm/Takeout data; removal and
+  replacement go through the existing ledger generation replay so stale history cannot survive.
+- **Gain:** correctness only; ranking paths and benchmarks are unchanged (no new ranking signal).
+- **Upstream files:** `data/recommendation/music/MusicBrainModels.kt`,
+  `MusicBrainStorage.kt`, `MusicBrainImport.kt`, `MusicBrainLearn.kt`, `MusicBrainEngine.kt`,
+  `MusicBrainBackfill.kt`, `MusicBrainDiscovery.kt`, `LedgerReplay.kt`,
+  `data/scrobble/history/HistoryLearning.kt`, `ImportLedgerPayload.kt`,
+  `ListeningHistoryImport.kt`, `sync/mapping/MusicBrainMapper.kt`,
+  `ui/components/music/section/{MusicHomeFeed,MusicHomeSections,MusicHomeShelf}.kt`,
+  `ui/screens/music/{EnhancedMusicScreen,MusicSourceLabel,MusicUiStateNormalization,MusicViewModel}.kt`,
+  `res/values/strings.xml`; tests only otherwise.
+- **Upstream PR:** none. **Re-apply or drop:** keep summaries, fallback, discovery selectors and UI;
+  drop removes the fields/payload columns and the two shelves while keeping the metadata fixes.

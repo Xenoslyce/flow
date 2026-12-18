@@ -184,5 +184,17 @@ internal object LedgerReplay {
             artistDisplay = payload.artistDisplay,
             thumbnail = payload.thumbnail,
             stamps = payload.stamps,
+            history =
+                if (payload.historyPlays > 0) {
+                    MusicTrackHistory(
+                        plays = payload.historyPlays,
+                        firstPlayedMs = payload.historyFirstPlayedMs,
+                        lastPlayedMs = payload.historyLastPlayedMs,
+                        burstPlays = payload.historyBurstPlays,
+                        burstStartMs = payload.historyBurstStartMs,
+                    )
+                } else {
+                    null
+                },
         )
 }

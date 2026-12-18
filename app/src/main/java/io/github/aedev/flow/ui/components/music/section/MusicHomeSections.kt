@@ -439,11 +439,15 @@ fun BrainShelf(
     onSongClick: (MusicTrack, List<MusicTrack>, String?) -> Unit,
     onTrackMenu: (MusicTrack) -> Unit,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    trackSubtitle: @Composable (MusicTrack) -> String = { it.artist },
 ) {
     MusicTrackCardShelf(
         title = title,
         tracks = tracks,
         keyNamespace = playFrom,
+        subtitle = subtitle,
+        trackSubtitle = trackSubtitle,
         modifier = modifier,
         onTrackClick = { onSongClick(it, tracks, playFrom) },
         onTrackMenu = onTrackMenu,

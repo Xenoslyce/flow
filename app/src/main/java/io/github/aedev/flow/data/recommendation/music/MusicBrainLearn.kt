@@ -338,12 +338,21 @@ internal object MusicBrainLearn {
         keepTopBy(brain.artistAffinity, MusicBrainParams.ARTIST_AFFINITY_MAX, MusicBrainParams.ARTIST_AFFINITY_KEEP) {
             brain.artistAffinity[it]?.score ?: 0.0
         }
+        brain.trackPlays.entries.removeAll { it.value.isEmpty() }
         keepTopBy(brain.trackPlays, MusicBrainParams.TRACK_PLAYS_MAX, MusicBrainParams.TRACK_PLAYS_KEEP) {
             brain.trackPlays[it]?.lastOrNull()?.toDouble() ?: 0.0
         }
-        if (brain.trackMeta.size > brain.trackPlays.size) {
-            brain.trackMeta.keys.retainAll(brain.trackPlays.keys)
+        if (brain.trackHistory.size > MusicBrainParams.TRACK_HISTORY_MAX) {
+            val survivors =
+                brain.trackHistory.entries
+                    .sortedWith(
+                        compareByDescending<Map.Entry<String, MusicTrackHistory>> { it.value.plays }
+                            .thenByDescending { it.value.lastPlayedMs },
+                    ).take(MusicBrainParams.TRACK_HISTORY_KEEP)
+                    .mapTo(HashSet()) { it.key }
+            brain.trackHistory.keys.retainAll(survivors)
         }
+        brain.trackMeta.keys.retainAll(brain.trackPlays.keys)
         keepTopBy(brain.recentRotation, MusicBrainParams.RECENT_ROTATION_MAX, MusicBrainParams.RECENT_ROTATION_KEEP) {
             brain.recentRotation[it] ?: 0.0
         }

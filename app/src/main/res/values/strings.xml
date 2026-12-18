@@ -2663,6 +2663,19 @@
     <string name="daily_mix_page_description">Built from artists you listen to together. Save it to keep today\'s mix.</string>
     <string name="section_rediscover">Rediscover</string>
     <string name="section_deep_cuts">Deep cuts</string>
+    <string name="section_forgotten_obsessions">Forgotten obsessions</string>
+    <string name="section_forgotten_obsessions_subtitle">Songs you used to play a lot and haven\'t played in a while</string>
+    <string name="surprise_me_title">Surprise me</string>
+    <string name="surprise_me_subtitle">An unexpected song from your taste and listening history</string>
+    <string name="surprise_me_empty">Nothing to surprise you with yet</string>
+    <string name="forgotten_obsession_reason">%1$s from your listening history</string>
+    <string name="forgotten_obsession_reason_date">%1$s · last played %2$s</string>
+    <string name="forgotten_obsession_reason_burst">%1$s · %2$d in one week</string>
+    <string name="forgotten_obsession_reason_burst_date">%1$s · %2$d in one week · last played %3$s</string>
+    <plurals name="forgotten_obsession_plays">
+        <item quantity="one">%d play</item>
+        <item quantity="other">%d plays</item>
+    </plurals>
     <string name="section_artists_for_you">Artists for you</string>
     <string name="section_from_artists_you_love">From artists you love</string>
     <string name="section_your_history">Your history</string>

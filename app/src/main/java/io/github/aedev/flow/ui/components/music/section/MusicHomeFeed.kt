@@ -6,12 +6,21 @@
 
 package io.github.aedev.flow.ui.components.music.section
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
@@ -19,12 +28,18 @@ import io.github.aedev.flow.data.music.model.MusicItemType
 import io.github.aedev.flow.data.music.model.MusicPlaylist
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.recommendation.music.MusicTimeBucket
+import io.github.aedev.flow.data.recommendation.music.MusicTrackHistory
 import io.github.aedev.flow.innertube.pages.HomePage
 import io.github.aedev.flow.innertube.pages.MoodAndGenres
+import io.github.aedev.flow.ui.components.music.common.MusicMoodButton
+import io.github.aedev.flow.ui.components.music.common.MusicMoodTone
 import io.github.aedev.flow.ui.components.music.sheet.MusicCollectionActionItem
 import io.github.aedev.flow.ui.components.music.sheet.toCollectionActionItem
 import io.github.aedev.flow.ui.components.shared.FlowFeedProgress
 import io.github.aedev.flow.ui.screens.music.MusicUiState
+import io.github.aedev.flow.ui.theme.Dimensions
+import io.github.aedev.flow.utils.DateFormatStyle
+import io.github.aedev.flow.utils.formatExactDate
 
 /**
  * Everything the music home feed draws, one section component per block.
@@ -48,6 +63,7 @@ fun LazyListScope.musicHomeFeed(
     onMoodsClick: (MoodAndGenres.Item?) -> Unit,
     onChipToggle: (HomePage.Chip?) -> Unit,
     onTrackMenu: (MusicTrack) -> Unit,
+    onSurpriseMe: (() -> Unit)? = null,
     onCollectionMenu: (MusicCollectionActionItem) -> Unit,
     onLoadMore: () -> Unit,
     onChipRetry: () -> Unit,
@@ -92,6 +108,12 @@ fun LazyListScope.musicHomeFeed(
     uiState.homeChipPage?.let { page ->
         musicHomeChipPage(page, downloaded, onSongClick, onAlbumClick, onTrackMenu, ::trackCollectionMenu, onChipRetry, onChipLoadMore)
         return
+    }
+
+    onSurpriseMe?.let { surpriseClick ->
+        item(key = "surprise_me", contentType = MusicShelfContentType.Moods) {
+            SurpriseMeButton(onClick = surpriseClick)
+        }
     }
 
     yourLibrary(library, onArtistClick)
@@ -168,6 +190,24 @@ fun LazyListScope.musicHomeFeed(
                 playFrom = "deep_cuts",
                 onSongClick = onSongClick,
                 onTrackMenu = onTrackMenu,
+            )
+        }
+    }
+
+    if (shown(MusicHomeShelf.FORGOTTEN_OBSESSIONS) && uiState.forgottenObsessionTracks.isNotEmpty()) {
+        val forgotten = uiState.forgottenObsessionTracks
+        item(key = "forgotten_obsessions", contentType = MusicShelfContentType.BrainTracks) {
+            val histories = remember(forgotten) { forgotten.associate { it.track.videoId to it.history } }
+            BrainShelf(
+                title = stringResource(R.string.section_forgotten_obsessions),
+                subtitle = stringResource(R.string.section_forgotten_obsessions_subtitle),
+                tracks = forgotten.map { it.track },
+                playFrom = "forgotten_obsessions",
+                onSongClick = onSongClick,
+                onTrackMenu = onTrackMenu,
+                trackSubtitle = { track ->
+                    histories[track.videoId]?.let { forgottenObsessionReason(it) } ?: track.artist
+                },
             )
         }
     }
@@ -342,6 +382,60 @@ fun LazyListScope.musicHomeFeed(
         item(key = "home_continuation", contentType = MusicShelfContentType.Continuation) {
             LaunchedEffect(Unit) { onLoadMore() }
             if (uiState.isMoreLoading) FlowFeedProgress() else Box(modifier = Modifier.height(0.dp))
+        }
+    }
+}
+
+@Composable
+private fun SurpriseMeButton(onClick: () -> Unit) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = Dimensions.ContentPaddingHorizontal,
+                    vertical = Dimensions.ContentPaddingVertical,
+                ),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.surprise_me_subtitle),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        MusicMoodButton(
+            title = stringResource(R.string.surprise_me_title),
+            onClick = onClick,
+            tone = MusicMoodTone.Primary,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun forgottenObsessionReason(history: MusicTrackHistory): String {
+    val plays = pluralStringResource(R.plurals.forgotten_obsession_plays, history.plays, history.plays)
+    val date =
+        history.lastPlayedMs
+            .takeIf { it > 0L }
+            ?.let { formatExactDate(it, DateFormatStyle.SYSTEM) }
+            .orEmpty()
+    val burst = history.burstPlays.coerceAtMost(history.plays).takeIf { history.burstStartMs > 0L && it >= 2 }
+    return when {
+        burst != null && date.isNotBlank() -> {
+            stringResource(R.string.forgotten_obsession_reason_burst_date, plays, burst, date)
+        }
+
+        burst != null -> {
+            stringResource(R.string.forgotten_obsession_reason_burst, plays, burst)
+        }
+
+        date.isNotBlank() -> {
+            stringResource(R.string.forgotten_obsession_reason_date, plays, date)
+        }
+
+        else -> {
+            stringResource(R.string.forgotten_obsession_reason, plays)
         }
     }
 }

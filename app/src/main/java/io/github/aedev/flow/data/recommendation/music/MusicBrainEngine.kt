@@ -535,6 +535,35 @@ class MusicBrainEngine
         suspend fun timeOfDayTracks(limit: Int): List<MusicTrack> =
             localShelf(limit) { now, cap -> MusicLocalShelves.timeOfDayRotation(brain, now, cap) }
 
+        /** Imported tracks that were once replayed heavily and have been dormant for a while. */
+        suspend fun forgottenObsessionTracks(limit: Int): List<ForgottenObsessionTrack> {
+            if (limit <= 0) return emptyList()
+            ensureInitialized()
+            return withContext(Dispatchers.Default) {
+                mutex.withLock {
+                    val now = System.currentTimeMillis()
+                    MusicBrainDiscovery
+                        .forgottenObsessions(brain, now, limit.coerceAtMost(50))
+                        .mapNotNull { pick ->
+                            trackFromMeta(pick.trackId)?.let { ForgottenObsessionTrack(it, pick.history) }
+                        }
+                }
+            }
+        }
+
+        /** One unexpected, relevant resident track while avoiding the recent surprise picks. */
+        suspend fun surpriseTrack(avoidIds: Set<String>): MusicTrack? {
+            ensureInitialized()
+            return withContext(Dispatchers.Default) {
+                mutex.withLock {
+                    val now = System.currentTimeMillis()
+                    MusicBrainDiscovery
+                        .surprisePick(brain, now, avoidIds, kotlin.random.Random.Default)
+                        ?.let(::trackFromMeta)
+                }
+            }
+        }
+
         /**
          * The brain's history with one artist, matched across both key forms.
          * Null when the brain has never counted a play for them.

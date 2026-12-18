@@ -28,7 +28,9 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -61,6 +63,7 @@ import io.github.aedev.flow.ui.components.shared.MusicScreenShimmerLoading
 import io.github.aedev.flow.ui.utils.reachUnderStatusBar
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
 import java.util.Random
 
 private val FeedBottomClearance = 96.dp
@@ -192,6 +195,23 @@ fun EnhancedMusicScreen(
     val snackbarHostState = shellSnackbar ?: remember { SnackbarHostState() }
     val refreshFailed = stringResource(R.string.music_refresh_failed)
     val retryLabel = stringResource(R.string.retry)
+    val surpriseEmpty = stringResource(R.string.surprise_me_empty)
+    val scope = rememberCoroutineScope()
+    var surpriseBusy by remember { mutableStateOf(false) }
+    val onSurpriseMe: () -> Unit = {
+        if (!surpriseBusy) {
+            surpriseBusy = true
+            scope.launch {
+                val track = viewModel.pickSurpriseTrack()
+                surpriseBusy = false
+                if (track != null) {
+                    onSongClick(track, listOf(track), "surprise_me")
+                } else {
+                    snackbarHostState.showSnackbar(surpriseEmpty)
+                }
+            }
+        }
+    }
     LaunchedEffect(viewModel) {
         viewModel.refreshFailures.collectLatest {
             val result = snackbarHostState.showSnackbar(refreshFailed, actionLabel = retryLabel, duration = SnackbarDuration.Short)
@@ -326,6 +346,7 @@ fun EnhancedMusicScreen(
                                 onMoodsClick = onMoodsClick,
                                 onChipToggle = { viewModel.setHomeChip(it) },
                                 onTrackMenu = musicMenus::openSong,
+                                onSurpriseMe = onSurpriseMe,
                                 onCollectionMenu = musicMenus::openCollection,
                                 onLoadMore = { viewModel.loadMoreHomeContent() },
                                 onChipRetry = { viewModel.retryHomeChip() },
