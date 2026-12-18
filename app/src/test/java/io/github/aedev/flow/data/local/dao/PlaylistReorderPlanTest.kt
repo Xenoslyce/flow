@@ -7,6 +7,8 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
+// ULTRA-037: changedPositions returns occurrence moves (from -> to); the dao writes them in two
+// phases through scratch positions (Long.MIN_VALUE + from) so finals never collide mid-flight.
 class PlaylistReorderPlanTest {
     private val stored = rows("a", "b", "c", "d", "e")
 
@@ -17,31 +19,37 @@ class PlaylistReorderPlanTest {
         position: Long,
     ) = PlaylistVideoPosition(id, position)
 
+    private fun move(
+        id: String,
+        from: Long,
+        to: Long,
+    ) = PlaylistMove(id, from, to)
+
     @Test
     fun `moving down writes only the range it crossed`() {
         assertThat(changedPositions(stored, listOf("a", "c", "d", "b", "e")))
-            .containsExactly(at("c", 1), at("d", 2), at("b", 3))
+            .containsExactly(move("c", 2, 1), move("d", 3, 2), move("b", 1, 3))
             .inOrder()
     }
 
     @Test
     fun `moving up writes only the range it crossed`() {
         assertThat(changedPositions(stored, listOf("a", "d", "b", "c", "e")))
-            .containsExactly(at("d", 1), at("b", 2), at("c", 3))
+            .containsExactly(move("d", 3, 1), move("b", 1, 2), move("c", 2, 3))
             .inOrder()
     }
 
     @Test
     fun `moving to the top writes the rows above it`() {
         assertThat(changedPositions(stored, listOf("d", "a", "b", "c", "e")))
-            .containsExactly(at("d", 0), at("a", 1), at("b", 2), at("c", 3))
+            .containsExactly(move("d", 3, 0), move("a", 0, 1), move("b", 1, 2), move("c", 2, 3))
             .inOrder()
     }
 
     @Test
     fun `moving to the bottom writes the rows below it`() {
         assertThat(changedPositions(stored, listOf("a", "c", "d", "e", "b")))
-            .containsExactly(at("c", 1), at("d", 2), at("e", 3), at("b", 4))
+            .containsExactly(move("c", 2, 1), move("d", 3, 2), move("e", 4, 3), move("b", 1, 4))
             .inOrder()
     }
 
@@ -55,14 +63,21 @@ class PlaylistReorderPlanTest {
         val legacy = listOf(at("a", -30), at("b", -20), at("c", 4))
 
         assertThat(changedPositions(legacy, listOf("b", "a", "c")))
-            .containsExactly(at("b", 0), at("a", 1), at("c", 2))
+            .containsExactly(move("b", -20, 0), move("a", -30, 1), move("c", 4, 2))
             .inOrder()
     }
 
     @Test
-    fun `an order that does not match the stored videos writes every row`() {
+    fun `an order that does not match the stored videos moves matched occurrences only`() {
         assertThat(changedPositions(rows("a", "b", "c"), listOf("b", "a")))
-            .containsExactly(at("b", 0), at("a", 1))
+            .containsExactly(move("b", 1, 0), move("a", 0, 1))
+            .inOrder()
+    }
+
+    @Test
+    fun `duplicate occurrences move by position, not by video`() {
+        assertThat(changedPositions(rows("a", "b", "a"), listOf("a", "a", "b")))
+            .containsExactly(move("a", 2, 1), move("b", 1, 2))
             .inOrder()
     }
 
@@ -73,9 +88,11 @@ class PlaylistReorderPlanTest {
 
             dao.reorderPlaylistVideos("p", listOf("a", "c", "b"))
 
-            coVerify(exactly = 1) { dao.updatePlaylistVideoPosition("p", "c", 1) }
-            coVerify(exactly = 1) { dao.updatePlaylistVideoPosition("p", "b", 2) }
-            coVerify(exactly = 0) { dao.updatePlaylistVideoPosition("p", "a", any()) }
+            coVerify(exactly = 1) { dao.updatePlaylistVideoPositionAt("p", 2L, Long.MIN_VALUE + 2L) }
+            coVerify(exactly = 1) { dao.updatePlaylistVideoPositionAt("p", 1L, Long.MIN_VALUE + 1L) }
+            coVerify(exactly = 1) { dao.updatePlaylistVideoPositionAt("p", Long.MIN_VALUE + 2L, 1L) }
+            coVerify(exactly = 1) { dao.updatePlaylistVideoPositionAt("p", Long.MIN_VALUE + 1L, 2L) }
+            coVerify(exactly = 0) { dao.updatePlaylistVideoPositionAt("p", 0L, any()) }
             coVerify(exactly = 0) { dao.updatePlaylistThumbnail(any(), any()) }
         }
 

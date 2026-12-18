@@ -36,8 +36,10 @@ internal object HistoryLearning {
         artistId: String?,
     ): String = musicArtistKey(artistId, HistoryKeys.displayArtist(artist))
 
-    fun plays(history: DedupedHistory): List<ImportedPlay> =
-        history.listens.map { listen ->
+    fun plays(history: DedupedHistory): List<ImportedPlay> = playsOf(history.listens)
+
+    fun playsOf(listens: List<ImportedListen>): List<ImportedPlay> =
+        listens.map { listen ->
             ImportedPlay(
                 artistKey = engineArtistKey(listen.artist, listen.artistId),
                 artistDisplay = HistoryKeys.displayArtist(listen.artist),

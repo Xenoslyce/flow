@@ -44,6 +44,7 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - `.github/README.md`: the fork's front page. GitHub shows it ahead of the root `README.md`, which
   stays upstream's (entry 19).
 - `docs/flow-ultra.md`: the Flow Ultra brief and its decision log.
+- Video-intelligence campaign files (2026-12-17): `data/recommendation/CreatorIdentityStore.kt`, `WatchIntervals.kt`, `WatchIntervalStore.kt`, `data/recommendation/planner/EveningPlanner.kt`, `data/catalog/WikidataCatalog.kt`, `data/recommendation/coordinator/UniversalCoordinator.kt`, `UniversalQueue.kt`, `ui/screens/home/HomeShadowComparison.kt`, plus their tests, watch interval/creator link stores, and evaluation fixtures. Described in entries 24-31.
 
 ## Entries
 
@@ -628,3 +629,273 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   delete the fork files; nothing stored changes. To re-apply after a conflict, put the seams back
   from this entry's merge commit.
 - **Not changed:** Room, settings, the music player service, downloads and existing tests.
+
+### 22. The owner-selected launcher icons (ULTRA-010), on Dec 13
+
+- **Change:** all 68 launcher mipmap XMLs across `app/src/main/res/mipmap-anydpi-v26/` and
+  `app/src/nightly/res/mipmap-anydpi-v26/` now carry the art the owner picked from the two
+  proposals in `docs/ultra/icons/`: slots 01–09 and slot 10 from GPT-6.3 Astra (adaptive
+  foreground + monochrome + background, slot 10 a standalone Cuscon vector), slots 11–17 from
+  GPT-6.2 Original (standalone Cuscon vectors). Slot 14 keeps its speed streak: it is one
+  continuous design gesture in the source artwork, not a stray fragment. The Astra layers came
+  with 18 new `astra_*_fg/_mono` drawables per source set and `astra_icon_colors.xml`; nothing
+  else moved. 17 new `icon_name_astra_*` and `icon_name_ultra_expressive_*` strings are appended
+  to the default `strings.xml`.
+- **Why:** the owner's Dec 13 decision: Astra for slots 01–09, Astra's Cuscon Orbit for slot 10,
+  Original for slots 11–17, with `.IconFlowRed` (now Ultra Orbit) confirmed as the default the
+  same way Flow Next is (decision 0009). Geometry check: the chosen Astra adaptive layers reach
+  31.94 units from center, inside the 33-unit safe radius; the not-chosen Original nightly
+  foreground reaches 34.62.
+- **Gain:** none; it is art. Stored selections and the alias list are untouched, so an update
+  keeps every user's pick resolving (the `LauncherAliasManifestTest` invariants hold).
+- **Upstream files:** the 68 mipmap XMLs above, `app/src/main/res/values/strings.xml` (17
+  appended strings). New fork-owned: 36 `astra_*` drawables, `astra_icon_colors.xml`.
+- **Upstream PR:** not planned; it is the fork's visual identity.
+- **Re-apply or drop:** every replaced mipmap is byte-identical to its source file under
+  `docs/ultra/icons/<family>/overlay/`, so re-applying is copying those files again after a
+  conflict; the strings are the 17 `icon_name_*` lines after the live-stream plurals. Dropping it
+  restores upstream's icons and deletes the `astra_*` files; nothing stored changes. The legacy
+  foreground drawables stay referenced by the splash icons and the player artwork either way.
+- **Not changed:** the manifest aliases and their order, `AppIcons.kt`, settings storage, the
+  splash icons (they keep the legacy art), other locales, and every Kotlin file.
+### 23. Lyrics search for device files with no lyrics of their own, on Dec 13
+
+- **Change:** the music service's song change no longer stops at a device file, and neither does a
+  manual lyrics refresh. A `local_*` song still shows its own `.lrc` or embedded lyrics first,
+  exactly as before; only a file with none falls back to the provider lookup a streamed song gets.
+  The service's automatic fallback follows the stream rules (title and artist tags to search by,
+  the on-demand `serviceMayFetch` gate) and, like the ahead-fetch, waits for a connection that is
+  online and not being saved. The lyrics screen's "Refresh lyrics" runs the same fallback for a
+  device file (owner-observed extension: the button no-op'd on a local file), and a refresh
+  overrides the on-demand gate, since the user asked, but no other. Streamed songs fetch exactly
+  as before, a streamed song's refresh included. Follow-ups on the same branch extended the
+  fallback: the lyrics screen's automatic load searches a device file too, behind the same
+  on-demand opening a stream's load waits for; ahead-fetching now warms a device file with no
+  lyrics of its own, under the same load policy; and the three providers that look lyrics up by
+  video id (YouTube, SimpMusic, YouTubeSubtitle) answer a miss at once for a `local_*` id instead
+  of spending a network call on an id that names no video. The routing is the new
+  `SessionLyricsLoadPolicy`.
+- **Why:** a tagged device file holds the title, artist and duration the providers search by, but
+  its lyrics ended at the embedded reader — on the service's song change and on the refresh button
+  — so a file without lyrics showed none forever (ticket ULTRA-034).
+- **Merge:** the change is the local branches of `SessionLyrics.load` and
+  `MusicPlayerLyrics.fetch` in upstream files, so an upstream edit to either may conflict; the
+  resolution is to keep upstream's stream side and re-take the local branches from this entry.
+- **Gain:** none; a fallback.
+- **What existing installs see:** a device file with a `.lrc` beside it or embedded lyrics is
+  unchanged, refresh included. A file with none but with tags gets searched lyrics —
+  automatically for the session's lyrics (lock screen, car) and on a manual refresh for the
+  lyrics screen — cached under its `local_*` id like any other song, and never searched offline or
+  while data is being saved. A file with no artist tag is not searched. The lyrics screen's
+  automatic load now searches the same way, waiting for the same on-demand opening a streamed
+  song waits for, and a device file queued next is warmed ahead when it has no lyrics of its
+  own, exactly like a streamed song queued next.
+- **Fork files:** `service/SessionLyricsLoadPolicy.kt`, `SessionLyricsLoadPolicyTest`,
+  `LocalLyricsFollowUpsTest`.
+- **Upstream files:** `service/SessionLyrics.kt` (the local branch of `load`; `loadDeviceLyrics`
+  became the read half `readDeviceLyrics`), `ui/screens/music/MusicPlayerLyrics.kt` (the local
+  branch of `fetch` and `loadDeviceLyrics`; the stream search body became `searchOnline`),
+  `service/LyricsFetchAhead.kt` (a device file is fetched ahead when it has no lyrics of its
+  own), and the `local_*` guards in `data/lyrics/YouTubeLyricsProvider.kt`,
+  `data/lyrics/SimpMusicLyricsProvider.kt` and `data/lyrics/YouTubeSubtitleLyricsProvider.kt`.
+- **Upstream PR:** none drafted.
+- **Re-apply or drop:** to drop it, restore `load`'s local branch to
+  `if (LocalMediaIds.isLocal(videoId)) { if (isEnabled) loadDeviceLyrics(videoId); return }`,
+  restore `fetch`'s to `if (LocalMediaIds.isLocal(videoId)) { lyricsJob = scope.launch { loadDeviceLyrics(videoId) }; return }`,
+  restore `LyricsFetchAhead`'s local skip and the three provider guards, and delete the policy
+  and its tests; nothing stored changes, though lyrics cached for a `local_*` id stay on disk
+  unused. To re-apply after a conflict, take this entry's commits.
+- **Not changed:** the lyrics panel's layout, Room and settings. The fetch-ahead test gained the
+  embedded input its new signature needs; no other existing test changed.
+
+### 24. Live stream pause survives lifecycle and stale resolutions (ULTRA-021), Dec 16
+
+- **Change:** `LiveStreamViewModel` stores user play intent separate from visibility, retries
+  gated by a load revision (rechecked after every suspend point, cancellation rethrown), emotes
+  guarded by the revision; `LiveStreamVideo` routes play/pause through the ViewModel.
+- **Why:** manual pause was overwritten on rotation/background return, and a late stream
+  resolution could take over a retried/replaced one.
+- **Gain:** correctness fix; no performance claim (JVM tests pass; device acceptance pending).
+- **Upstream files:** `ui/screens/live/LiveStreamViewModel.kt`, `LiveStreamVideo.kt`,
+  `LiveStreamScreen.kt`.
+- **Upstream PR:** none drafted (fork Ultra).
+- **Re-apply or drop:** keep intent+revision fields and publish guards; to drop, restore the
+  original `setInFront`/`play`/button calls.
+
+### 25. FlowNeuro lock-free discovery and impression snapshot copy (ULTRA-062), Dec 16
+
+- **Change:** rank snapshots deep-copy mutable `ImpressionEntry`; discovery generation runs
+  outside `brainMutex` with brain-epoch + project-generation fencing, post-filter cluster
+  rotation recomputation and blocked-topic re-filter.
+- **Why:** race on shared mutable impression entries; long lock hold blocked learning/rank
+  during discovery.
+- **Gain:** unmeasured pending phone/benchmark (`scripts/ultra/bench.sh`, trace); correctness
+  covered by new tests. Not claimed until measured.
+- **Upstream file:** ``data/recommendation/FlowNeuroEngine.kt``.
+- **Upstream PR:** none.
+- **Re-apply or drop:** keep the snapshot/fence helpers and the merge that copies only
+  `recentQueryTokens`/`clusterRotation` into the current brain; drop restores lock-held generation.
+
+### 26. Video engine tokenizer sharing, import reset, dead-code cleanup and language cache (ULTRA-063), Dec 16
+
+- **Change:** `GraphSeedSelector` shares the engine tokenizer instead of a default-English
+  private one; `importBrainFromStream` clears session/feature state; caller-less accessors/unused
+  params removed; `NeuroClusters` KDoc matches code; language vote switch invalidates feature
+  cache and insertion is generation-guarded; reset reports failed store clears.
+- **Why:** non-English seed clustering was wrong; imported brain inherited prior session state;
+  stale vectors survived language changes.
+- **Gain:** correctness only.
+- **Upstream files:** `data/recommendation/FlowNeuroEngine.kt`, `NeuroScoring.kt`,
+  `NeuroClusters.kt`, `GraphSeedSelector.kt`.
+- **Upstream PR:** none.
+- **Re-apply or drop:** keep `useTokenizer` sync in `withLanguageProfile`, import clears,
+  `invalidateFeatureCache` + `featureCacheGeneration` guard; drop reverts dead-code removals.
+
+### 27. Profile-private creator identity links (ULTRA-054/065), Dec 16-17
+
+- **Change:** new profile-private `CreatorIdentityStore` with evidence ladder (only
+  VERIFIED_LINK/USER_LINK merge), immutable UUID group ids independent of member names, load
+  collision/duplicate sanitization, follower-aware confidence that never merges; engine wiring +
+  store inventory/backup classification. No production consumer yet.
+- **Why:** same display names across providers must never merge; legacy member-keyed group ids
+  could collide after founder unlink/relink.
+- **Gain:** n/a (foundation; wiring held until unlink semantics approved).
+- **Upstream files:** `data/recommendation/FlowNeuroEngine.kt`,
+  `app/src/test/resources/profiles/store_inventory.tsv`,
+  `app/src/test/java/io/github/aedev/flow/data/backup/BackupRulesTest.kt`.
+- **Upstream PR:** none.
+- **Re-apply or drop:** keep store files + constructor/load/reset hooks and registration rows.
+
+### 28. Per-edition watched intervals and verified-span remaining (ULTRA-058), Dec 16
+
+- **Change:** new `WatchIntervals` algebra + `SpanMaps.remaining` (verified-only, strict audio
+  edition equality, clipping, insertion offsets) and `WatchIntervalStore` with serialized
+  commit/rollback; engine interval APIs and reset clear; store registration.
+- **Why:** "only what I missed" needs which minutes were watched; scalar percent cannot map
+  edits; cautious mapping never auto-hides unverified material.
+- **Gain:** correctness only; player wiring is a follow-up.
+- **Upstream files:** `data/recommendation/FlowNeuroEngine.kt`, `store_inventory.tsv`,
+  `BackupRulesTest.kt`.
+- **Upstream PR:** none.
+- **Re-apply or drop:** keep `recordWatchedInterval`/`remainingIntervals`, clearAll on reset and
+  registration rows.
+
+### 29. Temporary project seam on the Deep Flow pattern (ULTRA-053), Dec 16-17
+
+- **Change:** start/archive/promote project lifecycle with full live-state snapshot restore
+  (brain/IDF/docs/impressions/watch history/tokenizer/session), deferred side-store writes
+  flushed on promote/dropped on archive, save-before-clear durability, explicit rejections
+  carried over, generation fence.
+- **Why:** temporary research should not permanently teach; owner chose the Deep Flow pattern.
+- **Gain:** n/a. Debounced/flush saves skip the brain while a project is active; only explicit
+  archive/promote saves persist it (ULTRA-068, `c10b5b63`).
+- **Upstream file:** `data/recommendation/FlowNeuroEngine.kt`.
+- **Upstream PR:** none.
+- **Re-apply or drop:** keep project state/snapshot helpers and guards in interaction/search/
+  co-watch paths; drop restores original guards.
+
+### 30. Pure evening planner (ULTRA-056) and format coordinator/queue (ULTRA-059), Dec 16-17
+
+- **Change:** pure `EveningPlanner` (gap-aware earliest-fit with backfill, fixed-live handling,
+  validation, honest shortfall/trim reporting); `UniversalCoordinator` preset-quota slate
+  selection with calibrated satisfaction and transitive refill; `UniversalQueue` occurrence
+  model preserving manual duplicates and expired manual visibility. No UI/live callers yet.
+- **Why:** owner-approved planner core and anti-flood quota design; measured flood simulation
+  showed volume-merged slates give cinema <2% of slots.
+- **Gain:** unmeasured on device; synthetic fixtures only.
+- **Upstream files:** none (new files in fork-only paths); tests only.
+- **Upstream PR:** none.
+- **Re-apply or drop:** whole files; drop deletes planner/coordinator/queue files and tests.
+
+### 31. Wikidata CC0 catalog client (ULTRA-051) and Home shadow comparison adapter (ULTRA-059), Dec 16-17
+
+- **Change:** `WikidataCatalog` CC0 SPARQL client (IMDb id -> QID + Rotten Tomatoes score,
+  bounded cache with negative-hit wrapper, validated ids, cancellation rethrow, live-verified
+  query shape). New pure `HomeShadowComparison` aggregate-only shadow adapter (same-inventory
+  observed-share and equal-share presets, exclusions/pins, no IDs in output); wired read-only
+  in `HomeFeedLoader` only when snapshot recording is on and the page is not held back
+  (ULTRA-066, `8396ce0f7`), no live selection change.
+- **Why:** first catalog source per provider permissions matrix; shadow test approved before any
+  live mixed-format ranking.
+- **Gain:** n/a; no network/product use yet.
+- **Upstream files:** none in this entry (new fork-only files); see entry 26 for `NeuroScoring`.
+- **Upstream PR:** none.
+- **Re-apply or drop:** delete the two files and tests to drop.
+
+### 32. Collapse overlapping exposure penalties to one strongest multiplier (ULTRA-069), Dec 17
+
+- **Change:** `NeuroScoring.calculateRepetitionPenalty` returns the minimum of impression
+  fatigue, feed-history recovery, implicit disinterest, watched penalty and Shorts re-seen
+  penalty; `scoreCandidate` applies it once. `calculateFreshness` keeps session topic fatigue and
+  binge novelty; `calculateImpressionPenalty` extracted; `NeuroEval.selfSuppression` uses the
+  strongest of feed/implicit. Tests: new `NeuroRepetitionPenaltyTest`.
+- **Why:** owner decision 2026-12-17 — a shown/watched video was multiplied by 3–4 layers
+  (e.g. 0.05 impression x 0.92 feed x 0.10 implicit x 0.30 watched), collapsing scores far
+  below any single signal's intended floor. Seen gate remains upstream.
+- **Gain:** fewer over-suppressed repeats; no device benchmark claim yet.
+- **Upstream files:** `data/recommendation/NeuroScoring.kt`, test `eval/NeuroEval.kt`.
+- **Upstream PR:** none.
+- **Re-apply or drop:** keep `calculateRepetitionPenalty` and single multiply; drop restores
+  separate freshness impression and watched/feed/implicit/Shorts multipliers.
+
+### 33. Catalog-only rows are non-playable and excluded (ULTRA-070), Dec 17
+
+- **Change:** `Video.isCatalogOnly` (default false, Gson-safe) + computed `isPlayable`; excluded
+  from Home pools/reels/fresh/missing-lengths, graph candidates, seed inputs, preview eligibility,
+  shadow eligibility, related/autoplay policy and `FlowNeuroEngine.rank`. New
+  `CatalogOnlyEligibilityTest`. Owner-run device check guide `docs/ultra/device-checks-21-62.md`
+  and helper `scripts/ultra/device_checks_21_62.sh` are fork-only files.
+- **Why:** owner decision 2026-12-17 — catalog metadata/rating rows without playable media must
+  enrich metadata only and never appear as suggestions until verified playable.
+- **Gain:** correctness/eligibility guard; no producer sets the flag yet (Wikidata ratings stay
+  enrichment only; API ingestion will need to set it when catalog-only rows are accepted).
+- **Upstream files:** `data/model/Models.kt`, `data/recommendation/FlowNeuroEngine.kt`,
+  `player/PlayerRelatedVideosPolicy.kt`, `ui/screens/home/{HomeFeedFilters,HomeFeedAssembly,HomeFeedSources,HomePreviewEffects,HomeShadowComparison}.kt`.
+- **Upstream PR:** none.
+- **Re-apply or drop:** keep flag, exclusions and tests; drop removes flag and filters.
+
+### 34. Home shadow always-on diagnostics + personal coordinator trial (ULTRA-059), Dec 17
+
+- **Change:** read-only background shadow comparison now runs on settled Home loads without
+  requiring snapshot recording; report adds aggregate-only `liveFormatInventory`,
+  `changedSlotsAtK`, per-format retention and `summaryLine` logging (no ids/titles/impressions/
+  network/persistence). New `homeCoordinatorTrial` preference (default false) with Diagnostics
+  switch and strings; when explicitly enabled, Home applies a pure observed-format
+  `HomeShadowComparison.trialOrder` slate from the already-fetched inventory; default live ranking
+  and snapshot-recording defaults are unchanged. Tests: expanded `HomeShadowComparisonTest`.
+- **Why:** owner asked for background shadow plus a personal opt-in trial toggle; default live
+  ranking must stay unchanged and shadow must not create impressions, requests or recordings.
+- **Upstream files:** `data/local/PlayerPreferences.kt`,
+  `ui/screens/home/{HomeFeedLoader,HomeShadowComparison}.kt`,
+  `ui/screens/settings/diagnostics/{DiagnosticsScreen,DiagnosticsViewModel}.kt`,
+  `ui/screens/settings/index/DiagnosticsIndex.kt`, `res/values/strings.xml`.
+- **Upstream PR:** none. **Re-apply or drop:** keep prefs/toggle/trialOrder/shadow logging; drop
+  reverts to trace-only shadow and removes switch.
+
+### 35. Video-owned portable archive v1 row contract, fixtures, consent/tombstones (ULTRA-061), Dec 17
+
+- **Change:** new fork-only pure contract `data/backup/portable/video/VideoPortableContract.kt`
+  (serializable video domain rows, validators for identity/intent/history/progress/intervals/
+  deletions/learning, suppressible VERIFIED-span selection, consent-off restore decision,
+  tombstone precedence) plus six synthetic JSONL fixtures and `VideoPortableContractTest`.
+  No production archive writer or restore; Music owns `PortableManifest.kt`; scoped interface
+  notes exchanged in `/home/bandit/scratch/opencode/flow-joint-61/VIDEO.md`/`MUSIC.md`.
+- **Why:** joint portable-archive contract with Music; video owns edition progress, interval
+  uncertainty, consent-off and tombstones; destination consent wins and backup never enables
+  history/learning/sync.
+- **Upstream files:** none (new package/test resources; common manifest untouched).
+- **Upstream PR:** none. **Re-apply or drop:** keep new contract/fixtures/tests; drop removes package
+  and resources.
+
+### 36. Wikidata catalog metadata quality: scored rows, score normalization, bounded LRU (ULTRA-051), Dec 17
+
+- **Change:** `WikidataCatalog` queries `LIMIT 20`, selects a valid scored binding deterministically
+  (highest valid score then lowest QID), normalizes/validates percentage scores (0..100, whitespace
+  tolerated, invalid treated unknown), validates QIDs (`Q1...`), and replaces clear-all cache with a
+  bounded access-order LRU (constructor `maxCacheEntries` for tests; negative hits cached, failed
+  fetches retried). Added `catalog/` test fixtures + `WikidataCatalogQualityTest`.
+- **Why:** first row/score could be blank or malformed and clear-all dropped unrelated cache entries;
+  metadata quality should be deterministic and bounded without extra provider calls.
+- **Upstream files:** `data/catalog/WikidataCatalog.kt`; test/resources only otherwise.
+- **Upstream PR:** none. **Re-apply or drop:** keep parser normalization/LRU/query limit; drop
+  restores first-binding parser and clear-on-cap cache.

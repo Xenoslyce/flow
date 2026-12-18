@@ -29,6 +29,7 @@ import io.github.aedev.flow.data.live.LiveSources
 import io.github.aedev.flow.data.live.LiveStream
 import io.github.aedev.flow.data.live.LiveStreamError
 import io.github.aedev.flow.data.music.sources.BROWSER_AGENT
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -103,7 +104,17 @@ class LiveStreamViewModel
 
         private val emotes = MutableStateFlow(EmoteSet.EMPTY)
         private val inFront = MutableStateFlow(false)
+
+        /**
+         * Whether the viewer wants playback, separate from screen visibility. A manual pause
+         * sets this false and nothing auto-resumes until [playByUser]; lifecycle foregrounding
+         * must never override it (ULTRA-021).
+         */
+        private val _userWantsPlay = MutableStateFlow(true)
+        val userWantsPlay: StateFlow<Boolean> = _userWantsPlay.asStateFlow()
+
         private var loadJob: Job? = null
+        private var loadRevision = 0
         private var errorsInARow = 0
 
         /** The stream's own player, made on first play and kept across rotation. */
@@ -117,12 +128,33 @@ class LiveStreamViewModel
             inFront.value = front
             val player = player ?: return
             if (front) {
-                // A live stream picks up at the live edge, not where it paused.
+                // Resume at the live edge only if the viewer wants playback; a manual pause
+                // survives rotation and backgrounding until they press play themselves.
+                if (_userWantsPlay.value) {
+                    player.seekToDefaultPosition()
+                    player.prepare()
+                    player.play()
+                }
+            } else {
+                player.pause()
+            }
+        }
+
+        /** The viewer pressed pause/play: record intent first, then apply it to the player. */
+        fun pauseByUser() {
+            _userWantsPlay.value = false
+            player?.pause()
+        }
+
+        fun playByUser() {
+            _userWantsPlay.value = true
+            val player = player ?: return
+            // Backgrounded: intent alone is recorded; setInFront(true) resumes. Never start
+            // buffering/audio while the screen is not in front.
+            if (inFront.value) {
                 player.seekToDefaultPosition()
                 player.prepare()
                 player.play()
-            } else {
-                player.pause()
             }
         }
 
@@ -145,18 +177,26 @@ class LiveStreamViewModel
         private fun start() {
             val channel = channel ?: return run { _load.value = LiveLoad.Failed(LiveFailure.NOT_FOUND) }
             loadJob?.cancel()
+            // Only the newest request may publish or play; a cancelled lookup that returns
+            // anyway (or a late success after retry/replace) must not touch the player.
+            val revision = ++loadRevision
             _load.value = LiveLoad.Loading
             loadJob =
                 viewModelScope.launch {
-                    val result = runCatching { sources.resolve(channel) }
                     val stream =
-                        result.getOrElse { error ->
-                            _load.value = LiveLoad.Failed(failure(error))
+                        try {
+                            sources.resolve(channel)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            if (revision == loadRevision) _load.value = LiveLoad.Failed(failure(e))
                             return@launch
                         }
+                    if (revision != loadRevision) return@launch
                     play(stream)
                     _load.value = LiveLoad.Ready(stream)
-                    emotes.value = sources.emotes(stream)
+                    val fetchedEmotes = sources.emotes(stream)
+                    if (revision == loadRevision) emotes.value = fetchedEmotes
                 }
         }
 
@@ -170,7 +210,7 @@ class LiveStreamViewModel
                     .build(),
             )
             player.prepare()
-            player.playWhenReady = inFront.value
+            player.playWhenReady = inFront.value && _userWantsPlay.value
         }
 
         private fun newPlayer(): ExoPlayer {

@@ -3,6 +3,7 @@ package io.github.aedev.flow.player.radio
 import android.util.Log
 import androidx.media3.common.Player
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.recommendation.music.ListenEndCause
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
 import io.github.aedev.flow.data.recommendation.music.MusicBrainRanker
 import io.github.aedev.flow.data.recommendation.music.station.StationEngine
@@ -57,9 +58,7 @@ internal class MusicRadioSession(
     private val manager get() = EnhancedMusicPlayerManager
 
     private var autoplay = true
-    private var startJob: Job? = null
-    private var topUpJob: Job? = null
-    private var tuneJob: Job? = null
+    private val runs = RadioRunCoordinator(scope) { active -> manager.setRadioLoading(active) }
 
     /** The queue as the radio last knew it, to tell a new queue from an edit of this one. */
     private var lastQueueIds: List<String>? = null
@@ -67,8 +66,12 @@ internal class MusicRadioSession(
     /** Songs this radio already served, so a refill cannot loop them back in. */
     private val served: MutableSet<String> = Collections.synchronizedSet(LinkedHashSet())
 
-    /** Queue entries the radio put there itself, so a tune chip can swap its own picks out. */
-    private val addedIds = HashSet<String>()
+    /**
+     * Queue entries the radio put there itself, so a tune chip can swap its own picks out.
+     * A multiset (ULTRA-024): one entry per appended occurrence, so a manual duplicate of the
+     * same song is not mistaken for the radio's copy.
+     */
+    private val addedIds = ArrayList<String>()
 
     @Volatile private var shares = RadioShares()
 
@@ -77,7 +80,6 @@ internal class MusicRadioSession(
 
     // Guarded by [backlog]: the lane fetches in flight, and which radio they are for.
     private val laneJobs = HashMap<RadioLane, Job>()
-    private var laneGeneration = 0
 
     /** The tune chip the listener picked, which the radio's other sources follow too. */
     @Volatile private var tuning = RadioTune.ALL
@@ -91,7 +93,6 @@ internal class MusicRadioSession(
 
     // ── Stations (OMEGA Part 14): the same pool, fed by the station engine instead of YouTube ──
     private var stationMode = false
-    private var stationClaimJob: Job? = null
 
     /** The station row's active flag; null until first read, which a relaunch must not mistake for "none". */
     @Volatile private var stationRowActive: Boolean? = null
@@ -151,8 +152,17 @@ internal class MusicRadioSession(
     fun onListenFinished(
         track: MusicTrack,
         playedFraction: Double,
+        cause: ListenEndCause = ListenEndCause.SKIP,
     ) {
-        if (stationMode) stations.recordListenAsync(track, playedFraction)
+        // Station-local skip learning honors the same censorship as the music brain (ULTRA-039).
+        if (cause == ListenEndCause.CENSORED || cause == ListenEndCause.REPLACED || cause == ListenEndCause.REPEAT_ONE) return
+        if (stationMode) {
+            stations.recordListenAsync(track, playedFraction)
+            // Heard past the skip threshold: the song now counts as emitted (ULTRA-025 B).
+            if (playedFraction >= StationParams.SKIP_THRESHOLD) {
+                stations.recordPlayedAsync(track)
+            }
+        }
     }
 
     /**
@@ -188,7 +198,7 @@ internal class MusicRadioSession(
         // Consumed only by a real new queue: an advance during the station's lookup must not eat it.
         manager.pendingStationSeedId = null
         stationMode = false
-        stationClaimJob?.cancel()
+        runs.cancel(setOf(RadioRunKind.START, RadioRunKind.REFILL, RadioRunKind.TUNE, RadioRunKind.STATION_CLAIM))
         feed.reset(currentId)
         tuning = RadioTune.ALL
         manager.setRadioFilters(emptyList())
@@ -220,16 +230,34 @@ internal class MusicRadioSession(
 
             stationRowActive != false -> {
                 // A restored queue may be the station's (a relaunch): ask its row before seeding.
-                stationClaimJob =
-                    scope.launch {
-                        val owns = runCatching { stations.owns(manager.currentTrack.value, manager.queue.value) }.getOrDefault(false)
-                        if (owns) {
-                            claimStation(resumed = true)
-                        } else {
-                            endStation()
-                            start(currentId, explicitPlaylistId)
+                runs.launch(
+                    RadioRunKind.STATION_CLAIM,
+                    cancelKinds = setOf(RadioRunKind.START, RadioRunKind.REFILL, RadioRunKind.TUNE, RadioRunKind.STATION_CLAIM),
+                    loading = false,
+                ) {
+                    // Capture the generation this claim belongs to (ULTRA-024): any reseed
+                    // bumps it, so a late owns() answer for a replaced queue claims nothing.
+                    // Cancellation is never swallowed into a default answer here.
+                    val generation = runs.generation()
+                    val owns =
+                        try {
+                            stations.owns(manager.currentTrack.value, manager.queue.value)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            false
                         }
+                    if (runs.generation() != generation) {
+                        Log.d(TAG, "station claim superseded; dropping late owns() answer")
+                        return@launch
                     }
+                    if (owns) {
+                        claimStation(resumed = true)
+                    } else {
+                        endStation()
+                        start(currentId, explicitPlaylistId)
+                    }
+                }
             }
 
             else -> {
@@ -299,50 +327,51 @@ internal class MusicRadioSession(
         params: String?,
         title: String? = null,
     ) {
-        tuneJob?.cancel()
-        topUpJob?.cancel()
+        // Invalidate any in-flight refill's generation, so its late publish cannot append
+        // pre-tune picks into the tuned pool (ULTRA-041; cancellation alone misses blocking fetches).
+        runs.invalidate()
         tuning = RadioTune.of(title)
-        manager.setRadioLoading(true)
-        tuneJob =
-            scope.launch(Dispatchers.IO) {
-                try {
-                    val current = manager.currentTrack.value
-                    val queueIds = manager.queue.value.mapTo(HashSet()) { it.videoId }
-                    var answered = false
-                    var filters: List<MusicQueueFilter> = emptyList()
-                    synchronized(backlog) { backlog.remove(RadioLane.YOUTUBE_MUSIC) }
-                    val mixed =
-                        gather(current, START_BATCH) {
-                            val page = feed.tune(playlistId, params, current?.videoId, queueIds, served)
-                            answered = page != null
-                            filters = page?.filters.orEmpty()
-                            youTubeMusic(page?.tracks.orEmpty())
-                        }
-                    if (!answered && mixed.isEmpty()) return@launch
-                    val picks = spread(mixed, current)
-                    manager.setRadioFilters(
-                        filters
-                            .ifEmpty { manager.radioFilters.value }
-                            .map { it.copy(selected = it.playlistId == playlistId) },
-                    )
-                    manager.setRadioStationActive(true)
-                    if (picks.isNotEmpty()) {
-                        manager.updateAutomixItems(picks.map { it.track })
-                        manager.addRadioReasons(brain.radioReasons(picks, current))
-                        remember(picks.map { it.track })
-                        withContext(Dispatchers.Main) {
-                            applyTunedPool()
-                            maybeExtend()
-                        }
+        runs.launch(
+            RadioRunKind.TUNE,
+            Dispatchers.IO,
+            cancelKinds = setOf(RadioRunKind.TUNE, RadioRunKind.REFILL),
+        ) {
+            try {
+                val current = manager.currentTrack.value
+                val queueIds = manager.queue.value.mapTo(HashSet()) { it.videoId }
+                var answered = false
+                var filters: List<MusicQueueFilter> = emptyList()
+                synchronized(backlog) { backlog.remove(RadioLane.YOUTUBE_MUSIC) }
+                val mixed =
+                    gather(current, START_BATCH) {
+                        val page = feed.tune(playlistId, params, current?.videoId, queueIds, served)
+                        answered = page != null
+                        filters = page?.filters.orEmpty()
+                        youTubeMusic(page?.tracks.orEmpty())
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w(TAG, "Radio tune failed: ${e.message}")
-                } finally {
-                    manager.setRadioLoading(false)
+                if (!answered && mixed.picks.isEmpty()) return@launch
+                val picks = spread(mixed.picks, current)
+                manager.setRadioFilters(
+                    filters
+                        .ifEmpty { manager.radioFilters.value }
+                        .map { it.copy(selected = it.playlistId == playlistId) },
+                )
+                manager.setRadioStationActive(true)
+                if (picks.isNotEmpty()) {
+                    manager.updateAutomixItems(picks.map { it.track })
+                    manager.addRadioReasons(brain.radioReasons(picks, current))
+                    remember(picks.map { it.track })
+                    withContext(Dispatchers.Main) {
+                        applyTunedPool()
+                        maybeExtend()
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Radio tune failed: ${e.message}")
             }
+        }
     }
 
     /** Takes [batch] from the pool into the queue; how many went in. */
@@ -363,10 +392,16 @@ internal class MusicRadioSession(
     private fun applyTunedPool() {
         val queue = manager.queue.value
         val currentIndex = manager.currentQueueIndex.value
-        for (index in queue.indices.reversed()) {
-            if (index <= currentIndex) continue
-            if (addedIds.remove(queue[index].videoId)) manager.removeFromQueue(index)
-        }
+        // FIFO occurrence match (ULTRA-024): the earliest queued copy of each radio-appended id
+        // is the radio's; a manual duplicate appended later keeps its place.
+        val owned = addedIds.toMutableList()
+        val toRemove =
+            queue.indices.filter { index ->
+                index > currentIndex && owned.remove(queue[index].videoId)
+            }
+        addedIds.clear()
+        addedIds.addAll(owned)
+        toRemove.asReversed().forEach { manager.removeFromQueue(it) }
         val batch = MusicRadioPlanner.nextBatch(manager.automixItems.value, manager.queue.value, APPEND_BATCH)
         if (append(batch) > 0) Log.d(TAG, "Tune chip queued ${batch.size} tracks")
     }
@@ -376,64 +411,78 @@ internal class MusicRadioSession(
         seedId: String,
         playlistId: String? = null,
     ) {
-        startJob?.cancel()
-        topUpJob?.cancel()
-        tuneJob?.cancel()
-        manager.setRadioLoading(true)
-        startJob =
-            scope.launch(Dispatchers.IO) {
-                try {
-                    val seed = manager.currentTrack.value?.takeIf { host.listenId(it.videoId) == seedId }
-                    seedTitle = seed?.title.orEmpty()
-                    val picks =
-                        gather(seed, START_BATCH) {
-                            val page = feed.start(seedId, playlistId, manager.currentTrack.value, served)
-                            if (page == null) Log.d(TAG, "No YouTube Music radio for seed $seedId")
-                            manager.setRadioFilters(page?.filters.orEmpty())
-                            youTubeMusic(page?.tracks.orEmpty())
-                        }
-                    Log.d(TAG, "Radio seeded from $seedId: ${picks.size} songs, continuation=${feed.continues}")
-                    // Ordered once, here: the pool is the up-next list the listener reads, taken from the head.
-                    publish(spread(picks, seed), replace = true, artistCap = MusicRadioPlanner.MAX_TRACKS_PER_ARTIST)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error seeding radio", e)
-                } finally {
-                    manager.setRadioLoading(false)
-                }
+        runs.launch(
+            RadioRunKind.START,
+            Dispatchers.IO,
+            cancelKinds = setOf(RadioRunKind.START, RadioRunKind.REFILL, RadioRunKind.TUNE),
+        ) {
+            try {
+                val seed = manager.currentTrack.value?.takeIf { host.listenId(it.videoId) == seedId }
+                seedTitle = seed?.title.orEmpty()
+                val gathered =
+                    gather(seed, START_BATCH) {
+                        val page = feed.start(seedId, playlistId, manager.currentTrack.value, served)
+                        if (page == null) Log.d(TAG, "No YouTube Music radio for seed $seedId")
+                        manager.setRadioFilters(page?.filters.orEmpty())
+                        youTubeMusic(page?.tracks.orEmpty())
+                    }
+                Log.d(TAG, "Radio seeded from $seedId: ${gathered.picks.size} songs, continuation=${feed.continues}")
+                // Ordered once, here: the pool is the up-next list the listener reads, taken from the head.
+                publish(
+                    spread(gathered.picks, seed),
+                    replace = true,
+                    artistCap = MusicRadioPlanner.MAX_TRACKS_PER_ARTIST,
+                    generation = gathered.generation,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Error seeding radio", e)
             }
+        }
     }
 
     /** The next batch into the pool, appended, never replacing it. */
     private fun refillPool() {
-        if (topUpJob?.isActive == true) return
-        manager.setRadioLoading(true)
-        topUpJob =
-            scope.launch(Dispatchers.IO) {
-                try {
-                    val tail = manager.automixItems.value.lastOrNull() ?: manager.queue.value.lastOrNull()
-                    val station = stationMode
-                    val picks =
-                        gather(tail, REFILL_BATCH) { count ->
-                            if (station) stationPicks(count) else youTubeMusic(feed.more(tail, served).orEmpty())
-                        }
-                    Log.d(TAG, "Radio pool topped up with ${picks.size} songs (station=$station)")
-                    // A station's own window already spread its artists.
-                    if (station) {
-                        publish(picks, replace = false, artistCap = MusicRadioPlanner.NO_ARTIST_CAP)
-                    } else {
-                        publish(spread(picks, tail), replace = false, artistCap = MusicRadioPlanner.MAX_TRACKS_PER_ARTIST)
+        if (runs.isActive(RadioRunKind.REFILL)) return
+        runs.launch(RadioRunKind.REFILL, Dispatchers.IO) {
+            try {
+                val tail = manager.automixItems.value.lastOrNull() ?: manager.queue.value.lastOrNull()
+                val station = stationMode
+                val gathered =
+                    gather(tail, REFILL_BATCH) { count ->
+                        if (station) stationPicks(count) else youTubeMusic(feed.more(tail, served).orEmpty())
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w(TAG, "Radio top-up failed: ${e.message}")
-                } finally {
-                    manager.setRadioLoading(false)
+                Log.d(TAG, "Radio pool topped up with ${gathered.picks.size} songs (station=$station)")
+                // A station's own window already spread its artists.
+                if (station) {
+                    publish(
+                        gathered.picks,
+                        replace = false,
+                        artistCap = MusicRadioPlanner.NO_ARTIST_CAP,
+                        generation = gathered.generation,
+                    )
+                } else {
+                    publish(
+                        spread(gathered.picks, tail),
+                        replace = false,
+                        artistCap = MusicRadioPlanner.MAX_TRACKS_PER_ARTIST,
+                        generation = gathered.generation,
+                    )
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Radio top-up failed: ${e.message}")
             }
+        }
     }
+
+    // One gather's picks with the generation they were mixed under, for the publish recheck.
+    private data class GatheredPicks(
+        val picks: List<RadioPick>,
+        val generation: Long,
+    )
 
     /**
      * One batch for the pool. Each lane on the dials tops up its backlog when it holds less than its
@@ -446,9 +495,9 @@ internal class MusicRadioSession(
         seed: MusicTrack?,
         batch: Int,
         primary: suspend (Int) -> List<RadioPick>,
-    ): List<RadioPick> {
+    ): GatheredPicks {
         val dials = currentShares()
-        val generation = synchronized(backlog) { laneGeneration }
+        val generation = synchronized(backlog) { runs.generation() }
         val short = dials.active.filter { lane -> synchronized(backlog) { backlog[lane]?.size ?: 0 } < dials.quota(lane, batch) }
         val others =
             if (seed == null) {
@@ -464,7 +513,7 @@ internal class MusicRadioSession(
         val tune = tuning
         val taste = if (tune == RadioTune.ALL) RadioTaste() else taste(synchronized(backlog) { backlog.values.flatten() })
         return synchronized(backlog) {
-            if (generation != laneGeneration) return emptyList()
+            if (generation != runs.generation()) return GatheredPicks(emptyList(), generation)
             // YouTube Music tuned its own songs already; the other sources follow the same chip here.
             val tuned =
                 backlog.mapValues { (lane, picks) ->
@@ -477,9 +526,10 @@ internal class MusicRadioSession(
                     }
                 }
             val mixed = RadioBlend.mix(tuned, dials, batch, skip = { MusicRadioPlanner.keyOf(it) in served })
+            Log.d(TAG, "blend ledger: ${mixed.ledger}")
             backlog.clear()
             backlog.putAll(mixed.rest)
-            mixed.picks
+            GatheredPicks(mixed.picks, generation)
         }
     }
 
@@ -488,7 +538,7 @@ internal class MusicRadioSession(
         lane: RadioLane,
         seed: MusicTrack,
         count: Int,
-        generation: Int,
+        generation: Long,
     ): Job {
         synchronized(backlog) {
             laneJobs[lane]?.takeIf { it.isActive }?.let { running -> return running }
@@ -513,17 +563,17 @@ internal class MusicRadioSession(
     private fun stash(
         lane: RadioLane,
         picks: List<RadioPick>,
-        generation: Int,
+        generation: Long,
     ) {
         synchronized(backlog) {
-            if (generation == laneGeneration && picks.isNotEmpty()) backlog[lane] = backlog[lane].orEmpty() + picks
+            if (generation == runs.generation() && picks.isNotEmpty()) backlog[lane] = backlog[lane].orEmpty() + picks
         }
     }
 
     /** A new radio: the old one's backlog and lane fetches go. */
     private fun clearBacklog() =
         synchronized(backlog) {
-            laneGeneration++
+            runs.invalidate()
             backlog.clear()
             laneJobs.values.forEach { it.cancel() }
             laneJobs.clear()
@@ -574,10 +624,20 @@ internal class MusicRadioSession(
         picks: List<RadioPick>,
         replace: Boolean,
         artistCap: Int,
+        generation: Long,
     ) {
         if (picks.isEmpty()) return
+        // Rechecked at the mutation point (ULTRA-041): a tune or reseed that landed while this
+        // batch gathered owns the pool now, and its picks must not append into the new radio.
+        val stale = runs.generation() != generation
+        if (stale) {
+            Log.d(TAG, "publish dropped: stale radio generation")
+            return
+        }
         val tracks = picks.map { it.track }
         if (replace) manager.updateAutomixItems(tracks, artistCap) else manager.appendAutomixItems(tracks, artistCap)
+        // Pooled picks are served from here on, so a later refill cannot re-mix them (ULTRA-041).
+        remember(tracks)
         manager.addRadioReasons(brain.radioReasons(picks, manager.currentTrack.value))
         // The queue may already be short, or ended, by the time the songs arrive.
         withContext(Dispatchers.Main) { maybeExtend() }
@@ -586,41 +646,58 @@ internal class MusicRadioSession(
     /**
      * The queue is a station's: no YouTube radio, no tune chips, and the pool fed from the
      * station's reserve. A fresh station replaces the previous radio's pool; a restored one keeps
-     * the pool the queue came back with, which the station already emitted.
+     * the pool the queue came back with, which the station already handed to that queue.
      */
     private fun claimStation(resumed: Boolean) {
-        startJob?.cancel()
-        topUpJob?.cancel()
-        tuneJob?.cancel()
         stationMode = true
         tuning = RadioTune.ALL
         manager.setRadioStationActive(true)
         manager.setRadioFilters(emptyList())
-        manager.setRadioLoading(true)
         clearBacklog()
-        startJob =
-            scope.launch(Dispatchers.IO) {
-                try {
-                    val seed = manager.currentTrack.value
-                    seedTitle = seed?.title.orEmpty()
-                    val picks = gather(seed, StationParams.BATCH, ::stationPicks)
-                    Log.d(TAG, "Station claimed the queue (resumed=$resumed): ${picks.size} songs in the pool")
-                    publish(picks, replace = !resumed, artistCap = MusicRadioPlanner.NO_ARTIST_CAP)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w(TAG, "Station refill failed: ${e.message}")
-                } finally {
-                    manager.setRadioLoading(false)
-                }
+        runs.launch(
+            RadioRunKind.START,
+            Dispatchers.IO,
+            cancelKinds = setOf(RadioRunKind.START, RadioRunKind.REFILL, RadioRunKind.TUNE),
+        ) {
+            try {
+                val seed = manager.currentTrack.value
+                seedTitle = seed?.title.orEmpty()
+                val gathered = gather(seed, StationParams.BATCH, ::stationPicks)
+                Log.d(TAG, "Station claimed the queue (resumed=$resumed): ${gathered.picks.size} songs in the pool")
+                publish(
+                    gathered.picks,
+                    replace = !resumed,
+                    artistCap = MusicRadioPlanner.NO_ARTIST_CAP,
+                    generation = gathered.generation,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Station refill failed: ${e.message}")
             }
+        }
     }
 
     /** Another queue took over: the station stops refilling and its row says so. */
     private fun endStation() {
         stationMode = false
         if (stationRowActive == false) return
-        scope.launch { runCatching { stations.stop() } }
+        // Capture the row this queue saw NOW, before any coroutine delay: reading the generation
+        // inside the launched coroutine could pick up a newer station's claim and stop it (ULTRA-024).
+        val expected = stations.cachedGenerationOrNull()
+        if (expected == null) {
+            Log.w(TAG, "station stop skipped: no cached station row to target")
+            return
+        }
+        scope.launch {
+            try {
+                stations.stopIfUnchanged(expected)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "station stop failed", e)
+            }
+        }
     }
 
     /** Keeps the no-repeat memory bounded, oldest first out. */
@@ -651,7 +728,7 @@ internal class MusicRadioSession(
 
         override val shares: RadioShares get() = currentShares()
         override val served: Set<String> get() = this@MusicRadioSession.served
-        override val generation: Int get() = synchronized(backlog) { laneGeneration }
+        override val generation: Long get() = runs.generation()
 
         override suspend fun order(
             lane: RadioLane,

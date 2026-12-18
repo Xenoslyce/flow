@@ -145,6 +145,15 @@ internal class MusicBrainStorage(
             out.write(exportJson.encodeToString(SerializableMusicBrain.serializer(), stored).encodeToByteArray())
         }
 
+    /** The brain as export bytes, for import journaling snapshots (ULTRA-038). */
+    fun serializeBrain(brain: MusicBrain): ByteArray =
+        exportJson.encodeToString(SerializableMusicBrain.serializer(), brain.toSerializable()).encodeToByteArray()
+
+    fun deserializeBrain(bytes: ByteArray): MusicBrain? =
+        runCatching {
+            json.decodeFromString<SerializableMusicBrain>(bytes.decodeToString()).toMusicBrain()
+        }.getOrNull()
+
     suspend fun importFromStream(input: InputStream): MusicBrain =
         withContext(Dispatchers.IO) {
             val parsed = json.decodeFromString<SerializableMusicBrain>(input.readBytes().decodeToString())

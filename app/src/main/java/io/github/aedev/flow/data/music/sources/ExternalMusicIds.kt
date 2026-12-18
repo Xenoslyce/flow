@@ -21,6 +21,19 @@ object ExternalMusicIds {
 
     fun isExternal(id: String?): Boolean = kindOf(id) != null
 
+    /**
+     * Whether [id] is an external id whose numeric tail parses exactly as [soundCloudTrackId] and
+     * [bandcampIds] parse it. Stricter than [isExternal], for trust boundaries where an id is about
+     * to become a fetch: a restored queue row or a saved `webmusic:` address may carry any
+     * prefix-shaped string, and only a well-formed one may be played from its source.
+     */
+    fun isWellFormed(id: String?): Boolean =
+        when (kindOf(id)) {
+            MusicSourceKind.SOUNDCLOUD -> id?.let { soundCloudTrackId(it) != null } ?: false
+            MusicSourceKind.BANDCAMP -> id?.let { bandcampIds(it) != null } ?: false
+            null -> false
+        }
+
     fun soundCloud(trackId: Long): String = "${MusicSourceKind.SOUNDCLOUD.prefix}$trackId"
 
     fun soundCloudTrackId(id: String): Long? =

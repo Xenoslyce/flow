@@ -61,21 +61,22 @@ internal object RadioNotes {
         seed?.let { sharedGuest(pick.track, it) }?.let { return RadioNote.SHARED_GUEST to it }
         val known = memory ?: return null
         val ownMusic = pick.why.lane == RadioLane.FILES || pick.why.lane == RadioLane.LISTENING
-        val restedMs: Long = if (known.lastPlayedAt > 0L) nowMs - known.lastPlayedAt else 0L
+        val restedMs: Long = if (known.lastPlayedAtById > 0L) nowMs - known.lastPlayedAtById else 0L
         return when {
-            known.plays >= BACK_MIN_PLAYS && restedMs >= BACK_AFTER_MS -> {
+            known.playsById >= BACK_MIN_PLAYS && restedMs >= BACK_AFTER_MS -> {
                 RadioNote.BACK_AGAIN to ""
             }
 
-            known.plays >= REPEAT_MIN_PLAYS -> {
-                RadioNote.ON_REPEAT to known.plays.toString()
+            known.playsById >= REPEAT_MIN_PLAYS -> {
+                RadioNote.ON_REPEAT to known.playsById.toString()
             }
 
-            known.plays > 0 || ownMusic -> {
+            // Folded plays still silence a novelty note; only exact-id plays may make a claim.
+            known.plays > 0 || known.playsById > 0 || ownMusic -> {
                 null
             }
 
-            known.likedArtist -> {
+            known.likedArtistById -> {
                 RadioNote.NEW_FROM_LIKED to ""
             }
 

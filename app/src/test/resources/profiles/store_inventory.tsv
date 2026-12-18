@@ -146,6 +146,8 @@ profile_file	flow_neuro_brain_v10.json	main:data/recommendation/NeuroStorage.kt	
 profile_file	flow_neuro_content_v1.json	main:data/recommendation/NeuroContentStore.kt	PROFILE	private	Content vectors learned from the profile.
 profile_file	flow_neuro_categories_v1.json	main:data/recommendation/NeuroCategoryStore.kt	PROFILE	private	Engine state.
 profile_file	flow_neuro_cowatch_v1.json	main:data/recommendation/NeuroCoWatchStore.kt	PROFILE	private	Co-watch graph from the profile's sessions.
+profile_file	flow_neuro_creator_links_v1.json	main:data/recommendation/CreatorIdentityStore.kt	PROFILE	private	User-confirmed creator links across provider accounts.
+profile_file	flow_neuro_watch_intervals_v1.json	main:data/recommendation/WatchIntervalStore.kt	PROFILE	private	Watched intervals per edition for unseen-minute reporting.
 profile_file	flow_neuro_neighbours_v1.json	main:data/recommendation/NeuroNeighbourStore.kt	PROFILE	private	Engine state.
 profile_file	flow_blocked_channel_names_v1.json	main:data/recommendation/BlockedChannelNameStore.kt	PROFILE	private	Names for the profile's blocked channels.
 profile_file	flow_music_brain_v1.json	main:data/recommendation/music/MusicBrainStorage.kt	PROFILE	private	The music brain.
@@ -182,3 +184,18 @@ cache_dir	sealed_master_plain.zip	main:data/backup/SealedBackups.kt	CACHE	-	Fork
 cache_dir	sealed_master_plain.zip	main:data/backup/BackupCoordinator.kt	CACHE	-	Fork only: the opened master backup of a sealed restore; deleted once it is restored.
 prefs_datastore	fork_backup_encryption	main:data/backup/BackupEncryption.kt	DEVICE	-	Fork only (Flow Ultra): the Encrypt backups switch and its key, locked with this phone's Keystore; never backed up or synced.
 cache_dir	sealed_master_plain_auto.zip	main:data/backup/SealedBackups.kt	CACHE	-	Fork only (Flow Ultra): the plain master backup while an automatic backup is sealed with Encrypt backups on; deleted as soon as it is sealed.
+prefs_datastore	daily_mix_edition	main:data/recommendation/music/DailyMixStore.kt	PROFILE	private	Fork only (ULTRA-042): today's daily mix edition, kept across relaunch and retired when the date changes; never backed up or synced.
+prefs_datastore	fork_cross_media	main:data/music/video/ForkCrossMedia.kt	DEVICE	-	Fork only (ULTRA-060): cross-media direction switches and chosen performance overrides; never backed up or synced.
+prefs_datastore	soundtrack_credits	main:data/music/video/SoundtrackCredits.kt	PROFILE	private	Fork only (ULTRA-060): listener-held soundtrack credits; never backed up or synced.
+room_table	imported_listen_events	main:data/local/entity/ImportedListenEntity.kt	PROFILE	private	Fork only (ULTRA-044): ledger of imported listens/likes by batch; batch removal rebuilds the music brain by replay.
+room_dao	ImportedListenDao	main:data/local/AppDatabase.kt	PROFILE	private	Fork only (ULTRA-044): provided from @ProfileDb; ledger access for history import/removal.
+room_table	creative_ref	main:data/local/entity/CreativeGraphEntities.kt	PROFILE	private	Fork only (ULTRA-047): creative-relationship reference records; never backed up or synced.
+room_table	creative_edge	main:data/local/entity/CreativeGraphEntities.kt	PROFILE	private	Fork only (ULTRA-047): creative-relationship edges; never backed up or synced.
+room_table	creative_origin	main:data/local/entity/CreativeGraphEntities.kt	PROFILE	private	Fork only (ULTRA-047): claim origins/provenance; never backed up or synced.
+room_table	creative_assertion	main:data/local/entity/CreativeGraphEntities.kt	PROFILE	private	Fork only (ULTRA-047): support/challenge assertions; never backed up or synced.
+room_table	creative_citation	main:data/local/entity/CreativeGraphEntities.kt	PROFILE	private	Fork only (ULTRA-047): assertion citations; never backed up or synced.
+room_table	creative_passage	main:data/local/entity/CreativeGraphEntities.kt	PROFILE	private	Fork only (ULTRA-047): recording-local passage bounds; never backed up or synced.
+room_dao	CreativeGraphDao	main:data/local/AppDatabase.kt	PROFILE	private	Fork only (ULTRA-047): provided from @ProfileDb; provenance store access.
+room_table	ledger_generation	main:data/local/entity/LedgerGenerationEntities.kt	PROFILE	private	Fork only (ULTRA-044): committed ledger generation pointer/epoch/sequence; never backed up or synced.
+room_table	import_ledger_operations	main:data/local/entity/LedgerGenerationEntities.kt	PROFILE	private	Fork only (ULTRA-044): versioned import replay payloads and tombstones; never backed up or synced.
+room_dao	LedgerGenerationDao	main:data/local/AppDatabase.kt	PROFILE	private	Fork only (ULTRA-044): provided from @ProfileDb; generation pointer and import operation access.

@@ -14,10 +14,14 @@ private const val SEARCH_HITS = 8
 
 /**
  * Fork: teaches the music engine a like on a file or a SoundCloud or Bandcamp song. The engine
- * learns YouTube songs, so the like goes to the same song's YouTube copy: one the app has already
- * seen, else a YouTube Music search hit that is the same song, the download's own song first when
- * its tags name one. With no such copy the like still lands in Liked music and the station, and
- * the engine learns nothing rather than learning a guess.
+ * learns YouTube songs, so the like goes to the same song's YouTube copy, and only a copy that is
+ * [SongIdentity.Equivalence.STRONG] against the liked song qualifies: strings naming one song
+ * and lengths close enough to be one recording. Candidates rank tagged origin (the YouTube song
+ * the download's own tags name), then the graph's seen copy, then search order; a candidate that
+ * is not Strong never wins, even a tagged or graph one, so a Strong search hit beats a weak
+ * tagged or graph copy rather than the tagged or most recent copy winning by recency alone.
+ * With no Strong copy the like still lands in Liked music and the station, and the engine learns
+ * nothing rather than learning a guess.
  */
 @Singleton
 class OffYouTubeLikes
@@ -27,25 +31,57 @@ class OffYouTubeLikes
         private val graph: MusicGraphStore,
         private val brain: MusicBrainEngine,
     ) {
+        /** YouTube Music search by query and hit count; swapped for fixtures in tests. */
+        internal var searchHits: suspend (String, Int) -> List<MusicTrack> =
+            { query, limit -> YouTubeMusicService.searchMusic(query, limit) }
+
         suspend fun learn(track: MusicTrack) {
             if (!MusicIds.isOffYouTube(track.videoId)) return
             youTubeCopy(track)?.let { brain.onExplicitLike(it) }
         }
 
-        /** The YouTube song [track] is the same song as, or null when none is sure. */
+        /** The YouTube song [track] is Strongly the same song as, or null when none qualifies. */
         suspend fun youTubeCopy(track: MusicTrack): MusicTrack? {
-            graph.youTubeCopy(track)?.let { return it }
             val title = track.title.takeIf(String::isNotBlank) ?: return null
+            val named = origins.youTubeId(track.videoId)
+            val seen = graph.youTubeCopy(track)
+            // A Strong seen copy already settles it unless a tagged origin outranks it.
+            if (seen != null && (named == null || seen.videoId == named) && isStrong(track, seen)) return seen
+            val query = listOf(track.artist, title).filter(String::isNotBlank).joinToString(" ")
             val hits =
                 try {
-                    YouTubeMusicService.searchMusic(listOf(track.artist, title).filter(String::isNotBlank).joinToString(" "), SEARCH_HITS)
+                    searchHits(query, SEARCH_HITS)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                     emptyList()
                 }
-            val same = hits.filter { SongIdentity.sameSong(it.title, it.artist, title, track.artist) }
-            val named = origins.youTubeId(track.videoId)
-            return same.firstOrNull { it.videoId == named } ?: same.firstOrNull()
+            return selectStrongCopy(track, named, seen, hits)
         }
+
+        /** The first Strong candidate by priority: tagged origin, graph copy, then search order. */
+        internal fun selectStrongCopy(
+            track: MusicTrack,
+            namedId: String?,
+            seen: MusicTrack?,
+            hits: List<MusicTrack>,
+        ): MusicTrack? {
+            val tagged = hits.firstOrNull { it.videoId == namedId } ?: seen?.takeIf { it.videoId == namedId }
+            if (tagged != null && isStrong(track, tagged)) return tagged
+            if (seen != null && isStrong(track, seen)) return seen
+            return hits.firstOrNull { isStrong(track, it) }
+        }
+
+        private fun isStrong(
+            source: MusicTrack,
+            candidate: MusicTrack,
+        ): Boolean =
+            SongIdentity.equivalence(
+                candidate.title,
+                candidate.artist,
+                candidate.duration,
+                source.title,
+                source.artist,
+                source.duration,
+            ) == SongIdentity.Equivalence.STRONG
     }

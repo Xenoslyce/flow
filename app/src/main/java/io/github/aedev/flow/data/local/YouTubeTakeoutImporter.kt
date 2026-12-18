@@ -62,6 +62,7 @@ internal class YouTubeTakeoutImporter(
         val watchedVideoIds = HashSet<String>()
         val adVideoIds = HashSet<String>()
         val musicWatches = mutableListOf<TakeoutWatch>()
+        val htmlMusic = HtmlMusicWatches()
     }
 
     suspend fun import(
@@ -138,11 +139,17 @@ internal class YouTubeTakeoutImporter(
         val found = Found()
         val read =
             input.bufferedReader(Charsets.UTF_8).use { reader ->
-                readTakeoutHtmlActivity(reader, System.currentTimeMillis(), requireActivityMarkup = false) { saveWatches(it, found) }
+                readTakeoutHtmlActivity(
+                    reader,
+                    System.currentTimeMillis(),
+                    requireActivityMarkup = false,
+                ) { saveWatches(it, found, fromHtml = true) }
             }
         found.adVideoIds += read.adVideoIds
         removeImportedAds(found)
         if (found.watches > 0) runCatching { learnFromHistory(found.learnable.values) }
+        // HTML-only imports never reached the music engine before (ULTRA-038).
+        runCatching { learnMusic(found.musicWatches, emptyList()) }
         return found.watches + saveSearches(read.searches)
     }
 
@@ -164,7 +171,7 @@ internal class YouTubeTakeoutImporter(
                         val start = System.currentTimeMillis() - found.watches - found.searches.size
                         val read =
                             readTakeoutHtmlActivity(zip.bufferedReader(Charsets.UTF_8), start, requireActivityMarkup = !english) {
-                                saveWatches(it, found)
+                                saveWatches(it, found, fromHtml = true)
                             }
                         found.searches += read.searches
                         found.adVideoIds += read.adVideoIds
@@ -245,8 +252,12 @@ internal class YouTubeTakeoutImporter(
     private suspend fun saveWatches(
         watches: List<TakeoutWatch>,
         found: Found,
+        fromHtml: Boolean = false,
     ) {
         if (watches.isEmpty()) return
+        // HTML entries carry no readable date; stamp them deterministically (ULTRA-038b) so a
+        // reimport on a later day fingerprints the same and estimated times never look recent.
+        if (fromHtml) found.musicWatches += found.htmlMusic.stamp(watches)
         val entries = watches.map { it.toHistoryEntry() }
         viewHistory.bulkSaveHistoryEntries(entries)
         watches.filter { it.isMusic }.mapTo(found.musicVideoIds) { it.videoId }

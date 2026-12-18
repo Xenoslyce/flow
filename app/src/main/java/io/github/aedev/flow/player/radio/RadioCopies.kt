@@ -74,7 +74,7 @@ class RadioCopies
             shelf.find(track)?.let { return it to RadioLane.FILES }
             // The wait counts the turn for a search too, so a big batch never holds its lane up past it.
             val copy = withTimeoutOrNull(SEARCH_WAIT_MS) { searches.withPermit { youTubeCopy(track) } } ?: return null
-            if (!SongShelf.closeInLength(track, copy)) return null
+            if (!youTubeCopyReplaces(track, copy)) return null
             return copy to if (copy.isVideoSong) RadioLane.YOUTUBE_VIDEO else RadioLane.YOUTUBE_MUSIC
         }
 
@@ -122,6 +122,16 @@ internal fun RadioPick.playing(
     other: MusicTrack,
     lane: RadioLane,
 ): RadioPick = copy(track = other, why = why.copy(playedFrom = lane, original = why.original ?: track))
+
+/**
+ * Whether a YouTube copy may play in [track]'s place: both lengths must be known and close, so a
+ * copy of unknown length never displaces the upload it might not match. The shelf keeps the looser
+ * rule ([SongShelf.closeInLength]): Flow's own downloads and files are the listener's library.
+ */
+internal fun youTubeCopyReplaces(
+    track: MusicTrack,
+    copy: MusicTrack,
+): Boolean = track.duration > 0 && copy.duration > 0 && SongShelf.closeInLength(track, copy)
 
 /**
  * Songs by [SongIdentity], to find a song's own copy among many: a title key leads to the copies

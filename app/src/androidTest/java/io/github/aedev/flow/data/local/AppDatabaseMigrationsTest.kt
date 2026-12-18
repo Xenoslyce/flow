@@ -129,4 +129,40 @@ class AppDatabaseMigrationsTest {
                 }
             }
         }
+
+    // ULTRA-037: the cross-ref key becomes (playlistId, position), so rows survive the rebuild
+    // and the same video can then be linked twice at two positions.
+    @Test
+    fun migrate35To36KeepsCrossRefsAndAllowsDuplicateOccurrences() =
+        runTest {
+            helper.createDatabase(35).use { connection ->
+                connection.execSQL(
+                    "INSERT INTO playlists (id, name, description, thumbnailUrl, isPrivate, createdAt, " +
+                        "videoCount, isMusic, isUserCreated) VALUES ('p1', 'Mix', '', '', 1, 1, 2, 1, 1)",
+                )
+                connection.execSQL(
+                    "INSERT INTO videos (id, title, channelName, channelId, thumbnailUrl, duration, " +
+                        "viewCount, uploadDate, description, channelThumbnailUrl, timestamp, savedAt, isMusic) " +
+                        "VALUES ('v1', 'One', 'Chan', '', '', 100, 0, '', '', '', 1, 1, 1), " +
+                        "('v2', 'Two', 'Chan', '', '', 100, 0, '', '', '', 1, 1, 1)",
+                )
+                connection.execSQL(
+                    "INSERT INTO playlist_video_cross_ref (playlistId, videoId, position, addedAt) VALUES ('p1', 'v1', 0, 10), ('p1', 'v2', 1, 11)",
+                )
+            }
+
+            helper.runMigrationsAndValidate(36).use { connection ->
+                connection.prepare("SELECT COUNT(*) FROM playlist_video_cross_ref WHERE playlistId = 'p1'").use {
+                    assertTrue(it.step())
+                    assertEquals(2L, it.getLong(0))
+                }
+                connection.execSQL(
+                    "INSERT INTO playlist_video_cross_ref (playlistId, videoId, position, addedAt) VALUES ('p1', 'v1', 2, 12)",
+                )
+                connection.prepare("SELECT COUNT(*) FROM playlist_video_cross_ref WHERE playlistId = 'p1' AND videoId = 'v1'").use {
+                    assertTrue(it.step())
+                    assertEquals(2L, it.getLong(0))
+                }
+            }
+        }
 }

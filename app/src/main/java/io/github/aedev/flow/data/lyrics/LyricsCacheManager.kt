@@ -8,10 +8,23 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 
+/**
+ * Where a cached lyric came from (ULTRA-048): the provider that answered (or "manual" for a
+ * hand-picked copy), its sync kind, and when it was fetched. Display rights are not analysis
+ * rights — this record is what lets a disabled provider's cached text be found and purged.
+ */
+@kotlinx.serialization.Serializable
+data class LyricsProvenance(
+    val provider: String,
+    val kind: String,
+    val fetchedAtMs: Long = 0L,
+)
+
 object LyricsCacheManager {
     private const val TAG = "LyricsCacheManager"
     private const val LYRICS_DIR = "lyrics"
     private const val MANUAL_SUFFIX = ".manual"
+    private const val META_SUFFIX = ".meta"
     private const val SYNC_OFFSET_SUFFIX = ".offset"
     private const val NO_LYRICS_SUFFIX = ".none"
     private const val UNVERIFIED_MARKER = ".unverified-expired"
@@ -47,10 +60,16 @@ object LyricsCacheManager {
         context: Context,
         videoId: String,
         entries: List<LyricsEntry>,
+        provenance: LyricsProvenance? = null,
     ) {
         try {
             getCacheFile(context, videoId).writeText(json.encodeToString(entries), Charsets.UTF_8)
             sidecar(context, videoId, NO_LYRICS_SUFFIX).delete()
+            if (provenance != null) {
+                sidecar(context, videoId, META_SUFFIX).writeText(json.encodeToString(provenance), Charsets.UTF_8)
+            } else {
+                sidecar(context, videoId, META_SUFFIX).delete()
+            }
             Log.d(TAG, "Successfully cached lyrics to disk for videoId: $videoId")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to cache lyrics for $videoId to disk: ${e.message}", e)
@@ -62,14 +81,72 @@ object LyricsCacheManager {
         context: Context,
         videoId: String,
         entries: List<LyricsEntry>,
+        provenance: LyricsProvenance? = null,
     ): Boolean {
         if (videoId.isBlank() || entries.isEmpty()) return false
 
         return withContext(Dispatchers.IO) {
             synchronized(lock) {
                 if (sidecar(context, videoId, MANUAL_SUFFIX).exists()) return@synchronized false
-                write(context, videoId, entries)
+                write(context, videoId, entries, provenance)
                 true
+            }
+        }
+    }
+
+    /** The provenance of the cached copy, or null for copies saved before provenance existed. */
+    suspend fun lyricsProvenance(
+        context: Context,
+        videoId: String,
+    ): LyricsProvenance? =
+        withContext(Dispatchers.IO) {
+            synchronized(lock) {
+                runCatching {
+                    val file = sidecar(context, videoId, META_SUFFIX)
+                    if (file.exists()) json.decodeFromString<LyricsProvenance>(file.readText(Charsets.UTF_8)) else null
+                }.getOrNull()
+            }
+        }
+
+    /**
+     * Deletes every cached copy a provider supplied, returning the video ids removed (ULTRA-048).
+     * Hand-picked copies carry provider "manual" and are never matched. The sync offset sidecar
+     * stays, as it does on Refresh: it is the listener's timing preference, not provider content.
+     */
+    suspend fun purgeByProvider(
+        context: Context,
+        provider: String,
+    ): List<String> =
+        withContext(Dispatchers.IO) {
+            synchronized(lock) {
+                val dir = File(context.filesDir, LYRICS_DIR)
+                val purged = ArrayList<String>()
+                dir.listFiles()?.filter { it.name.endsWith(META_SUFFIX) }?.forEach { meta ->
+                    val provenance =
+                        runCatching { json.decodeFromString<LyricsProvenance>(meta.readText(Charsets.UTF_8)) }.getOrNull()
+                    if (provenance?.provider == provider) {
+                        val videoId = meta.name.removeSuffix(META_SUFFIX)
+                        getCacheFile(context, videoId).delete()
+                        meta.delete()
+                        purged += videoId
+                    }
+                }
+                purged
+            }
+        }
+
+    /** Deletes a song's cached lyrics and provenance; the sync offset survives, as on Refresh. */
+    suspend fun deleteLyrics(
+        context: Context,
+        videoId: String,
+    ) {
+        if (videoId.isBlank()) return
+        withContext(Dispatchers.IO) {
+            synchronized(lock) {
+                getCacheFile(context, videoId).delete()
+                sidecar(context, videoId, META_SUFFIX).delete()
+                sidecar(context, videoId, MANUAL_SUFFIX).delete()
+                sidecar(context, videoId, NO_LYRICS_SUFFIX).delete()
             }
         }
     }
@@ -84,7 +161,12 @@ object LyricsCacheManager {
 
         withContext(Dispatchers.IO) {
             synchronized(lock) {
-                write(context, videoId, entries)
+                write(
+                    context,
+                    videoId,
+                    entries,
+                    LyricsProvenance(provider = "manual", kind = "MANUAL", fetchedAtMs = System.currentTimeMillis()),
+                )
                 runCatching { sidecar(context, videoId, MANUAL_SUFFIX).createNewFile() }
                     .onFailure { Log.e(TAG, "Failed to mark $videoId as picked by hand: ${it.message}") }
             }
@@ -141,6 +223,7 @@ object LyricsCacheManager {
                     val file = getCacheFile(context, videoId)
                     if (file.exists()) {
                         file.delete()
+                        sidecar(context, videoId, META_SUFFIX).delete()
                         Log.d(TAG, "Evicted lyrics cache from disk for videoId: $videoId")
                     }
                     Unit

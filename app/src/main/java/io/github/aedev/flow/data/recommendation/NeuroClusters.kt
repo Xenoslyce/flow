@@ -32,7 +32,7 @@ internal object NeuroClusters {
      */
     private const val MASS_EXPONENT = 0.5
 
-    /** Staleness doubles priority every this-many hours since last served. */
+    /** Staleness grows linearly (1 + hours/this, capped at [STALENESS_MAX]) since last served. */
     private const val STALENESS_HALF_LIFE_HOURS = 12.0
 
     /** Never-served and long-unserved clusters get this max staleness boost. */
@@ -187,7 +187,7 @@ internal object NeuroClusters {
     }
 
     /**
-     * Orders clusters for serving: weight = mass^0.7 × staleness. Flattened mass
+     * Orders clusters for serving: weight = mass^0.5 × staleness. Flattened mass
      * stops the top cluster monopolizing; staleness guarantees the tail cycles in.
      * A cluster never served (or long unserved) gets the max boost, so every
      * saved interest reaches the feed within a bounded number of refreshes. A new

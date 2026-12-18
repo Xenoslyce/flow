@@ -109,9 +109,9 @@ class BackupCoordinatorTest {
         runBlocking {
             val picks = "[]".toByteArray()
             coEvery { favourites.export() } returns picks
-            coEvery { repository.exportMasterBackup(first, any(), any(), picks) } returns Result.success(Unit)
+            coEvery { repository.exportMasterBackup(first, any(), any(), picks, any(), any()) } returns Result.success(Unit)
             val restore = slot<suspend (ByteArray) -> Unit>()
-            coEvery { repository.importMasterBackup(second, any(), any(), capture(restore)) } coAnswers {
+            coEvery { repository.importMasterBackup(second, any(), any(), capture(restore), any()) } coAnswers {
                 restore.captured(picks)
                 Result.success(Unit)
             }
@@ -120,7 +120,7 @@ class BackupCoordinatorTest {
             realSlices.export(first)
             realSlices.import(second)
 
-            coVerify { repository.exportMasterBackup(first, any(), any(), picks) }
+            coVerify { repository.exportMasterBackup(first, any(), any(), picks, any(), any()) }
             coVerify { favourites.restore(picks) }
         }
 

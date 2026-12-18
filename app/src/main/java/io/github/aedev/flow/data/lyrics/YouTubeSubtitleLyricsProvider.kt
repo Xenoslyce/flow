@@ -4,6 +4,7 @@
 
 package io.github.aedev.flow.data.lyrics
 
+import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.innertube.YouTube
 import io.ktor.client.plugins.ClientRequestException
 import kotlinx.coroutines.Dispatchers
@@ -18,8 +19,10 @@ class YouTubeSubtitleLyricsProvider : LyricsProvider {
         artist: String,
         duration: Int,
         album: String?,
-    ): Result<List<LyricsEntry>> =
-        withContext(Dispatchers.IO) {
+    ): Result<List<LyricsEntry>> {
+        // A device file's id names no video, so an id-keyed lookup can only miss.
+        if (LocalMediaIds.isLocal(id)) return Result.failure(LyricsNotFoundException())
+        return withContext(Dispatchers.IO) {
             runCatching {
                 val lrc =
                     YouTube.transcript(id).getOrElse { error ->
@@ -28,6 +31,7 @@ class YouTubeSubtitleLyricsProvider : LyricsProvider {
                 LyricsUtils.parseLyrics(lrc)
             }
         }
+    }
 
     private fun meansNoCaptions(error: Throwable): Boolean =
         error is NullPointerException ||

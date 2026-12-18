@@ -33,6 +33,21 @@ internal object NeuroScoring {
     /** Channel-boredom multiplier at the 0.5 starting EMA — the neutral point. */
     const val CHANNEL_SIGNAL_NEUTRAL = 0.7801
     const val SERENDIPITY_BONUS = 0.10
+    const val PERSONA_AUDIOPHILE_MUSIC_BONUS = 0.06
+    const val PERSONA_LIVEWIRE_LIVE_BONUS = 0.06
+    const val PERSONA_BINGER_CONTINUATION_MAX_BONUS = 0.06
+    const val PERSONA_BINGER_FAMILIAR_CHANNEL_FLOOR = 0.525
+    const val PERSONA_DEEP_DIVER_DURATION_MAX_BONUS = 0.08
+    const val PERSONA_SCHOLAR_COMPLEXITY_BONUS = 0.08
+    const val PERSONA_SKIMMER_SHORT_MAX_BONUS = 0.07
+
+    /** Relevance at which persona deep-dive/scholar bonuses saturate (unsupported stays low). */
+    const val PERSONA_RELEVANCE_FULL_SCORE = 0.35
+    const val NIGHT_OWL_CONTEXT_MULTIPLIER = 1.6
+    const val NIGHT_OWL_CONTEXT_WEIGHT_CAP = 0.64
+
+    /** Minimum evidence in the late bucket before Night Owl strengthens time context. */
+    const val NIGHT_OWL_MIN_BUCKET_CONFIDENCE = 0.5
     const val CURIOSITY_GAP_BONUS = 0.10
     const val NOT_INTERESTED_CHANNEL_FLOOR = 0.20
     const val CHANNEL_EMA_ALPHA = 0.05
@@ -109,7 +124,6 @@ internal object NeuroScoring {
     const val CHANNEL_PROFILE_MAX_CHANNELS = 200
     const val CHANNEL_PROFILE_BLEND_WEIGHT = 0.3
     const val CHANNEL_PROFILE_MIN_VIDEOS = 3
-    const val NOT_INTERESTED_GLOBAL_RATE = -0.35
     const val NOT_INTERESTED_TIME_RATE = -0.25
     const val PERSONA_STABILITY_THRESHOLD = 3
     const val PERSONA_MAX_STABILITY = 10
@@ -339,6 +353,108 @@ internal object NeuroScoring {
             "mix",
         )
 
+    /**
+     * Persona-specific additive ranking tendency (ULTRA-064, refined per Astra 2026-12-17).
+     *
+     * One bounded signal per persona, added before the multiplicative gates (watched,
+     * rejected, relevance floor, feed history), so a persona can never resurrect a
+     * suppressed candidate. Constants are pre-ablation hypotheses, not calibrated truths.
+     *
+     * - Audiophile nudges actual music tracks (never enables cross-media options).
+     * - Livewire nudges currently playable live streams only; scheduled/premiere titles
+     *   are not play-now content and a "premiere" word in a title is a false positive.
+     * - Binger prefers continuity on a familiar channel (bounded continuation proxy until
+     *   real series/next-episode order exists); it no longer rewards raw duration.
+     * - Deep Diver owns sustained long-form relevance: long duration bonus scaled by
+     *   relevance so an unrelated hour-long upload does not win.
+     * - Scholar owns supported complexity within relevant topics, independent of length.
+     * - Skimmer favors concise content; unknown duration (<=0) is never treated as short.
+     * - Night Owl acts through [personaContextWeight], not here.
+     */
+    fun personaRankingBonus(
+        video: Video,
+        videoVector: ContentVector,
+        persona: FlowPersona,
+        relevance: Double,
+        brain: UserBrain,
+    ): Double {
+        val durationSec = video.duration
+        val relevanceGate = (relevance / PERSONA_RELEVANCE_FULL_SCORE).coerceIn(0.0, 1.0)
+        return when (persona) {
+            FlowPersona.AUDIOPHILE -> {
+                if (isMusicTrack(video)) PERSONA_AUDIOPHILE_MUSIC_BONUS else 0.0
+            }
+
+            FlowPersona.LIVEWIRE -> {
+                if (video.isLive) PERSONA_LIVEWIRE_LIVE_BONUS else 0.0
+            }
+
+            FlowPersona.BINGER -> {
+                val channelScore = brain.channelScores[video.channelId] ?: 0.5
+                if (channelScore <= PERSONA_BINGER_FAMILIAR_CHANNEL_FLOOR) {
+                    0.0
+                } else {
+                    val span = 1.0 - PERSONA_BINGER_FAMILIAR_CHANNEL_FLOOR
+                    PERSONA_BINGER_CONTINUATION_MAX_BONUS *
+                        ((channelScore - PERSONA_BINGER_FAMILIAR_CHANNEL_FLOOR) / span).coerceIn(0.0, 1.0)
+                }
+            }
+
+            FlowPersona.DEEP_DIVER -> {
+                if (durationSec <= 0) {
+                    0.0
+                } else {
+                    val longForm = (durationSec - 600).coerceIn(0, 2400) / 2400.0
+                    PERSONA_DEEP_DIVER_DURATION_MAX_BONUS * longForm * relevanceGate
+                }
+            }
+
+            FlowPersona.SCHOLAR -> {
+                PERSONA_SCHOLAR_COMPLEXITY_BONUS *
+                    videoVector.complexity.coerceIn(0.0, 1.0) *
+                    relevanceGate
+            }
+
+            FlowPersona.SKIMMER -> {
+                if (durationSec <= 0) {
+                    0.0
+                } else {
+                    PERSONA_SKIMMER_SHORT_MAX_BONUS *
+                        (1.0 - ((durationSec - 300).coerceIn(0, 600) / 600.0))
+                }
+            }
+
+            FlowPersona.NIGHT_OWL,
+            FlowPersona.SPECIALIST,
+            FlowPersona.EXPLORER,
+            FlowPersona.INITIATE,
+            -> {
+                0.0
+            }
+        }
+    }
+
+    fun isNightBucket(bucket: TimeBucket): Boolean = bucket == TimeBucket.WEEKDAY_NIGHT || bucket == TimeBucket.WEEKEND_NIGHT
+
+    /**
+     * Night Owls watch mainly after midnight, so their time-of-day context carries more
+     * weight — but only when the current local bucket is a late bucket AND that bucket
+     * has enough evidence (sparse late watching stays neutral; daytime stays neutral).
+     * Capped so personality relevance keeps a floor.
+     */
+    fun personaContextWeight(
+        baseContextWeight: Double,
+        persona: FlowPersona,
+        bucket: TimeBucket,
+        bucketConfidence: Double,
+    ): Double {
+        if (persona != FlowPersona.NIGHT_OWL) return baseContextWeight
+        if (!isNightBucket(bucket)) return baseContextWeight
+        if (bucketConfidence < NIGHT_OWL_MIN_BUCKET_CONFIDENCE) return baseContextWeight
+        return (baseContextWeight * NIGHT_OWL_CONTEXT_MULTIPLIER)
+            .coerceAtMost(NIGHT_OWL_CONTEXT_WEIGHT_CAP)
+    }
+
     /** The item's own kind when it carries one; the title and channel wording only when it does not. */
     fun isMusicTrack(video: Video): Boolean {
         if (video.duration > MUSIC_REWATCH_MAX_DURATION) return false
@@ -455,20 +571,15 @@ internal object NeuroScoring {
     }
 
     /**
-     * Unified freshness factor combining:
-     * - Session topic repetition (fatigue)
-     * - Impression fatigue (exponentially decaying)
-     * - Session momentum (positive for 1-2 repeats, negative for 3+)
-     * - Binge novelty injection (when session is long)
+     * Session freshness: topic repetition fatigue and binge novelty only. The
+     * per-video exposure penalty is folded into [calculateRepetitionPenalty] so
+     * exposure signals are never multiplied together on the same candidate.
      */
     fun calculateFreshness(
-        video: Video,
         videoVector: ContentVector,
         personalityScore: Double,
         sessionTopics: List<String>,
         sessionVideoCount: Int,
-        impressionEntry: ImpressionEntry?,
-        now: Long,
     ): Double {
         val primaryTopic = videoVector.topics.maxByOrNull { it.value }?.key ?: ""
 
@@ -487,25 +598,6 @@ internal object NeuroScoring {
                 1.0
             }
 
-        // ── Impression decay ──
-        val impressionFactor =
-            if (impressionEntry != null) {
-                val hoursSince = (now - impressionEntry.lastSeen) / 3_600_000.0
-                val decayedCount =
-                    (
-                        impressionEntry.count *
-                            exp(-IMPRESSION_DECAY_RATE * hoursSince)
-                    ).toInt()
-                when {
-                    decayedCount >= IMPRESSION_THRESHOLD_DROP -> IMPRESSION_PENALTY_HEAVY
-                    decayedCount >= IMPRESSION_THRESHOLD_HEAVY -> IMPRESSION_PENALTY_MEDIUM
-                    decayedCount >= IMPRESSION_THRESHOLD_LIGHT -> IMPRESSION_PENALTY_LIGHT
-                    else -> 1.0
-                }
-            } else {
-                1.0
-            }
-
         // ── Binge novelty injection ──
         val bingeFactor =
             if (sessionVideoCount > BINGE_THRESHOLD) {
@@ -515,8 +607,61 @@ internal object NeuroScoring {
                 1.0
             }
 
-        return (momentumFactor * impressionFactor * bingeFactor)
+        return (momentumFactor * bingeFactor)
             .coerceIn(0.05, 1.3)
+    }
+
+    /** Exponential impression fatigue for one video, independent of feed-history memory. */
+    fun calculateImpressionPenalty(
+        impressionEntry: ImpressionEntry?,
+        now: Long,
+    ): Double {
+        if (impressionEntry == null) return 1.0
+        val hoursSince = (now - impressionEntry.lastSeen) / 3_600_000.0
+        val decayedCount =
+            (
+                impressionEntry.count *
+                    exp(-IMPRESSION_DECAY_RATE * hoursSince)
+            ).toInt()
+        return when {
+            decayedCount >= IMPRESSION_THRESHOLD_DROP -> IMPRESSION_PENALTY_HEAVY
+            decayedCount >= IMPRESSION_THRESHOLD_HEAVY -> IMPRESSION_PENALTY_MEDIUM
+            decayedCount >= IMPRESSION_THRESHOLD_LIGHT -> IMPRESSION_PENALTY_LIGHT
+            else -> 1.0
+        }
+    }
+
+    private fun calculateSeenShortPenalty(
+        video: Video,
+        seenTimestamp: Long?,
+        now: Long,
+    ): Double {
+        if (!video.isShort || seenTimestamp == null) return 1.0
+        val daysSinceSeen = (now - seenTimestamp) / (24.0 * 60 * 60 * 1000)
+        if (daysSinceSeen >= SEEN_SHORT_EXPIRY_DAYS) return 1.0
+        val recovery = (daysSinceSeen / SEEN_SHORT_EXPIRY_DAYS).coerceIn(0.0, 1.0)
+        return SEEN_SHORT_PENALTY + (1.0 - SEEN_SHORT_PENALTY) * recovery
+    }
+
+    /**
+     * One exposure/repetition multiplier per candidate: the strongest (minimum)
+     * of impression fatigue, feed-history recovery, implicit disinterest,
+     * watched penalty and Shorts re-seen penalty. These used to multiply on the
+     * same video, letting a few exposures collapse its score far below any one
+     * signal's intended floor. The seen gate still removes repeats upstream.
+     */
+    fun calculateRepetitionPenalty(
+        video: Video,
+        p: ScoringParams,
+    ): Double {
+        val brain = p.brain
+        return minOf(
+            calculateImpressionPenalty(p.impressions[video.id], p.now),
+            calculateFeedHistoryPenalty(video.id, brain.feedHistory, p.now, p.candidatePoolSize),
+            calculateImplicitDisinterestPenalty(video.id, brain.feedHistory, p.watchHistory, p.now),
+            calculateWatchedPenalty(video, p.watchHistory[video.id]),
+            calculateSeenShortPenalty(video, brain.seenShortsHistory[video.id], p.now),
+        )
     }
 
     /**
@@ -573,7 +718,6 @@ internal object NeuroScoring {
      */
     fun calculateAntiRecommendationPenalty(
         videoVector: ContentVector,
-        video: Video,
         brain: UserBrain,
     ): Double {
         val negativeChannels =
@@ -1352,6 +1496,8 @@ internal object NeuroScoring {
 
         totalScore += calculateSerendipity(noveltyScore, contextScore)
 
+        totalScore += personaRankingBonus(video, videoVector, p.persona, personalityScore, brain)
+
         if (p.isColdStart && video.viewCount > 0) {
             val popularityBoost = log10(1.0 + video.viewCount.toDouble()) / 10.0 * 0.05
             totalScore += popularityBoost
@@ -1380,13 +1526,10 @@ internal object NeuroScoring {
 
         totalScore *=
             calculateFreshness(
-                video,
                 videoVector,
                 personalityScore,
                 p.sessionTopics,
                 p.sessionVideoCount,
-                p.impressions[video.id],
-                p.now,
             )
 
         if (p.isOnboarding) {
@@ -1396,45 +1539,17 @@ internal object NeuroScoring {
             }
         }
 
-        totalScore *= calculateWatchedPenalty(video, p.watchHistory[video.id])
+        totalScore *= calculateRepetitionPenalty(video, p)
 
-        totalScore *= calculateAntiRecommendationPenalty(videoVector, video, brain)
+        totalScore *= calculateAntiRecommendationPenalty(videoVector, brain)
 
         totalScore *= calculateRejectionPatternPenalty(videoVector, brain.rejectionPatterns, p.now)
 
         totalScore *= calculateRelevanceFloor(personalityScore, brain.totalInteractions, isSub)
 
-        totalScore *=
-            calculateFeedHistoryPenalty(
-                video.id,
-                brain.feedHistory,
-                p.now,
-                p.candidatePoolSize,
-            )
-
-        totalScore *=
-            calculateImplicitDisinterestPenalty(
-                video.id,
-                brain.feedHistory,
-                p.watchHistory,
-                p.now,
-            )
-
         totalScore += calculateMomentumBoost(videoVector, p.recentInteractions, personalityScore)
 
         totalScore += explorationBonus(videoVector, brain, p.exploreWeight)
-
-        if (video.isShort) {
-            val seenTimestamp = brain.seenShortsHistory[video.id]
-            if (seenTimestamp != null) {
-                val daysSinceSeen = (p.now - seenTimestamp) / (24.0 * 60 * 60 * 1000)
-                if (daysSinceSeen < SEEN_SHORT_EXPIRY_DAYS) {
-                    val recovery = (daysSinceSeen / SEEN_SHORT_EXPIRY_DAYS).coerceIn(0.0, 1.0)
-                    val seenPenalty = SEEN_SHORT_PENALTY + (1.0 - SEEN_SHORT_PENALTY) * recovery
-                    totalScore *= seenPenalty
-                }
-            }
-        }
 
         return totalScore
     }

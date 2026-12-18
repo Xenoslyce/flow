@@ -48,6 +48,7 @@ import io.github.aedev.flow.data.localmedia.LocalMediaItem
 import io.github.aedev.flow.data.localmedia.LocalSearchGroup
 import io.github.aedev.flow.data.localmedia.LocalSearchState
 import io.github.aedev.flow.data.localmedia.LocalSong
+import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.ui.OnTabReselected
 import io.github.aedev.flow.ui.components.layout.flowBottomContentPadding
 import io.github.aedev.flow.ui.components.library.LibrarySelection
@@ -76,6 +77,8 @@ internal class LocalContentActions(
     val onOpenGenre: (String) -> Unit,
     val onManageHidden: () -> Unit,
     val onOpenTagRepair: () -> Unit = {},
+    /** Opens the song sheet for a downloaded song long-pressed in the ALL list; no-op by default. */
+    val onLongClickDownload: (MusicTrack) -> Unit = {},
 )
 
 /**
@@ -224,7 +227,12 @@ internal fun LocalMediaContent(
                                     actions.onPlayMusic(state.musicEntries, index, false)
                                 }
                             },
-                            onLongClick = entry.localItem?.let { item -> { actions.onLongClick(item) } },
+                            onLongClick =
+                                when (val target = localMusicLongPressTarget(entry, selection.active)) {
+                                    is LocalMusicLongPressTarget.DeviceFile -> ({ actions.onLongClick(target.item) })
+                                    is LocalMusicLongPressTarget.SongSheet -> ({ actions.onLongClickDownload(target.track) })
+                                    LocalMusicLongPressTarget.None -> null
+                                },
                             onToggleLike = { actions.onToggleLike(entry.id) },
                             modifier = animateMediaGridItem(),
                         )

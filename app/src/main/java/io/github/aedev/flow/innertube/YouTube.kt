@@ -2102,17 +2102,6 @@ object YouTube {
             )
         }
 
-    suspend fun likeVideo(
-        videoId: String,
-        like: Boolean,
-    ) = runCatching {
-        if (like) {
-            innerTube.likeVideo(currentMusicClient(), videoId)
-        } else {
-            innerTube.unlikeVideo(currentMusicClient(), videoId)
-        }
-    }
-
     suspend fun likePlaylist(
         playlistId: String,
         like: Boolean,

@@ -44,18 +44,21 @@ class MusicPlayerTrackActionsTest {
     @After
     fun tearDown() = unmockkAll()
 
-    private fun actions(isLiked: Boolean) =
-        MusicPlayerTrackActions(
+    private fun actions(isLiked: Boolean): MusicPlayerTrackActions {
+        val likedVideosRepository: LikedVideosRepository = mockk(relaxed = true)
+        coEvery { likedVideosRepository.toggleLike(any(), any()) } returns !isLiked
+        return MusicPlayerTrackActions(
             context = mockk<Context>(relaxed = true),
             scope = TestScope(dispatcher),
             uiState = MutableStateFlow(MusicPlayerUiState(currentTrack = track, isLiked = isLiked)),
             playlistRepository = mockk<PlaylistRepository>(relaxed = true),
-            likedVideosRepository = mockk<LikedVideosRepository>(relaxed = true),
+            likedVideosRepository = likedVideosRepository,
             downloadManager = downloadManager,
             musicBrain = mockk<MusicBrainEngine>(relaxed = true),
             playerPreferences = preferences,
             scrobbler = scrobbler,
         )
+    }
 
     @Test
     fun `liking a song with no download row downloads it when the option is on`() =

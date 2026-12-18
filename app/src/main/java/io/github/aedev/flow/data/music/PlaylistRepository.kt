@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import io.github.aedev.flow.data.local.safePreferencesDataStore
+import io.github.aedev.flow.data.music.model.MusicArtist
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.withTypedArtists
 import io.github.aedev.flow.data.profile.StoreScope
@@ -25,8 +26,10 @@ private val Context.playlistDataStore: DataStore<Preferences> by safePreferences
  * Repository for managing playlists and favorites
  */
 class PlaylistRepository(
-    private val context: Context,
+    private val dataStore: DataStore<Preferences>,
 ) {
+    constructor(context: Context) : this(context.playlistDataStore)
+
     private val gson = Gson()
 
     companion object {
@@ -37,7 +40,7 @@ class PlaylistRepository(
 
     // Get all playlists
     val playlists: Flow<List<Playlist>> =
-        context.playlistDataStore.data.map { prefs ->
+        dataStore.data.map { prefs ->
             val json = prefs[PLAYLISTS_KEY] ?: "[]"
             val type = object : TypeToken<List<Playlist>>() {}.type
             gson.fromJson<List<Playlist>>(json, type).orEmpty().map { playlist ->
@@ -47,7 +50,7 @@ class PlaylistRepository(
 
     // Get favorites
     val favorites: Flow<List<MusicTrack>> =
-        context.playlistDataStore.data.map { prefs ->
+        dataStore.data.map { prefs ->
             val json = prefs[FAVORITES_KEY] ?: "[]"
             val type = object : TypeToken<List<MusicTrack>>() {}.type
             gson.fromJson<List<MusicTrack>>(json, type).orEmpty().map { it.withTypedArtists() }
@@ -55,7 +58,7 @@ class PlaylistRepository(
 
     // Get history
     val history: Flow<List<MusicTrack>> =
-        context.playlistDataStore.data.map { prefs ->
+        dataStore.data.map { prefs ->
             val json = prefs[HISTORY_KEY] ?: "[]"
             val type = object : TypeToken<List<MusicTrack>>() {}.type
             gson.fromJson<List<MusicTrack>>(json, type).orEmpty().map { it.withTypedArtists() }
@@ -148,6 +151,21 @@ class PlaylistRepository(
         saveFavorites(currentFavorites)
     }
 
+    /**
+     * Replaces the credited artists of the favorite [trackVideoId] with [artists], once a lookup found
+     * the artist ids its stored track only kept as text. A track that is not a favorite is left alone.
+     */
+    suspend fun updateTrackArtists(
+        trackVideoId: String,
+        artists: List<MusicArtist>,
+    ) {
+        val currentFavorites = favorites.first().toMutableList()
+        val index = currentFavorites.indexOfFirst { it.videoId == trackVideoId }
+        if (index == -1) return
+        currentFavorites[index] = currentFavorites[index].copy(artists = artists)
+        saveFavorites(currentFavorites)
+    }
+
     // Check if track is favorite
     suspend fun isFavorite(trackVideoId: String): Boolean = favorites.first().any { it.videoId == trackVideoId }
 
@@ -182,20 +200,20 @@ class PlaylistRepository(
 
     private suspend fun savePlaylists(playlists: List<Playlist>) {
         android.util.Log.d("PlaylistRepository", "Saving playlists: ${playlists.size}")
-        context.playlistDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[PLAYLISTS_KEY] = gson.toJson(playlists)
         }
     }
 
     private suspend fun saveFavorites(favorites: List<MusicTrack>) {
         android.util.Log.d("PlaylistRepository", "Saving favorites: ${favorites.size}")
-        context.playlistDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[FAVORITES_KEY] = gson.toJson(favorites)
         }
     }
 
     private suspend fun saveHistory(history: List<MusicTrack>) {
-        context.playlistDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[HISTORY_KEY] = gson.toJson(history)
         }
     }

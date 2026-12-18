@@ -1,6 +1,7 @@
 package io.github.aedev.flow.data.recommendation.music.station
 
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
+import io.github.aedev.flow.data.music.identity.SongIdentity
 import io.github.aedev.flow.data.music.model.MusicArtist
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.musicArtistKey
@@ -42,6 +43,8 @@ enum class StationSeedKind { TRACK, ARTIST, ALBUM, GENRE, LIKED }
 /**
  * One thing a station starts from (OMEGA 10.1). Ids are empty when the seed has none: a local file
  * has no video id and a tag-only artist no channel, and the station then works from names alone.
+ * [duration] is the length, in seconds, of the track the seed was built from (0 when unknown);
+ * a track seed's twin is checked against it, which is what lets a seed with no file validate.
  */
 @Serializable
 data class StationSeed(
@@ -53,6 +56,7 @@ data class StationSeed(
     val album: String = "",
     val albumId: String = "",
     val genre: String = "",
+    val duration: Int = 0,
 ) {
     companion object {
         fun track(track: MusicTrack): StationSeed {
@@ -65,6 +69,7 @@ data class StationSeed(
                 artistId = primary?.id ?: track.channelId,
                 album = track.album,
                 albumId = track.albumId.orEmpty(),
+                duration = track.duration,
             )
         }
 
@@ -76,6 +81,7 @@ data class StationSeed(
                 name = primary?.name ?: track.artist,
                 artist = primary?.name ?: track.artist,
                 artistId = primary?.id ?: track.channelId,
+                duration = track.duration,
             )
         }
 
@@ -88,6 +94,7 @@ data class StationSeed(
                 artistId = track.artists.firstOrNull()?.id ?: track.channelId,
                 album = track.album,
                 albumId = track.albumId.orEmpty(),
+                duration = track.duration,
             )
 
         fun genre(name: String): StationSeed = StationSeed(kind = StationSeedKind.GENRE, name = name, genre = name)
@@ -247,7 +254,10 @@ data class StationTrack(
 /**
  * The station row (OMEGA 10.6): seed, depth, weights and what it already played, kept across a
  * relaunch in Room. [pending] is the ordered reserve a refill takes its next batch from; it is
- * rebuilt only once it runs dry, never regenerated per refill. Bans live in the feedback table.
+ * rebuilt only once it runs dry, never regenerated per refill. [offered] are the songs handed to
+ * the queue that have not played yet, so a refill never offers one twice while it is still
+ * waiting; a song leaves [offered] for [emitted] only once the listener actually hears it
+ * (ULTRA-025). Bans live in the feedback table.
  */
 @Serializable
 data class StationState(
@@ -256,6 +266,7 @@ data class StationState(
     val weights: StationWeights = StationWeights(),
     val filledDepth: Int = 0,
     val pending: List<StationTrack> = emptyList(),
+    val offered: List<StationTrack> = emptyList(),
     val emitted: List<String> = emptyList(),
     val recentArtists: List<String> = emptyList(),
     val active: Boolean = false,
@@ -267,10 +278,20 @@ data class StationState(
 
 /**
  * The song a track plays, shared by its official video, visualizer and audio upload. Built from the
- * credited artist alone, the same way for a live track and a stored one, so a key never drifts
- * between the pool and the row.
+ * credited artist alone. The title part keeps what makes a different recording (live, a remix) and
+ * drops what only labels an upload, so versions of one song no longer share a key.
  */
 internal fun stationSongKey(
+    title: String,
+    artist: String,
+): String = SongIdentity.titleKey(title, artist) + "|" + musicArtistKey(artist)
+
+/**
+ * [stationSongKey] before it kept recording qualifiers: every bracketed part was dropped, so a
+ * song's live and remix uploads keyed as the song. Feedback written under this key is still read
+ * (see the station engine); only the current key is ever written.
+ */
+internal fun legacyStationSongKey(
     title: String,
     artist: String,
 ): String = musicTitleKey(title, listOf(artist)) + "|" + musicArtistKey(artist)
@@ -281,6 +302,21 @@ internal fun stationSongKey(
  * stays fixed; each track works it out once.
  */
 internal fun MusicTrack.stationSongKey(): String = songKeyMemo ?: stationSongKey(title, firstCreditName()).also { songKeyMemo = it }
+
+/** [legacyStationSongKey] for this track. */
+internal fun MusicTrack.legacyStationSongKey(): String = legacyStationSongKey(title, firstCreditName())
+
+/** Both keys this track's stored station feedback may sit under: its current key and the legacy one. */
+internal fun MusicTrack.stationSongKeys(): Set<String> = setOf(stationSongKey(), legacyStationSongKey())
+
+/**
+ * [banned] as a station reads it for [candidates]: a ban stored under a candidate's legacy key
+ * still bans the candidate, alongside bans already stored under current keys.
+ */
+internal fun bannedStationSongs(
+    candidates: List<StationCandidate>,
+    banned: Set<String>,
+): Set<String> = banned + candidates.filter { it.track.legacyStationSongKey() in banned }.map { it.key }
 
 /** The first credit's name; only an instanceof check, so safe on a list Gson filled with untyped maps (issue #996). */
 private fun MusicTrack.firstCreditName(): String {

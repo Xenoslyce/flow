@@ -17,10 +17,25 @@ import io.github.aedev.flow.data.music.model.MusicTrack
 @Stable
 class MusicMenus {
     internal var song by mutableStateOf<MusicTrack?>(null)
+    internal var songFileActions by mutableStateOf<SongFileActions?>(null)
     internal var collection by mutableStateOf<MusicCollectionActionItem?>(null)
 
     fun openSong(track: MusicTrack) {
+        openSongWithFileActions(track, fileActions = null)
+    }
+
+    /** Opens a device file's song sheet with the file rows only its library screen can perform. */
+    fun openSongWithFileActions(
+        track: MusicTrack,
+        fileActions: SongFileActions?,
+    ) {
+        songFileActions = fileActions
         song = track
+    }
+
+    fun closeSong() {
+        song = null
+        songFileActions = null
     }
 
     fun openCollection(item: MusicCollectionActionItem) {
@@ -38,7 +53,7 @@ fun rememberMusicMenus(): MusicMenus = remember { MusicMenus() }
 @Composable
 fun MusicMenuSheets(menus: MusicMenus) {
     menus.song?.let { track ->
-        MusicQuickActionsSheet(track = track, onDismiss = { menus.song = null })
+        MusicQuickActionsSheet(track = track, fileActions = menus.songFileActions, onDismiss = menus::closeSong)
     }
     menus.collection?.let { item ->
         MusicCollectionQuickActionsSheet(item = item, onDismiss = { menus.collection = null })

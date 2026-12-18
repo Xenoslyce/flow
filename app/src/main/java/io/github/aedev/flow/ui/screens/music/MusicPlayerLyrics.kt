@@ -2,6 +2,7 @@ package io.github.aedev.flow.ui.screens.music
 
 import android.content.Context
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.local.BufferProfile
 import io.github.aedev.flow.data.local.LyricsAnimationStyle
 import io.github.aedev.flow.data.local.LyricsBackgroundStyle
 import io.github.aedev.flow.data.local.LyricsGlow
@@ -20,6 +21,8 @@ import io.github.aedev.flow.data.lyrics.MusicVideoLyricsTiming
 import io.github.aedev.flow.data.lyrics.ShownLyrics
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
+import io.github.aedev.flow.service.SessionLyricsLoadDecision
+import io.github.aedev.flow.service.SessionLyricsLoadPolicy
 import io.github.aedev.flow.utils.NetworkState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -140,46 +143,55 @@ internal class MusicPlayerLyrics(
         title: String,
         duration: Int? = null,
         album: String? = null,
+        manualRefresh: Boolean = false,
     ) {
         lyricsJob?.cancel()
         browseLyricsJob?.cancel()
         if (LocalMediaIds.isLocal(videoId)) {
-            lyricsJob = scope.launch { loadDeviceLyrics(videoId) }
+            lyricsJob = scope.launch { loadDeviceLyrics(videoId, artist, title, duration, album, manualRefresh) }
             return
         }
-        lyricsJob =
-            scope.launch {
-                beginLoading(lyricsHelper.syncOffset(videoId) ?: 0L)
+        lyricsJob = scope.launch { searchOnline(videoId, artist, title, duration, album) }
+    }
 
-                val cleanArtist = cleanName(artist)
-                val cleanTitle = cleanName(title)
-                val targetDuration = duration ?: (uiState.value.duration.toInt() / 1000)
+    /** The provider search a streamed song runs; a device file's refresh falls back to it too. */
+    private suspend fun searchOnline(
+        videoId: String,
+        artist: String,
+        title: String,
+        duration: Int?,
+        album: String?,
+    ) {
+        beginLoading(lyricsHelper.syncOffset(videoId) ?: 0L)
 
-                try {
-                    // A downloaded song carries the lyrics it was saved with; offline they come first.
-                    val result =
-                        if (NetworkState.isOnline(context)) {
-                            providerLyrics(videoId, cleanTitle, cleanArtist, targetDuration, album)
-                                ?: providerLyrics(videoId, cleanTitle, "", targetDuration, album)
-                                ?: downloadedLyrics(videoId)
-                        } else {
-                            downloadedLyrics(videoId)
-                                ?: providerLyrics(videoId, cleanTitle, cleanArtist, targetDuration, album)
-                                ?: providerLyrics(videoId, cleanTitle, "", targetDuration, album)
-                        }
+        val cleanArtist = cleanName(artist)
+        val cleanTitle = cleanName(title)
+        val targetDuration = duration ?: (uiState.value.duration.toInt() / 1000)
 
-                    if (result != null) {
-                        showLyrics(videoId, result, targetDuration)
-                    } else {
-                        uiState.update { it.copy(isLyricsLoading = false) }
-                    }
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    android.util.Log.e("MusicPlayerViewModel", "Lyrics fetch failed", e)
-                    uiState.update { it.copy(isLyricsLoading = false) }
+        try {
+            // A downloaded song carries the lyrics it was saved with; offline they come first.
+            val result =
+                if (NetworkState.isOnline(context)) {
+                    providerLyrics(videoId, cleanTitle, cleanArtist, targetDuration, album)
+                        ?: providerLyrics(videoId, cleanTitle, "", targetDuration, album)
+                        ?: downloadedLyrics(videoId)
+                } else {
+                    downloadedLyrics(videoId)
+                        ?: providerLyrics(videoId, cleanTitle, cleanArtist, targetDuration, album)
+                        ?: providerLyrics(videoId, cleanTitle, "", targetDuration, album)
                 }
+
+            if (result != null) {
+                showLyrics(videoId, result, targetDuration)
+            } else {
+                uiState.update { it.copy(isLyricsLoading = false) }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.e("MusicPlayerViewModel", "Lyrics fetch failed", e)
+            uiState.update { it.copy(isLyricsLoading = false) }
+        }
     }
 
     private fun showLyrics(
@@ -286,8 +298,18 @@ internal class MusicPlayerLyrics(
         }
     }
 
-    /** A device song only ever reads its own `.lrc` or embedded lyrics; no provider is asked. */
-    private suspend fun loadDeviceLyrics(videoId: String) {
+    /**
+     * A device song reads its own `.lrc` or embedded lyrics; when it has none, the provider search
+     * a stream runs is the fallback the load policy allows, automatic and on a manual refresh alike.
+     */
+    private suspend fun loadDeviceLyrics(
+        videoId: String,
+        artist: String,
+        title: String,
+        duration: Int?,
+        album: String?,
+        manualRefresh: Boolean,
+    ) {
         val savedOffsetMs = lyricsHelper.syncOffset(videoId)
         beginLoading(savedOffsetMs ?: 0L)
         val found =
@@ -300,7 +322,35 @@ internal class MusicPlayerLyrics(
                 null
             }
         if (found == null) {
-            uiState.update { it.copy(isLyricsLoading = false) }
+            val onDemand = playerPreferences.lyricsOnDemand.first()
+            // The player screen is this load's showing surface, so its on-demand rule takes the
+            // showsLines seat: an automatic search waits for the opening a stream's load waits for,
+            // and a manual refresh overrides that gate only.
+            val showsLines =
+                manualRefresh ||
+                    LyricsLoadPolicy.playerMayFetch(
+                        onDemand = onDemand,
+                        playerOpen = isPlayerOpen,
+                        miniPlayerLyrics = onDemand && playerPreferences.lyricsInMiniPlayer.first(),
+                    )
+            val search =
+                SessionLyricsLoadPolicy.decide(
+                    isLocal = true,
+                    hasEmbeddedLyrics = false,
+                    hasNames = title.isNotBlank() && artist.isNotBlank(),
+                    online = NetworkState.isOnline(context),
+                    dataSaving =
+                        NetworkState.isDataSaverOn(context) ||
+                            playerPreferences.bufferProfile.first() == BufferProfile.DATASAVER,
+                    onDemand = onDemand,
+                    showsLines = showsLines,
+                    manualRefresh = manualRefresh,
+                ) == SessionLyricsLoadDecision.Search
+            if (search) {
+                searchOnline(videoId, artist, title, duration, album)
+            } else {
+                uiState.update { it.copy(isLyricsLoading = false) }
+            }
             return
         }
         val entries = withContext(kotlinx.coroutines.Dispatchers.Default) { LyricsUtils.parseLyrics(found.text) }
@@ -384,6 +434,7 @@ internal class MusicPlayerLyrics(
                 title = track.title,
                 duration = track.duration,
                 album = track.album,
+                manualRefresh = true,
             )
         }
     }

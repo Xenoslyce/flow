@@ -7,10 +7,11 @@ class LyricsFetchAheadTest {
     private fun allowed(
         nextId: String? = "next",
         nextHasNames: Boolean = true,
+        nextHasEmbeddedLyrics: Boolean = true,
         online: Boolean = true,
         dataSaving: Boolean = false,
         playingElsewhere: Boolean = false,
-    ) = shouldFetchLyricsAhead("current", nextId, nextHasNames, online, dataSaving, playingElsewhere)
+    ) = shouldFetchLyricsAhead("current", nextId, nextHasNames, nextHasEmbeddedLyrics, online, dataSaving, playingElsewhere)
 
     @Test
     fun `the next song is fetched ahead on a normal connection`() {
@@ -29,7 +30,7 @@ class LyricsFetchAheadTest {
     }
 
     @Test
-    fun `a local file reads its own lyrics when it plays`() {
+    fun `a local file with lyrics of its own reads them when it plays`() {
         assertThat(allowed(nextId = "local_7")).isFalse()
     }
 

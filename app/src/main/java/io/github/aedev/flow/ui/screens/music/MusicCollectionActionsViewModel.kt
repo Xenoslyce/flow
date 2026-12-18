@@ -82,6 +82,16 @@ class MusicCollectionActionsViewModel
             }
         }
 
+        /** The collection's tracks, for the seeds a source album's station starts from; empty when none could be read. */
+        suspend fun collectionTracks(item: MusicCollectionActionItem): List<MusicTrack> =
+            try {
+                fetch(item)?.tracks.orEmpty()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
+
         /** Shares a SoundCloud or Bandcamp release's own page, read when asked; [announce] says when it can't. */
         fun shareSourcePage(
             item: MusicCollectionActionItem,

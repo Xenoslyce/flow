@@ -469,6 +469,14 @@ internal object PlaybackIndex {
             section = R.string.settings_section_music,
             destination = page,
         )
+    val crossMediaMusicToVideo =
+        SettingEntry(
+            key = "playback.cross_media_music_to_video",
+            title = R.string.cross_media_music_to_video,
+            summary = R.string.cross_media_music_to_video_summary,
+            section = R.string.settings_section_music,
+            destination = page,
+        )
     val musicResume =
         SettingEntry(
             key = "playback.music_resume",

@@ -105,7 +105,11 @@ class StationSequencerTest {
                 played += next.batch.picked
                 exhausted += next.exhausted
                 reserve = next.batch.rest
-                emitted = next.emitted
+                // Emitted advances only as picks actually play (ULTRA-025 B): simulate the
+                // played-list update recordPlayedAsync makes between refills (move-to-tail).
+                next.batch.picked.map { it.songKey() }.forEach { key ->
+                    emitted = (emitted.filterNot { it == key } + key).takeLast(StationParams.MAX_EMITTED)
+                }
                 recent = next.batch.recentArtists
             }
 

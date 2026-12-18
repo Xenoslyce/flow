@@ -4,13 +4,16 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.local.LikedVideosRepository
 import io.github.aedev.flow.data.localmedia.FlowDownloadFiles
+import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.localmedia.LocalMediaItem
 import io.github.aedev.flow.data.localmedia.LocalMediaRepository
 import io.github.aedev.flow.data.localmedia.LocalSongOrigins
+import io.github.aedev.flow.data.localmedia.toMusicTrack
 import io.github.aedev.flow.data.model.toMusicTrack
 import io.github.aedev.flow.data.music.DownloadManager
 import io.github.aedev.flow.data.music.PlaylistRepository
 import io.github.aedev.flow.data.music.YouTubeMusicService
+import io.github.aedev.flow.data.music.identity.SongIdentity
 import io.github.aedev.flow.data.music.model.ArtistDetails
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.RelatedMusic
@@ -22,6 +25,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 
 /**
  * The station's reads, each from where the app already keeps it. Network reads go through the
@@ -72,12 +76,48 @@ class AppStationSources
 
         override fun online(): Boolean = NetworkState.isOnline(context)
 
-        override suspend fun youTubeTwin(seed: StationSeed): String? =
-            origins.youTubeId(seed.id)
-                ?: graph
-                    .youTubeCopy(
-                        MusicTrack(videoId = seed.id, title = seed.name, artist = seed.artist, thumbnailUrl = "", duration = 0),
-                    )?.videoId
+        /**
+         * The YouTube song a seed is a copy of, as its related-graph anchor.
+         *
+         * A device file's tags name the song it was downloaded from, but a mis-tagged file must
+         * not anchor a station on some other song's graph (ULTRA-036 T10): neither the tagged
+         * song nor the graph copy is used until it passes [seedTwinMatches] against the seed's
+         * own title, credit and length — the length the seed carries, else its file's, so a
+         * seed with no file (a web song) validates from the length it was built with. When
+         * neither passes, the station stays local-only.
+         */
+        override suspend fun youTubeTwin(seed: StationSeed): String? {
+            val file = seedFileTrack(seed)
+            val title = file?.title ?: seed.name
+            val artist = file?.artist ?: seed.artist
+            val seedDuration = seedDurationSeconds(seed, file?.duration ?: 0)
+            val tagged = origins.youTubeId(seed.id)?.let { twinTrack(it) }
+            val copy =
+                graph.youTubeCopy(
+                    MusicTrack(videoId = seed.id, title = title, artist = artist, thumbnailUrl = "", duration = seedDuration),
+                )
+            return validatedStationTwin(
+                seedTitle = title,
+                seedArtist = artist,
+                seedDurationSeconds = seedDuration,
+                tagged = tagged,
+                graphCopy = copy,
+            )
+        }
+
+        /** The seed file as the library describes it, tags read; null for a seed that is not a file. */
+        private suspend fun seedFileTrack(seed: StationSeed): MusicTrack? {
+            val mediaStoreId = LocalMediaIds.mediaStoreId(seed.id) ?: return null
+            val files = withTimeoutOrNull(LOCAL_WAIT_MS) { localMedia.library.first().music }.orEmpty()
+            return files.firstOrNull { it.id == mediaStoreId }?.toMusicTrack()
+        }
+
+        /**
+         * The tagged song as the graph knows it: the stored seed when its related graph was
+         * crawled, else the shared related read — the same read the station makes next for the
+         * anchor, stored first and fetched at most once per song (see [MusicRelatedGraph]).
+         */
+        private suspend fun twinTrack(videoId: String): MusicTrack? = graph.relatedFor(videoId)?.seed ?: relatedGraph.related(videoId)?.seed
 
         /** Whether the graph already holds a related list or a channel page for these: disk only, never a fetch. */
         suspend fun hasStoredGraph(
@@ -90,3 +130,52 @@ class AppStationSources
             const val LOCAL_WAIT_MS = 5_000L
         }
     }
+
+/** Lengths within this many seconds, or a tenth of the longer, are one recording's, slack as radio copies use. */
+private const val TWIN_LENGTH_SLACK_SECONDS = 15
+private const val TWIN_LENGTH_SLACK_SHARE = 10
+
+/**
+ * The length a seed's twin is checked against: the length the seed carries, else its file's —
+ * a seed kept from before seeds carried lengths still validates from its file. 0 stays unknown
+ * and validates nothing (see [seedTwinMatches]).
+ */
+internal fun seedDurationSeconds(
+    seed: StationSeed,
+    fileDurationSeconds: Int,
+): Int = seed.duration.takeIf { it > 0 } ?: fileDurationSeconds
+
+/**
+ * Whether [candidate] is the seed song itself: the same song by title and credit ([SongIdentity.sameSong])
+ * and close in length, within the radio copies' slack. An unknown length on either side never
+ * validates — same strings at a different length are a live take, a remix or a wrong tag.
+ */
+internal fun seedTwinMatches(
+    seedTitle: String,
+    seedArtist: String,
+    seedDurationSeconds: Int,
+    candidate: MusicTrack?,
+): Boolean {
+    if (candidate == null) return false
+    if (!SongIdentity.sameSong(seedTitle, seedArtist, candidate.title, candidate.artist)) return false
+    if (seedDurationSeconds <= 0 || candidate.duration <= 0) return false
+    val slack = maxOf(TWIN_LENGTH_SLACK_SECONDS, maxOf(seedDurationSeconds, candidate.duration) / TWIN_LENGTH_SLACK_SHARE)
+    return abs(seedDurationSeconds - candidate.duration) <= slack
+}
+
+/**
+ * The anchor a station may follow from a seed (ULTRA-036 T10): the tagged twin when it passes
+ * [seedTwinMatches], else the graph copy when it passes the same check, else null so the station
+ * proceeds from the device's own songs alone.
+ */
+internal fun validatedStationTwin(
+    seedTitle: String,
+    seedArtist: String,
+    seedDurationSeconds: Int,
+    tagged: MusicTrack?,
+    graphCopy: MusicTrack?,
+): String? {
+    if (seedTwinMatches(seedTitle, seedArtist, seedDurationSeconds, tagged)) return tagged?.videoId
+    if (seedTwinMatches(seedTitle, seedArtist, seedDurationSeconds, graphCopy)) return graphCopy?.videoId
+    return null
+}

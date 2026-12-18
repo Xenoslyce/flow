@@ -346,11 +346,62 @@ internal class HomeFeedLoader(
                             ),
                             limit = 8,
                         )
-                    val renderedIds = spacedMix.mapTo(HashSet()) { it.id }
+
+                    // Read-only candidate inventory for shadow diagnostics and the opt-in trial. It
+                    // contains only cards already fetched for this load (no extra requests) and is
+                    // never persisted, logged with ids, or fed into impressions/learning.
+                    val inventoryById = LinkedHashMap<String, Pair<Video, FeedSource>>()
+
+                    fun offerLane(
+                        videos: List<Video>,
+                        source: FeedSource,
+                    ) {
+                        videos.forEach { video -> inventoryById.putIfAbsent(video.id, video to source) }
+                    }
+                    // Live mix first keeps live order for the slots the live feed chose.
+                    mix.sourceMix.items.forEach { candidate ->
+                        inventoryById.putIfAbsent(candidate.video.id, candidate.video to candidate.source)
+                    }
+                    offerLane(lanes.pinnedFresh, FeedSource.SUBS)
+                    offerLane(lanes.overflowFresh, FeedSource.SUBS)
+                    offerLane(lanes.shownFresh, FeedSource.SUBS)
+                    offerLane(lanes.bestSubs, FeedSource.SUBS)
+                    offerLane(lanes.bestDiscovery, FeedSource.DISCOVERY)
+                    offerLane(lanes.bestMemory, FeedSource.CHANNEL_MEMORY)
+                    offerLane(lanes.bestNeighbours, FeedSource.NEIGHBOURS)
+                    offerLane(lanes.bestRelated, FeedSource.RELATED)
+                    offerLane(lanes.subsByRecency, FeedSource.SUBS)
+                    val shadowInventory =
+                        inventoryById.values.mapIndexed { index, (video, source) ->
+                            ShadowCandidate(video = video, source = source, liveIndex = index)
+                        }
+                    val pinnedIds = lanes.pinnedFresh.mapTo(HashSet()) { it.id }
+                    val baseVisibleFeed = spacedMix.filterWatched(session.watchedVideoIds.value)
+                    val coordinatorTrial = playerPreferences.homeCoordinatorTrial.first()
+                    val visibleFeed =
+                        if (coordinatorTrial) {
+                            HomeShadowComparison.trialOrder(
+                                liveFeed = baseVisibleFeed,
+                                inventory = shadowInventory,
+                                watchedIds = watched,
+                                pinnedIds = pinnedIds,
+                            )
+                        } else {
+                            baseVisibleFeed
+                        }
+                    val pageSourceById =
+                        LinkedHashMap<String, FeedSource>().apply {
+                            sourceById.forEach { (id, source) -> putIfAbsent(id, source) }
+                            shadowInventory.forEach { candidate -> putIfAbsent(candidate.video.id, candidate.source) }
+                        }
+                    val shownForOrigins = if (coordinatorTrial) visibleFeed else spacedMix
+                    val originSourceOf: (String) -> FeedSource? =
+                        if (coordinatorTrial) pageSourceById::get else sourceById::get
+                    val renderedIds = shownForOrigins.mapTo(HashSet()) { it.id }
                     val origins =
                         pageOrigins(
-                            spacedMix,
-                            sourceById::get,
+                            shownForOrigins,
+                            originSourceOf,
                             relatedSeedTitles(lanes.relatedCandidates, relatedFetch.seedInputs, session.relatedPickIds),
                             queriesById(discoveryPairs),
                             userSubs,
@@ -361,10 +412,8 @@ internal class HomeFeedLoader(
                     val reserveCandidates =
                         cacheRelatedCandidates(lanes.bestRelated, lanes.relatedMetadata, renderedIds) +
                             cacheCandidates(FeedSource.DISCOVERY, lanes.bestDiscovery, renderedIds)
-                    var visibleFeed = emptyList<Video>()
                     val holdBack = session.cachedOnScreenIds != null
                     uiState.update { state ->
-                        visibleFeed = spacedMix.filterWatched(session.watchedVideoIds.value)
                         val settled =
                             state.copy(
                                 isLoading = false,
@@ -380,10 +429,25 @@ internal class HomeFeedLoader(
                             settled.copy(videos = visibleFeed, origins = origins)
                         }
                     }
+                    // Shadow runs in the background on every settled load, independent of snapshot
+                    // recording and of the trial toggle. Aggregate counters only; no impressions,
+                    // learning, network or persistent recording.
+                    val shadow =
+                        HomeShadowComparison.compare(
+                            liveFeed = visibleFeed,
+                            inventory = shadowInventory,
+                            watchedIds = watched,
+                            pinnedIds = pinnedIds,
+                        )
+                    Log.d(
+                        HOME_LOG_TAG,
+                        "Home shadow (background, read-only): ${HomeShadowComparison.summaryLine(shadow, coordinatorTrial)}",
+                    )
                     HomeFeedCache.update(visibleFeed, rankedShorts ?: uiState.value.shorts)
                     persistentHomeFeedCache.saveLastFeed(spacedMix)
                     persistentHomeFeedCache.saveReserve(reserveCandidates)
                     if (trace != null) {
+                        val recordedPage = if (coordinatorTrial) visibleFeed else spacedMix
                         snapshotRecorder.record(
                             createdAt = now,
                             subscriptions = userSubs,
@@ -392,8 +456,8 @@ internal class HomeFeedLoader(
                             related = relatedFetch,
                             subscriptionFeed = storedFeed,
                             memory = rawMemory,
-                            page = spacedMix,
-                            sourceOf = sourceById::get,
+                            page = recordedPage,
+                            sourceOf = originSourceOf,
                             trace = trace,
                         )
                         recordShownFeed(trace)
@@ -401,7 +465,8 @@ internal class HomeFeedLoader(
                     // Its own job: feedJob ends once the feed is on screen, so a pull never waits on these lookups.
                     visibleMetadataJob =
                         scope.launch(PerformanceDispatcher.networkIO) {
-                            enricher.enrichVisibleChannelMetadata(spacedMix)?.let {
+                            val enrichTarget = if (coordinatorTrial) visibleFeed else spacedMix
+                            enricher.enrichVisibleChannelMetadata(enrichTarget)?.let {
                                 persistentHomeFeedCache.saveLastFeed(it)
                             }
                         }
