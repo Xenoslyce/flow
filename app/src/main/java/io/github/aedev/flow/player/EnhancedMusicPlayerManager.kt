@@ -31,8 +31,12 @@ import io.github.aedev.flow.innertube.models.MusicQueueFilter
 import io.github.aedev.flow.player.error.PlayerDiagnostics
 import io.github.aedev.flow.player.musicvideo.MusicVideoItems
 import io.github.aedev.flow.player.musicvideo.MusicVideoPlanner
+import io.github.aedev.flow.player.queue.QueueShadowDrift
+import io.github.aedev.flow.player.queue.QueueShadowTracker
+import io.github.aedev.flow.player.radio.RadioLane
 import io.github.aedev.flow.player.radio.RadioLean
 import io.github.aedev.flow.player.radio.RadioLeanKind
+import io.github.aedev.flow.player.radio.RadioSignal
 import io.github.aedev.flow.player.radio.RadioWhy
 import io.github.aedev.flow.service.Media3MusicService
 import io.github.aedev.flow.utils.MusicPlayerUtils
@@ -292,6 +296,19 @@ object EnhancedMusicPlayerManager {
     private val _queue = MutableStateFlow<List<MusicTrack>>(emptyList())
     val queue: StateFlow<List<MusicTrack>> = _queue.asStateFlow()
 
+    private val queueShadowTracker =
+        QueueShadowTracker { drift ->
+            Log.w(
+                "EnhancedMusicPlayer",
+                "Queue shadow drift [${drift.operation}]: ${drift.classification ?: drift.detail}",
+            )
+        }
+
+    /** Shadow-mode queue drift observations (ULTRA-024 Q1); telemetry only, never changes playback. */
+    val queueShadowDrifts: List<QueueShadowDrift> get() = queueShadowTracker.drifts
+
+    internal fun clearQueueShadowDrifts() = queueShadowTracker.clearDrifts()
+
     private val _automixItems = MutableStateFlow<List<MusicTrack>>(emptyList())
     val automixItems: StateFlow<List<MusicTrack>> = _automixItems.asStateFlow()
 
@@ -307,6 +324,42 @@ object EnhancedMusicPlayerManager {
         _automixItems.value.forEach { kept += it.videoId }
         _radioReasons.value = _radioReasons.value.filterKeys(kept::contains) + reasons
     }
+
+    /** The queue's copy-switch state as the store keeps it: only picks with another copy to switch to. */
+    private fun savedRadioCopies(): Map<String, QueuePersistence.SavedRadioCopy> =
+        _radioReasons.value
+            .mapNotNull { (id, why) ->
+                why.original?.let { original ->
+                    id to QueuePersistence.SavedRadioCopy(original, why.playedFrom?.name, why.lane.name, why.signal.name)
+                }
+            }.toMap()
+
+    /** The reasons [copies] come back as on a restored queue, merged over any the run already holds. */
+    private fun restoredRadioReasons(copies: Map<String, QueuePersistence.SavedRadioCopy>): Map<String, RadioWhy> {
+        if (copies.isEmpty()) return emptyMap()
+        val kept = HashSet<String>()
+        _queue.value.forEach { kept += it.videoId }
+        _automixItems.value.forEach { kept += it.videoId }
+        return copies
+            .filterKeys { it in kept }
+            .mapNotNull { (id, saved) ->
+                val original = saved.original ?: return@mapNotNull null
+                val playedFrom = saved.playedFrom?.let(::radioLaneNamed)
+                val why =
+                    _radioReasons.value[id]?.copy(playedFrom = playedFrom, original = original)
+                        ?: RadioWhy(
+                            lane = saved.lane?.let(::radioLaneNamed) ?: playedFrom ?: RadioLane.YOUTUBE_MUSIC,
+                            signal = saved.signal?.let(::radioSignalNamed) ?: RadioSignal.RADIO,
+                            playedFrom = playedFrom,
+                            original = original,
+                        )
+                id to why
+            }.toMap()
+    }
+
+    private fun radioLaneNamed(name: String): RadioLane? = RadioLane.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+    private fun radioSignalNamed(name: String): RadioSignal? = RadioSignal.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
 
     private val _currentQueueIndex = MutableStateFlow(0)
     val currentQueueIndex: StateFlow<Int> = _currentQueueIndex.asStateFlow()
@@ -580,6 +633,7 @@ object EnhancedMusicPlayerManager {
         Log.d("EnhancedMusicPlayer", "Adopting a queue of ${adopted.size} the app did not set")
         playerItemFiles = emptyMap()
         _queue.value = adopted
+        queueShadowTracker.replaceAll(adopted, "adoptPlayerQueue")
         _currentQueueIndex.value = index
         _currentTrack.value = adopted[index]
         triggerQueueSave()
@@ -681,6 +735,7 @@ object EnhancedMusicPlayerManager {
         videoIds -= expectedId
         if (showsVideo) videoIds += track.videoId
         _queue.value = queue.toMutableList().also { it[index] = track }
+        queueShadowTracker.replaceTrack(index, track, _queue.value, "replaceQueueTrack")
         val isCurrent = p.currentMediaItemIndex == index
         val positionMs = p.currentPosition
         p.replaceMediaItem(index, buildMediaItem(track))
@@ -845,6 +900,7 @@ object EnhancedMusicPlayerManager {
 
         val activeQueue = if (queue.isNotEmpty()) queue else listOf(track)
         _queue.value = activeQueue
+        queueShadowTracker.replaceAll(activeQueue, "playTrack")
         _currentTrack.value = track
         // Fork: the new song's own length (0 while unknown), not the one it replaces.
         _playerState.value = _playerState.value.copy(duration = track.duration * 1000L)
@@ -884,6 +940,7 @@ object EnhancedMusicPlayerManager {
         if (newQueue.isEmpty()) return
 
         _queue.value = newQueue
+        queueShadowTracker.replaceAll(newQueue, "updateQueue")
         if (pendingPlayNextMediaId != null && newQueue.none { it.videoId == pendingPlayNextMediaId }) {
             clearPendingPlayNext()
         }
@@ -929,6 +986,7 @@ object EnhancedMusicPlayerManager {
                     addAll(currentQ.filterIndexed { index, _ -> index != currentIdx }.shuffled())
                 }
             _queue.value = target
+            queueShadowTracker.shuffled(target, "shuffleQueue")
             clearPendingPlayNext()
             player?.let { p ->
                 val playerIds = List(p.mediaItemCount) { p.getMediaItemAt(it).mediaId }
@@ -1020,6 +1078,7 @@ object EnhancedMusicPlayerManager {
                 shuffleEnabled = _shuffleEnabled.value,
                 repeatMode = _repeatMode.value.savedCode,
                 automix = _automixItems.value,
+                radioCopies = savedRadioCopies(),
             )
         }
     }
@@ -1046,14 +1105,17 @@ object EnhancedMusicPlayerManager {
 
             // The service may have rearranged a resumed queue (a shuffle while the app was closed).
             val playerOrder = controller?.let { c -> List(c.mediaItemCount) { c.getMediaItemAt(it).mediaId } }
-            _queue.value =
+            val restoredQueue =
                 playerOrder
                     ?.takeIf { resumedBySystem }
                     ?.let { order -> PlaylistQueueOrder.alignTo(restored.queue, order) { it.videoId } }
                     ?: restored.queue
+            _queue.value = restoredQueue
+            queueShadowTracker.replaceAll(restoredQueue, "restoreSavedQueue")
             _currentQueueIndex.value = restored.index
             // A pool saved by an older build can repeat an upload, which the queue list cannot draw.
             _automixItems.value = MusicRadioPlanner.cleanPool(restored.automix)
+            restoredRadioReasons(restored.radioCopies).takeIf { it.isNotEmpty() }?.let { addRadioReasons(it) }
             // A queue the service resumed already carries its shuffle; otherwise it comes back with it.
             if (!resumedBySystem) applySavedShuffle(controller, restored.shuffleEnabled)
 
@@ -1101,6 +1163,7 @@ object EnhancedMusicPlayerManager {
                 shuffleEnabled = _shuffleEnabled.value,
                 repeatMode = _repeatMode.value.savedCode,
                 automix = _automixItems.value,
+                radioCopies = savedRadioCopies(),
             )
         }
     }
@@ -1137,6 +1200,7 @@ object EnhancedMusicPlayerManager {
 
         currentQ.add(insertIdx, track)
         _queue.value = currentQ
+        queueShadowTracker.insert(insertIdx, track, currentQ, "playNext")
         pendingPlayNextMediaId = track.videoId
         pendingPlayNextMediaIndex = insertIdx
 
@@ -1168,7 +1232,9 @@ object EnhancedMusicPlayerManager {
     ): Boolean {
         val current = _currentTrack.value ?: return false
         val (before, after) = aroundCurrent(tracks) { it.videoId == current.videoId }
-        _queue.value = before + current + after
+        val replaced = before + current + after
+        _queue.value = replaced
+        queueShadowTracker.replaceAll(replaced, "replaceQueue")
         playerItemFiles = emptyMap()
         player?.replaceAround(before.map { buildMediaItem(it) }, after.map { buildMediaItem(it) })
         if (newQueue) {
@@ -1194,6 +1260,7 @@ object EnhancedMusicPlayerManager {
         _currentTrack.value?.takeIf { it.videoId == videoId }?.let { _currentTrack.value = it.credited() }
         if (updated != _queue.value) {
             _queue.value = updated
+            queueShadowTracker.replaceAll(updated, "updateArtists")
             triggerQueueSave()
         }
     }
@@ -1231,6 +1298,7 @@ object EnhancedMusicPlayerManager {
             }
             clearPendingPlayNext()
             _queue.value = tracks
+            queueShadowTracker.replaceAll(tracks, "follow")
             _currentQueueIndex.value = index
             _currentTrack.value = track
             _playerState.value = _playerState.value.copy(duration = duration, isPreparing = false)
@@ -1241,6 +1309,7 @@ object EnhancedMusicPlayerManager {
         val currentQ = _queue.value.toMutableList()
         currentQ.add(track)
         _queue.value = currentQ
+        queueShadowTracker.append(track, currentQ, "addToQueue")
 
         player?.let { p ->
             p.addMediaItem(buildMediaItem(track))
@@ -1556,7 +1625,6 @@ object EnhancedMusicPlayerManager {
     fun getDuration(): Long = _playerState.value.duration
 
     fun toggleLike() {
-        _isLiked.value = !_isLiked.value
         emitToggleLikeEvent()
     }
 
@@ -1720,6 +1788,7 @@ object EnhancedMusicPlayerManager {
     private fun resetQueueState() {
         _currentTrack.value = null
         _queue.value = emptyList()
+        queueShadowTracker.clear("resetQueueState")
         _automixItems.value = emptyList()
         playContextGenre = null
         pendingRadioSeedId = null
@@ -1751,6 +1820,7 @@ object EnhancedMusicPlayerManager {
     fun removeFromQueue(index: Int): RemovedQueueTrack? {
         val removal = PlaylistQueueOrder.removeAt(_queue.value, _currentQueueIndex.value, index) ?: return null
         _queue.value = removal.queue.items
+        queueShadowTracker.remove(index, removal.queue.items, "removeFromQueue")
         _currentQueueIndex.value = removal.queue.currentIndex
         when {
             pendingPlayNextMediaIndex == index -> clearPendingPlayNext()
@@ -1769,7 +1839,9 @@ object EnhancedMusicPlayerManager {
         val queue = _queue.value
         if (queue.take(removed.queueAfter.size).map { it.videoId } != removed.queueAfter) return
         val index = removed.index.coerceIn(0, queue.size)
-        _queue.value = queue.toMutableList().apply { add(index, removed.track) }
+        val restored = queue.toMutableList().apply { add(index, removed.track) }
+        _queue.value = restored
+        queueShadowTracker.insert(index, removed.track, restored, "restoreToQueue")
         if (index <= _currentQueueIndex.value) _currentQueueIndex.value += 1
         if (pendingPlayNextMediaIndex >= index) pendingPlayNextMediaIndex++
         player?.let { p -> if (index <= p.mediaItemCount) p.addMediaItem(index, buildMediaItem(removed.track)) }
@@ -1783,6 +1855,7 @@ object EnhancedMusicPlayerManager {
         scope.launch {
             val moved = PlaylistQueueOrder.move(_queue.value, _currentQueueIndex.value, fromIndex, toIndex) ?: return@launch
             _queue.value = moved.items
+            queueShadowTracker.move(fromIndex, toIndex, moved.items, "moveMediaItem")
             // The player reports no transition when songs move around the playing one, so the index follows here.
             _currentQueueIndex.value = moved.currentIndex
             clearPendingPlayNext()
@@ -1805,6 +1878,7 @@ object EnhancedMusicPlayerManager {
             val insertIndex = index.coerceIn(0, currentQ.size)
             currentQ.add(insertIndex, track)
             _queue.value = currentQ
+            queueShadowTracker.insert(insertIndex, track, currentQ, "insertMediaItem")
             if (pendingPlayNextMediaIndex >= insertIndex) {
                 pendingPlayNextMediaIndex++
             }

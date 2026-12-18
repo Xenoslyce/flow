@@ -36,9 +36,22 @@ class ProfileSlices
         private val favouriteArtists: FavouriteArtistsStore,
         private val linkedReset: LinkedReset,
     ) {
+        // Constructed directly, as ListeningHistoryImport does: the store is profile-file based, not Hilt-bound.
+        private val listenFingerprints =
+            io.github.aedev.flow.data.scrobble.history
+                .ListenFingerprintStore(context)
+
         /** The whole running profile. */
         suspend fun export(uri: Uri): Result<Unit> =
-            measured("export") { repository.exportMasterBackup(uri, musicBrainBytes(), recapBytes(), favouriteArtists.export()) }
+            measured("export") {
+                repository.exportMasterBackup(
+                    uri,
+                    musicBrainBytes(),
+                    recapBytes(),
+                    favouriteArtists.export(),
+                    listenFingerprints = listenFingerprintBytes(),
+                )
+            }
 
         suspend fun export(file: File): Result<Unit> = export(Uri.fromFile(file)).also { logSize(file) }
 
@@ -135,6 +148,7 @@ class ProfileSlices
                     Uri.fromFile(file),
                     musicBrain = if (engine) musicBrainBytes() else null,
                     favouriteArtists = if (engine) favouriteArtists.export() else null,
+                    listenFingerprints = if (engine) listenFingerprintBytes() else null,
                     seed = parts,
                 )
             }.onSuccess { logSize(file) }.onFailure { file.delete() }
@@ -146,6 +160,7 @@ class ProfileSlices
                 onMusicBrain = { bytes -> musicBrain.importBrainFromStream(bytes.inputStream()) },
                 onRecap = ::restoreRecap,
                 onFavouriteArtists = favouriteArtists::restore,
+                onListenFingerprints = listenFingerprints::importBytes,
             )
 
         /** A seed or restore that waited for the running profile; see [PendingSlice]. */
@@ -242,6 +257,8 @@ class ProfileSlices
 
         private suspend fun musicBrainBytes(): ByteArray? =
             runCatching { ByteArrayOutputStream().also { musicBrain.exportBrainToStream(it) }.toByteArray() }.getOrNull()
+
+        private suspend fun listenFingerprintBytes(): ByteArray? = runCatching { listenFingerprints.exportBytes() }.getOrNull()
 
         private suspend fun recapBytes(): ByteArray? =
             runCatching { RecapBackup(video = videoStats.snapshot(), music = musicBrain.listeningStats()).encode() }.getOrNull()

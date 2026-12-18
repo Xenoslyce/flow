@@ -158,7 +158,7 @@ class HomeFeedSources
             val known = neuroEngine.coWatchSourceIds()
             subscriptionFeed
                 .asSequence()
-                .filter { it.channelId in followed && it.id !in known && !it.isShort && !it.isLive && !it.isUpcoming }
+                .filter { it.channelId in followed && it.id !in known && it.isPlayable && !it.isShort && !it.isLive && !it.isUpcoming }
                 .filter { now - it.timestamp in 0..NeighbourChannels.UPLOAD_WINDOW_MS }
                 .sortedByDescending { it.timestamp }
                 .distinctBy { it.channelId }
@@ -269,7 +269,7 @@ internal fun feedSeedInputs(
 ): List<GraphSeedInput> =
     videos
         .asSequence()
-        .filter { !it.isShort && it.id.isNotBlank() && it.id !in relatedPickIds }
+        .filter { it.isPlayable && !it.isShort && it.id.isNotBlank() && it.id !in relatedPickIds }
         .take(max)
         .map { video ->
             GraphSeedInput(

@@ -17,7 +17,7 @@ import io.github.aedev.flow.data.playlist.importcsv.CsvTrackMatcher
 import io.github.aedev.flow.data.playlist.importcsv.ImportedPlaylistTrack
 import io.github.aedev.flow.data.playlist.importcsv.PlaylistCsvParser
 import io.github.aedev.flow.data.playlist.importcsv.PlaylistCsvRead
-import io.github.aedev.flow.data.playlist.importcsv.toImportedVideo
+import io.github.aedev.flow.data.playlist.importcsv.csvSlots
 import io.github.aedev.flow.utils.sharedFileUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -183,10 +183,17 @@ class PlaylistTransfer
                                 .removeSuffix(".csv")
                                 .trim()
                                 .ifEmpty { fallbackName }
-                        val videos = match(read.tracks).map { it.toImportedVideo() }.distinctBy { it.id }
-                        if (videos.isEmpty()) return@withContext PlaylistImport.NoneFound
+                        val matched = match(read.tracks)
+                        if (matched.all { it == null }) return@withContext PlaylistImport.NoneFound
+                        val videos = csvSlots(read.tracks, matched)
                         val id = playlists.importPlaylist(name, "", videos, isMusic = true)
-                        PlaylistImport.Imported(id, name, videos.size, isMusic = true, missing = read.tracks.size - videos.size)
+                        PlaylistImport.Imported(
+                            id,
+                            name,
+                            matched.count { it != null },
+                            isMusic = true,
+                            missing = videos.size - matched.count { it != null },
+                        )
                     }
 
                     PlaylistCsvRead.NotAPlaylist -> {
@@ -207,8 +214,8 @@ class PlaylistTransfer
                 }
             }
 
-        /** Looks every row up on YouTube Music a few at a time, keeping the export's order and dropping misses. */
-        private suspend fun match(tracks: List<ImportedPlaylistTrack>): List<MusicTrack> {
+        /** Looks every row up on YouTube Music a few at a time, keeping the export's order and its misses. */
+        private suspend fun match(tracks: List<ImportedPlaylistTrack>): List<MusicTrack?> {
             val permits = Semaphore(CSV_SEARCH_PARALLELISM)
             return coroutineScope {
                 tracks
@@ -222,7 +229,6 @@ class PlaylistTransfer
                             }
                         }
                     }.awaitAll()
-                    .filterNotNull()
             }
         }
 

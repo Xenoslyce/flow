@@ -17,7 +17,6 @@ import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.localmedia.lrcOffsetMs
 import io.github.aedev.flow.data.lyrics.LyricsEntry
 import io.github.aedev.flow.data.lyrics.LyricsHelper
-import io.github.aedev.flow.data.lyrics.LyricsLoadPolicy
 import io.github.aedev.flow.data.lyrics.LyricsUtils
 import io.github.aedev.flow.data.lyrics.MusicVideoLyricsTiming
 import io.github.aedev.flow.data.lyrics.ShownLyrics
@@ -120,34 +119,65 @@ internal class SessionLyrics(
         if (videoId.isBlank()) return
         loadJob?.cancel()
         if (aheadId != videoId) stopFetchingAhead()
-        if (LocalMediaIds.isLocal(videoId)) {
-            if (isEnabled) loadDeviceLyrics(videoId)
-            return
-        }
-        if (!item.hasLyricsNames) return
+        val isLocal = LocalMediaIds.isLocal(videoId)
+        if (isLocal && !isEnabled) return
+        if (!isLocal && !item.hasLyricsNames) return
         val durationSeconds = ((item.mediaMetadata.durationMs ?: 0L) / MILLIS_PER_SECOND).toInt()
         val showsLines = isEnabled
         loadGuarded {
-            if (!LyricsLoadPolicy.serviceMayFetch(onDemandSetting.first(), showsLines)) return@loadGuarded
-            val offsetMs = lyricsHelper.syncOffset(videoId) ?: 0L
-            var lastAnswer: List<LyricsEntry>? = null
-            val show: suspend (Pair<List<LyricsEntry>, String>) -> Unit = { answer ->
-                if (answer.first != lastAnswer) {
-                    val synced = answer.first.takeIf(lyricsHelper::entriesAreSynced).orEmpty()
-                    val fitted =
-                        if (showsLines && synced.isNotEmpty()) {
-                            withContext(Dispatchers.IO) { videoTiming.fit(videoId, synced, durationSeconds) }
-                        } else {
-                            synced
-                        }
-                    fetched = Fetched(videoId, fitted, offsetMs)
+            val embedded = if (isLocal) readDeviceLyrics(videoId) else null
+            val decision =
+                SessionLyricsLoadPolicy.decide(
+                    isLocal = isLocal,
+                    hasEmbeddedLyrics = embedded != null,
+                    hasNames = item.hasLyricsNames,
+                    online = NetworkState.isOnline(context),
+                    dataSaving = isSavingData(),
+                    onDemand = onDemandSetting.first(),
+                    showsLines = showsLines,
+                )
+            when (decision) {
+                SessionLyricsLoadDecision.EmbeddedOnly -> {
+                    fetched = embedded
                     rebuild()
-                    lastAnswer = answer.first
+                }
+
+                SessionLyricsLoadDecision.Search -> {
+                    searchLyrics(item, videoId, durationSeconds, showsLines)
+                    fetchAhead(videoId)
+                }
+
+                SessionLyricsLoadDecision.None -> {
+                    Unit
                 }
             }
-            lookUp(item, show)?.let { show(it) }
-            fetchAhead(videoId)
         }
+    }
+
+    /** The provider lookup both kinds share: each answer shows as it arrives, fitted to the song. */
+    private suspend fun searchLyrics(
+        item: MediaItem,
+        videoId: String,
+        durationSeconds: Int,
+        showsLines: Boolean,
+    ) {
+        val offsetMs = lyricsHelper.syncOffset(videoId) ?: 0L
+        var lastAnswer: List<LyricsEntry>? = null
+        val show: suspend (Pair<List<LyricsEntry>, String>) -> Unit = { answer ->
+            if (answer.first != lastAnswer) {
+                val synced = answer.first.takeIf(lyricsHelper::entriesAreSynced).orEmpty()
+                val fitted =
+                    if (showsLines && synced.isNotEmpty()) {
+                        withContext(Dispatchers.IO) { videoTiming.fit(videoId, synced, durationSeconds) }
+                    } else {
+                        synced
+                    }
+                fetched = Fetched(videoId, fitted, offsetMs)
+                rebuild()
+                lastAnswer = answer.first
+            }
+        }
+        lookUp(item, show)?.let { show(it) }
     }
 
     private suspend fun lookUp(
@@ -167,11 +197,14 @@ internal class SessionLyrics(
     private suspend fun fetchAhead(currentId: String) {
         val nextIndex = player.nextMediaItemIndex
         val next = if (nextIndex == C.INDEX_UNSET) null else player.getMediaItemAt(nextIndex)
+        val nextHasEmbeddedLyrics =
+            next != null && LocalMediaIds.isLocal(next.mediaId) && localLyrics.read(next.mediaId) != null
         val allowed =
             shouldFetchLyricsAhead(
                 currentId = currentId,
                 nextId = next?.mediaId,
                 nextHasNames = next?.hasLyricsNames == true,
+                nextHasEmbeddedLyrics = nextHasEmbeddedLyrics,
                 online = NetworkState.isOnline(context),
                 dataSaving = isSavingData(),
                 playingElsewhere = PlaybackTarget.followed.value != null,
@@ -199,19 +232,13 @@ internal class SessionLyrics(
     private val MediaItem.hasLyricsNames: Boolean
         get() = !mediaMetadata.title.isNullOrBlank() && !mediaMetadata.artist.isNullOrBlank()
 
-    private fun loadDeviceLyrics(videoId: String) {
-        loadGuarded {
-            val savedOffsetMs = lyricsHelper.syncOffset(videoId)
-            val read =
-                withContext(Dispatchers.IO) {
-                    val text = localLyrics.read(videoId)?.text ?: return@withContext null
-                    val entries = LyricsUtils.parseLyrics(text).takeIf(lyricsHelper::entriesAreSynced).orEmpty()
-                    Fetched(videoId, entries, savedOffsetMs ?: lrcOffsetMs(text))
-                }
-            if (read != null) {
-                fetched = read
-                rebuild()
-            }
+    /** The file's own lyrics, or null when it has none; the load decision says what happens with them. */
+    private suspend fun readDeviceLyrics(videoId: String): Fetched? {
+        val savedOffsetMs = lyricsHelper.syncOffset(videoId)
+        return withContext(Dispatchers.IO) {
+            val text = localLyrics.read(videoId)?.text ?: return@withContext null
+            val entries = LyricsUtils.parseLyrics(text).takeIf(lyricsHelper::entriesAreSynced).orEmpty()
+            Fetched(videoId, entries, savedOffsetMs ?: lrcOffsetMs(text))
         }
     }
 

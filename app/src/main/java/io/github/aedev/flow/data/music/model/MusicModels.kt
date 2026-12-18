@@ -57,6 +57,8 @@ data class MusicTrack(
     val artists: List<MusicArtist> = emptyList(),
     val itemType: MusicItemType = MusicItemType.SONG,
     val year: Int? = null,
+    /** The track's own genre where the source gave one; null when unknown (never guessed). */
+    val genre: String? = null,
 ) {
     val highResThumbnailUrl: String
         get() = ThumbnailUrlResolver.resolveMusicThumbnail(videoId, thumbnailUrl, 1080)

@@ -82,6 +82,7 @@ class QuickActionsMessagesTest {
             likedMedia = mockk(relaxed = true),
             playerManager = { mockk(relaxed = true) },
             musicVideos = MusicVideoVersions { videoSearch(it) },
+            soundtrackCredits = mockk(relaxed = true),
             autoDownload = autoDownload,
             aiReporter = mockk(relaxed = true),
         )

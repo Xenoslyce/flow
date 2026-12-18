@@ -18,4 +18,7 @@ val MIGRATIONS: Array<Migration> =
         Migration21To22(),
         Migration22To23(),
         Migration23To24(),
+        Migration35To36(),
+        Migration38To39(),
+        Migration39To40(),
     )

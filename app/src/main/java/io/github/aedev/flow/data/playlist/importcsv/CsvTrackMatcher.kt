@@ -58,6 +58,34 @@ internal object CsvTrackMatcher {
             .filter(Char::isLetterOrDigit)
 }
 
+/**
+ * Every exported row becomes a slot, in the export's order (ULTRA-037): a matched row plays its
+ * copy; an unmatched row keeps its place as an unresolved stub carrying the row's own credit, so
+ * the curator's sequence survives and the gap stays visible instead of closing up.
+ */
+internal fun csvSlots(
+    tracks: List<ImportedPlaylistTrack>,
+    matched: List<MusicTrack?>,
+): List<Video> =
+    tracks.mapIndexed { index, track ->
+        matched.getOrNull(index)?.toImportedVideo() ?: track.toUnresolvedVideo(index)
+    }
+
+/** An unmatched row as the playlist tables store it: readable credit, nothing playable claimed. */
+internal fun ImportedPlaylistTrack.toUnresolvedVideo(rowIndex: Int): Video =
+    Video(
+        id = "csv_unresolved_${rowIndex}_$importKey",
+        title = title,
+        channelName = artist,
+        channelId = "",
+        thumbnailUrl = "",
+        duration = 0,
+        viewCount = 0L,
+        uploadDate = "",
+        description = album,
+        isMusic = true,
+    )
+
 /** A matched song as the playlist tables store it. */
 internal fun MusicTrack.toImportedVideo(): Video =
     Video(

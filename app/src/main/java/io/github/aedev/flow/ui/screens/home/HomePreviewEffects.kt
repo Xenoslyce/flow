@@ -110,7 +110,7 @@ private fun HomePreviewCardOverlay(
     }
 }
 
-private fun Video.canPreview(): Boolean = !isShort && !isLive && !isUpcoming && duration > 0
+private fun Video.canPreview(): Boolean = isPlayable && !isShort && !isLive && !isUpcoming && duration > 0
 
 private fun LazyGridLayoutInfo.previewSlots(): List<PreviewSlot> = visibleItemsInfo.map { PreviewSlot(it.key, it.offset.y, it.size.height) }
 

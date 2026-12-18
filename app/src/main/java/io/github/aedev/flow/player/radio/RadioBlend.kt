@@ -2,7 +2,6 @@ package io.github.aedev.flow.player.radio
 
 import io.github.aedev.flow.data.music.identity.SongIdentity
 import io.github.aedev.flow.data.music.model.MusicTrack
-import io.github.aedev.flow.data.music.sources.ExternalMusicIds
 import java.util.IdentityHashMap
 
 /**
@@ -81,7 +80,7 @@ data class RadioWhy(
     val note: RadioNote? = null,
     val noteAbout: String = "",
     /**
-     * The SoundCloud or Bandcamp song the lane found, where a better copy plays in its place ([playedFrom]):
+     * The displaced copy the lane found, where a better copy plays in its place ([playedFrom]):
      * the song menu can switch to it. A song switched to it keeps the copy it replaced here, to switch back.
      */
     val original: MusicTrack? = null,
@@ -174,10 +173,26 @@ data class RadioShares(
  * ranking has already ordered it.
  */
 internal object RadioBlend {
+    /**
+     * Per-batch accounting (ULTRA-041): every offered pick lands in exactly one bucket, so
+     * [balanced] holds by construction and removals never vanish silently.
+     */
+    data class BlendLedger(
+        val offered: Int = 0,
+        val skippedServed: Int = 0,
+        val duplicate: Int = 0,
+        val emittedSkipped: Int = 0,
+        val substituted: Int = 0,
+        val emitted: Int = 0,
+    ) {
+        val balanced: Boolean get() = offered == emitted + skippedServed + duplicate + emittedSkipped
+    }
+
     /** A mixed batch, and what each lane had left once the batch was full, for the next one. */
     data class Mixed(
         val picks: List<RadioPick>,
         val rest: Map<RadioLane, List<RadioPick>>,
+        val ledger: BlendLedger = BlendLedger(),
     )
 
     fun mix(
@@ -195,6 +210,11 @@ internal object RadioBlend {
         val credit = HashMap<RadioLane, Int>()
         val out = ArrayList<RadioPick>(limit)
         val taken = SongIndex(readings)
+        var offered = 0
+        var skippedServed = 0
+        var duplicate = 0
+        var emittedSkipped = 0
+        var substituted = 0
         while (out.size < limit) {
             val open = queues.filterValues { it.isNotEmpty() }.keys
             if (open.isEmpty()) break
@@ -203,10 +223,18 @@ internal object RadioBlend {
             val turn = open.maxWith(compareBy<RadioLane> { credit[it] ?: 0 }.thenBy { -it.ordinal })
             credit[turn] = (credit[turn] ?: 0) - weight
             val pick = queues.getValue(turn).removeFirst()
-            if (skip(pick.track) || !taken.offer(pick.track, turn)) continue
+            offered++
+            if (skip(pick.track)) {
+                skippedServed++
+                continue
+            }
+            if (!taken.offer(pick.track, turn)) {
+                duplicate++
+                continue
+            }
             val best = songs.best(pick.track)
-            out +=
-                // The same song id is no other copy: a download the files lane found plays as itself.
+            // The same song id is no other copy: a download the files lane found plays as itself.
+            val emitted =
                 if (best == null || best.second == turn || best.first.videoId == pick.track.videoId) {
                     pick
                 } else {
@@ -215,16 +243,30 @@ internal object RadioBlend {
                         pick.why.copy(
                             playedFrom = best.second,
                             original =
-                                pick.why.original ?: pick.track.takeIf(::isUpload),
+                                pick.why.original ?: pick.track,
                         ),
                     )
                 }
+            // Admission re-checks the copy that will actually play: the lane's own track passing
+            // says nothing about a substituted best copy another lane holds (ULTRA-041, B03).
+            if (skip(emitted.track)) {
+                emittedSkipped++
+                continue
+            }
+            if (emitted.track.videoId != pick.track.videoId) substituted++
+            out += emitted
         }
-        return Mixed(out, queues.mapValues { (_, rest) -> rest.toList() }.filterValues { it.isNotEmpty() })
+        val ledger =
+            BlendLedger(
+                offered = offered,
+                skippedServed = skippedServed,
+                duplicate = duplicate,
+                emittedSkipped = emittedSkipped,
+                substituted = substituted,
+                emitted = out.size,
+            )
+        return Mixed(out, queues.mapValues { (_, rest) -> rest.toList() }.filterValues { it.isNotEmpty() }, ledger)
     }
-
-    /** A SoundCloud or Bandcamp song, which the song menu can switch back to when another copy plays. */
-    private fun isUpload(track: MusicTrack): Boolean = ExternalMusicIds.isExternal(track.videoId)
 
     /**
      * Songs by [SongIdentity]: a title key leads to the copies filed under it, and two copies are

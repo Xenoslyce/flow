@@ -47,6 +47,7 @@ class DiagnosticsViewModel
         private var sessionText = ""
 
         val recordingSnapshots: StateFlow<Boolean> = preferences.homeSnapshotRecording.asState(false)
+        val coordinatorTrial: StateFlow<Boolean> = preferences.homeCoordinatorTrial.asState(false)
 
         private val _snapshotCount = MutableStateFlow(0)
         val snapshotCount: StateFlow<Int> = _snapshotCount.asStateFlow()
@@ -69,6 +70,8 @@ class DiagnosticsViewModel
                     _snapshotCount.value = 0
                 }
             }
+
+        fun setCoordinatorTrial(enabled: Boolean) = write { preferences.setHomeCoordinatorTrial(enabled) }
 
         suspend fun exportSnapshot(uri: Uri): Boolean =
             withContext(Dispatchers.IO) {

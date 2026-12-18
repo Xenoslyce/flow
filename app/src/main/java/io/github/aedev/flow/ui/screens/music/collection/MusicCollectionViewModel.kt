@@ -25,7 +25,9 @@ import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.playlist.PlaylistFileCodec
 import io.github.aedev.flow.data.playlist.PlaylistTransfer
 import io.github.aedev.flow.data.recommendation.music.DailyMixStore
+import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
 import io.github.aedev.flow.data.recommendation.music.graph.MusicGraphStore
+import io.github.aedev.flow.data.recommendation.music.isHiddenArtist
 import io.github.aedev.flow.data.video.BackgroundDownloadQueuer
 import io.github.aedev.flow.data.video.downloader.collection.DownloadedCollections
 import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionUndo
@@ -79,6 +81,7 @@ class MusicCollectionViewModel
         private val queuer: BackgroundDownloadQueuer,
         private val collections: DownloadedCollections,
         private val syncState: SavedPlaylistSyncStore,
+        private val brain: MusicBrainEngine,
         // Fork: device, SoundCloud and Bandcamp albums and playlists; last, so tests can leave it out.
         private val sourcePages: SourcePageRepository? = null,
     ) : ViewModel() {
@@ -527,9 +530,15 @@ class MusicCollectionViewModel
             recordInGraph(remote)
         }
 
-        private fun loadDailyMix() {
+        private suspend fun loadDailyMix() {
             val index = collectionId.removePrefix(MusicViewModel.DAILY_MIX_ID_PREFIX).toIntOrNull()
-            val section = index?.let { dailyMixes.mixes.value.getOrNull(it) }
+            val hidden = brain.hiddenArtists.value
+            val section =
+                index?.let { dailyMixes.todayMixes().getOrNull(it) }?.let { found ->
+                    // An artist blocked since the edition was built leaves its songs out at once;
+                    // the survivor order is preserved (ULTRA-042).
+                    if (hidden.isEmpty()) found else found.copy(tracks = found.tracks.filterNot { it.isHiddenArtist(hidden) })
+                }
             if (section == null || section.tracks.isEmpty()) {
                 _state.update { it.copy(isLoading = false, failed = true) }
                 return

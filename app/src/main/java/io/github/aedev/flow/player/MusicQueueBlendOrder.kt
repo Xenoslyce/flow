@@ -19,7 +19,7 @@ import io.github.aedev.flow.data.recommendation.music.userBlend
 data class MusicBlendSnapshot(
     val artistCooc: Map<String, Double> = emptyMap(),
     val genreAffinity: Map<String, Double> = emptyMap(),
-    /** Genre provenance is not a field on [MusicTrack]; surfaces that have it pass it here. */
+    /** Per-track genre from surfaces that know it; a track's own genre tag wins when present. */
     val genreByTrackId: Map<String, String> = emptyMap(),
     val anchors: List<String> = emptyList(),
     /** Artists the listener has actually played, so the blend can tell known from new. */
@@ -58,7 +58,12 @@ fun orderForBlend(
 
     val inputs =
         distinct.map {
-            MusicRankInput(trackId = it.videoId, artistKey = it.primaryArtistKey(), views = it.views)
+            MusicRankInput(
+                trackId = it.videoId,
+                artistKey = it.primaryArtistKey(),
+                genre = MusicBrainRanker.rankGenre(brainSnapshot.genreByTrackId[it.videoId] ?: it.genre),
+                views = it.views,
+            )
         }
     val currentArtist = currentTrack?.primaryArtistKey()
     val anchors =
@@ -86,7 +91,7 @@ fun orderForBlend(
                 } else {
                     0.0
                 }
-            COOC_WEIGHT * cooc + GENRE_WEIGHT * genreFit(brainSnapshot, input.trackId) + wildReach
+            COOC_WEIGHT * cooc + GENRE_WEIGHT * genreFit(brainSnapshot, input) + wildReach
         }
     val scored =
         distinct.indices
@@ -114,11 +119,9 @@ fun orderForBlend(
 
 private fun genreFit(
     snapshot: MusicBlendSnapshot,
-    trackId: String,
+    input: MusicRankInput,
 ): Double =
-    snapshot.genreByTrackId[trackId]
-        ?.trim()
-        ?.lowercase()
+    input.genre
         ?.let { snapshot.genreAffinity[it] }
         ?.coerceIn(0.0, 1.0) ?: 0.0
 
@@ -128,7 +131,7 @@ private fun isAdjacent(
     anchors: List<String>,
 ): Boolean =
     coocScore(snapshot, input.artistKey, anchors) > 0.0 ||
-        genreFit(snapshot, input.trackId) > MusicBrainParams.ADJACENT_GENRE_THRESHOLD
+        genreFit(snapshot, input) > MusicBrainParams.ADJACENT_GENRE_THRESHOLD
 
 private fun coocScore(
     snapshot: MusicBlendSnapshot,

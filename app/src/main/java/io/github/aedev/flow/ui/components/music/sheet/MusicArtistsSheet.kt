@@ -1,5 +1,6 @@
 package io.github.aedev.flow.ui.components.music.sheet
 
+import android.util.Log
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.Icon
@@ -23,6 +24,9 @@ import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionsPageHe
 import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionsSheet
 import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionsViewModel
 import io.github.aedev.flow.ui.components.shared.quickactions.sharedQuickActionsViewModel
+import io.github.aedev.flow.utils.PerformanceDispatcher
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 
 /** The song's artists with ids, or its channel when the source named no artist. */
 internal fun MusicTrack.menuArtists(): List<MusicArtist> =
@@ -43,17 +47,27 @@ private val ARTIST_SEPARATORS = arrayOf(", ", " & ")
 
 /**
  * The track's artists with ids, looked up once when its artist line names more than it has ids for.
- * The ones found are written back into the queue, so the next tap and the saved queue have them.
+ * The ones found are written back into the queue, so the next tap and the saved queue have them, and
+ * into the stored favorites through [persistArtists], so a later visit finds them without a lookup.
+ * A favorite write that fails is only logged: the resolution itself already succeeded.
  */
 internal suspend fun resolveTrackArtists(
     track: MusicTrack,
     lookup: MusicArtistLookup,
+    persistArtists: suspend (videoId: String, artists: List<MusicArtist>) -> Unit = { _, _ -> },
 ): List<MusicArtist> {
     val known = track.menuArtists()
     if (!track.namesMoreArtistsThanIds()) return known
     val found = lookup.artistsOf(track.videoId)
     if (found.size <= known.size) return known
     EnhancedMusicPlayerManager.updateArtists(track.videoId, found)
+    try {
+        withContext(PerformanceDispatcher.diskIO) { persistArtists(track.videoId, found) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e("MusicArtists", "Persisting resolved artists for ${track.videoId} failed", e)
+    }
     return found
 }
 

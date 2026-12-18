@@ -121,6 +121,7 @@
     <string name="share">Share</string>
     <string name="downloaded">Downloaded</string>
     <string name="download">Download</string>
+    <string name="remove_download">Remove download</string>
     <string name="download_all">Download all</string>
     <plurals name="download_all_confirmation">
         <item quantity="one">Download %1$d video? This may use significant storage.</item>
@@ -4104,6 +4105,29 @@
     </plurals>
     <string name="music_title_seeding">Learn from song titles</string>
     <string name="music_title_seeding_summary">Use song titles to improve music recommendations</string>
+    <string name="cross_media_music_to_video">Prefer chosen performances</string>
+    <string name="cross_media_music_to_video_summary">When watching a song, use a performance you chose for it over search results</string>
+    <string name="creative_credits_title">Creative credits</string>
+    <string name="creative_credits_lookup">Look up credits on MusicBrainz</string>
+    <string name="creative_credits_lookup_desc">Credits from MusicBrainz recording relationships. Sends only this song\'s title and artist; nothing else leaves the device</string>
+    <string name="creative_credits_searching">Searching MusicBrainz…</string>
+    <string name="creative_credits_no_matches">No matching recording found</string>
+    <string name="creative_credits_choose">Choose the matching recording</string>
+    <string name="creative_credits_loading">Loading credits…</string>
+    <string name="creative_credits_none">No sample credits recorded for this recording</string>
+    <string name="creative_credits_samples">Samples %1$s</string>
+    <string name="creative_credits_sampled_by">Sampled by %1$s</string>
+    <string name="creative_credits_supporters">Supporting sources: %1$d</string>
+    <string name="creative_credits_disputed">Disputed</string>
+    <string name="creative_credits_support">Supports</string>
+    <string name="creative_credits_challenge">Challenges</string>
+    <string name="creative_credits_assertion">%1$s · %2$s · %3$s</string>
+    <string name="creative_credits_open_citation">Open source</string>
+    <string name="creative_credits_truncated">Showing the first 16 results per direction</string>
+    <string name="creative_credits_search_failed">Couldn\'t reach MusicBrainz</string>
+    <string name="creative_credits_ingest_failed">Couldn\'t load credits for that recording</string>
+    <string name="music_appears_in">Appears in %1$s</string>
+    <string name="music_appears_in_desc">Soundtrack credit</string>
     <string name="music_player_title_align">Player title alignment</string>
     <string name="music_player_layout_style">Player layout</string>
     <string name="music_player_title_align_start">Start</string>
@@ -5133,6 +5157,8 @@
     <string name="settings_diagnostics_reset_summary">Try this if videos stop or won\'t play</string>
     <string name="settings_section_home_snapshots">Home snapshots</string>
     <string name="diagnostics_record_home_snapshots">Record Home snapshots</string>
+    <string name="diagnostics_home_coordinator_trial">Home coordinator trial</string>
+    <string name="settings_diagnostics_coordinator_trial_summary">Personal trial: use the Home coordinator slate; off keeps normal Home. Shadow comparison runs in the background without impressions.</string>
     <string name="settings_diagnostics_record_snapshots_summary">Keeps your last 3 Home loads on this device for a recommendation report</string>
     <string name="diagnostics_export_home_snapshot">Export latest snapshot</string>
     <string name="settings_diagnostics_export_snapshot_summary">Contains titles from your watch history</string>
@@ -6223,6 +6249,10 @@
     <string name="artist_on_soundcloud_subtitle">Uploads that credit them</string>
     <string name="artist_on_bandcamp">On Bandcamp</string>
     <string name="artist_on_bandcamp_subtitle">Tracks that credit them</string>
+    <string name="artist_same_name_on_soundcloud">Same name on SoundCloud</string>
+    <string name="artist_same_name_on_soundcloud_subtitle">Uploads under this name, not confirmed as theirs</string>
+    <string name="artist_same_name_on_bandcamp">Same name on Bandcamp</string>
+    <string name="artist_same_name_on_bandcamp_subtitle">Tracks under this name, not confirmed as theirs</string>
     <string name="local_open_on_youtube_music">Open on YouTube Music</string>
     <string name="local_album_more_by">More by %1$s</string>
     <string name="album_on_device_subtitle">Your files of this album</string>
@@ -6305,4 +6335,22 @@
         <item quantity="one">%1$,d watching</item>
         <item quantity="other">%1$,d watching</item>
     </plurals>
+    <!-- Flow Ultra launcher icon names; the picker still shows the legacy names until it is rewired -->
+    <string name="icon_name_astra_flow_red">Ultra Orbit</string>
+    <string name="icon_name_astra_flow_light">Ultra Porcelain</string>
+    <string name="icon_name_astra_flow_play">Ultra Play</string>
+    <string name="icon_name_astra_amoled">Ultra AMOLED</string>
+    <string name="icon_name_astra_monochrome">Ultra Signal</string>
+    <string name="icon_name_astra_ghost">Ultra Ghost</string>
+    <string name="icon_name_astra_dynamic">Ultra Iris</string>
+    <string name="icon_name_astra_material_sky">Ultra Flag</string>
+    <string name="icon_name_astra_material_mint">Ultra Split</string>
+    <string name="icon_name_astra_expressive_scallop">Cuscon Orbit</string>
+    <string name="icon_name_ultra_expressive_segmented">Cuscon Segmented</string>
+    <string name="icon_name_ultra_expressive_play">Cuscon Forward</string>
+    <string name="icon_name_ultra_expressive_sky">Cuscon Lean Badge</string>
+    <string name="icon_name_ultra_expressive_mint">Cuscon Ghost</string>
+    <string name="icon_name_ultra_expressive_cookie">Cuscon Speed</string>
+    <string name="icon_name_ultra_expressive_oval">Cuscon Red</string>
+    <string name="icon_name_ultra_expressive_pill">Cuscon Mono</string>
 </resources>

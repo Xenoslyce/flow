@@ -20,6 +20,7 @@ import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.PlaylistDetails
 import io.github.aedev.flow.data.recommendation.MusicSection
 import io.github.aedev.flow.data.recommendation.music.DailyMixStore
+import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
 import io.github.aedev.flow.data.video.BackgroundDownloadQueuer
 import io.github.aedev.flow.data.video.downloader.collection.DownloadedCollections
 import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionUndo
@@ -53,6 +54,11 @@ class MusicCollectionViewModelTest {
     private val likes = mockk<LikedVideosRepository>(relaxed = true)
     private val musicLibrary = mockk<MusicLibrary>(relaxed = true)
     private val likedMedia = mockk<LikedMediaUseCase>(relaxed = true)
+    private val hiddenArtists = MutableStateFlow<Set<String>>(emptySet())
+    private val brain =
+        mockk<MusicBrainEngine>(relaxed = true).also {
+            every { it.hiddenArtists } returns hiddenArtists
+        }
     private val downloadedSongs =
         mockk<DownloadManager>(relaxed = true).also { every { it.downloadedTracks } returns flowOf(emptyList()) }
     private val syncState = mockk<SavedPlaylistSyncStore>(relaxed = true).also { coEvery { it.syncedAt(any()) } returns null }
@@ -104,6 +110,7 @@ class MusicCollectionViewModelTest {
         downloads,
         collections,
         syncState,
+        brain,
     ).also { viewModels.put("collection_${viewModels.keys().size}", it) }
 
     private fun entity(
@@ -343,7 +350,10 @@ class MusicCollectionViewModelTest {
 
     @Test
     fun `a daily mix is saved as a music playlist of your own`() {
-        val store = DailyMixStore().apply { publish(listOf(MusicSection(title = "Mix 1", tracks = listOf(track("a"), track("b"))))) }
+        val store =
+            DailyMixStore().apply {
+                runBlocking { publish(listOf(MusicSection(title = "Mix 1", tracks = listOf(track("a"), track("b"))))) }
+            }
         val viewModel = viewModel("daily_mix_0", store)
         assertThat(viewModel.settled().kind).isEqualTo(MusicCollectionKind.DAILY_MIX)
 
@@ -352,6 +362,30 @@ class MusicCollectionViewModelTest {
         coVerify(timeout = SETTLE_TIMEOUT_MS) {
             playlists.importPlaylist("Mix 1", any(), match { it.map(Video::id) == listOf("a", "b") }, true, any())
         }
+    }
+
+    @Test
+    fun `an artist blocked after the edition was built leaves the daily mix with survivor order kept`() {
+        val store =
+            DailyMixStore().apply {
+                runBlocking {
+                    publish(
+                        listOf(
+                            MusicSection(
+                                title = "Mix 1",
+                                tracks = listOf(track("a"), track("blocked").copy(artist = "Blocked"), track("b")),
+                            ),
+                        ),
+                    )
+                }
+            }
+        hiddenArtists.value = setOf("blocked")
+        val viewModel = viewModel("daily_mix_0", store)
+
+        val state = viewModel.settled()
+
+        assertThat(state.kind).isEqualTo(MusicCollectionKind.DAILY_MIX)
+        assertThat(state.details?.tracks?.map { it.videoId }).containsExactly("a", "b").inOrder()
     }
 
     @Test

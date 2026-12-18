@@ -12,6 +12,7 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.QueuePlayNext
+import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,11 +52,15 @@ internal class LocalFileActions(
     val isLiked: (LocalMediaItem) -> Boolean,
     val onPlayNext: (LocalMediaItem) -> Unit,
     val onAddToQueue: (LocalMediaItem) -> Unit,
+    val onStartRadio: (LocalMediaItem) -> Unit,
     val onShare: (List<LocalMediaItem>) -> Unit,
     val onHideFolder: (LocalMediaItem) -> Unit,
     val onDelete: (List<LocalMediaItem>) -> Unit,
     val deleteMovesToTrash: Boolean,
 )
+
+/** A station seeds from the song's title, as the player's radio gate reads it; a video has no station. */
+internal fun localItemCanStartRadio(item: LocalMediaItem): Boolean = !item.isVideo && item.title.isNotBlank()
 
 /** The long-press menu for a file: queue, share, details, hide its folder or delete it. */
 @Composable
@@ -135,6 +140,14 @@ internal fun LocalFileMenu(
                         sheet.close()
                     },
                 ),
+                QuickPrimaryAction(
+                    icon = Icons.Outlined.Radio,
+                    label = stringResource(R.string.start_radio),
+                    onClick = {
+                        actions.onStartRadio(item)
+                        sheet.close()
+                    },
+                ).takeIf { localItemCanStartRadio(item) },
                 QuickPrimaryAction(
                     icon = Icons.Outlined.Share,
                     label = stringResource(R.string.share),

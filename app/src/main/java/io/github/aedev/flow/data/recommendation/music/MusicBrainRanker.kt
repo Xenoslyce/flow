@@ -49,6 +49,9 @@ internal object MusicBrainRanker {
 
     fun squash(x: Double): Double = x / (1 + x)
 
+    /** A track's own genre as rank inputs carry it: folded like learned genre keys, blank is unknown. */
+    fun rankGenre(genre: String?): String? = genre?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+
     /** Log-scaled reach, 0 for unknown. Never a ranking term on its own. */
     fun reach(views: Long): Double =
         if (views <= 0) {

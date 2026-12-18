@@ -25,7 +25,7 @@ class PlaylistDaoReplaceTest {
             dao.replacePlaylistVideos("gone", listOf("a", "b"))
 
             coVerify(exactly = 0) { dao.insertPlaylistVideoCrossRef(any()) }
-            coVerify(exactly = 0) { dao.removeVideoFromPlaylist(any(), any()) }
+            coVerify(exactly = 0) { dao.removeVideoAtPosition(any(), any()) }
             coVerify(exactly = 0) { dao.updatePlaylistThumbnail(any(), any()) }
         }
 
@@ -38,13 +38,15 @@ class PlaylistDaoReplaceTest {
 
             dao.replacePlaylistVideos("p", listOf("a", "b"))
 
+            // ULTRA-037: removals name positions; the move writes via a scratch position first.
             coVerifyOrder {
-                dao.removeVideoFromPlaylist("p", "old")
-                dao.updatePlaylistVideoPosition("p", "a", 0)
+                dao.removeVideoAtPosition("p", 0L)
+                dao.updatePlaylistVideoPositionAt("p", 1L, Long.MIN_VALUE + 1L)
+                dao.updatePlaylistVideoPositionAt("p", Long.MIN_VALUE + 1L, 0L)
                 dao.insertPlaylistVideoCrossRef(link("b", 1))
                 dao.updatePlaylistThumbnail("p", "thumb")
             }
-            coVerify(exactly = 0) { dao.removeVideoFromPlaylist("p", "a") }
+            coVerify(exactly = 0) { dao.removeVideoAtPosition("p", 1L) }
             coVerify(exactly = 0) { dao.insertPlaylistVideoCrossRef(match { it.videoId == "a" }) }
         }
 
@@ -57,8 +59,8 @@ class PlaylistDaoReplaceTest {
 
             dao.replacePlaylistVideos("p", listOf("a", "b"))
 
-            coVerify(exactly = 0) { dao.removeVideoFromPlaylist(any(), any()) }
-            coVerify(exactly = 0) { dao.updatePlaylistVideoPosition(any(), any(), any()) }
+            coVerify(exactly = 0) { dao.removeVideoAtPosition(any(), any()) }
+            coVerify(exactly = 0) { dao.updatePlaylistVideoPositionAt(any(), any(), any()) }
             coVerify(exactly = 0) { dao.insertPlaylistVideoCrossRef(any()) }
             coVerify(exactly = 0) { dao.updatePlaylistThumbnail(any(), any()) }
         }

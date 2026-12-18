@@ -161,14 +161,15 @@ class MusicBrainLearnTest {
     }
 
     @Test
-    fun `live id-keyed play folds an existing name-keyed entry into the id`() {
+    fun `live id-keyed play leaves an existing name-keyed entry separate`() {
         val brain = MusicBrain()
         listen(brain, signal(trackId = "old", artistKey = "artist one", display = "Artist One"), at = now)
         assertThat(brain.artistAffinity).containsKey("artist one")
 
         listen(brain, signal(trackId = "new", artistKey = "UCartist1", display = "Artist One"), at = now + 1000)
-        assertThat(brain.artistAffinity).doesNotContainKey("artist one")
-        assertThat(brain.artistAffinity["UCartist1"]!!.plays).isEqualTo(2)
+        assertThat(brain.artistAffinity).containsKey("artist one")
+        assertThat(brain.artistAffinity["artist one"]!!.plays).isEqualTo(1)
+        assertThat(brain.artistAffinity["UCartist1"]!!.plays).isEqualTo(1)
     }
 
     @Test

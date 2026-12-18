@@ -79,6 +79,8 @@ class LyricsHelper
 
         private val providerCooldowns = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
+        private val invalidation = LyricsInvalidation()
+
         private val unverifiedCleared =
             ioScope.async(start = CoroutineStart.LAZY) {
                 LyricsCacheManager.recheckUnverifiedOnce(context, LyricsChecks::hasWordSync)
@@ -102,6 +104,8 @@ class LyricsHelper
             ctx: Context? = null,
         ) {
             inFlight.cancelAndJoin(videoId)
+            invalidation.invalidateVideo(videoId)
+            runAnswers.update { it - videoId }
             cache.remove(videoId)
             try {
                 LyricsCacheManager.evictLyrics(ctx ?: context, videoId)
@@ -159,8 +163,15 @@ class LyricsHelper
         ): Pair<List<LyricsEntry>, String>? {
             val targetContext = ctx ?: context
             unverifiedCleared.await()
+            val enabledStates = playerPreferences.allLyricsProviderEnabledStates().first()
+            val videoEpoch = invalidation.currentVideoEpoch(videoId)
 
             cache[videoId]?.let { cached ->
+                if (providerBlocked(targetContext, videoId, enabledStates)) {
+                    Log.d(TAG, "In-memory lyrics for $videoId came from a disabled provider; discarding")
+                    cache.remove(videoId)
+                    return@let
+                }
                 val normalized = normalizeEntries(cached)
                 if (normalized.none { !it.words.isNullOrEmpty() } || hasWordSync(normalized)) {
                     Log.d(TAG, "Returning in-memory cached lyrics for $videoId")
@@ -171,7 +182,10 @@ class LyricsHelper
             }
 
             var savedCopy: LyricsAnswer? = null
-            val saved = LyricsCacheManager.getLyrics(targetContext, videoId)?.let { normalizeEntries(it.sorted()) }
+            val savedEntries = LyricsCacheManager.getLyrics(targetContext, videoId)
+            val savedProvider =
+                if (savedEntries.isNullOrEmpty()) null else LyricsCacheManager.lyricsProvenance(targetContext, videoId)?.provider
+            val saved = savedEntries?.let { normalizeEntries(it.sorted()) }
             when {
                 saved.isNullOrEmpty() -> {
                     LyricsCacheManager.clearManual(targetContext, videoId)
@@ -185,6 +199,11 @@ class LyricsHelper
                 LyricsCacheManager.isManual(targetContext, videoId) -> {
                     cache[videoId] = saved
                     return saved to DISK_CACHE_NAME
+                }
+
+                providerBlocked(targetContext, videoId, enabledStates) -> {
+                    Log.d(TAG, "Disk lyrics for $videoId came from a disabled provider; discarding")
+                    LyricsCacheManager.evictLyrics(targetContext, videoId)
                 }
 
                 !hasReasonableTimestamps(saved, duration) -> {
@@ -219,7 +238,6 @@ class LyricsHelper
             Log.d(TAG, "Querying providers: cleanedTitle=\"$cleanedTitle\", artist=\"$artist\"")
 
             val orderString = playerPreferences.lyricsProviderOrder.first()
-            val enabledStates = playerPreferences.allLyricsProviderEnabledStates().first()
             val now = System.currentTimeMillis()
             val registered = registry.getOrderedProviders(orderString)
             val providers =
@@ -227,6 +245,7 @@ class LyricsHelper
                     .filter { enabledStates[it.name] != false && (providerCooldowns[it.name] ?: 0L) <= now }
                     .associateBy { it.name }
             Log.d(TAG, "Providers in order: ${providers.keys}")
+            val providerEpochs = invalidation.currentProviderEpochs(providers.keys + listOfNotNull(savedProvider))
 
             savedCopy?.let { copy -> runAnswers.update { it + (videoId to copy) } }
             try {
@@ -238,13 +257,27 @@ class LyricsHelper
                         ask = { name ->
                             askProvider(providers.getValue(name), videoId, cleanedTitle, artist, duration, album)
                         },
-                        show = { keepAnswer(targetContext, videoId, it) },
+                        show = { keepAnswer(targetContext, videoId, it, videoEpoch, providerEpochs) },
                     ).run()
-                if (savedCopy != null && result.best == null && result.someSourceReplied) {
-                    LyricsCacheManager.markUpgradeLookDone(targetContext, videoId)
+                if (!invalidation.videoStillCurrent(videoId, videoEpoch)) {
+                    Log.d(TAG, "Lyrics lookup for $videoId was invalidated while searching; dropping result")
+                    return null
                 }
-                if (savedCopy == null && result.everySourceMissed && providers.size == registered.size) {
-                    LyricsCacheManager.rememberNoLyrics(targetContext, videoId)
+                if (savedCopy != null) {
+                    val enabledNow = playerPreferences.allLyricsProviderEnabledStates().first()
+                    val savedEnabled = savedProvider?.let { enabledNow[it] } != false
+                    if (!invalidation.acceptsSaved(videoId, savedProvider, videoEpoch, providerEpochs, savedEnabled)) {
+                        savedCopy = null
+                        cache.remove(videoId)
+                    }
+                }
+                if (invalidation.providersStillCurrent(providerEpochs)) {
+                    if (savedCopy != null && result.best == null && result.someSourceReplied) {
+                        LyricsCacheManager.markUpgradeLookDone(targetContext, videoId)
+                    }
+                    if (savedCopy == null && result.everySourceMissed && providers.size == registered.size) {
+                        LyricsCacheManager.rememberNoLyrics(targetContext, videoId)
+                    }
                 }
                 val best = result.best ?: savedCopy
                 if (best == null) Log.w(TAG, "No lyrics found for $videoId")
@@ -254,12 +287,55 @@ class LyricsHelper
             }
         }
 
+        // True when the cached copy's provider has been switched off (ULTRA-048); hand-picked
+        // copies and pre-provenance copies are never blocked by this gate.
+        private suspend fun providerBlocked(
+            targetContext: Context,
+            videoId: String,
+            enabledStates: Map<String, Boolean>,
+        ): Boolean {
+            if (LyricsCacheManager.isManual(targetContext, videoId)) return false
+            val provenance = LyricsCacheManager.lyricsProvenance(targetContext, videoId) ?: return false
+            return enabledStates[provenance.provider] == false
+        }
+
+        /** Deletes every cached copy [providerName] supplied, from disk and memory (ULTRA-048). */
+        internal suspend fun purgeProviderLyrics(providerName: String): Int {
+            invalidation.invalidateProvider(providerName)
+            runAnswers.update { answers -> answers.filterValues { it.source != providerName } }
+            val purged = LyricsCacheManager.purgeByProvider(context, providerName)
+            purged.forEach { cache.remove(it) }
+            if (purged.isNotEmpty()) Log.d(TAG, "Purged ${purged.size} cached lyrics from disabled provider $providerName")
+            return purged.size
+        }
+
+        /** Deletes one song's cached lyrics everywhere; the sync offset survives, as on Refresh. */
+        internal suspend fun deleteLyrics(videoId: String) {
+            invalidation.invalidateVideo(videoId)
+            runAnswers.update { it - videoId }
+            LyricsCacheManager.deleteLyrics(context, videoId)
+            cache.remove(videoId)
+        }
+
         private suspend fun keepAnswer(
             targetContext: Context,
             videoId: String,
             answer: LyricsAnswer,
+            videoEpoch: Long,
+            providerEpochs: Map<String, Long>,
         ): Boolean {
-            if (!LyricsCacheManager.saveLyrics(targetContext, videoId, answer.entries)) return false
+            val enabledNow = playerPreferences.allLyricsProviderEnabledStates().first()[answer.source] != false
+            if (!invalidation.acceptsAnswer(videoId, answer.source, videoEpoch, providerEpochs, enabledNow)) {
+                Log.d(TAG, "Dropping late lyrics answer from ${answer.source} for $videoId (invalidated or disabled)")
+                return false
+            }
+            val provenance =
+                LyricsProvenance(
+                    provider = answer.source,
+                    kind = answer.kind.name,
+                    fetchedAtMs = System.currentTimeMillis(),
+                )
+            if (!LyricsCacheManager.saveLyrics(targetContext, videoId, answer.entries, provenance)) return false
             cache[videoId] = answer.entries
             runAnswers.update { it + (videoId to answer) }
             Log.d(TAG, "Showing ${answer.kind} lyrics from ${answer.source} for $videoId")

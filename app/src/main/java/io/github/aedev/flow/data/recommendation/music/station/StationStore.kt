@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -35,6 +36,9 @@ class StationStore
             get() = dao.activeFlow().map { it == true }.catch { emit(false) }
 
         @Volatile private var cached: StationState? = null
+
+        /** The cached row's update stamp, readable without suspension for delayed-stop targeting. */
+        fun cachedUpdatedAtOrNull(): Long? = cached?.updatedAt
 
         suspend fun current(): StationState {
             cached?.let { return it }
@@ -89,7 +93,39 @@ class StationStore
         }
     }
 
+/**
+ * [candidates]' stored feedback re-keyed to each candidate's current song key. A candidate's legacy
+ * key reads its row too, so feedback written before the key kept recording qualifiers still counts;
+ * where both rows exist their skips add and either like lifts the song.
+ */
+internal fun stationFeedback(
+    candidates: List<StationCandidate>,
+    rows: Map<String, MusicStationFeedbackEntity>,
+): Pair<Map<String, Int>, Set<String>> {
+    val skips = HashMap<String, Int>()
+    val likes = HashSet<String>()
+    for (candidate in candidates) {
+        var total = 0
+        for (key in candidate.track.stationSongKeys()) {
+            val row = rows[key] ?: continue
+            total += row.skips
+            if (row.likes > 0) likes += candidate.key
+        }
+        if (total > 0) skips[candidate.key] = total
+    }
+    return skips to likes
+}
+
 internal val StationJson = Json { ignoreUnknownKeys = true }
+
+/** Pending payload writes its schema version explicitly; legacy rows without it read as v1. */
+private val PendingJson =
+    Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+private const val PENDING_SCHEMA_VERSION = 1
 
 private val SeedList = ListSerializer(StationSeed.serializer())
 private val TrackList = ListSerializer(StationTrack.serializer())
@@ -109,19 +145,53 @@ private fun <T> decode(
         empty
     }
 
-internal fun MusicStationEntity.toState(): StationState =
-    StationState(
+/**
+ * The pending column's payload: the reserve a refill draws from, plus the songs already handed
+ * to the queue that have not played yet (ULTRA-025). The column predates the split and held a
+ * bare reserve list; that shape still reads, as a reserve with nothing offered.
+ */
+@Serializable
+private data class PendingRow(
+    val reserve: List<StationTrack> = emptyList(),
+    val offered: List<StationTrack> = emptyList(),
+    val version: Int = PENDING_SCHEMA_VERSION,
+)
+
+private fun decodePending(raw: String): PendingRow {
+    try {
+        val row = PendingJson.decodeFromString(PendingRow.serializer(), raw)
+        // A future payload shape is not guessed at; the column reads empty so the station rebuilds.
+        return if (row.version == PENDING_SCHEMA_VERSION) row else PendingRow()
+    } catch (_: SerializationException) {
+    } catch (_: IllegalArgumentException) {
+    }
+    val reserve =
+        try {
+            PendingJson.decodeFromString(TrackList, raw)
+        } catch (_: SerializationException) {
+            emptyList()
+        } catch (_: IllegalArgumentException) {
+            emptyList()
+        }
+    return PendingRow(reserve = reserve)
+}
+
+internal fun MusicStationEntity.toState(): StationState {
+    val pendingRow = decodePending(pending)
+    return StationState(
         seeds = decode(SeedList, seeds, emptyList()),
         depth = depth,
         weights = decode(StationWeights.serializer(), weights, StationWeights()),
         filledDepth = filledDepth,
-        pending = decode(TrackList, pending, emptyList()),
+        pending = pendingRow.reserve,
+        offered = pendingRow.offered,
         emitted = decode(KeyList, emitted, emptyList()),
         recentArtists = decode(KeyList, recentArtists, emptyList()),
         active = active,
         startedAt = startedAt,
         updatedAt = updatedAt,
     )
+}
 
 internal fun StationState.toEntity(): MusicStationEntity =
     MusicStationEntity(
@@ -129,7 +199,11 @@ internal fun StationState.toEntity(): MusicStationEntity =
         depth = depth,
         weights = StationJson.encodeToString(StationWeights.serializer(), weights),
         filledDepth = filledDepth,
-        pending = StationJson.encodeToString(TrackList, pending),
+        pending =
+            PendingJson.encodeToString(
+                PendingRow.serializer(),
+                PendingRow(reserve = pending, offered = offered, version = PENDING_SCHEMA_VERSION),
+            ),
         emitted = StationJson.encodeToString(KeyList, emitted),
         recentArtists = StationJson.encodeToString(KeyList, recentArtists),
         active = active,

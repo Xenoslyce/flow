@@ -83,6 +83,7 @@ fun LocalMediaItem.toMusicTrack(title: String = localSongTitle(this).title): Mus
         thumbnailUrl = artworkUri.orEmpty(),
         duration = (durationMs / MILLIS_PER_SECOND).toInt(),
         album = album,
+        genre = genre.takeIf { it.isNotBlank() },
     )
 
 private const val MILLIS_PER_SECOND = 1_000L

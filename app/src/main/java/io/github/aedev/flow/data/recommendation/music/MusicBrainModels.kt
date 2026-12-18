@@ -6,6 +6,7 @@
 
 package io.github.aedev.flow.data.recommendation.music
 
+import io.github.aedev.flow.data.music.identity.SongIdentity
 import java.util.Calendar
 import java.util.EnumMap
 
@@ -205,7 +206,9 @@ class MusicBrain {
 
 /**
  * Identity is load-bearing: every map in the brain is keyed by this. Prefer the
- * YouTube Music browseId (case preserved); fall back to the lowercased display name.
+ * YouTube Music browseId (case preserved); fall back to the display name folded
+ * the way [SongIdentity.nameKey] folds it, so accented and " - Topic" spellings
+ * of one id-less artist share a key instead of splitting learned taste.
  */
 fun musicArtistKey(
     artistId: String?,
@@ -213,7 +216,7 @@ fun musicArtistKey(
 ): String {
     val id = artistId?.trim().orEmpty()
     if (id.isNotEmpty()) return id
-    return artistName?.trim().orEmpty().lowercase()
+    return SongIdentity.nameKey(artistName.orEmpty())
 }
 
 /** The listener's blend, or null when the learned appetite should decide. */

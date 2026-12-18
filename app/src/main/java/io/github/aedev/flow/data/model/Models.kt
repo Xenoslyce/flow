@@ -51,7 +51,13 @@ data class Video(
     // "@Name" or "/@Name" as YouTube sends it, in memory only. Nullable because LocalDataManager still
     // reads videos through Gson, which skips Kotlin defaults and would leave a non-null field null.
     val channelHandle: String? = null,
-)
+    // Catalog metadata-only row with no playable media (ratings, credits). Never surface as a
+    // suggestion; false keeps existing rows playable under Gson's skipped-default behaviour.
+    val isCatalogOnly: Boolean = false,
+) {
+    /** True for anything that can be offered as playable content. */
+    val isPlayable: Boolean get() = !isCatalogOnly
+}
 
 data class Channel(
     val id: String,

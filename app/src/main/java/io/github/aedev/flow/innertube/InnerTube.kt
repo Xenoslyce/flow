@@ -941,32 +941,6 @@ class InnerTube {
             setBody(AccountMenuBody(client.toContext(locale, visitorData, dataSyncId)))
         }
 
-    suspend fun likeVideo(
-        client: YouTubeClient,
-        videoId: String,
-    ) = httpClient.post("like/like") {
-        ytClient(client, setLogin = true)
-        setBody(
-            LikeBody(
-                context = client.toContext(locale, visitorData, dataSyncId),
-                target = LikeBody.Target.VideoTarget(videoId),
-            ),
-        )
-    }
-
-    suspend fun unlikeVideo(
-        client: YouTubeClient,
-        videoId: String,
-    ) = httpClient.post("like/removelike") {
-        ytClient(client, setLogin = true)
-        setBody(
-            LikeBody(
-                context = client.toContext(locale, visitorData, dataSyncId),
-                target = LikeBody.Target.VideoTarget(videoId),
-            ),
-        )
-    }
-
     suspend fun subscribeChannel(
         client: YouTubeClient,
         channelId: String,

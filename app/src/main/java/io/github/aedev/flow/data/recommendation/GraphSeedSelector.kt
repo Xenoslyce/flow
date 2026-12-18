@@ -10,7 +10,21 @@ internal object GraphSeedSelector {
     /** Minutes of watching at which a watch counts about two thirds as much as it ever can. */
     private const val WATCH_MINUTES_SCALE = 8.0
 
-    private val tokenizer by lazy { NeuroTokenizer() }
+    // The engine shares its tokenizer (language profile + key language) for seed clustering;
+    // a private default-English tokenizer here silently mis-clusters non-English brains by
+    // stemming seed titles with the wrong stop lists (ULTRA-063).
+    @Volatile
+    private var sharedTokenizer: NeuroTokenizer? = null
+    private val fallbackTokenizer by lazy { NeuroTokenizer() }
+    private val tokenizer: NeuroTokenizer
+        get() = sharedTokenizer ?: fallbackTokenizer
+
+    /** Shares [tokenizer] for seed clustering; returns the previously shared one, if any. */
+    fun useTokenizer(tokenizer: NeuroTokenizer): NeuroTokenizer? {
+        val previous = sharedTokenizer
+        sharedTokenizer = tokenizer
+        return previous
+    }
 
     // Every seed of one selection reads the same topic map; index it once, not once per title word.
     @Volatile
@@ -35,12 +49,14 @@ internal object GraphSeedSelector {
         communityMass: Map<String, Double> = emptyMap(),
     ): List<String> {
         if (candidates.isEmpty() || maxSeeds <= 0) return emptyList()
+        // Capture once: a mid-selection sync must not mix tokenizers within one selection.
+        val tk = tokenizer
         val ranked =
             candidates
                 .asSequence()
                 .filter { it.isEligible(excludedChannelIds) }
                 .map { seed ->
-                    val rawKey = clusterKey(seed.title, tokenizer, topicScores)
+                    val rawKey = clusterKey(seed.title, tk, topicScores)
                     ScoredSeed(
                         id = seed.id,
                         // Mapping topic keys to interest COMMUNITIES makes the
@@ -97,7 +113,8 @@ internal object GraphSeedSelector {
         val recent = fresh.ifEmpty { pick(candidates) }
         if (longTermCandidates.isEmpty() || maxSeeds < 2) return recent
         val kept = recent.take(maxSeeds - 1)
-        val covered = candidates.filter { it.id in kept }.mapTo(HashSet()) { communityOf(clusterKey(it.title, tokenizer, topicScores)) }
+        val tk = tokenizer
+        val covered = candidates.filter { it.id in kept }.mapTo(HashSet()) { communityOf(clusterKey(it.title, tk, topicScores)) }
         val longTerm =
             selectLongTermSeed(
                 candidates = longTermCandidates,
@@ -126,11 +143,12 @@ internal object GraphSeedSelector {
         topicScores: Map<String, Double> = emptyMap(),
     ): String? {
         if (candidates.isEmpty() || communityMass.isEmpty()) return null
+        val tk = tokenizer
         return candidates
             .asSequence()
             .filter { it.id !in excludedIds && it.isEligible(excludedChannelIds) }
             .mapNotNull { seed ->
-                val community = communityOf(clusterKey(seed.title, tokenizer, topicScores))
+                val community = communityOf(clusterKey(seed.title, tk, topicScores))
                 val mass = communityMass[community] ?: return@mapNotNull null
                 if (community in coveredCommunities) return@mapNotNull null
                 Triple(seed.id, mass, seed.engagementWeight * seed.sourceWeight())

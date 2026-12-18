@@ -97,6 +97,7 @@ private const val MASTER_ENGINE_ENTRY = "engine_brain.json"
 private const val MASTER_MUSIC_BRAIN_ENTRY = "music_brain.json"
 private const val MASTER_RECAP_ENTRY = "recap_stats.json"
 private const val MASTER_FAVOURITE_ARTISTS_ENTRY = "favourite_artists.json"
+private const val MASTER_LISTEN_FINGERPRINTS_ENTRY = "listen_fingerprints.bin"
 
 internal const val NO_LIKES = "no_likes"
 
@@ -296,6 +297,7 @@ class BackupRepository(
         musicBrain: ByteArray?,
         recap: ByteArray?,
         favouriteArtists: ByteArray?,
+        listenFingerprints: ByteArray? = null,
     ) {
         ZipOutputStream(out).use { zip ->
             zip.putNextEntry(ZipEntry(MASTER_APP_DATA_ENTRY))
@@ -319,6 +321,11 @@ class BackupRepository(
             if (favouriteArtists != null) {
                 zip.putNextEntry(ZipEntry(MASTER_FAVOURITE_ARTISTS_ENTRY))
                 zip.write(favouriteArtists)
+                zip.closeEntry()
+            }
+            if (listenFingerprints != null) {
+                zip.putNextEntry(ZipEntry(MASTER_LISTEN_FINGERPRINTS_ENTRY))
+                zip.write(listenFingerprints)
                 zip.closeEntry()
             }
         }
@@ -1418,6 +1425,7 @@ class BackupRepository(
         musicBrain: ByteArray? = null,
         recap: ByteArray? = null,
         favouriteArtists: ByteArray? = null,
+        listenFingerprints: ByteArray? = null,
         seed: Set<SlicePart>? = null,
     ): Result<Unit> =
         withContext(Dispatchers.IO) {
@@ -1427,7 +1435,7 @@ class BackupRepository(
                 val brainBytes = if (seed == null || SlicePart.RECOMMENDATIONS in seed) exportBrainBytes() else null
 
                 context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
-                    writeMasterZip(out, backupData, brainBytes, musicBrain, recap, favouriteArtists)
+                    writeMasterZip(out, backupData, brainBytes, musicBrain, recap, favouriteArtists, listenFingerprints)
                 } ?: return@withContext Result.failure(Exception("Could not open output stream"))
 
                 Result.success(Unit)
@@ -1482,6 +1490,7 @@ class BackupRepository(
         onMusicBrain: (suspend (ByteArray) -> Unit)? = null,
         onRecap: (suspend (ByteArray) -> Unit)? = null,
         onFavouriteArtists: (suspend (ByteArray) -> Unit)? = null,
+        onListenFingerprints: (suspend (ByteArray) -> Unit)? = null,
     ): Result<Unit> =
         withContext(Dispatchers.IO) {
             try {
@@ -1491,6 +1500,7 @@ class BackupRepository(
                 var musicBrainBytes: ByteArray? = null
                 var recapBytes: ByteArray? = null
                 var favouriteArtistBytes: ByteArray? = null
+                var listenFingerprintBytes: ByteArray? = null
                 var contentPreferences: ContentPreferencesBackup? = null
 
                 context.contentResolver.openInputStream(uri)?.use { raw ->
@@ -1519,6 +1529,10 @@ class BackupRepository(
                                 MASTER_FAVOURITE_ARTISTS_ENTRY -> {
                                     favouriteArtistBytes = zip.readBytes()
                                 }
+
+                                MASTER_LISTEN_FINGERPRINTS_ENTRY -> {
+                                    listenFingerprintBytes = zip.readBytes()
+                                }
                             }
                             zip.closeEntry()
                             entry = zip.nextEntry
@@ -1543,6 +1557,7 @@ class BackupRepository(
                 musicBrainBytes?.let { bytes -> onMusicBrain?.invoke(bytes) }
                 recapBytes?.let { bytes -> onRecap?.invoke(bytes) }
                 favouriteArtistBytes?.let { bytes -> onFavouriteArtists?.invoke(bytes) }
+                listenFingerprintBytes?.let { bytes -> onListenFingerprints?.invoke(bytes) }
 
                 contentPreferences?.let { preferences ->
                     FlowNeuroEngine.restoreContentPreferences(

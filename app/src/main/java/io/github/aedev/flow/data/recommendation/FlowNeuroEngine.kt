@@ -30,6 +30,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -66,6 +67,8 @@ class FlowNeuroEngine internal constructor(
     private val contentStore: NeuroContentStore,
     private val categoryStore: NeuroCategoryStore = NeuroCategoryStore(appContext),
     private val coWatchStore: NeuroCoWatchStore = NeuroCoWatchStore(appContext),
+    private val creatorIdentityStore: CreatorIdentityStore = CreatorIdentityStore(appContext),
+    private val watchIntervalStore: WatchIntervalStore = WatchIntervalStore(appContext),
     learningPaused: (suspend () -> Boolean)? = null,
     private val rankRandom: java.util.Random? = null,
 ) {
@@ -73,6 +76,7 @@ class FlowNeuroEngine internal constructor(
 
     companion object {
         private const val TAG = "FlowNeuroEngine"
+        private const val PROMOTED_PROJECTS_MAX = 500
 
         // ── Orchestrator-only constants ──
         // Trace sections the startup and Home benchmarks read (#1301).
@@ -326,6 +330,16 @@ class FlowNeuroEngine internal constructor(
 
         suspend fun resetBrain(context: Context) = getInstance(context).resetBrain()
 
+        suspend fun linkCreator(
+            a: ChannelRef,
+            b: ChannelRef,
+            evidence: LinkEvidence,
+        ): Boolean = requireInstance().linkCreator(a, b, evidence)
+
+        suspend fun unlinkCreator(ref: ChannelRef): Boolean = requireInstance().unlinkCreator(ref)
+
+        fun canonicalCreatorKey(ref: ChannelRef): String = requireInstance().canonicalCreatorKey(ref)
+
         suspend fun recordSeenShorts(shortIds: List<String>) = requireInstance().recordSeenShorts(shortIds)
 
         suspend fun getRecentlySeenShorts(): Set<String> = requireInstance().getRecentlySeenShorts()
@@ -410,6 +424,10 @@ class FlowNeuroEngine internal constructor(
     private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pendingSaveJob: Job? = null
 
+    // Bumped whenever the cache is invalidated so an out-of-lock extraction that started
+    // before the clear cannot insert a stale vector afterwards (ULTRA-063 behavior).
+    private var featureCacheGeneration = 0L
+
     // Feature vector cache (LRU)
     private val featureCache =
         object : LinkedHashMap<String, ContentVector>(
@@ -419,6 +437,21 @@ class FlowNeuroEngine internal constructor(
         ) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ContentVector>?): Boolean = size > FEATURE_CACHE_MAX
         }
+
+    /** Test-only hook run after discovery generation, before the merge/fence check. */
+    @Volatile
+    internal var beforeDiscoveryMergeHook: (suspend () -> Unit)? = null
+
+    /** Test-only hook run after feature extraction and before cache insertion. */
+    @Volatile
+    internal var beforeFeatureCacheInsertHook: (() -> Unit)? = null
+
+    internal fun invalidateFeatureCache() {
+        synchronized(featureCache) {
+            featureCache.clear()
+            featureCacheGeneration++
+        }
+    }
 
     // Session tracking
     private var sessionStartTime: Long = System.currentTimeMillis()
@@ -499,7 +532,14 @@ class FlowNeuroEngine internal constructor(
             // Off the caller's thread: a cold start calls this from the main thread too (#1301).
             traced(TRACE_INIT) {
                 withContext(Dispatchers.Default) {
-                    val stores = listOf(async { contentStore.load() }, async { categoryStore.load() }, async { coWatchStore.load() })
+                    val stores =
+                        listOf(
+                            async { contentStore.load() },
+                            async { categoryStore.load() },
+                            async { coWatchStore.load() },
+                            async { creatorIdentityStore.load() },
+                            async { watchIntervalStore.load() },
+                        )
                     val loaded = storage.load()
                     if (loaded != null) {
                         currentUserBrain = loaded
@@ -554,6 +594,7 @@ class FlowNeuroEngine internal constructor(
         }
     }
 
+    /** Test/lifecycle utility: production cleanup is process exit; no production caller. */
     fun shutdown() {
         pendingSaveJob?.cancel()
         saveScope.cancel()
@@ -566,6 +607,7 @@ class FlowNeuroEngine internal constructor(
         val keyLanguage = brain.keyLanguage ?: profile
         tokenizer.languageProfile = profile
         tokenizer.keyLanguage = keyLanguage
+        GraphSeedSelector.useTokenizer(tokenizer)
         return if (brain.languageProfile == profile && brain.keyLanguage == keyLanguage) {
             brain
         } else {
@@ -616,8 +658,15 @@ class FlowNeuroEngine internal constructor(
 
     /** Lines the bookkeeping up with Deep Flow before it is written. Call under brainMutex. */
     private fun syncBookkeeping(deepFlowActive: Boolean) {
+        val before = currentUserBrain
         currentUserBrain = deepFlowBookkeeping.beforeWrite(currentUserBrain, deepFlowActive)
+        if (currentUserBrain !== before) brainEpoch++
     }
+
+    // Bumped (under brainMutex) whenever the brain is replaced wholesale or Deep Flow
+    // bookkeeping is restored into it, so lock-free work started from a snapshot can tell
+    // its results are stale before merging back (ULTRA-062 review).
+    private var brainEpoch = 0
 
     private fun clustersOf(brain: UserBrain): List<NeuroClusters.TopicCluster> =
         NeuroClusters.buildClusters(
@@ -683,8 +732,16 @@ class FlowNeuroEngine internal constructor(
         related: List<Video>,
     ) {
         if (seed.source != GraphSeedSource.WATCH_HISTORY && seed.source != GraphSeedSource.LIKED) return
+        // Co-watch records live in their own store and cannot be withdrawn on archive,
+        // so recording freezes for the whole project (provisional scope is the brain).
         if (isLearningPaused()) return
-        withBrainLock { coWatchStore.record(seed.id, seed.channelId, related) }
+        withBrainLock {
+            if (projectBrain != null) {
+                projectCoWatchWrites += Triple(seed.id, seed.channelId, related)
+            } else {
+                coWatchStore.record(seed.id, seed.channelId, related)
+            }
+        }
     }
 
     /**
@@ -696,7 +753,13 @@ class FlowNeuroEngine internal constructor(
         related: List<Video>,
     ) {
         if (isLearningPaused()) return
-        withBrainLock { coWatchStore.record(video.id, video.channelId, related) }
+        withBrainLock {
+            if (projectBrain != null) {
+                projectCoWatchWrites += Triple(video.id, video.channelId, related)
+            } else {
+                coWatchStore.record(video.id, video.channelId, related)
+            }
+        }
     }
 
     fun specificity(key: String): Double = tokenizer.specificity(key)
@@ -841,9 +904,11 @@ class FlowNeuroEngine internal constructor(
     /** Forgets what was learned; what the viewer chose to hide stays hidden. */
     suspend fun resetBrain() {
         withBrainLock {
+            brainEpoch++
+            clearProjectState()
             currentUserBrain = withLanguageProfile(currentUserBrain.keepingHiddenContent().copy(languageProfile = null, keyLanguage = null))
             deepFlowBookkeeping.forget()
-            featureCache.clear()
+            invalidateFeatureCache()
             idfWordFrequency.clear()
             idfTotalDocuments = 0
             idfSnapshotCache = null
@@ -857,15 +922,57 @@ class FlowNeuroEngine internal constructor(
             contentStore.clear()
             categoryStore.clear()
             coWatchStore.clear()
+            if (!creatorIdentityStore.clear()) Log.e(TAG, "resetBrain: failed to clear creator identity links")
+            if (!watchIntervalStore.clearAll()) Log.e(TAG, "resetBrain: failed to clear watched intervals")
             pendingRelated.clear()
         }
     }
 
+    /** Test utility: sessions reset automatically on staleness inside rank; no production caller. */
     suspend fun resetSession() {
         withBrainLock {
             resetSessionInternal()
         }
     }
+
+    /** Links two provider accounts as one creator when [evidence] may merge (ULTRA-054). */
+    suspend fun linkCreator(
+        a: ChannelRef,
+        b: ChannelRef,
+        evidence: LinkEvidence,
+    ): Boolean = creatorIdentityStore.link(a, b, evidence)
+
+    suspend fun unlinkCreator(ref: ChannelRef): Boolean = creatorIdentityStore.unlink(ref)
+
+    /** Stable key for [ref]'s creator group, or the raw provider key when unlinked. */
+    fun canonicalCreatorKey(ref: ChannelRef): String = creatorIdentityStore.canonicalKey(ref)
+
+    /**
+     * Records watched minutes of one edition (ULTRA-058). Player-side recording wiring is a
+     * follow-up (player path needs its own plan); this is the engine/store contract.
+     */
+    suspend fun recordWatchedInterval(
+        editionId: String,
+        startMs: Long,
+        endMs: Long,
+    ): Boolean {
+        val interval = runCatching { WatchInterval(startMs, endMs) }.getOrNull() ?: return false
+        return withBrainLock { watchIntervalStore.record(editionId, interval) }
+    }
+
+    /** Unseen target minutes for an edit of a watched source (see [SpanMaps.remaining]). */
+    fun remainingIntervals(
+        sourceEditionId: String,
+        targetDurationMs: Long,
+        targetAudioEdition: String?,
+        spans: List<SpanMapping>,
+    ): RemainingResult =
+        SpanMaps.remaining(
+            targetDurationMs = targetDurationMs,
+            targetAudioEdition = targetAudioEdition,
+            watchedSource = watchIntervalStore.intervals(sourceEditionId),
+            spans = spans,
+        )
 
     private fun resetSessionInternal() {
         sessionStartTime = System.currentTimeMillis()
@@ -875,6 +982,161 @@ class FlowNeuroEngine internal constructor(
         recentInteractions.clear()
         discoveryRound = 0
         passiveProfiledChannels.clear()
+    }
+
+    // Temporary research project (ULTRA-053): the brain snapshot taken at start is the
+    // archive restore point. Learning while active is provisional in the live brain;
+    // archive discards it (explicit rejections carry over), promote keeps it exactly once.
+    // Side stores that cannot be archived are deferred until promote / dropped on archive.
+    // Debounced saves skip the brain while a project is active: provisional learning reaches
+    // disk only through an explicit archive/promote save, so a crash or process kill mid-project
+    // cannot leave it behind.
+    @Volatile
+    private var projectBrain: UserBrain? = null
+    private var projectSnapshot: ProjectState? = null
+
+    /** Bumped on project start/archive/promote/discard so in-flight learning can detect staleness. */
+    private var projectGeneration = 0
+
+    // Bounded LRU of promoted project ids: idempotent within this process for recent ids.
+    private val promotedProjects = LinkedHashSet<String>()
+    private val projectCategoryWrites = mutableListOf<Pair<String, String>>()
+    private val projectCoWatchWrites = mutableListOf<Triple<String, String, List<Video>>>()
+    private val projectContentWrites = mutableListOf<Pair<String, Map<String, Double>>>()
+
+    private class ProjectState(
+        val brain: UserBrain,
+        val idfWordFrequency: Map<String, Int>,
+        val idfTotalDocuments: Int,
+        val countedDocuments: Map<String, Unit>,
+        val impressionCache: Map<String, ImpressionEntry>,
+        val watchHistory: Map<String, WatchEntry>,
+        val pendingRelated: Map<String, List<Video>>,
+        val tokenizerLanguageProfile: String,
+        val tokenizerKeyLanguage: String,
+        val sessionStartTime: Long,
+        val sessionVideoCount: Int,
+        val sessionTopicHistory: List<String>,
+        val recentInteractions: List<MomentumEntry>,
+        val discoveryRound: Int,
+        val passiveProfiledChannels: Set<String>,
+    )
+
+    private fun clearProjectState() {
+        projectBrain = null
+        projectSnapshot = null
+        projectCategoryWrites.clear()
+        projectCoWatchWrites.clear()
+        projectContentWrites.clear()
+        projectGeneration++
+    }
+
+    suspend fun startProject() {
+        withBrainLock {
+            if (projectBrain != null) return@withBrainLock
+            projectBrain = currentUserBrain
+            projectSnapshot =
+                ProjectState(
+                    brain = currentUserBrain,
+                    idfWordFrequency = idfWordFrequency.toMap(),
+                    idfTotalDocuments = idfTotalDocuments,
+                    countedDocuments = countedDocuments.toMap(),
+                    impressionCache = impressionCache.mapValues { (_, e) -> ImpressionEntry(e.count, e.lastSeen) },
+                    watchHistory = watchHistory.toMap(),
+                    pendingRelated = pendingRelated.toMap(),
+                    tokenizerLanguageProfile = tokenizer.languageProfile,
+                    tokenizerKeyLanguage = tokenizer.keyLanguage,
+                    sessionStartTime = sessionStartTime,
+                    sessionVideoCount = sessionVideoCount,
+                    sessionTopicHistory = sessionTopicHistory.toList(),
+                    recentInteractions = recentInteractions.toList(),
+                    discoveryRound = discoveryRound,
+                    passiveProfiledChannels = passiveProfiledChannels.toSet(),
+                )
+            projectCategoryWrites.clear()
+            projectCoWatchWrites.clear()
+            projectContentWrites.clear()
+            projectGeneration++
+        }
+    }
+
+    suspend fun archiveProject() {
+        withBrainLock {
+            val snapshot = projectBrain ?: return@withBrainLock
+            val saved = projectSnapshot ?: return@withBrainLock
+            val current = currentUserBrain
+            // Explicit rejections made during the project stick (owner decision 2026-12-13,
+            // same rule as Deep Flow): suppressions, blocks and rejection patterns carry over.
+            val archivedBrain =
+                snapshot.copy(
+                    suppressedVideoIds = snapshot.suppressedVideoIds + current.suppressedVideoIds,
+                    suppressedChannels = snapshot.suppressedChannels + current.suppressedChannels,
+                    blockedChannels = snapshot.blockedChannels + current.blockedChannels,
+                    blockedTopics = snapshot.blockedTopics + current.blockedTopics,
+                    rejectionPatterns = current.rejectionPatterns,
+                )
+            // Persist BEFORE mutating in-memory state / clearing the project: a failed or
+            // cancelled archive save leaves the project active and retryable.
+            storage.save(deepFlowBookkeeping.persistable(archivedBrain))
+            currentUserBrain = archivedBrain
+            // Wholesale brain replacement: in-flight lock-free work must discard its result.
+            brainEpoch++
+            // Restore engine state that lives outside UserBrain; otherwise the next
+            // interaction would write provisional IDF/history back into the archived brain.
+            idfWordFrequency = saved.idfWordFrequency.toMutableMap()
+            idfTotalDocuments = saved.idfTotalDocuments
+            idfSnapshotCache = null
+            countedDocuments.clear()
+            countedDocuments.putAll(saved.countedDocuments)
+            watchHistory.clear()
+            watchHistory.putAll(saved.watchHistory)
+            pendingRelated.clear()
+            pendingRelated.putAll(saved.pendingRelated)
+            // Provisional interactions may have switched the tokenizer's language vote;
+            // restore it with the archived brain so extraction matches again.
+            tokenizer.languageProfile = saved.tokenizerLanguageProfile
+            tokenizer.keyLanguage = saved.tokenizerKeyLanguage
+            // Restore pre-project session state instead of resetting it.
+            sessionStartTime = saved.sessionStartTime
+            sessionVideoCount = saved.sessionVideoCount
+            sessionTopicHistory.clear()
+            sessionTopicHistory.addAll(saved.sessionTopicHistory)
+            recentInteractions.clear()
+            recentInteractions.addAll(saved.recentInteractions)
+            discoveryRound = saved.discoveryRound
+            passiveProfiledChannels.clear()
+            passiveProfiledChannels.addAll(saved.passiveProfiledChannels)
+            impressionCache.clear()
+            saved.impressionCache.forEach { (id, entry) -> impressionCache[id] = ImpressionEntry(entry.count, entry.lastSeen) }
+            invalidateFeatureCache()
+            clearProjectState()
+        }
+    }
+
+    /**
+     * Keeps provisional learning and flushes the deferred side-store writes. Returns false
+     * when no project is active or [projectId] was already promoted in this process.
+     */
+    suspend fun promoteProject(projectId: String): Boolean {
+        return withBrainLock {
+            if (projectBrain == null || projectId in promotedProjects) return@withBrainLock false
+            // Persist BEFORE clearing project state: a failed or cancelled save leaves the
+            // project active and unflushed so the caller can retry without double side effects.
+            storage.save(deepFlowBookkeeping.persistable(currentUserBrain))
+            val categories = projectCategoryWrites.toList()
+            val coWatch = projectCoWatchWrites.toList()
+            val content = projectContentWrites.toList()
+            if (promotedProjects.size >= PROMOTED_PROJECTS_MAX) {
+                promotedProjects.remove(promotedProjects.first())
+            }
+            promotedProjects += projectId
+            clearProjectState()
+            // Non-suspending in-memory store updates after the save point.
+            categories.forEach { (channelId, categoryId) -> categoryStore.record(channelId, categoryId) }
+            coWatch.forEach { (id, channelId, related) -> coWatchStore.record(id, channelId, related) }
+            content.forEach { (id, topics) -> contentStore.put(id, topics) }
+            true
+        }
     }
 
     fun getSessionDurationMinutes(): Long = (System.currentTimeMillis() - sessionStartTime) / 60_000L
@@ -924,7 +1186,11 @@ class FlowNeuroEngine internal constructor(
         saveScope.launch {
             delay(delayMs)
             brainMutex.withLock {
-                storage.save(deepFlowBookkeeping.persistable(currentUserBrain))
+                // A project's baseline brain is already persisted; its provisional learning
+                // stays in memory until archive/promote saves the final state (ULTRA-053).
+                if (projectBrain == null) {
+                    storage.save(deepFlowBookkeeping.persistable(currentUserBrain))
+                }
             }
             contentStore.persistIfDirty()
             categoryStore.persistIfDirty()
@@ -1008,8 +1274,6 @@ class FlowNeuroEngine internal constructor(
         }
     }
 
-    suspend fun getBlockedChannels(): Set<String> = withBrainLock { currentUserBrain.blockedChannels }
-
     suspend fun blockChannel(channelId: String) {
         if (channelId.isBlank()) return
         withBrainLock {
@@ -1050,27 +1314,7 @@ class FlowNeuroEngine internal constructor(
                 currentUserBrain.preferredTopics.isEmpty()
         }
 
-    suspend fun hasCompletedOnboarding(): Boolean = withBrainLock { currentUserBrain.hasCompletedOnboarding }
-
     suspend fun getPreferredTopics(): Set<String> = withBrainLock { currentUserBrain.preferredTopics }
-
-    suspend fun setPreferredTopics(topics: Set<String>) {
-        withBrainLock {
-            val newTopics = currentUserBrain.globalVector.topics.toMutableMap()
-            topics.forEach { topic ->
-                newTopics[tokenizer.keyOf(topic)] = 0.5
-            }
-            currentUserBrain =
-                currentUserBrain.copy(
-                    preferredTopics = topics,
-                    globalVector =
-                        currentUserBrain.globalVector.copy(
-                            topics = newTopics,
-                        ),
-                )
-            storage.save(deepFlowBookkeeping.persistable(currentUserBrain))
-        }
-    }
 
     suspend fun restoreContentPreferences(
         preferredTopics: Set<String>,
@@ -1429,6 +1673,9 @@ class FlowNeuroEngine internal constructor(
                 videos
                     .asSequence()
                     .filter { it.id.isNotBlank() && it.title.isNotBlank() }
+                    // A repeated watchlist/history import or an already-watched video must not
+                    // be learned twice: every learning step here is idempotent only per id.
+                    .filter { it.id !in watchHistory }
                     .distinctBy { it.id }
                     .sortedByDescending { it.timestamp }
                     .filter { video ->
@@ -1443,6 +1690,7 @@ class FlowNeuroEngine internal constructor(
                         }
                     }.take(maxToProcess)
                     .toList()
+            if (toProcess.isEmpty()) return@withBrainLock
 
             toProcess.forEachIndexed { index, video ->
                 val videoVector = tokenizer.extractFeatures(video, idfSnapshot)
@@ -1524,7 +1772,7 @@ class FlowNeuroEngine internal constructor(
             compactIdfIfNeeded()
 
             storage.save(deepFlowBookkeeping.persistable(currentUserBrain))
-            featureCache.clear()
+            invalidateFeatureCache()
 
             Log.i(
                 TAG,
@@ -1563,6 +1811,9 @@ class FlowNeuroEngine internal constructor(
         idfSnapshotCache = null
     }
 
+    // Deliberately no Deep Flow pause check (owner decision 2026-12-13): an explicit
+    // rejection sticks even while learning is paused, like blockChannel, because the viewer
+    // tapped it on purpose. Incidental exposure still teaches nothing during Deep Flow.
     suspend fun markNotInterested(video: Video) {
         val videoVector = getOrExtractFeatures(video, takeIdfSnapshotSafe())
 
@@ -1658,109 +1909,149 @@ class FlowNeuroEngine internal constructor(
     suspend fun generateDiscoveryQueries(resetDepth: Boolean = false): List<String> =
         withContext(Dispatchers.Default) {
             val deepFlow = isLearningPaused()
+            // Snapshot under the lock, then generate lock-free: holding brainMutex across
+            // cluster building and all nine strategies blocks every learning/rank snapshot
+            // for the whole generation (ULTRA-062). Only the depth assignment, the snapshot,
+            // and the final bookkeeping merge run under the lock; the merge applies to the
+            // current brain so learning that landed meanwhile is not overwritten.
+            val brain: UserBrain
+            val depth: Int
+            val epoch: Int
+            val projectGen: Int
             withBrainLock {
                 syncBookkeeping(deepFlow)
-                val brain = currentUserBrain
-                val blocked = brain.blockedTopics
+                brain = currentUserBrain
+                epoch = brainEpoch
+                projectGen = projectGeneration
 
                 // Tree depth: a refresh starts broad (depth 0); each load-more
                 // regeneration digs one level deeper into every cluster's branches.
                 if (resetDepth) discoveryRound = 0
-                val depth = discoveryRound
+                depth = discoveryRound
                 discoveryRound++
-
-                val discoveryQueries =
-                    discovery.generateQueries(
-                        brain,
-                        depth = depth,
-                        channelEdges = coWatchEdges(brain),
-                    ) { b -> getPersona(b) }
-
-                var candidates =
-                    if (discoveryQueries.isNotEmpty()) {
-                        discoveryQueries
-                            .map { it.query }
-                            .filter { query ->
-                                !blocked.any { blockedTerm ->
-                                    query.lowercase().contains(blockedTerm)
-                                }
-                            }
-                    } else {
-                        val preferred = brain.preferredTopics.toList()
-                        if (preferred.isNotEmpty()) {
-                            preferred.shuffled().take(5)
-                        } else {
-                            NeuroDiscovery.STARTER_QUERIES
-                        }
-                    }
-
-                // ── Query rotation: filter queries too similar to recently used ones ──
-                if (brain.recentQueryTokens.isNotEmpty() && candidates.size > 3) {
-                    candidates = NeuroScoring.rotateQueries(candidates, brain.recentQueryTokens) { tokenizer.tokenize(it).toSet() }
-                }
-
-                // ── Skip queries whose recent RESULTS were mostly already shown ──
-                val staleExpiryCutoff =
-                    System.currentTimeMillis() -
-                        NeuroScoring.STALE_QUERY_EXPIRY_HOURS * 60 * 60 * 1000L
-                val activeStaleKeys =
-                    brain.staleQueries
-                        .filter { (_, ts) -> ts > staleExpiryCutoff }
-                        .keys
-                if (activeStaleKeys.isNotEmpty()) {
-                    val fresh =
-                        candidates.filter { query ->
-                            queryStaleKey(query)?.let { it !in activeStaleKeys } ?: true
-                        }
-                    if (fresh.size >= 3) {
-                        candidates = fresh
-                    }
-                }
-
-                // ── Track used queries for future rotation; fallback searches were never learned ──
-                val updatedRecentTokens =
-                    if (discoveryQueries.isEmpty()) {
-                        brain.recentQueryTokens
-                    } else {
-                        (brain.recentQueryTokens + candidates.map { tokenizer.tokenize(it).toSet() })
-                            .takeLast(NeuroScoring.RECENT_QUERY_TOKENS_MAX)
-                    }
-
-                // ── Advance cluster rotation for the interest clusters actually served ──
-                val candidateSet = candidates.toHashSet()
-                val servedClusters =
-                    discoveryQueries
-                        .asSequence()
-                        .filter { it.query in candidateSet }
-                        .mapNotNull { it.clusterKey }
-                        .toSet()
-                val rotationNow = System.currentTimeMillis()
-                val updatedRotation =
-                    if (servedClusters.isEmpty()) {
-                        brain.clusterRotation
-                    } else {
-                        val merged = brain.clusterRotation + servedClusters.associateWith { rotationNow }
-                        if (merged.size > NeuroScoring.CLUSTER_ROTATION_MAX) {
-                            merged.entries
-                                .sortedByDescending { it.value }
-                                .take(NeuroScoring.CLUSTER_ROTATION_MAX)
-                                .associate { it.key to it.value }
-                        } else {
-                            merged
-                        }
-                    }
-
-                currentUserBrain =
-                    currentUserBrain.copy(
-                        recentQueryTokens = updatedRecentTokens,
-                        clusterRotation = updatedRotation,
-                    )
-                scheduleDebouncedSave(bookkeeping = true)
-
-                Log.d(TAG, "Discovery queries (${candidates.size}): ${candidates.take(6)}")
-
-                candidates
             }
+            val blocked = brain.blockedTopics
+            val blockedMatchers =
+                NeuroScoring.buildBlockedMatchers(blocked, NeuroTopicCatalog.TOPIC_CATEGORIES, tokenizer::keyOf)
+            val discoveryQueries =
+                discovery.generateQueries(
+                    brain,
+                    depth = depth,
+                    channelEdges = coWatchEdges(brain),
+                ) { b -> getPersona(b) }
+
+            var candidates =
+                if (discoveryQueries.isNotEmpty()) {
+                    discoveryQueries
+                        .map { it.query }
+                        .filter { query ->
+                            !NeuroScoring.isBlockedByText(query, "", blockedMatchers, tokenizer::keyOf)
+                        }
+                } else {
+                    val preferred = brain.preferredTopics.toList()
+                    if (preferred.isNotEmpty()) {
+                        preferred.shuffled().take(5)
+                    } else {
+                        NeuroDiscovery.STARTER_QUERIES
+                    }
+                }
+
+            // ── Query rotation: filter queries too similar to recently used ones ──
+            if (brain.recentQueryTokens.isNotEmpty() && candidates.size > 3) {
+                candidates = NeuroScoring.rotateQueries(candidates, brain.recentQueryTokens) { tokenizer.tokenize(it).toSet() }
+            }
+
+            // ── Skip queries whose recent RESULTS were mostly already shown ──
+            val staleExpiryCutoff =
+                System.currentTimeMillis() -
+                    NeuroScoring.STALE_QUERY_EXPIRY_HOURS * 60 * 60 * 1000L
+            val activeStaleKeys =
+                brain.staleQueries
+                    .filter { (_, ts) -> ts > staleExpiryCutoff }
+                    .keys
+            if (activeStaleKeys.isNotEmpty()) {
+                val fresh =
+                    candidates.filter { query ->
+                        queryStaleKey(query)?.let { it !in activeStaleKeys } ?: true
+                    }
+                if (fresh.size >= 3) {
+                    candidates = fresh
+                }
+            }
+
+            // Test seam only (default null): lets tests mutate the brain/project state
+            // deterministically between lock-free generation and the merge decision.
+            beforeDiscoveryMergeHook?.invoke()
+            ensureActive()
+            var accepted = false
+            withBrainLock {
+                // Fence both the brain identity/epoch and project lifecycle: a reset,
+                // import, Deep Flow restore or project start/archive/promote while
+                // generating means these queries belong to the old brain and must
+                // neither merge rotation nor be dispatched to a fetch.
+                if (epoch == brainEpoch && projectGen == projectGeneration) {
+                    // Re-filter against the current brain: a topic blocked during generation
+                    // (or a category block) must not be served from the stale snapshot.
+                    val currentBlocked = currentUserBrain.blockedTopics
+                    if (currentBlocked != blocked) {
+                        val currentBlockedMatchers =
+                            NeuroScoring.buildBlockedMatchers(
+                                currentBlocked,
+                                NeuroTopicCatalog.TOPIC_CATEGORIES,
+                                tokenizer::keyOf,
+                            )
+                        candidates =
+                            candidates.filter { query ->
+                                !NeuroScoring.isBlockedByText(query, "", currentBlockedMatchers, tokenizer::keyOf)
+                            }
+                    }
+                    // Compute cluster rotation only from the final surviving queries.
+                    val candidateSet = candidates.toHashSet()
+                    val servedClusters =
+                        discoveryQueries
+                            .asSequence()
+                            .filter { it.query in candidateSet }
+                            .mapNotNull { it.clusterKey }
+                            .toSet()
+                    val current = currentUserBrain
+                    // Track used queries for future rotation; fallback searches were never learned.
+                    val updatedRecentTokens =
+                        if (discoveryQueries.isEmpty()) {
+                            current.recentQueryTokens
+                        } else {
+                            (current.recentQueryTokens + candidates.map { tokenizer.tokenize(it).toSet() })
+                                .takeLast(NeuroScoring.RECENT_QUERY_TOKENS_MAX)
+                        }
+                    val rotationNow = System.currentTimeMillis()
+                    val updatedRotation =
+                        if (servedClusters.isEmpty()) {
+                            current.clusterRotation
+                        } else {
+                            val merged = current.clusterRotation + servedClusters.associateWith { rotationNow }
+                            if (merged.size > NeuroScoring.CLUSTER_ROTATION_MAX) {
+                                merged.entries
+                                    .sortedByDescending { it.value }
+                                    .take(NeuroScoring.CLUSTER_ROTATION_MAX)
+                                    .associate { it.key to it.value }
+                            } else {
+                                merged
+                            }
+                        }
+                    currentUserBrain =
+                        current.copy(
+                            recentQueryTokens = updatedRecentTokens,
+                            clusterRotation = updatedRotation,
+                        )
+                    scheduleDebouncedSave(bookkeeping = true)
+                    accepted = true
+                }
+            }
+
+            if (!accepted) return@withContext emptyList()
+
+            Log.d(TAG, "Discovery queries (${candidates.size}): ${candidates.take(6)}")
+
+            candidates
         }
 
     /**
@@ -2071,7 +2362,10 @@ class FlowNeuroEngine internal constructor(
         userSubs: Set<String>,
         minRelevance: Double = 0.0,
         trace: RankTrace? = null,
-    ): List<Video> = traced(TRACE_RANK) { rankTraced(candidates, userSubs, minRelevance, trace) }
+    ): List<Video> =
+        traced(TRACE_RANK) {
+            rankTraced(candidates.filter { it.isPlayable }, userSubs, minRelevance, trace)
+        }
 
     private suspend fun rankTraced(
         candidates: List<Video>,
@@ -2105,7 +2399,10 @@ class FlowNeuroEngine internal constructor(
                 brain = currentUserBrain
                 idfSnapshot = takeIdfSnapshot()
                 sessionTopics = sessionTopicHistory.toList()
-                impressionSnapshot = impressionCache.toMap()
+                // Deep copy: ImpressionEntry fields are mutable and recordFeedImpressionsLocked
+                // rewrites them in place under this lock while rank reads them lock-free.
+                impressionSnapshot =
+                    impressionCache.mapValues { (_, entry) -> ImpressionEntry(entry.count, entry.lastSeen) }
                 watchHistorySnapshot = watchHistory.toMap()
                 recentInteractionsSnapshot = recentInteractions.toList()
             }
@@ -2224,10 +2521,19 @@ class FlowNeuroEngine internal constructor(
             val bucket = TimeBucket.current()
             val timeContextVector = brain.timeVectors[bucket] ?: ContentVector()
 
+            val persona = getPersona(brain)
+
             // Skipping several videos in a row earns an exploration slot (see applySmartDiversity); it
             // never reweights scoring, where it once made less relevant videos outscore relevant ones (#907).
             val tasteWeight = 0.8
-            val wContext = tasteWeight * 0.5 * NeuroScoring.timeBucketConfidence(brain, bucket)
+            val bucketConfidence = NeuroScoring.timeBucketConfidence(brain, bucket)
+            val wContext =
+                NeuroScoring.personaContextWeight(
+                    tasteWeight * 0.5 * bucketConfidence,
+                    persona,
+                    bucket,
+                    bucketConfidence,
+                )
             val wPersonality = tasteWeight - wContext
             val wNovelty = 0.2
 
@@ -2248,8 +2554,10 @@ class FlowNeuroEngine internal constructor(
             val lemmatizedPreferred = brain.preferredTopics.flatMapTo(HashSet(), tokenizer::keysOf)
 
             // Persona sets exploration appetite: explorers roam, specialists stay focused.
+            // Remaining personas share the default exploration weight; each owns a distinct
+            // ranking signal via NeuroScoring.personaRankingBonus / personaContextWeight.
             val exploreWeight =
-                when (getPersona(brain)) {
+                when (persona) {
                     FlowPersona.EXPLORER -> 1.0
                     FlowPersona.SPECIALIST -> 0.3
                     FlowPersona.INITIATE -> 0.0
@@ -2276,6 +2584,7 @@ class FlowNeuroEngine internal constructor(
                     candidatePoolSize = gated.size,
                     now = now,
                     exploreWeight = exploreWeight,
+                    persona = persona,
                     categoryOf = categoryStore::categoryOf,
                     coWatchPrior = NeuroCoWatchStore.neighbours(coWatchEdges(brain, now)) { isWatchedChannel(brain, it) },
                 )
@@ -2397,10 +2706,12 @@ class FlowNeuroEngine internal constructor(
         interactionType: InteractionType,
         percentWatched: Float = 0f,
     ) {
-        // Deep Flow mode: freeze vector learning while active and not yet expired
-        if (isLearningPaused()) return
-
-        val idfSnapshot = withBrainLock { takeIdfSnapshot() }
+        // Deep Flow mode: freeze vector learning while active and not yet expired.
+        // An active project overrides the pause: its learning is provisional in memory
+        // and is discarded on archive unless promoted (ULTRA-053).
+        val pausedAtEntry = isLearningPaused()
+        val (idfSnapshot, entryGeneration) = withBrainLock { takeIdfSnapshot() to projectGeneration }
+        if (pausedAtEntry && projectBrain == null) return
         val videoVector = getOrExtractFeatures(video, idfSnapshot)
 
         val absoluteMinutesWatched =
@@ -2450,6 +2761,10 @@ class FlowNeuroEngine internal constructor(
         var strength = learningRate / NeuroVectorMath.DECAY_REFERENCE_RATE
 
         withBrainLock {
+            // Project state may have changed while vectors were extracted (archive/promote/
+            // reset): stale learning must not land in a brain it did not start against.
+            if (projectGeneration != entryGeneration) return@withBrainLock
+            if (pausedAtEntry && projectBrain == null) return@withBrainLock
             // Maturity damping slows duration, pacing and complexity; topic evidence needs no brake (see NeuroVectorMath.Horizon).
             if (learningRate > 0) {
                 val maturityDamping =
@@ -2520,11 +2835,23 @@ class FlowNeuroEngine internal constructor(
             // A watch session ends in one WATCHED or SKIPPED; either way the channel posted in that category.
             val categoryId = NeuroCategories.idOf(video.category)
             val sessionEnded = interactionType == InteractionType.WATCHED || interactionType == InteractionType.SKIPPED
-            if (categoryId != null && sessionEnded) categoryStore.record(video.channelId, categoryId)
+            if (categoryId != null && sessionEnded) {
+                if (projectBrain != null) {
+                    projectCategoryWrites += video.channelId to categoryId
+                } else {
+                    categoryStore.record(video.channelId, categoryId)
+                }
+            }
             if (isStrongSignal &&
                 !video.isShort
             ) {
-                pendingRelated.remove(video.id)?.let { coWatchStore.record(video.id, video.channelId, it) }
+                pendingRelated.remove(video.id)?.let { related ->
+                    if (projectBrain != null) {
+                        projectCoWatchWrites += Triple(video.id, video.channelId, related)
+                    } else {
+                        coWatchStore.record(video.id, video.channelId, related)
+                    }
+                }
             }
 
             // 1b. Shorts-specific vector (not dampened by SHORTS_LEARNING_PENALTY)
@@ -2661,7 +2988,11 @@ class FlowNeuroEngine internal constructor(
             // and record tag co-occurrence edges for interest clustering.
             var newTagAffinities = currentUserBrain.tagAffinities
             if (learningRate > 0 && video.tags.isNotEmpty()) {
-                contentStore.put(video.id, videoVector.topics)
+                if (projectBrain != null) {
+                    projectContentWrites += video.id to videoVector.topics
+                } else {
+                    contentStore.put(video.id, videoVector.topics)
+                }
 
                 val tagTokens =
                     video.tags
@@ -2726,7 +3057,7 @@ class FlowNeuroEngine internal constructor(
                 compactIdfIfNeeded()
 
                 if (idfTotalDocuments % 100 == 0) {
-                    featureCache.clear()
+                    invalidateFeatureCache()
                 }
             }
 
@@ -2859,6 +3190,8 @@ class FlowNeuroEngine internal constructor(
             if (language.first != profile) {
                 Log.i(TAG, "Language profile $profile → ${language.first}")
                 tokenizer.languageProfile = language.first
+                // Vectors extracted under the old stop-word set must not keep being served.
+                invalidateFeatureCache()
             }
 
             currentUserBrain =
@@ -2996,8 +3329,12 @@ class FlowNeuroEngine internal constructor(
      * (see NeuroSearchLearning) without counting as a full interaction.
      */
     suspend fun onSearchQuery(rawQuery: String) {
-        if (rawQuery.isBlank() || isLearningPaused()) return
+        if (rawQuery.isBlank()) return
+        val paused = isLearningPaused()
         withBrainLock {
+            // Re-check under the lock: a project archived while paused must not let a
+            // queued search teach the restored brain.
+            if (paused && projectBrain == null) return@withBrainLock
             val learned =
                 NeuroSearchLearning.learn(currentUserBrain, rawQuery, tokenizer, System.currentTimeMillis())
                     ?: return
@@ -3022,8 +3359,10 @@ class FlowNeuroEngine internal constructor(
     ): ContentVector {
         val cacheKey = video.id
         val hasTags = video.tags.isNotEmpty()
+        var generationAtStart = 0L
         if (!hasTags) {
             synchronized(featureCache) {
+                generationAtStart = featureCacheGeneration
                 featureCache[cacheKey]?.let { return it }
             }
         }
@@ -3034,8 +3373,13 @@ class FlowNeuroEngine internal constructor(
             contentStore.topicsFor(video.id)?.let { storedTopics ->
                 vector = vector.copy(topics = storedTopics)
             }
+            beforeFeatureCacheInsertHook?.invoke()
             synchronized(featureCache) {
-                featureCache[cacheKey] = vector
+                // If the cache was invalidated (language switch, import, reset, archive)
+                // while this extraction ran, its vector is obsolete: do not repopulate.
+                if (featureCacheGeneration == generationAtStart) {
+                    featureCache[cacheKey] = vector
+                }
             }
         }
         return vector
@@ -3115,6 +3459,8 @@ class FlowNeuroEngine internal constructor(
                         ?: return@withContext false
 
                 withBrainLock {
+                    brainEpoch++
+                    clearProjectState()
                     // Imported brains may pre-date the current maintenance, so run it.
                     val maintained = runMaintenanceIfNeeded(withLanguageProfile(finalBrain))
                     currentUserBrain = if (afterSync) NeuroKeyMigration.afterSync(maintained, tokenizer) else maintained
@@ -3125,6 +3471,12 @@ class FlowNeuroEngine internal constructor(
                     idfSnapshotCache = null
                     countedDocuments.clear()
                     watchHistory.clear()
+                    // An imported brain must not inherit the old session: feature vectors,
+                    // impressions and discovery depth were extracted under the previous
+                    // brain's words and language (mirrors resetBrain, ULTRA-063).
+                    invalidateFeatureCache()
+                    pendingRelated.clear()
+                    resetSessionInternal()
                     finalBrain.watchHistoryMap.forEach { (id, pct) ->
                         watchHistory[id] = WatchEntry(pct, System.currentTimeMillis())
                     }

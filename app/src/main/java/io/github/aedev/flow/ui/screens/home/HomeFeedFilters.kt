@@ -16,18 +16,22 @@ private const val STORED_REELS_WINDOW_MS = 7L * 24L * 60L * 60L * 1000L
  */
 internal fun List<Video>.storedSubscriptionVideos(now: Long): List<Video> =
     asSequence()
-        .filter { !it.isShort && !it.isUpcoming && (it.duration > 0 || it.isLive) && (now - it.timestamp) in 0..STORED_SUBS_WINDOW_MS }
-        .sortedByDescending { it.timestamp }
+        .filter {
+            it.isPlayable && !it.isShort && !it.isUpcoming && (it.duration > 0 || it.isLive) &&
+                (now - it.timestamp) in 0..STORED_SUBS_WINDOW_MS
+        }.sortedByDescending { it.timestamp }
         .take(STORED_SUBS_MAX)
         .toList()
 
 internal fun List<Video>.storedSubscriptionReels(now: Long): List<Video> =
-    filter { it.isShort && (now - it.timestamp) in 0..STORED_REELS_WINDOW_MS }
+    filter { it.isPlayable && it.isShort && (now - it.timestamp) in 0..STORED_REELS_WINDOW_MS }
 
 /** Followed channels with a fresh upload the store still has no length for, newest upload first. */
 internal fun List<Video>.channelsMissingLengths(now: Long): Set<String> =
-    filter { !it.isShort && !it.isUpcoming && !it.isLive && it.duration <= 0 && (now - it.timestamp) in 0..FRESH_SUB_WINDOW_MS }
-        .sortedByDescending { it.timestamp }
+    filter {
+        it.isPlayable && !it.isShort && !it.isUpcoming && !it.isLive && it.duration <= 0 &&
+            (now - it.timestamp) in 0..FRESH_SUB_WINDOW_MS
+    }.sortedByDescending { it.timestamp }
         .mapTo(LinkedHashSet()) { it.channelId }
 
 /**
@@ -108,19 +112,19 @@ internal fun isFreshSubscribedCandidate(
 
 internal fun List<Video>.filterValid(): List<Video> =
     this.filter {
-        !it.isShort && (it.duration > 0 || it.isLive)
+        it.isPlayable && !it.isShort && (it.duration > 0 || it.isLive)
     }
 
 internal fun List<GraphCandidate>.filterValidGraph(): List<GraphCandidate> =
     filter { candidate ->
-        !candidate.video.isShort && (candidate.video.duration > 0 || candidate.video.isLive)
+        candidate.video.isPlayable && !candidate.video.isShort && (candidate.video.duration > 0 || candidate.video.isLive)
     }
 
 /**
  * Filter that extracts shorts from a video list for the shelf.
  * Complements filterValid() by capturing what it discards.
  */
-internal fun List<Video>.extractShorts(): List<Video> = this.filter { it.isShort }
+internal fun List<Video>.extractShorts(): List<Video> = this.filter { it.isPlayable && it.isShort }
 
 /** Keeps the ranked order but moves what was shown recently to the back, so a shelf rotates. */
 internal fun List<Video>.recentlyShownLast(isRecentlyShown: (videoId: String) -> Boolean): List<Video> = sortedBy { isRecentlyShown(it.id) }

@@ -13,7 +13,7 @@ data class ImportedPlaylistTrack(
 
 /** What reading an export found. */
 sealed interface PlaylistCsvRead {
-    /** [skippedRows] counts blank, malformed, incomplete and duplicate rows. */
+    /** [skippedRows] counts blank, malformed and incomplete rows; repeats are occurrences, kept. */
     data class Read(
         val tracks: List<ImportedPlaylistTrack>,
         val skippedRows: Int,
@@ -31,7 +31,7 @@ sealed interface PlaylistCsvRead {
 
 private const val ISRC_TAG_PREFIX = "isrc:"
 
-/** Identifies a recording across exports, so a row listed twice is read once. */
+/** Identifies a recording across exports; occurrences still stay separate rows. */
 internal val ImportedPlaylistTrack.importKey: String
     get() =
         isrc?.let { ISRC_TAG_PREFIX + it }

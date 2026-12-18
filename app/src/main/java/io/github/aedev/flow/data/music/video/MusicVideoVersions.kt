@@ -15,18 +15,24 @@ import javax.inject.Singleton
  */
 @Singleton
 class MusicVideoVersions internal constructor(
+    private val performanceOverride: suspend (String) -> String? = { null },
+    private val musicToVideoEnabled: suspend () -> Boolean = { false },
     private val searchVideos: suspend (String) -> List<SongItem>,
 ) {
     @Inject
-    constructor() : this({ query ->
-        withContext(PerformanceDispatcher.networkIO) {
-            YouTube
-                .search(query, YouTube.SearchFilter.FILTER_VIDEO)
-                .getOrThrow()
-                .items
-                .filterIsInstance<SongItem>()
-        }
-    })
+    constructor(crossMedia: ForkCrossMedia) : this(
+        { songVideoId -> crossMedia.performanceOverride(songVideoId) },
+        { crossMedia.isMusicToVideoEnabled() },
+        { query ->
+            withContext(PerformanceDispatcher.networkIO) {
+                YouTube
+                    .search(query, YouTube.SearchFilter.FILTER_VIDEO)
+                    .getOrThrow()
+                    .items
+                    .filterIsInstance<SongItem>()
+            }
+        },
+    )
 
     private val known = LinkedHashMap<String, MusicTrack?>()
 
@@ -36,6 +42,10 @@ class MusicVideoVersions internal constructor(
      */
     suspend fun videoFor(song: MusicTrack): MusicTrack? {
         if (song.isVideoSong) return song
+        // A listener-chosen documented performance is read before the automatic-result cache
+        // (ULTRA-060b): a cached miss or earlier search must never mask a new, changed or cleared
+        // choice, and disabling the direction falls straight back to automatic matching.
+        chosenPerformance(song)?.let { return it }
         synchronized(known) { if (song.videoId in known) return known[song.videoId] }
         val artist = song.artists.firstOrNull()?.name ?: song.artist
         val match = MusicVideoMatching.pick(song, searchVideos("$artist ${song.title}"))
@@ -51,7 +61,16 @@ class MusicVideoVersions internal constructor(
             known[song.videoId] = video
             if (known.size > MAX_REMEMBERED) known.remove(known.keys.first())
         }
+        // A choice made while the search was in flight still wins over the automatic result.
+        chosenPerformance(song)?.let { return it }
         return video
+    }
+
+    /** The listener's chosen performance when the direction is on; never cached in [known]. */
+    private suspend fun chosenPerformance(song: MusicTrack): MusicTrack? {
+        if (!musicToVideoEnabled()) return null
+        val performanceId = performanceOverride(song.videoId) ?: return null
+        return song.copy(videoId = performanceId, isVideoSong = true)
     }
 
     private companion object {

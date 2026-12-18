@@ -127,7 +127,11 @@ class StationEngine
                         weights = weights,
                         filledDepth = filled,
                         pending = first.rest.take(StationParams.MAX_PENDING),
-                        emitted = (listOfNotNull(leadKey) + first.picked.map { it.songKey() }).takeLast(StationParams.MAX_EMITTED),
+                        offered =
+                            (listOfNotNull(lead?.let { StationTrack.of(it, 0) }) + first.picked)
+                                .distinctBy { it.songKey() }
+                                .take(StationParams.MAX_PENDING),
+                        emitted = emptyList(),
                         recentArtists = first.recentArtists,
                         active = true,
                         startedAt = now,
@@ -160,7 +164,14 @@ class StationEngine
                 var filled = state.filledDepth
                 val exempt = stationExemptArtists(state.seeds, StationDepth.ofHop(filled))
                 val next =
-                    StationSequencer.refill(state.pending, state.emitted, state.recentArtists, limit, exempt) {
+                    StationSequencer.refill(
+                        state.pending,
+                        state.emitted,
+                        state.recentArtists,
+                        limit,
+                        exempt,
+                        offeredKeys = state.offered.mapTo(HashSet()) { it.songKey() },
+                    ) {
                         val pool = builder.gather(state.seeds, depth)
                         filled = maxOf(filled, pool.filledDepth(depth))
                         rank(pool, depth, state.weights)
@@ -176,6 +187,12 @@ class StationEngine
                     it.copy(
                         filledDepth = filled,
                         pending = batch.rest.take(StationParams.MAX_PENDING),
+                        // This batch is offered, not played (ULTRA-025): it joins the waiting
+                        // songs and leaves for emitted only when the listener hears it.
+                        offered =
+                            (it.offered + batch.picked)
+                                .distinctBy { pending -> pending.songKey() }
+                                .takeLast(StationParams.MAX_PENDING),
                         emitted = next.emitted,
                         recentArtists = batch.recentArtists,
                         updatedAt = System.currentTimeMillis(),
@@ -189,8 +206,9 @@ class StationEngine
 
         /**
          * Whether the queue playing [current] is the running station's, so it stays the station's
-         * after a relaunch: the song is one the station emitted and so is most of the queue. A
-         * station song tapped from history inside another queue does not claim that queue.
+         * after a relaunch: the song is one the station played or handed to this queue, and so
+         * is most of the queue. A station song tapped from history inside another queue does not
+         * claim that queue.
          */
         suspend fun owns(
             current: MusicTrack?,
@@ -199,15 +217,47 @@ class StationEngine
             current ?: return false
             val state = store.current()
             if (!state.active) return false
-            val emitted = state.emitted.toHashSet()
-            if (current.stationSongKey() !in emitted) return false
+            if (!state.ownsKey(current)) return false
             val songs = queue.ifEmpty { listOf(current) }
-            return songs.count { it.stationSongKey() in emitted } * 2 >= songs.size
+            return songs.count { state.ownsKey(it) } * 2 >= songs.size
+        }
+
+        /**
+         * Whether [track] belongs to this station's session: already played (emitted) or handed
+         * to the queue and still waiting (offered). Generation alone no longer marks songs
+         * emitted (ULTRA-025 B), so ownership must read both lists; the reserve does not count,
+         * as the station never handed those songs to this queue.
+         */
+        private fun StationState.ownsKey(track: MusicTrack): Boolean {
+            val keys = track.stationSongKeys()
+            return keys.any { it in emitted } || offered.any { it.songKey() in keys }
         }
 
         /** The listener moved on to something else: the row stays, the station stops refilling. */
         suspend fun stop() {
             mutex.withLock { store.update { if (it.active) it.copy(active = false, updatedAt = System.currentTimeMillis()) else it } }
+        }
+
+        /** The stored row's last-write stamp; a claim token for targeted stops (ULTRA-024). */
+        suspend fun generation(): Long = store.current().updatedAt
+
+        /** The last known row stamp without suspension, for capturing before a delayed stop is queued. */
+        fun cachedGenerationOrNull(): Long? = store.cachedUpdatedAtOrNull()
+
+        /**
+         * Stops the station only if its row is still the one the caller saw: a delayed stop from
+         * a replaced queue must not deactivate a fresh claim that landed in between.
+         */
+        suspend fun stopIfUnchanged(expectedUpdatedAt: Long) {
+            mutex.withLock {
+                store.update {
+                    if (it.active && it.updatedAt == expectedUpdatedAt) {
+                        it.copy(active = false, updatedAt = System.currentTimeMillis())
+                    } else {
+                        it
+                    }
+                }
+            }
         }
 
         /**
@@ -219,9 +269,14 @@ class StationEngine
             val key = track.stationSongKey()
             return mutex.withLock {
                 val state = store.current()
-                if (!state.active || key !in state.emitted) return@withLock false
+                if (!state.active || !state.ownsKey(track)) return@withLock false
                 store.record(key, track.videoId, ban = true)
-                store.update { it.copy(pending = it.pending.filterNot { pending -> pending.songKey() == key }) }
+                store.update {
+                    it.copy(
+                        pending = it.pending.filterNot { pending -> pending.songKey() == key },
+                        offered = it.offered.filterNot { offered -> offered.songKey() == key },
+                    )
+                }
                 true
             }
         }
@@ -237,8 +292,38 @@ class StationEngine
         ) {
             if (playedFraction >= StationParams.SKIP_THRESHOLD) return
             scope.launch {
-                val key = track.stationSongKey()
-                if (isStationSong(key)) store.record(key, track.videoId, skip = 1)
+                mutex.withLock {
+                    if (isStationSong(track)) store.record(track.stationSongKey(), track.videoId, skip = 1)
+                }
+            }
+        }
+
+        /**
+         * A station song the listener actually heard past the skip threshold: it leaves the
+         * offered waiting list and counts as emitted, so the sequencer will not offer it again
+         * this session (ULTRA-025 B). A song the station never offered consumes no history.
+         */
+        fun recordPlayedAsync(track: MusicTrack) {
+            scope.launch {
+                mutex.withLock {
+                    val state = store.current()
+                    if (!state.active) return@withLock
+                    val keys = track.stationSongKeys()
+                    val played = keys.any { it in state.emitted }
+                    val stillOffered = state.offered.filterNot { it.songKey() in keys }
+                    if (!played && stillOffered.size == state.offered.size) return@withLock
+                    store.update {
+                        it.copy(
+                            // Move-to-tail: emitted stays the played songs in last-play order,
+                            // so the exhausted replay window reads the true recent songs.
+                            emitted =
+                                (it.emitted.filterNot { key -> key in keys } + track.stationSongKey())
+                                    .takeLast(StationParams.MAX_EMITTED),
+                            offered = stillOffered,
+                            updatedAt = System.currentTimeMillis(),
+                        )
+                    }
+                }
             }
         }
 
@@ -247,13 +332,14 @@ class StationEngine
             track: MusicTrack,
             liked: Boolean,
         ) {
-            val key = track.stationSongKey()
-            if (isStationSong(key)) store.record(key, track.videoId, like = if (liked) 1 else -1)
+            mutex.withLock {
+                if (isStationSong(track)) store.record(track.stationSongKey(), track.videoId, like = if (liked) 1 else -1)
+            }
         }
 
-        private suspend fun isStationSong(key: String): Boolean {
+        private suspend fun isStationSong(track: MusicTrack): Boolean {
             val state = store.current()
-            return state.active && key in state.emitted
+            return state.active && state.ownsKey(track)
         }
 
         private suspend fun rank(
@@ -264,7 +350,7 @@ class StationEngine
             val candidates = StationScoring.merge(pool.sightings, pool.facts, pool.localOnly)
             if (candidates.isEmpty()) return emptyList()
             val banned = store.bannedKeys()
-            val feedback = store.feedback(candidates.map { it.key })
+            val feedback = store.feedback(candidates.flatMap { it.track.stationSongKeys() })
             val tracks = candidates.map { it.track }
             val brainOrder = runCatching { brain.rankTracks(tracks, MusicBrainRanker.SURFACE_RADIO).map { it.videoId } }.getOrNull()
             val read = runCatching { brain.trackSignals(tracks) }.getOrNull()
@@ -275,6 +361,7 @@ class StationEngine
                     read.artistSkips[track.primaryArtistKey()]?.let { artistSkips[track.stationArtistKey()] = it }
                 }
             }
+            val (stationSkips, stationLikes) = stationFeedback(candidates, feedback)
             val signals =
                 StationSignals(
                     plays = read?.plays.orEmpty(),
@@ -283,9 +370,9 @@ class StationEngine
                     restedTracks = read?.restedTracks.orEmpty(),
                     likedTracks = likedIds,
                     hiddenArtists = brain.hiddenArtists.value,
-                    bannedSongs = banned,
-                    stationSkips = feedback.mapValues { it.value.skips }.filterValues { it > 0 },
-                    stationLikes = feedback.filterValues { it.likes > 0 }.keys,
+                    bannedSongs = bannedStationSongs(candidates, banned),
+                    stationSkips = stationSkips,
+                    stationLikes = stationLikes,
                 )
             return StationScoring
                 .rank(candidates, pool.facts, signals, weights, depth, brainOrder, System.currentTimeMillis())

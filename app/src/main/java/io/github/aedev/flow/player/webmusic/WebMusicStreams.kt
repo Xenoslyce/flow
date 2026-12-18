@@ -47,6 +47,18 @@ class WebMusicStreams
         private val problems = ConcurrentHashMap<String, String>()
 
         suspend fun stream(id: String): SourceStream {
+            // Trust boundary: only an id whose numeric tail parses may become a fetch. A malformed external
+            // id, such as one a restored queue still carries for display, is unavailable here, never asked of its site.
+            if (!ExternalMusicIds.isWellFormed(id)) {
+                val problem =
+                    when (ExternalMusicIds.kindOf(id)) {
+                        MusicSourceKind.SOUNDCLOUD -> "Bad SoundCloud id $id"
+                        MusicSourceKind.BANDCAMP -> "Bad Bandcamp id $id"
+                        null -> "$id is not a SoundCloud or Bandcamp song"
+                    }
+                if (ExternalMusicIds.isExternal(id)) noteProblem(id, problem)
+                throw IOException(problem)
+            }
             val now = SystemClock.elapsedRealtime()
             resolved[id]?.takeIf { it.second > now }?.let { return it.first }
             val kind = ExternalMusicIds.kindOf(id) ?: throw IOException("$id is not a SoundCloud or Bandcamp song")

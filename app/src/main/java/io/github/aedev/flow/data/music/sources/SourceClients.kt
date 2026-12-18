@@ -248,14 +248,14 @@ class BandcampClient
     constructor(
         private val http: OkHttpClient,
     ) {
-        /** Track pages seen this run, by track id, for the page a stream falls back to. */
-        private val pages = ConcurrentHashMap<Long, String>()
+        /** Track pages seen this run, by full Bandcamp id, for the page a stream falls back to. */
+        private val pages = ConcurrentHashMap<String, String>()
 
-        /** Details read this run, by track id: a song's length and cover do not change. */
-        private val details = ConcurrentHashMap<Long, SourceSong>()
+        /** Details read this run, by full Bandcamp id: a song's length and cover do not change. */
+        private val details = ConcurrentHashMap<String, SourceSong>()
 
-        /** Stream addresses the details gave this run, by track id, with when they were read. */
-        private val streams = ConcurrentHashMap<Long, Pair<String, Long>>()
+        /** Stream addresses the details gave this run, by full Bandcamp id, with when they were read. */
+        private val streams = ConcurrentHashMap<String, Pair<String, Long>>()
 
         /** Search's track rows; the first [detailed] get their length and album from their details. */
         suspend fun search(
@@ -320,13 +320,14 @@ class BandcampClient
             trackId: Long,
         ): SourceStream =
             withContext(Dispatchers.IO) {
-                val known = streams.remove(trackId)?.takeIf { (_, at) -> System.currentTimeMillis() - at < STREAM_FRESH_MS }?.first
+                val key = ExternalMusicIds.bandcamp(bandId, trackId)
+                val known = streams.remove(key)?.takeIf { (_, at) -> System.currentTimeMillis() - at < STREAM_FRESH_MS }?.first
                 val url =
                     known
                         ?: readDetails(bandId, trackId) { body -> BandcampJson.detailsStream(body) }
-                        ?: pages[trackId]?.let { page -> runCatching { BandcampJson.pageStream(http.fetch(page)) }.getOrNull() }
+                        ?: pages[key]?.let { page -> runCatching { BandcampJson.pageStream(http.fetch(page)) }.getOrNull() }
                         ?: throw IOException("Bandcamp gave no free stream for track $trackId")
-                streams.remove(trackId)
+                streams.remove(key)
                 // The details name Bandcamp's own redirect; the player is handed the file server it points to.
                 SourceStream(if (BandcampJson.isStreamRedirect(url)) http.redirectTarget(url) else url, isHls = false)
             }
@@ -341,6 +342,7 @@ class BandcampClient
             trackId: Long,
             read: (String) -> T?,
         ): T? {
+            val key = ExternalMusicIds.bandcamp(bandId, trackId)
             val asks =
                 listOf(
                     { http.fetch(BandcampJson.detailsUrl(bandId, trackId, BandcampJson.DETAILS_VERSIONS[0])) },
@@ -350,18 +352,21 @@ class BandcampClient
             return asks.firstNotNullOfOrNull { ask ->
                 runCatching {
                     val body = ask()
-                    BandcampJson.detailsSong(body)?.let { details[trackId] = it }
-                    BandcampJson.detailsStream(body)?.let { streams[trackId] = it to System.currentTimeMillis() }
+                    BandcampJson.detailsSong(body)?.let { details[key] = it }
+                    BandcampJson.detailsStream(body)?.let { streams[key] = it to System.currentTimeMillis() }
                     read(body)
                 }.getOrNull()
             }
         }
 
-        /** [song] with the length, cover and album its details give; as it was when they cannot be read. */
+        /** [song] with the credit, length, cover and album its details give; as it was when they cannot be read. */
         private fun withDetails(song: SourceSong): SourceSong {
             val (bandId, trackId) = ExternalMusicIds.bandcampIds(song.id) ?: return song
-            val read = details[trackId] ?: readDetails(bandId, trackId) { body -> BandcampJson.detailsSong(body) } ?: return song
+            val key = ExternalMusicIds.bandcamp(bandId, trackId)
+            val read = details[key] ?: readDetails(bandId, trackId) { body -> BandcampJson.detailsSong(body) } ?: return song
             return song.copy(
+                // The details name the track's credited artist; search names only the account that posted it.
+                artist = read.artist.takeIf { it.isNotBlank() } ?: song.artist,
                 durationSeconds = read.durationSeconds.takeIf { it > 0 } ?: song.durationSeconds,
                 artworkUrl = song.artworkUrl.ifEmpty { read.artworkUrl },
                 album = song.album.ifEmpty { read.album },
@@ -377,8 +382,8 @@ class BandcampClient
 
         private fun remember(songs: List<SourceSong>): List<SourceSong> {
             songs.forEach { song ->
-                val trackId = ExternalMusicIds.bandcampIds(song.id)?.second ?: return@forEach
-                if (song.pageUrl.startsWith("https://")) pages[trackId] = song.pageUrl
+                val (bandId, trackId) = ExternalMusicIds.bandcampIds(song.id) ?: return@forEach
+                if (song.pageUrl.startsWith("https://")) pages[ExternalMusicIds.bandcamp(bandId, trackId)] = song.pageUrl
             }
             return songs
         }

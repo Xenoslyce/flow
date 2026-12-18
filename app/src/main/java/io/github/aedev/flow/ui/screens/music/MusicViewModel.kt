@@ -463,8 +463,15 @@ class MusicViewModel
          * graph, each expanded through related recall and ranked on the discovery
          * surface. Mixes are meant to be stable — no recently-shown avoidance.
          */
-        private suspend fun refreshDailyMixes() {
+        private suspend fun refreshDailyMixes(force: Boolean) {
             try {
+                // Same-day relaunch keeps today's stored edition (ULTRA-042); only an explicit
+                // refresh builds and replaces it.
+                val stored = dailyMixStore.todayMixes()
+                if (!force && stored.isNotEmpty()) {
+                    _uiState.update { it.copy(dailyMixSections = stored) }
+                    return
+                }
                 val sections = buildDailyMixSections()
                 if (sections.isNotEmpty()) {
                     _uiState.update { it.copy(dailyMixSections = sections) }
@@ -790,14 +797,14 @@ class MusicViewModel
 
             viewModelScope.launch(PerformanceDispatcher.networkIO) {
                 withTimeoutOrNull(SECONDARY_CONTENT_START_CAP_MS) { trendingJob.join() }
-                loadSecondaryContent()
+                loadSecondaryContent(force)
             }
         }
 
-        private fun loadSecondaryContent() {
+        private fun loadSecondaryContent(force: Boolean) {
             // Daily Mixes — co-occurrence clusters expanded through related recall.
             viewModelScope.launch(PerformanceDispatcher.networkIO) {
-                refreshDailyMixes()
+                refreshDailyMixes(force)
             }
 
             viewModelScope.launch(PerformanceDispatcher.networkIO) {

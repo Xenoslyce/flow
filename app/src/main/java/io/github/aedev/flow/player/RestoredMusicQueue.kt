@@ -10,6 +10,8 @@ internal data class RestoredMusicQueue(
     val track: MusicTrack?,
     val shuffleEnabled: Boolean,
     val automix: List<MusicTrack>,
+    /** Copy-switch state by video id, for the reasons the restored songs come back with. */
+    val radioCopies: Map<String, QueuePersistence.SavedRadioCopy> = emptyMap(),
     /** Where the restored track picks up; 0 starts it over. */
     val resumePositionMs: Long,
 )
@@ -31,6 +33,7 @@ internal fun restoredMusicQueue(saved: QueuePersistence.QueueState): RestoredMus
         track = track,
         shuffleEnabled = saved.shuffleEnabled,
         automix = saved.automix,
+        radioCopies = saved.radioCopies,
         resumePositionMs = if (track != null && resumesInside) position else 0L,
     )
 }
