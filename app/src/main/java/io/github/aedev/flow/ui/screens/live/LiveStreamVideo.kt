@@ -66,7 +66,10 @@ internal fun LiveStreamVideo(
     onPlay: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    label: String? = null,
+    isLive: Boolean = true,
 ) {
+    val badgeText = label ?: stringResource(R.string.player_live_label)
     var playing by remember(player) { mutableStateOf(player.isPlaying) }
     DisposableEffect(player) {
         val listener =
@@ -112,14 +115,24 @@ internal fun LiveStreamVideo(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back), tint = Color.White)
                     }
                     Text(
-                        text = stringResource(R.string.player_live_label),
+                        text = badgeText,
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onError,
+                        color =
+                            if (isLive) {
+                                MaterialTheme.colorScheme.onError
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            },
                         modifier =
                             Modifier
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(MaterialTheme.colorScheme.error)
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                .background(
+                                    if (isLive) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    },
+                                ).padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                     Box(Modifier.weight(1f))
                     if (qualities.isNotEmpty()) {

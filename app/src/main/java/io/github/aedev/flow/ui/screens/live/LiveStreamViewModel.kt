@@ -29,6 +29,12 @@ import io.github.aedev.flow.data.live.LiveSources
 import io.github.aedev.flow.data.live.LiveStream
 import io.github.aedev.flow.data.live.LiveStreamError
 import io.github.aedev.flow.data.music.sources.BROWSER_AGENT
+import io.github.aedev.flow.data.video.browse.NativeProviderCatalogDiscovery
+import io.github.aedev.flow.data.video.browse.RedBullCatalogDiscovery
+import io.github.aedev.flow.data.video.browse.VideoRecipeFailure
+import io.github.aedev.flow.data.video.browse.VideoRecipeResolution
+import io.github.aedev.flow.data.video.browse.VideoRecipeResolver
+import io.github.aedev.flow.data.video.browse.strictRecipePlaybackDataSourceFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -41,21 +47,6 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-
-/** Loading a channel: still looking, playing, or why not. */
-sealed interface LiveLoad {
-    data object Loading : LiveLoad
-
-    data class Ready(
-        val stream: LiveStream,
-    ) : LiveLoad
-
-    data class Failed(
-        val reason: LiveFailure,
-    ) : LiveLoad
-}
-
-enum class LiveFailure { OFFLINE, NOT_FOUND, REFUSED, NETWORK }
 
 /** One picture size the stream offers, as Twitch and Kick name them: 1080p60, 720p, 160p. */
 data class LiveQuality(
@@ -83,11 +74,37 @@ class LiveStreamViewModel
         @param:ApplicationContext private val context: Context,
         private val sources: LiveSources,
         private val chatReader: LiveChatReader,
+        private val recipeResolver: VideoRecipeResolver,
+        private val catalogDiscovery: RedBullCatalogDiscovery? = null,
+        private val nativeDiscovery: NativeProviderCatalogDiscovery? = null,
     ) : ViewModel() {
+        constructor(
+            savedStateHandle: SavedStateHandle,
+            context: Context,
+            sources: LiveSources,
+            chatReader: LiveChatReader,
+        ) : this(
+            savedStateHandle = savedStateHandle,
+            context = context,
+            sources = sources,
+            chatReader = chatReader,
+            recipeResolver = unavailableRecipeResolver,
+        )
+
         val channel: LiveChannel? =
             LivePlatform.of(savedStateHandle.get<String>(ARG_PLATFORM).orEmpty())?.let { platform ->
                 savedStateHandle.get<String>(ARG_LOGIN)?.let { LiveLinks.parse(LiveLinks.webUrl(LiveChannel(platform, it))) }
             }
+
+        private val recipeRoute = LiveRecipeRouteState(savedStateHandle, nativeDiscovery, catalogDiscovery)
+
+        private var revalidatedRecipe: LiveRecipeInfo? = null
+
+        val recipe: LiveRecipeInfo?
+            get() = revalidatedRecipe ?: recipeRoute.initialInfo
+
+        private val isLivePlayback: Boolean
+            get() = if (recipeRoute.isRecipeMode) recipe?.isLive == true else true
 
         private val _load = MutableStateFlow<LiveLoad>(LiveLoad.Loading)
         val load: StateFlow<LiveLoad> = _load.asStateFlow()
@@ -117,6 +134,17 @@ class LiveStreamViewModel
         private var loadRevision = 0
         private var errorsInARow = 0
 
+        private val recipeLoader =
+            LiveRecipeLoader(
+                recipeResolver = recipeResolver,
+                catalogDiscovery = catalogDiscovery,
+                nativeDiscovery = nativeDiscovery,
+                currentRevision = { loadRevision },
+                publishLoad = { _load.value = it },
+                publishRecipe = { revalidatedRecipe = it },
+                playRecipe = this::playRecipe,
+            )
+
         /** The stream's own player, made on first play and kept across rotation. */
         var player: ExoPlayer? = null
             private set
@@ -131,9 +159,13 @@ class LiveStreamViewModel
                 // Resume at the live edge only if the viewer wants playback; a manual pause
                 // survives rotation and backgrounding until they press play themselves.
                 if (_userWantsPlay.value) {
-                    player.seekToDefaultPosition()
-                    player.prepare()
-                    player.play()
+                    if (recipeRoute.isRecipeMode && !isLivePlayback) {
+                        player.play()
+                    } else {
+                        player.seekToDefaultPosition()
+                        player.prepare()
+                        player.play()
+                    }
                 }
             } else {
                 player.pause()
@@ -152,9 +184,13 @@ class LiveStreamViewModel
             // Backgrounded: intent alone is recorded; setInFront(true) resumes. Never start
             // buffering/audio while the screen is not in front.
             if (inFront.value) {
-                player.seekToDefaultPosition()
-                player.prepare()
-                player.play()
+                if (recipeRoute.isRecipeMode && !isLivePlayback) {
+                    player.play()
+                } else {
+                    player.seekToDefaultPosition()
+                    player.prepare()
+                    player.play()
+                }
             }
         }
 
@@ -175,6 +211,10 @@ class LiveStreamViewModel
         }
 
         private fun start() {
+            if (recipeRoute.isRecipeMode) {
+                startRecipe()
+                return
+            }
             val channel = channel ?: return run { _load.value = LiveLoad.Failed(LiveFailure.NOT_FOUND) }
             loadJob?.cancel()
             // Only the newest request may publish or play; a cancelled lookup that returns
@@ -200,6 +240,61 @@ class LiveStreamViewModel
                 }
         }
 
+        private fun startRecipe() {
+            loadJob?.cancel()
+            val revision = ++loadRevision
+            when (
+                val plan =
+                    prepareLiveRecipeStart(
+                        rawRecipeId = recipeRoute.rawRecipeId,
+                        request = recipeRoute.request,
+                        recipe = recipe,
+                    )
+            ) {
+                is LiveRecipeStartPlan.Failed -> {
+                    _load.value = LiveLoad.Failed(plan.failure, isRecipe = true)
+                }
+
+                is LiveRecipeStartPlan.Native -> {
+                    _load.value = LiveLoad.Loading
+                    loadJob =
+                        viewModelScope.launch {
+                            recipeLoader.startNativeRecipe(plan.request, plan.provider, revision)
+                        }
+                }
+
+                is LiveRecipeStartPlan.Resolved -> {
+                    _load.value = LiveLoad.Loading
+                    loadJob =
+                        viewModelScope.launch {
+                            recipeLoader.loadResolvedRecipe(
+                                request = plan.request,
+                                info = plan.info,
+                                revision = revision,
+                                isDiscovered = plan.isDiscovered,
+                            )
+                        }
+                }
+            }
+        }
+
+        private fun playRecipe(
+            recipeId: String,
+            playlistUrl: String,
+            mimeType: String = MimeTypes.APPLICATION_M3U8,
+        ) {
+            val player = player ?: newPlayer(recipeId).also { player = it }
+            player.setMediaItem(
+                MediaItem
+                    .Builder()
+                    .setUri(playlistUrl)
+                    .setMimeType(mimeType)
+                    .build(),
+            )
+            player.prepare()
+            player.playWhenReady = inFront.value && _userWantsPlay.value
+        }
+
         private fun play(stream: LiveStream) {
             val player = player ?: newPlayer().also { player = it }
             player.setMediaItem(
@@ -213,11 +308,16 @@ class LiveStreamViewModel
             player.playWhenReady = inFront.value && _userWantsPlay.value
         }
 
-        private fun newPlayer(): ExoPlayer {
-            val dataSource = OkHttpDataSource.Factory(sources.http).setUserAgent(BROWSER_AGENT)
+        private fun newPlayer(recipeId: String? = null): ExoPlayer {
+            val dataSourceFactory =
+                if (recipeId == null) {
+                    OkHttpDataSource.Factory(sources.http).setUserAgent(BROWSER_AGENT)
+                } else {
+                    strictRecipePlaybackDataSourceFactory(recipeId)
+                }
             return ExoPlayer
                 .Builder(context)
-                .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
+                .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
                 .setAudioAttributes(MOVIE_AUDIO, true)
                 .setHandleAudioBecomingNoisy(true)
                 .build()
@@ -244,6 +344,12 @@ class LiveStreamViewModel
                     if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
                         player.seekToDefaultPosition()
                         player.prepare()
+                        return
+                    }
+                    if (recipeRoute.isRecipeMode) {
+                        if (_load.value is LiveLoad.ReadyRecipe) {
+                            _load.value = LiveLoad.Failed(LiveFailure.PLAYBACK, isRecipe = true)
+                        }
                         return
                     }
                     // The playlist went away: the stream ended or its token ran out. Looking the channel up
@@ -305,6 +411,11 @@ class LiveStreamViewModel
         companion object {
             const val ARG_PLATFORM = "platform"
             const val ARG_LOGIN = "login"
+            const val ARG_RECIPE_ID = "recipeId"
+            const val ARG_RECIPE_KIND = "recipeKind"
+            const val ARG_RECIPE_CATEGORY = "recipeCategory"
+            const val ARG_RECIPE_TARGET = "recipeTarget"
+            const val ARG_RECIPE_EXPECTED_CONTENT_ID = "recipeExpectedContentId"
             private const val PUBLISH_EVERY_MS = 250L
             private const val MAX_AUTO_RETRIES = 2
             private val MOVIE_AUDIO =
@@ -315,3 +426,6 @@ class LiveStreamViewModel
                     .build()
         }
     }
+
+private val unavailableRecipeResolver =
+    VideoRecipeResolver { _, _ -> VideoRecipeResolution.Failed(VideoRecipeFailure.UNKNOWN_RECIPE) }

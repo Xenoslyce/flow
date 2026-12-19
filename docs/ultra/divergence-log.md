@@ -930,3 +930,116 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `res/values/strings.xml`; tests only otherwise.
 - **Upstream PR:** none. **Re-apply or drop:** keep summaries, fallback, discovery selectors and UI;
   drop removes the fields/payload columns and the two shelves while keeping the metadata fixes.
+
+### 38. Movies, Anime, TV series, Live TV and Sports browse prototype (ULTRA-075), Dec 18
+
+- **Change:** adds a Video browse route reachable from Home and Library top-bar actions with MD3
+  Flow Next category chips for all five categories. Movies uses the existing YouTube search
+  `MOVIES` filter; Anime and TV series use existing video search; Live TV and Sports reuse the
+  existing Explore LIVE and SPORTS shelves. A combined catalog provider prepends approved named
+  AnantPlay picks before generic YouTube results and keeps those picks visible with an explicit
+  generic-failure notice when search or Explore fails. Approved picks are served from a static
+  bounded recipe catalog (`AnantPlayVideoCatalogProvider`): original non-WebView provider picks
+  for VersusMedia's `David` short film, Ultimedia's public news clip, Red Bull TV programs and
+  BC One replay, and RetroStrange's public live channel, plus verified official YouTube full
+  episodes, films, live streams and sports replays as clearly labelled alternatives. Rows show
+  explicit source, origin, format, availability and campaign-limit/dynamic-live notes; unavailable
+  metadata-only rows expose no playback target. Direct-HLS recipe playback extends the existing
+  live owner (`LiveStreamViewModel` with `LiveStreamScreen`/`LiveStreamVideo`): Video Browse takes
+  an optional production `onRecipePlay` callback that navigates to a transient typed
+  `live/recipe/<recipeId>/<kind>/<category>/<targetId>` route carrying only catalog references.
+  Tapping resolves the approved recipe on demand through `VideoRecipeResolver`; playback uses
+  `strictRecipePlaybackDataSourceFactory` for every manifest, child playlist, key and segment and
+  never falls back to the generic HTTP data source or Twitch/Kick sources. Callers that omit the
+  callback keep legacy non-clickable recipe rows with their honest source status and a separate
+  visible unavailable cue. Recipe playback keeps manual pause intent, lifecycle foregrounding,
+  cancellation/revision isolation, audio focus, video dismissal and `onCleared` release, hides
+  chat for recipes, labels live/VOD/short film/short clip/replay honestly and shows unavailable or
+  failed states explicitly. No separate player, media-session owner or lab adoption is added.
+  Media search also wires the existing `RedBullCatalogDiscovery` lazily: a successful discovery
+  is cached and fetched at most once, only after an explicit non-blank query or category search
+  (never on Home or per keystroke); static recipe results stay intact on failure and only verified
+  playable discovered records merge without duplicates while preserving live/replay labels.
+  Only verified playable records matched by exact stable slug and provider content ID are exposed,
+  and tapping a discovered item carries a typed expected content ID through the transient route
+  so the existing live owner revalidates slug, content ID, playability and manifest identity on
+  tap before using the strict playback factory. Static Red Bull picks keep the existing static
+  route and resolver path. The approved recipe resolver remains in `data/video/browse/` together
+  with provider-specific strict request policy for public-page fetches and a Media3
+  `OkHttpDataSource` factory for the existing approved playback owner: exact HTTPS hosts and
+  port, no userinfo, no cross-provider hosts, redirects (including SSL redirects) disabled and
+  rejected, no cache, cookies, authenticators or logging of resolved URLs. Red Bull playback keeps
+  `play.redbull.com` host-only and adds only the observed provider-operated `cs.liiift.io`
+  `/v1/RBMN/pd/playout/` and `rbmn-live.akamaized.net` `/hls/live/` origins for nested HLS
+  playlists, init maps and media segments. Resolution validates the recipe ID, input
+  type/category and safe/fixed catalog ID before any fetch. Official YouTube video/playlist picks
+  still open through Flow's existing native player. New `data/video/browse/` holds typed
+  provider/recipe inputs, catalog mapping, YouTube, AnantPlay and combined providers, pure recipe
+  parsers, the resolver, transient typed playback request and request policy; new
+  `ui/screens/video/` holds browse UI/state only. No WebView, scripts, credential/token flows,
+  arbitrary hosts, player architecture changes, logging, persistence, schema or locale changes.
+  Ten additional recovered public native sources (`NativeVideoProviderRegistry`: UbuWeb, DVIDS,
+  NFAJ, Cinemata, ARTE, OK.ru, TokyVideo, B98.TV, Eastern European Movies and The Old Timey
+  Computer Show) are wired into the same search and live owner. `NativeProviderCatalogDiscovery`
+  fetches each provider catalog lazily and at most once per search/category session after an
+  explicit non-blank query, caches successful snapshots, keeps partial results with a retryable
+  failure notice, and never fetches per keystroke or from Home. Search merges only unseen catalog
+  keys over the static recipe catalog, preserves availability/format labels and exposes
+  rights-review providers (Eastern European Movies) as metadata-only/unavailable with no playback
+  target. Native items carry only typed layer/provider IDs in the transient route with a verified
+  expected content ID; taps revalidate the ID against a fresh provider catalog before
+  `NativeVideoProviderRegistry` re-derives the stream on demand. Every page and nested HLS/MP4/TS
+  subresource passes the provider-specific strict HTTPS host/path allowlist with no redirects,
+  cookies, proxy or ambient credentials; verified format selects `APPLICATION_M3U8` for HLS or
+  `VIDEO_MP4` for progressive MP4 through the existing Media3 playback owner. OK.ru anonymous
+  page fetches that hit a login redirect surface an explicit sign-in-unsupported failure, and
+  rights-review providers surface an explicit metadata-only failure without any network request.
+  Existing public recipe picks and Red Bull discovery keep their prior paths.
+- **Why:** turn the browse prototype into working typed non-WebView catalog picks while keeping
+  truthfulness about original providers versus official alternatives, bounded public inputs and
+  existing player ownership. Recipe playback now reuses the existing live owner with a strict
+  host-constrained data source and session-free typed route.
+- **Gain:** discoverable browse entry, named provider picks available even when generic search or
+  Explore fails, fully functional official native picks, and owner-approved typed recipe HLS
+  playback for the six catalog entries without keys, URLs in routes/logs/persistence or a new
+  player owner. No performance claim.
+- **Upstream files:** new `data/video/browse/` and `ui/screens/video/` sources/tests,
+  `di/VideoBrowseModule.kt`; touched `ui/FlowNavigation.kt`, `ui/screens/home/HomeScreen.kt`,
+  `ui/screens/library/LibraryScreen.kt`, `ui/screens/live/LiveStreamRoute.kt`,
+  `ui/screens/live/LiveStreamViewModel.kt`, `ui/screens/live/LiveStreamScreen.kt`,
+  `ui/screens/live/LiveStreamVideo.kt`, `ui/screens/live/LiveRecipeLabels.kt`,
+  `res/values/strings.xml`, `docs/ultra/divergence-log.md`.
+- **Upstream PR:** none. **Re-apply or drop:** keep provider boundary, recipe catalog, strict
+  resolver/request policy, browse UI and the transient live recipe path; drop removes the
+  route/actions, recipe route and packages without changing existing tabs, Explore policy or the
+  main player.
+
+### 39. Native failed-provider handling for OK.ru and B98 (ULTRA-075), Dec 19
+
+- **Change:** B98 playback policy now accepts the real bounded two-segment `www.b98.tv` MP4 paths
+  used by series folders (for example `/scooby-doo-where-are-you/mystery-mask-mix-up.mp4`),
+  keeping exact host, HTTPS, no query, `.mp4` suffix and the existing `/video/` page allowlist.
+  The OK.ru strict fetcher classifies a 3xx response whose `Location` resolves to a VK login host
+  as login-required without following it, headers or cookies, and maps that failure through the
+  existing refused/login-required path. Native recipe startup now has a 12 second coroutine
+  deadline, and the strict native page fetcher offers a cancellable enqueue-backed suspended
+  fetch used by the OK.ru and B98 adapters so cancellation and timeout release the waiting
+  request and stale results are discarded by the existing revision guard. OK.ru manifest
+  extraction scans bounded windows around `hlsManifestUrl` markers instead of unescaping and
+  regex-matching the entire page, so a large video page cannot block the cancellation deadline.
+  Recipe loading shows the cached title, format and Back action instead of only a spinner, and
+  recipe player errors only publish while a recipe is ready so a stale player callback cannot
+  overwrite a newer loading or failure state. Existing tests, rights gates, metadata-only EEM
+  behavior, hosts, credentials and redirect rules are unchanged; only new tests are added.
+- **Why:** tapping OK.ru could remain on a bare loading screen beyond the failover deadline, and
+  the real public B98 Mystery Mask Mix-Up route was rejected as an invalid response even though
+  it is a supported public MP4 on the already-approved host.
+- **Gain:** failed OK.ru starts reach an explicit login-required, network or playback failure
+  with the selected title, Retry and Back within the deadline, and supported B98 series-folder
+  MP4s resolve as provider VOD without opening the host allowlist. No performance claim.
+- **Upstream files:** `data/video/browse/{B98NativeAdapter,OkRuNativeAdapter,NativeProviderAdapterSupport,NativeProviderCatalogDiscovery,NativeProviderRequestPolicy,VideoRecipeRequestPolicy,VideoRecipeResolver}.kt`,
+  `ui/screens/live/{LiveStreamViewModel,LiveStreamScreen}.kt`, new tests only,
+  `docs/ultra/divergence-log.md`.
+- **Upstream PR:** none. **Re-apply or drop:** keep bounded B98 path shape, login-redirect
+  classification, cancelled native startup deadline and visible loading/failure actions; drop
+  restores the previous spinner-only loading and rejects real B98 series-folder MP4s.

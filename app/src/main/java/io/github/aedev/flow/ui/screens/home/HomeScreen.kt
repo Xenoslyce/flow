@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -75,6 +76,7 @@ fun HomeScreen(
     onShortClick: (ShortsQueueSource) -> Unit,
     onSearchClick: () -> Unit,
     showSearchAction: Boolean = true,
+    onOpenVideoBrowse: (() -> Unit)? = null,
     onNavigateToHistory: () -> Unit = {},
     onOpenShortsFeed: () -> Unit = {},
     onPlayMix: (videos: List<Video>, title: String) -> Unit = { _, _ -> },
@@ -181,6 +183,14 @@ fun HomeScreen(
                             null
                         },
                     actions = {
+                        if (onOpenVideoBrowse != null) {
+                            IconButton(onClick = onOpenVideoBrowse) {
+                                Icon(
+                                    Icons.Outlined.LiveTv,
+                                    contentDescription = stringResource(R.string.video_browse_open),
+                                )
+                            }
+                        }
                         if (showSearchAction) {
                             IconButton(onClick = onSearchClick) {
                                 Icon(

@@ -30,6 +30,7 @@ import io.github.aedev.flow.ui.screens.home.HomeScreen
 import io.github.aedev.flow.ui.screens.home.HomeViewModel
 import io.github.aedev.flow.ui.screens.library.LibraryScreen
 import io.github.aedev.flow.ui.screens.library.sharedLocalMediaViewModel
+import io.github.aedev.flow.ui.screens.live.liveRecipeRoute
 import io.github.aedev.flow.ui.screens.live.liveStreamRoutes
 import io.github.aedev.flow.ui.screens.music.sharedMusicPlayerViewModel
 import io.github.aedev.flow.ui.screens.notifications.NotificationScreen
@@ -56,6 +57,8 @@ import io.github.aedev.flow.ui.screens.shorts.ShortsScreen
 import io.github.aedev.flow.ui.screens.subscriptions.SubscriptionsScreen
 import io.github.aedev.flow.ui.screens.update.UPDATE_ROUTE
 import io.github.aedev.flow.ui.screens.update.UpdateScreen
+import io.github.aedev.flow.ui.screens.video.VIDEO_BROWSE_ROUTE
+import io.github.aedev.flow.ui.screens.video.VideoBrowseScreen
 import kotlinx.coroutines.flow.first
 
 @UnstableApi
@@ -111,6 +114,7 @@ fun NavGraphBuilder.flowAppGraph(
             },
             onSearchClick = openSearch,
             showSearchAction = showTopBarSearch(),
+            onOpenVideoBrowse = { navController.navigate(VIDEO_BROWSE_ROUTE) },
             onNavigateToHistory = {
                 navController.navigate("history")
             },
@@ -256,6 +260,22 @@ fun NavGraphBuilder.flowAppGraph(
             },
             onSavedShortClick = { video ->
                 navController.openShortsOrPlayer(ShortsQueueSource.Saved(video.id), disableShortsPlayer)
+            },
+            onOpenVideoBrowse = { navController.navigate(VIDEO_BROWSE_ROUTE) },
+        )
+    }
+
+    page(VIDEO_BROWSE_ROUTE) {
+        VideoBrowseScreen(
+            onVideoClick = { video ->
+                navController.openVideoOrShorts(video, disableShortsPlayer) { playerViewModel.playVideo(it) }
+            },
+            onPlaylistClick = { playlistId ->
+                navController.navigate("playlist/$playlistId")
+            },
+            onBack = { navController.popBackStack() },
+            onRecipePlay = { request ->
+                liveRecipeRoute(request)?.let { navController.navigate(it) }
             },
         )
     }

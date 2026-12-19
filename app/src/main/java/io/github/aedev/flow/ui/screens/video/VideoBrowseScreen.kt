@@ -1,0 +1,274 @@
+/*
+ * Copyright (C) 2025-2026 Flow | A-EDev
+ *
+ * This file is part of Flow (https://github.com/Flow-Tube/Flow).
+ */
+
+package io.github.aedev.flow.ui.screens.video
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.aedev.flow.R
+import io.github.aedev.flow.data.model.Video
+import io.github.aedev.flow.data.video.browse.VideoBrowseCategory
+import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
+import io.github.aedev.flow.ui.components.layout.topbar.FlowTopBar
+import io.github.aedev.flow.ui.components.shared.FlowEmptyState
+import io.github.aedev.flow.ui.components.shared.FlowErrorState
+import io.github.aedev.flow.ui.components.shared.FlowFilterChip
+import io.github.aedev.flow.ui.components.shared.FlowLoadingIndicator
+import io.github.aedev.flow.utils.LoadErrorKind
+
+internal const val VIDEO_BROWSE_ROUTE = "videoBrowse"
+
+@Composable
+fun VideoBrowseScreen(
+    onVideoClick: (Video) -> Unit,
+    onPlaylistClick: (String) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    onRecipePlay: ((VideoRecipePlaybackRequest) -> Unit)? = null,
+    viewModel: VideoBrowseViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val recipePlaybackHandler =
+        onRecipePlay?.let { callback ->
+            { request: VideoRecipePlaybackRequest ->
+                val prepared = viewModel.prepareRecipePlayback(request)
+                if (prepared != null) callback(prepared)
+            }
+        }
+    Scaffold(
+        modifier = modifier,
+        topBar = {
+            FlowTopBar(
+                title = stringResource(R.string.video_browse_title),
+                onBack = onBack,
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0.dp),
+    ) { padding ->
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+        ) {
+            VideoBrowseSearchField(
+                query = uiState.query,
+                onQueryChange = viewModel::updateQuery,
+                onClear = viewModel::clearQuery,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            if (uiState.isSearching) {
+                VideoBrowseSearchFilterBar(
+                    selected = uiState.searchCategory,
+                    onSelect = viewModel::setSearchCategory,
+                )
+                VideoBrowseSearchBody(
+                    results = uiState.searchResults,
+                    onVideoClick = onVideoClick,
+                    onPlaylistClick = onPlaylistClick,
+                    onRecipePlay = recipePlaybackHandler,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    source = uiState.searchSource,
+                    partialFailure = uiState.searchPartialFailure,
+                    onRetry = viewModel::retrySearchDiscovery,
+                )
+            } else {
+                VideoBrowseCategoryBar(
+                    selected = uiState.selected,
+                    onSelect = viewModel::select,
+                )
+                VideoBrowseBody(
+                    content = uiState.content,
+                    onRetry = viewModel::retry,
+                    onVideoClick = onVideoClick,
+                    onPlaylistClick = onPlaylistClick,
+                    onRecipePlay = recipePlaybackHandler,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoBrowseCategoryBar(
+    selected: VideoBrowseCategory,
+    onSelect: (VideoBrowseCategory) -> Unit,
+) {
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(VideoBrowseCategory.entries, key = VideoBrowseCategory::name) { category ->
+            FlowFilterChip(
+                label = stringResource(category.labelRes()),
+                selected = selected == category,
+                onClick = { onSelect(category) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun VideoBrowseBody(
+    content: VideoBrowseContent,
+    onRetry: () -> Unit,
+    onVideoClick: (Video) -> Unit,
+    onPlaylistClick: (String) -> Unit,
+    onRecipePlay: ((VideoRecipePlaybackRequest) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    when (content) {
+        VideoBrowseContent.Loading -> {
+            FlowLoadingIndicator(modifier)
+        }
+
+        is VideoBrowseContent.Error -> {
+            FlowErrorState(
+                error = stringResource(content.kind.messageRes(R.string.video_browse_load_error)),
+                onRetry = onRetry,
+                modifier = modifier,
+            )
+        }
+
+        is VideoBrowseContent.Unavailable -> {
+            FlowEmptyState(
+                title = stringResource(R.string.video_browse_unavailable_title),
+                subtitle = stringResource(content.reason.labelRes()),
+                icon = Icons.Outlined.VideoLibrary,
+                modifier = modifier,
+            )
+        }
+
+        is VideoBrowseContent.Available -> {
+            if (content.groups.isEmpty()) {
+                FlowEmptyState(
+                    title = stringResource(R.string.video_browse_empty_title),
+                    subtitle = stringResource(R.string.video_browse_empty_subtitle),
+                    icon = Icons.Outlined.VideoLibrary,
+                    modifier = modifier,
+                )
+            } else {
+                VideoGroupList(
+                    content = content,
+                    onVideoClick = onVideoClick,
+                    onPlaylistClick = onPlaylistClick,
+                    onRecipePlay = onRecipePlay,
+                    modifier = modifier,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoGroupList(
+    content: VideoBrowseContent.Available,
+    onVideoClick: (Video) -> Unit,
+    onPlaylistClick: (String) -> Unit,
+    onRecipePlay: ((VideoRecipePlaybackRequest) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp),
+    ) {
+        item(key = "source", contentType = "status") {
+            Text(
+                text =
+                    stringResource(
+                        R.string.video_browse_source_status,
+                        stringResource(content.source.labelRes()),
+                    ),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+        content.genericFailure?.let { failure ->
+            item(key = "generic-failure", contentType = "notice") {
+                VideoGroupNotice(
+                    text =
+                        stringResource(
+                            R.string.video_browse_generic_failure,
+                            stringResource(failure.messageRes(R.string.video_browse_load_error)),
+                        ),
+                )
+            }
+        }
+        content.partialFailure?.let { failure ->
+            item(key = "partial-failure", contentType = "notice") {
+                VideoGroupNotice(
+                    text =
+                        stringResource(
+                            R.string.video_browse_partial_failure,
+                            stringResource(failure.messageRes(R.string.video_browse_load_error)),
+                        ),
+                )
+            }
+        }
+        itemsIndexed(
+            items = content.groups,
+            key = { index, group -> group.stableListKey(index) },
+            contentType = { _, _ -> "group" },
+        ) { _, group ->
+            VideoBrowseGroupRow(
+                group = group,
+                onVideoClick = onVideoClick,
+                onPlaylistClick = onPlaylistClick,
+                onRecipePlay = onRecipePlay,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun VideoGroupNotice(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.error,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+}
