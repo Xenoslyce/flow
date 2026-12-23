@@ -1525,3 +1525,21 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Why:** a review of the video Home feed.
 - **Upstream files:** `ui/screens/home/HomeColdStart.kt`, `HomeFeedLoader.kt`, `HomeViewModel.kt`, `HomeLateMerges.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 71. Artist pages and music Home: the right artist, whole shuffles, menus and notices on their own item (Duet polish), Dec 23
+
+- **Change:** the artist fetch moved from `MusicViewModel` (1602 to 1550 lines) into `ArtistDetailsLoad.kt`: each
+  ask cancels the one before and `MusicUiState.artistRequestId` names the artist it was for; `ArtistRoute` shows the
+  spinner until the details are this page's, so a slower answer for an artist opened earlier, or the page before on
+  the way back, never shows (or gets played, followed or downloaded) on this one. `MusicCollectionActionsViewModel`:
+  the saved mark belongs to the collection whose menu is open, and Save or Remove reads that collection's own
+  state. `ArtistDownloadsViewModel`: a top-songs download is announced on the artist page that started it while
+  that page lives. `MusicHomeChipFeed`: a failed next page keeps its token, so the chip's feed carries on next time.
+  `MusicHomeLibraryViewModel`: another Last.fm account, or none, empties the discovery shelf. Fork files:
+  `ArtistPage.kt` shuffles the fallback list once and starts at its top, and any other play on the page cancels a
+  Shuffle or Radio list still loading; `ArtistSourcesViewModel.kt` reads the web shelves again after a failed search.
+- **Why:** a review of the artist page and music Home.
+- **Upstream files:** `ui/screens/music/MusicViewModel.kt`, `ArtistRoute.kt`, `ArtistDownloadsViewModel.kt`,
+  `MusicCollectionActionsViewModel.kt`, `MusicHomeChipFeed.kt`, `MusicHomeLibraryViewModel.kt`; new
+  `ArtistDetailsLoad.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

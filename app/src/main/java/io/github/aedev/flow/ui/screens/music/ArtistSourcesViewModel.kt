@@ -192,7 +192,6 @@ class ArtistSourcesViewModel
                         val onSoundCloud =
                             async {
                                 quietly { admit(soundCloud.search(name, WEB_SEARCH_ROWS)) }
-                                    ?: ShelfAdmission.EMPTY
                             }
                         val onBandcamp =
                             async {
@@ -208,10 +207,14 @@ class ArtistSourcesViewModel
                                         main = detailedFirst(admission.main),
                                         sameName = detailedFirst(admission.sameName),
                                     )
-                                } ?: ShelfAdmission.EMPTY
+                                }
                             }
-                        val soundCloudShelves = onSoundCloud.await()
-                        val bandcampShelves = onBandcamp.await()
+                        val soundCloudRead = onSoundCloud.await()
+                        val bandcampRead = onBandcamp.await()
+                        // Fork: a search that failed (offline, a timeout) reads again the next time the shelves come into view.
+                        if (soundCloudRead == null || bandcampRead == null) webRead = false
+                        val soundCloudShelves = soundCloudRead ?: ShelfAdmission.EMPTY
+                        val bandcampShelves = bandcampRead ?: ShelfAdmission.EMPTY
                         web.value =
                             WebShelves(
                                 soundCloud = soundCloudShelves.main.tracks(),

@@ -33,7 +33,6 @@ import io.github.aedev.flow.data.recommendation.music.MusicQuickPicks
 import io.github.aedev.flow.data.recommendation.music.MusicTimeBucket
 import io.github.aedev.flow.data.recommendation.music.graph.MusicGraphStore
 import io.github.aedev.flow.data.recommendation.music.graph.MusicRelatedGraph
-import io.github.aedev.flow.data.recommendation.music.musicArtistKey
 import io.github.aedev.flow.data.recommendation.music.onRepeatShelf
 import io.github.aedev.flow.data.recommendation.music.primaryArtistKey
 import io.github.aedev.flow.innertube.YouTube
@@ -1366,63 +1365,11 @@ class MusicViewModel
             if (progress.isFailed) refreshFailureEvents.trySend(Unit)
         }
 
-        /**
-         *  PERFORMANCE OPTIMIZED: Fetch artist details with timeout
-         */
-        fun fetchArtistDetails(channelId: String) {
-            _uiState.update {
-                it.copy(
-                    isArtistLoading = true,
-                    artistLoadFailed = false,
-                    artistDetails = null,
-                    artistInsights = null,
-                    knownRelatedArtistIds = emptySet(),
-                )
-            }
-            viewModelScope.launch(PerformanceDispatcher.networkIO) {
-                supervisorScope {
-                    val detailsDeferred =
-                        async(PerformanceDispatcher.networkIO) {
-                            withTimeoutOrNull(10_000L) {
-                                YouTubeMusicService.fetchArtistDetails(channelId)
-                            }
-                        }
+        // Fork: each ask replaces the one before, so a slower answer for an artist opened earlier never lands.
+        private val artistDetailsLoad by lazy { ArtistDetailsLoad(viewModelScope, _uiState, subscriptionRepository, musicBrain) }
 
-                    val subscriptionDeferred =
-                        async(PerformanceDispatcher.diskIO) {
-                            subscriptionRepository.isSubscribed(channelId).firstOrNull() ?: false
-                        }
-
-                    val details = detailsDeferred.await()
-                    val isSubscribed = subscriptionDeferred.await()
-
-                    // The brain's history with this artist plus which of the
-                    // "fans also like" row the user already listens to — local reads.
-                    val insights = details?.let { musicBrain.artistInsights(channelId, it.name) }
-                    val knownRelated =
-                        details
-                            ?.relatedArtists
-                            ?.takeIf { it.isNotEmpty() }
-                            ?.let { related ->
-                                val known = musicBrain.listenedArtistKeys()
-                                related
-                                    .filter { artist ->
-                                        val key = musicArtistKey(artist.channelId.takeIf { it.isNotBlank() }, artist.name)
-                                        key in known || artist.name.trim().lowercase() in known
-                                    }.mapTo(HashSet()) { it.channelId }
-                            }.orEmpty()
-
-                    _uiState.value =
-                        _uiState.value.copy(
-                            isArtistLoading = false,
-                            artistLoadFailed = details == null,
-                            artistDetails = details?.copy(isSubscribed = isSubscribed),
-                            artistInsights = insights,
-                            knownRelatedArtistIds = knownRelated,
-                        )
-                }
-            }
-        }
+        /** An artist page's details, with a timeout; see [ArtistDetailsLoad]. */
+        fun fetchArtistDetails(channelId: String) = artistDetailsLoad.fetch(channelId)
 
         fun toggleFollowArtist(artist: ArtistDetails) {
             viewModelScope.launch(PerformanceDispatcher.diskIO) {
@@ -1587,6 +1534,7 @@ data class MusicUiState(
     val error: String? = null,
     val downloadedTrackIds: Set<String> = emptySet(),
     val artistDetails: ArtistDetails? = null,
+    val artistRequestId: String? = null, // Fork: the artist the details were asked for; see ArtistDetailsLoad.
     val artistInsights: MusicArtistInsights? = null,
     val knownRelatedArtistIds: Set<String> = emptySet(),
     val isArtistLoading: Boolean = false,

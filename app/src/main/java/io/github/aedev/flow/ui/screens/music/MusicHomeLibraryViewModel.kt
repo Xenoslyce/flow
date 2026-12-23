@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -93,6 +94,16 @@ class MusicHomeLibraryViewModel
         private val _discovery = MutableStateFlow<List<MusicTrack>>(emptyList())
         val discovery: StateFlow<List<MusicTrack>> = _discovery.asStateFlow()
         private var discoveryJob: Job? = null
+
+        init {
+            // Fork: another Last.fm account, or none, starts the shelf over; one account's picks never show as another's.
+            viewModelScope.launch {
+                scrobbleStore.settings.map { it.accounts[ScrobbleService.LASTFM]?.userName }.distinctUntilChanged().drop(1).collect {
+                    discoveryJob?.cancel()
+                    _discovery.value = emptyList()
+                }
+            }
+        }
 
         /** Called when the shelf comes into view; the discovery service keeps its result while the seeds hold. */
         fun loadDiscovery() {

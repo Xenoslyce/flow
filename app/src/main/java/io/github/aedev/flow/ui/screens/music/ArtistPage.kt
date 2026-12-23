@@ -57,6 +57,7 @@ import io.github.aedev.flow.ui.components.music.sheet.LocalMusicMenus
 import io.github.aedev.flow.ui.components.music.sheet.toCollectionActionItem
 import io.github.aedev.flow.ui.components.shared.dpadDownTo
 import io.github.aedev.flow.ui.utils.reachUnderStatusBar
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private const val TOP_TRACKS_SHOWN = 5
@@ -97,6 +98,12 @@ internal fun ArtistPage(
     val clipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var startingQueue by remember { mutableStateOf<ArtistQueue?>(null) }
+    // Fork: any other play on the page drops a Shuffle or Radio list still loading, so it can't replace that play.
+    var queueJob by remember { mutableStateOf<Job?>(null) }
+    val playHere: (MusicTrack, List<MusicTrack>) -> Unit = { track, queue ->
+        queueJob?.cancel()
+        onTrackClick(track, queue)
+    }
 
     // The artist's own shuffle and mix are fetched first; a missing or empty one falls back to
     // what the page already holds.
@@ -108,16 +115,17 @@ internal fun ArtistPage(
     ) {
         if (startingQueue != null) return
         if (playlistId == null) return fallback()
-        scope.launch {
-            startingQueue = queue
-            val played =
-                try {
-                    onPlayWatchPlaylist(playlistId, params)
-                } finally {
-                    startingQueue = null
-                }
-            if (!played) fallback()
-        }
+        queueJob =
+            scope.launch {
+                startingQueue = queue
+                val played =
+                    try {
+                        onPlayWatchPlaylist(playlistId, params)
+                    } finally {
+                        startingQueue = null
+                    }
+                if (!played) fallback()
+            }
     }
 
     // The bar turns solid once the photo has slid up behind it, before the name and buttons reach it.
@@ -193,11 +201,14 @@ internal fun ArtistPage(
                         startingQueue = startingQueue,
                         onFollowClick = onFollowClick,
                         onPlayClick = {
-                            if (topTracks.isNotEmpty()) onTrackClick(topTracks.first(), topTracks)
+                            if (topTracks.isNotEmpty()) playHere(topTracks.first(), topTracks)
                         },
                         onShuffleClick = {
                             playWatchPlaylist(ArtistQueue.SHUFFLE, artistDetails.shufflePlaylistId, artistDetails.shuffleParams) {
-                                if (topTracks.isNotEmpty()) onTrackClick(topTracks.random(), topTracks.shuffled())
+                                // Fork: shuffled once and started at its top, so no song falls in front of the start.
+                                topTracks.shuffled().takeIf { it.isNotEmpty() }?.let { shuffled ->
+                                    onTrackClick(shuffled.first(), shuffled)
+                                }
                             }
                         },
                         onRadioClick =
@@ -252,7 +263,7 @@ internal fun ArtistPage(
                         tracks = artistDetails.topTracks.take(TOP_TRACKS_SHOWN),
                         queue = artistDetails.topTracks,
                         downloadedTrackIds = downloadedTrackIds,
-                        onTrackClick = onTrackClick,
+                        onTrackClick = playHere,
                         onTrackMenu = musicMenus::openSong,
                     )
                 }
@@ -269,7 +280,7 @@ internal fun ArtistPage(
                         tracks = insights.topTracks.take(TOP_TRACKS_SHOWN),
                         queue = insights.topTracks,
                         downloadedTrackIds = downloadedTrackIds,
-                        onTrackClick = onTrackClick,
+                        onTrackClick = playHere,
                         onTrackMenu = musicMenus::openSong,
                     )
                 }
@@ -310,7 +321,7 @@ internal fun ArtistPage(
                             title = stringResource(R.string.tab_videos),
                             items = artistDetails.videos,
                             key = { "videos:${it.videoId}" },
-                            action = MusicSectionAction.PlayAll { onTrackClick(artistDetails.videos.first(), artistDetails.videos) },
+                            action = MusicSectionAction.PlayAll { playHere(artistDetails.videos.first(), artistDetails.videos) },
                         ) { video ->
                             MusicCollectionCard(
                                 title = video.title,
@@ -319,7 +330,7 @@ internal fun ArtistPage(
                                 thumbnailHeight = VideoCardHeight,
                                 aspectRatio = VIDEO_ASPECT_RATIO,
                                 mediaId = video.videoId,
-                                onClick = { onTrackClick(video, listOf(video)) },
+                                onClick = { playHere(video, listOf(video)) },
                             )
                         }
                     }

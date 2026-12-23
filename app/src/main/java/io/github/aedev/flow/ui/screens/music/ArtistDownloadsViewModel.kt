@@ -44,20 +44,25 @@ internal class ArtistDownloadsViewModel
         init {
             viewModelScope.launch {
                 queuer.batches.collect { batches ->
-                    batches.values.filter { it.isFinished && it.collectionId.startsWith(BATCH_PREFIX) }.forEach { batch ->
-                        queuer.clearBatch(batch.collectionId)
-                        _messages.send(
-                            if (batch.queued > 0) {
-                                CollectionMessage(
-                                    pluralRes = R.plurals.songs_download_queued,
-                                    count = batch.queued,
-                                    args = listOf(batch.queued),
-                                )
-                            } else {
-                                CollectionMessage(stringRes = R.string.songs_download_nothing_new)
-                            },
-                        )
-                    }
+                    // Fork: a download started from an artist page still open is announced there, never on another
+                    // artist's page; one with no page left is announced by whichever artist page sees it.
+                    batches.values
+                        .filter { it.isFinished && it.collectionId.startsWith(BATCH_PREFIX) }
+                        .filter { announcesHere(it.collectionId) }
+                        .forEach { batch ->
+                            queuer.clearBatch(batch.collectionId)
+                            _messages.send(
+                                if (batch.queued > 0) {
+                                    CollectionMessage(
+                                        pluralRes = R.plurals.songs_download_queued,
+                                        count = batch.queued,
+                                        args = listOf(batch.queued),
+                                    )
+                                } else {
+                                    CollectionMessage(stringRes = R.string.songs_download_nothing_new)
+                                },
+                            )
+                        }
                 }
             }
         }
@@ -77,11 +82,26 @@ internal class ArtistDownloadsViewModel
                 _messages.send(
                     CollectionMessage(pluralRes = R.plurals.songs_downloading, count = toQueue.size, args = listOf(toQueue.size)),
                 )
+                owners[batchId(channelId)] = this@ArtistDownloadsViewModel
                 queuer.queueSongs(batchId(channelId), toQueue)
             }
         }
 
+        private fun announcesHere(batchId: String): Boolean {
+            val owner = owners[batchId]
+            if (owner != null && owner !== this) return false
+            owners.remove(batchId)
+            return true
+        }
+
+        override fun onCleared() {
+            owners.values.removeAll { it === this }
+        }
+
         internal companion object {
+            /** The artist page each running top-songs download was started from. */
+            private val owners = java.util.concurrent.ConcurrentHashMap<String, ArtistDownloadsViewModel>()
+
             private const val BATCH_PREFIX = "artist:"
             private const val BATCH_SUFFIX = ":top"
             private const val SHARING_TIMEOUT_MS = 5_000L
