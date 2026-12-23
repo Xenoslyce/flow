@@ -490,25 +490,6 @@ class MusicPlayerViewModel
             return true
         }
 
-        /** Opens a radio builder id (`RDAT…`) as an endless station. */
-        fun playRadioStation(playlistId: String) {
-            viewModelScope.launch {
-                val endpoint =
-                    io.github.aedev.flow.innertube.MusicRadioRequest
-                        .playlist(playlistId)
-                val tracks =
-                    withTimeoutOrNull(10_000L) {
-                        InnertubeMusicService.fetchWatchPlaylist(playlistId, endpoint.params)
-                    }.orEmpty()
-                loadAndPlayTrack(
-                    tracks.firstOrNull() ?: return@launch,
-                    tracks,
-                    asRadio = true,
-                    radioPlaylistId = playlistId,
-                )
-            }
-        }
-
         /** Plays the On Repeat shelf in a shuffled order, as the widget's Shuffle asks. */
         suspend fun shuffleOnRepeat(sourceName: String) {
             val tracks = musicBrain.onRepeatShelf().shuffled()

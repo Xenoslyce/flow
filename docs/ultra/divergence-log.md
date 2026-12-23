@@ -1691,3 +1691,21 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `ui/screens/playon/PlayOnViewModel.kt`, `PlayOnNowCard.kt`,
   `ui/screens/lockscreen/LockScreenLyrics.kt`, `ui/WidgetPlaybackNavigation.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 81. Radio builder, device copies, casting and crossfade: Done waits for the station, copies match the artist (Duet polish), Dec 23
+
+- **Change:** `MusicRadioBuilderViewModel.startStation` (fork) loads the station before the builder closes; a station
+  that won't load keeps the builder and its picks open with "Could not build the radio" (`MusicRadioBuilderScreen`).
+  `MusicNavigation` plays the loaded station, and `MusicPlayerViewModel.playRadioStation` (which failed silently
+  after the builder had closed) is gone, so that file shrinks. `DeviceCopiesRows` (fork): a streaming album with no
+  artist credit (yet) asks for no device copies instead of matching every same-titled album; `deviceCopies` takes off
+  stacked edition tags and dashed editions. `DlnaMusicDriver`: casting starts from the queue entry actually playing.
+  `CrossfadeSessionPause`/`PlaybackSettingsViewModel`: turning crossfade on or off in Settings ends a pause made from
+  the player's menu.
+- **Why:** a review of the radio builder, audio/video switching, crossfade pause, casting and device copies. Left
+  for a ticket: a chosen performance video keeping the studio song's length (the seek clamp), the video swaps not
+  surviving a restart, and paging on browse pages.
+- **Upstream files:** `ui/MusicNavigation.kt`, `ui/screens/music/MusicPlayerViewModel.kt`,
+  `player/dlna/DlnaMusicDriver.kt`, `player/crossfade/CrossfadeSessionPause.kt`,
+  `ui/screens/settings/playback/PlaybackSettingsViewModel.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

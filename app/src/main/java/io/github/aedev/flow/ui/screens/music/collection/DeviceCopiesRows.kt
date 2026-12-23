@@ -39,8 +39,11 @@ internal fun rememberDeviceCopiesRows(
     LaunchedEffect(details.title, artist, isAlbum, onDevice) {
         when {
             !isAlbum -> Unit
+
             onDevice -> links.find(details.title, artist)
-            else -> copies.find(details.title, artist)
+
+            // Fork: an album with no artist credit (yet) matches no copies, never every album sharing its title.
+            else -> if (artist.isNotBlank()) copies.find(details.title, artist)
         }
     }
     val found by copies.copies.collectAsStateWithLifecycle()

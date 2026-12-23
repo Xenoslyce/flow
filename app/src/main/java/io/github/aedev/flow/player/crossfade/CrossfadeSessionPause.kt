@@ -16,4 +16,9 @@ class CrossfadeSessionPause
         val paused: StateFlow<Boolean> = _paused.asStateFlow()
 
         fun toggle() = _paused.update { !it }
+
+        /** Fork: turning crossfade on or off in Settings ends a pause from the player's menu. */
+        fun resume() {
+            _paused.value = false
+        }
     }

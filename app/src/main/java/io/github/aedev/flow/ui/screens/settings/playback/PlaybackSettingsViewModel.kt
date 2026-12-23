@@ -48,6 +48,7 @@ class PlaybackSettingsViewModel
         @ApplicationContext private val context: Context,
         private val preferences: PlayerPreferences,
         private val lyricsHelper: io.github.aedev.flow.data.lyrics.LyricsHelper,
+        private val crossfadePause: io.github.aedev.flow.player.crossfade.CrossfadeSessionPause,
     ) : SettingsViewModel() {
         private val overlay = PlayerOverlayPreferences()
 
@@ -161,7 +162,11 @@ class PlaybackSettingsViewModel
 
         fun setCrossfadeOnManualSkip(enabled: Boolean) = write { preferences.setMusicCrossfadeOnManualSkip(enabled) }
 
-        fun setCrossfadeEnabled(enabled: Boolean) = write { preferences.setMusicCrossfadeEnabled(enabled) }
+        fun setCrossfadeEnabled(enabled: Boolean) =
+            write {
+                crossfadePause.resume()
+                preferences.setMusicCrossfadeEnabled(enabled)
+            }
 
         fun setCrossfadeMs(ms: Long) = write { preferences.setMusicCrossfadeMs(ms.toInt()) }
 
