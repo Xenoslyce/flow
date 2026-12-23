@@ -45,6 +45,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel as EventChannel
 
@@ -389,10 +391,12 @@ class SubscriptionsViewModel
             }
         }
 
+        private val updateLock = Mutex() // Fork: one update at a time, so a slow run can't write the old group last
+
         private suspend fun updateVideos(
             videos: List<Video>,
             channels: List<Channel> = _uiState.value.subscribedChannels,
-        ) {
+        ) = updateLock.withLock {
             val state = _uiState.value
             val filters =
                 SubscriptionFeedFilters(

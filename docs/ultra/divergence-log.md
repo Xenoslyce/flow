@@ -1966,3 +1966,20 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `widget/core/action/WidgetPlaybackReceiver.kt`, `widget/core/refresh/WidgetContentSync.kt`,
   `ui/screens/widgets/QuickActionsConfigScreen.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 97. Shorts shelf and tab: the next unwatched reel shows, unsubscribed channels stay gone, no seed-list crash (Duet polish), Dec 23
+
+- **Change:** `SubscriptionFeedFilter`: watched reels and other groups drop out before each channel's newest reel is
+  picked, so watching a channel's newest Short shows its next unwatched one instead of taking the channel off the
+  shelf. `SubscriptionsViewModel` (at its 600-line ceiling): feed updates run one at a time, so a slow run that read
+  the old chip can't write last. `ShortsFeedPager`: the session seeds are guarded (the UI's dwell note and a page load
+  on the network thread could collide and throw), and an unsubscribed channel also leaves the channels still to
+  visit, so its reels don't return a page later.
+- **Why:** a review of Shorts data and the Subscriptions screen. Left for a ticket: the shelf's Shorts queue ignoring
+  the selected group; a group chip matching any collaborator rather than the one an upload came through (needs the
+  feed channel on `Video`); the seen gate off for thin pools after a cold open; collaboration uploaders ranked as
+  subscriptions in the deep tiers; Shorts filed as videos from a stale Shorts-tab read; sorted channel Shorts without
+  a byline; reserve writes out of order; chip saves out of order.
+- **Upstream files:** `ui/screens/subscriptions/SubscriptionFeedFilter.kt`, `SubscriptionsViewModel.kt`,
+  `data/shorts/feed/ShortsFeedPager.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
