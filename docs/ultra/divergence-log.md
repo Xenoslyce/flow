@@ -1103,3 +1103,22 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `res/values/strings.xml`.
 - **Upstream PR:** none. **Re-apply or drop:** keep; drop restores the immediate empty state, the
   shared scroll position and the silent no-op tap.
+
+### 43. Live chat retries and quiet automatic recovery (Duet polish, D1 rows 21 and 23, Q4 and Q5 picks), Dec 23
+
+- **Change:** `LiveChatReader` retries through a new `ChatRetry`: waits still grow 2 to 30 seconds
+  while failures run together, but start over at 2 seconds once a connection gets through (before,
+  the attempt count never reset, so every drop after an evening of healthy chat waited 30 seconds).
+  A Kick handshake Flow does not recognise (`ChatHandshakeUnknown`) is tried three times in a row,
+  then the pane says chat is unavailable instead of reconnecting forever; a Kick channel with no
+  chat room says so at once instead of sitting on "connecting". On a playlist error the live page's
+  automatic re-lookup keeps the picture and chat mounted (`start(keepScreen = true)`), and the chat
+  collector ignores a fresh lookup of the same channel, so lines and scroll survive the hiccup.
+- **Why:** D1 review rows 21 and 23 and acceptance cases C4, C7 and V14; owner questions Q4 and Q5
+  were open, and these are the reviewer's stated picks.
+- **Gain:** fewer 30 second chat gaps, no endless "reconnecting", no full-page spinner flash. No
+  hosts, sockets, preferences or schema change.
+- **Upstream files:** `data/live/LiveChatReader.kt`, `ui/screens/live/LiveStreamViewModel.kt`; new
+  test `ChatRetryTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep; drop restores the never-resetting backoff, the
+  endless Kick handshake retry and the spinner on every automatic retry.

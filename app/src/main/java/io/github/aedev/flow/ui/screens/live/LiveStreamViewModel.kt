@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
@@ -228,7 +229,12 @@ class LiveStreamViewModel
             player.trackSelectionParameters = builder.build()
         }
 
-        private fun start() {
+        /**
+         * Looks the channel up and plays it. [keepScreen] is the automatic retry after a playlist
+         * error: the picture and chat stay up while the lookup runs, so a hiccup does not flash the
+         * whole page to a spinner and drop the chat scroll (D1 Q4).
+         */
+        private fun start(keepScreen: Boolean = false) {
             if (recipeRoute.isRecipeMode) {
                 startRecipe()
                 return
@@ -238,7 +244,7 @@ class LiveStreamViewModel
             // Only the newest request may publish or play; a cancelled lookup that returns
             // anyway (or a late success after retry/replace) must not touch the player.
             val revision = ++loadRevision
-            _load.value = LiveLoad.Loading
+            if (!keepScreen || _load.value !is LiveLoad.Ready) _load.value = LiveLoad.Loading
             loadJob =
                 viewModelScope.launch {
                     val stream =
@@ -388,7 +394,7 @@ class LiveStreamViewModel
                     // The playlist went away: the stream ended or its token ran out. Looking the channel up
                     // again tells which, and plays on if it's still live. Twice in a row is enough.
                     errorsInARow++
-                    if (errorsInARow <= MAX_AUTO_RETRIES) start() else _load.value = LiveLoad.Failed(LiveFailure.NETWORK)
+                    if (errorsInARow <= MAX_AUTO_RETRIES) start(keepScreen = true) else _load.value = LiveLoad.Failed(LiveFailure.NETWORK)
                 }
             }
 
@@ -408,6 +414,8 @@ class LiveStreamViewModel
             var publish: Job? = null
             viewModelScope.launch {
                 combine(_load, inFront) { load, front -> (load as? LiveLoad.Ready)?.stream?.takeIf { front } }
+                    // A fresh lookup of the same channel (an automatic retry) keeps the chat socket and lines.
+                    .distinctUntilChanged { old, new -> old?.channel == new?.channel && old?.chatroomId == new?.chatroomId }
                     .flatMapLatest { stream -> stream?.let { chatReader.read(it) { emotes.value } } ?: emptyFlow() }
                     .collect { event ->
                         if (!buffer.apply(event)) return@collect
