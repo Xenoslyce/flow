@@ -1947,3 +1947,22 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `player/cache/DiskReadAhead.kt`, `player/preload/GaplessPreloadController.kt`,
   `player/datasource/StreamSwapTable.kt`, `player/live/LiveSegmentUrls.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 96. Widgets: Back keeps a new widget, a killed process's "playing" widget can't start music, switches redraw (Duet polish), Dec 23
+
+- **Change:** `WidgetConfigActivity`: once the widget id checks out the result is OK, since every choice saves as it is
+  made, so the Back gesture from the playlist picker no longer makes the launcher remove the widget just placed.
+  `FlowApplication` also runs `NowPlayingWidgetPublisher.repairStalePlayback` at start (not only `MainActivity`), so a
+  widget left "playing" by a killed process is redrawn paused when its own tap starts the process, and
+  `WidgetPlaybackReceiver` ignores Play/Pause on an idle player while the widget showed playing (that tap meant pause
+  and used to start the music). `WidgetContentSync.redrawAfterSwitch` asks every placed source to render again, as a
+  sync already running drew before the switched-to profile's data landed. `QuickActionsConfigScreen`: a toggle's save
+  and the widget redraw finish even when Back closes the screen at once.
+- **Why:** a review of the widgets. Left for a ticket: content widgets loading their data once per Glance session and
+  missing updates while it lives; the Week widget not rolling over at midnight; Now Playing position after a seek or
+  a speed change (the service is over its size ceiling); the progress ticker rendering widgets with no bar; a Playlist
+  refresh spinner left by a killed process; bitmap sizes after a live resize.
+- **Upstream files:** `widget/config/WidgetConfigActivity.kt`, `FlowApplication.kt`,
+  `widget/core/action/WidgetPlaybackReceiver.kt`, `widget/core/refresh/WidgetContentSync.kt`,
+  `ui/screens/widgets/QuickActionsConfigScreen.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

@@ -61,6 +61,7 @@ import io.github.aedev.flow.utils.cipher.PipePipeNsigDecoder
 import io.github.aedev.flow.utils.contentYouTubeLocale
 import io.github.aedev.flow.utils.potoken.VisitorIdentityStore
 import io.github.aedev.flow.utils.potoken.WebPoTokenSession
+import io.github.aedev.flow.widget.nowplaying.NowPlayingWidgetPublisher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -110,6 +111,9 @@ class FlowApplication :
 
     @Inject
     lateinit var postSwitchWork: PostSwitchWork
+
+    @Inject
+    lateinit var nowPlayingWidgetPublisher: dagger.Lazy<NowPlayingWidgetPublisher>
 
     @Inject
     lateinit var profileSlices: dagger.Lazy<ProfileSlices>
@@ -246,6 +250,8 @@ class FlowApplication :
             launch { profileWorkReconciler.reconcile() }
             launch { AutoBackupWorker.keepScheduled(this@FlowApplication) }
             launch { postSwitchWork.runIfSwitched() }
+            // Fork: also when a widget's own tap starts the process, so a killed process's "playing" widget is repaired.
+            launch { nowPlayingWidgetPublisher.get().repairStalePlayback() }
             BackgroundCheckScheduler.follow(this@FlowApplication, playerPreferences)
         }
         SleepTimerManager.attachExitCallback { PlaybackShutdown.closeApp(this) }

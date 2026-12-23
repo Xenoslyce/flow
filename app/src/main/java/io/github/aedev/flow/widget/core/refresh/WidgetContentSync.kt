@@ -84,6 +84,8 @@ class WidgetContentSync
         suspend fun redrawAfterSwitch() {
             context.widgetContentStore.edit { it.clear() }
             startIfPlaced()
+            // Fork: a sync already running drew before this profile's data landed; every placed source looks again.
+            sources.filter { isPlaced(it) }.forEach { request(it.key) }
         }
 
         /** A widget of some kind was added or the last of a kind removed. */
