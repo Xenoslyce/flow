@@ -185,13 +185,14 @@ internal fun LiveStreamVideo(
                     FilledTonalIconButton(
                         onClick = {
                             // Intent goes through the ViewModel so lifecycle foregrounding
-                            // cannot undo a manual pause (ULTRA-021).
-                            if (playing) onPause() else onPlay()
+                            // cannot undo a manual pause (ULTRA-021). Fork: the button follows that
+                            // intent, not whether frames move, so it still pauses while buffering (D1).
+                            if (keepOn) onPause() else onPlay()
                         },
                     ) {
                         Icon(
-                            imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = stringResource(if (playing) R.string.pause else R.string.play),
+                            imageVector = if (keepOn) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = stringResource(if (keepOn) R.string.pause else R.string.play),
                         )
                     }
                     if (!isLive) RecipeSkipButton(forward = true, onSkip = skip)
