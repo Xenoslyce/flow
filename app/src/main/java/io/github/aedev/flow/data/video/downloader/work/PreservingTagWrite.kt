@@ -8,6 +8,7 @@ import io.github.aedev.flow.data.video.downloader.tags.Mp4IlstSnapshot
 import io.github.aedev.flow.data.video.downloader.tags.Mp4TagWriter
 import io.github.aedev.flow.data.video.downloader.tags.RepairFields
 import io.github.aedev.flow.data.video.downloader.tags.TagRepair
+import io.github.aedev.flow.data.video.downloader.tags.displayArtist
 import java.io.File
 import java.io.IOException
 
@@ -21,10 +22,13 @@ import java.io.IOException
  *    at all is a trusted absence and stays repairable.
  * 2. Recheck: a planned field the file has gained since the plan is left alone by the automatic pass;
  *    "Write tags to file" is the viewer's own ask and writes what they picked.
- * 3. Base: Flow's own tags when the file has them, else the record with every value the file already
- *    carries put back over it.
- * 4. Verify on the staged copy, before the caller renames it: the picture's bytes are the original's,
- *    the planned fields read back, and every field the file had and the plan did not touch reads the same.
+ * 3. Base: Flow's own tags when the file has them, with any shown value another app changed since taken
+ *    from the file; else the record with every value the file already carries put back over it.
+ * 4. Carry over: the picture and every atom the writer does not rebuild (a composer, sort names,
+ *    ReplayGain, another app's freeform values) go back in byte for byte, whatever their size or format.
+ * 5. Verify on the staged copy, before the caller renames it: the picture's bytes and every carried atom
+ *    are the original's, the planned fields read back, and every field the file had and the plan did not
+ *    touch reads the same.
  *
  * Media3 entries come through [entriesOf] so the checks run on the JVM in tests.
  */
@@ -44,6 +48,7 @@ internal class PreservingTagWrite(
             val tags: DownloadTags,
             val cover: ByteArray?,
             val before: EmbeddedTags,
+            val kept: List<ByteArray> = emptyList(),
         ) : Plan
     }
 
@@ -63,8 +68,10 @@ internal class PreservingTagWrite(
         val before = EmbeddedTags.fromEntries(entries)
         val fields = if (overridePopulated) planned else recheckPlannedFields(planned, before)
         if (fields.isEmpty()) return Plan.NothingToDo
-        val base = before.flow ?: preservingBase(before, record, tagged?.description)
-        return Plan.Write(fields, TagRepair(fields).merge(base), tagged?.cover, before)
+        val base =
+            before.flow?.let { flow -> TagRepair(shownDrift(flow, before)).merge(flow) }
+                ?: preservingBase(before, record, tagged?.description)
+        return Plan.Write(fields, TagRepair(fields).merge(base), tagged?.cover, before, tagged?.kept.orEmpty())
     }
 
     /**
@@ -76,9 +83,11 @@ internal class PreservingTagWrite(
         copy: File,
         plan: Plan.Write,
     ): String? {
-        writer.write(copy, plan.tags, plan.cover)
+        // The picture travels inside the carried atoms, as stored, so the writer builds none.
+        writer.write(copy, plan.tags, cover = null, kept = plan.kept)
         val staged = Mp4IlstSnapshot.read(copy) as? Mp4IlstSnapshot.Tags ?: return "staged copy has no tags"
         if (!sameCover(plan.cover, staged.cover)) return "picture did not survive"
+        if (!sameAtoms(plan.kept, staged.kept)) return "other tags did not survive"
         val after = EmbeddedTags.fromEntries(entriesOf(copy))
         if (!plan.fields.all { (field, value) -> after.fieldValue(field) == value }) return "written tags did not read back"
         if (!preservedFieldsMatch(plan.before, after, plan.fields.keys)) return "kept tags changed"
@@ -139,6 +148,40 @@ internal fun preservedFieldsMatch(
     val lyricsKept = before.lyrics.isNullOrBlank() || before.lyrics == after.lyrics
     return fieldsKept && lyricsKept
 }
+
+/** Every carried atom, in order and byte for byte. */
+internal fun sameAtoms(
+    original: List<ByteArray>,
+    staged: List<ByteArray>,
+): Boolean = original.size == staged.size && original.indices.all { original[it].contentEquals(staged[it]) }
+
+/**
+ * The shown fields another app changed after Flow wrote its marker: the file's value wins, and the
+ * rest of the marker (several artists, the full description) stays as Flow wrote it.
+ */
+internal fun shownDrift(
+    flow: DownloadTags,
+    file: EmbeddedTags,
+): RepairFields =
+    DownloadTagField.entries
+        .mapNotNull { field ->
+            val shown = file.fieldValue(field)?.trim()?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
+            (field to shown).takeIf { shown != flow.shownValue(field)?.trim() }
+        }.toMap()
+
+/** What Flow writes for [field] into the shown atoms. */
+internal fun DownloadTags.shownValue(field: DownloadTagField): String? =
+    when (field) {
+        DownloadTagField.TITLE -> title
+        DownloadTagField.ARTIST -> displayArtist()
+        DownloadTagField.ALBUM -> album
+        DownloadTagField.ALBUM_ARTIST -> albumArtist
+        DownloadTagField.TRACK_NUMBER -> trackNumber?.takeIf { it > 0 }?.toString()
+        DownloadTagField.TRACK_TOTAL -> trackTotal?.takeIf { it > 0 }?.toString()
+        DownloadTagField.DISC_NUMBER -> discNumber?.takeIf { it > 0 }?.toString()
+        DownloadTagField.GENRE -> genre
+        DownloadTagField.RELEASE_DATE -> releaseDate
+    }
 
 /** Both absent, or the same bytes. */
 internal fun sameCover(

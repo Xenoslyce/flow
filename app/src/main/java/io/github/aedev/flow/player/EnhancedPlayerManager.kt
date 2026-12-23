@@ -4164,10 +4164,10 @@ private const val SURFACE_FIRST_FRAME_TIMEOUT_MS = 1_200L
  * When a playing video's picture is checked, from the moment it started playing. Once the player is
  * ready a frame lands within a frame time or two, so frames being drawn by the first check with no
  * first-frame mark mean the picture is up under the thumbnail. The last check is how long it may go
- * with nothing drawn before it counts as sound without picture: past a slow first frame (a surface's
- * is 1.2 s above), and short enough that the stuck picture the owner saw for 3 s is cut in half.
+ * with nothing drawn before it counts as sound without picture: clear of the surface's own 1.2 s resync
+ * and a slow decoder's first frame, and a third shorter than the 3 s stuck picture the owner saw.
  */
-private val MISSING_PICTURE_CHECKS_MS = longArrayOf(400L, 1_000L, 1_500L)
+private val MISSING_PICTURE_CHECKS_MS = longArrayOf(400L, 1_000L, 2_000L)
 
 /** How long a recovered video's picture is waited for, to time it for Stats for nerds. */
 private const val MISSING_PICTURE_AFTER_RECOVERY_MS = 10_000L

@@ -58,9 +58,10 @@ internal class LocalLibraryLoader(
     private var lastGood: LocalLibrary? = null
 
     /**
-     * The read on screen, by identity. [latest] cannot tell: a StateFlow keeps its old value when the
-     * new one is equal, so after a refresh that read the same files it would still hold the earlier
-     * object and the newer read's finished tags would never be published (ULTRA-027).
+     * The read on screen, by identity, or the good read whose files a failed read carries. [latest]
+     * cannot tell: a StateFlow keeps its old value when the new one is equal, so after a refresh that
+     * read the same files it would still hold the earlier object and the newer read's finished tags
+     * would never be published (ULTRA-027).
      */
     private var publishedRead: LocalLibrary? = null
     private var lastGoodGeneration: Long? = null
@@ -127,12 +128,16 @@ internal class LocalLibraryLoader(
             // A read that fails after a good one still reports the failure, but carries the good
             // read's files, so the radio, stations and search don't see an empty device while
             // MediaStore is busy or restarting (ULTRA-028). The first read has nothing to carry.
-            publish(if (loaded.failed && previous != null) previous.copy(failed = true) else loaded)
+            val carried = previous?.takeIf { loaded.failed }
+            publish(carried?.copy(failed = true) ?: loaded, from = carried ?: loaded)
         }
 
-    private fun publish(library: LocalLibrary) {
+    private fun publish(
+        library: LocalLibrary,
+        from: LocalLibrary = library,
+    ) {
         latest.value = library
-        publishedRead = library
+        publishedRead = from
     }
 
     private fun complete(read: LocalLibrary) {
@@ -151,7 +156,8 @@ internal class LocalLibraryLoader(
                 lock.withLock {
                     if (lastGood !== read) return@withLock
                     lastGood = completed
-                    if (publishedRead === read) publish(completed)
+                    // Still marked failed when a failed read is what carries these files on screen.
+                    if (publishedRead === read) publish(if (latest.value?.failed == true) completed.copy(failed = true) else completed)
                 }
             }
     }

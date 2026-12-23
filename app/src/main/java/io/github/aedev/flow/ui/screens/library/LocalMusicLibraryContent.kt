@@ -180,7 +180,9 @@ private fun LazyGridScope.groupedSearchItems(
     actions: LocalLibraryActions,
 ) {
     val found = search.results
-    val phase = search.phase(state.selection.filters.query, state.selection.musicSource, libraryFailed = state.failed)
+    // A failed re-read keeps the last good songs listed (ULTRA-028), and those are what search matched: only an empty one is an error.
+    val libraryFailed = state.failed && state.musicLibrary.songs.isEmpty()
+    val phase = search.phase(state.selection.filters.query, state.selection.musicSource, libraryFailed)
     if (phase != LocalSearchPhase.POPULATED || found == null) {
         fullSpan("search_message") {
             LocalSearchMessage(phase, Modifier.padding(horizontal = 16.dp, vertical = 32.dp))

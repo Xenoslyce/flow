@@ -20,11 +20,15 @@ internal sealed interface Mp4IlstSnapshot {
     /**
      * The `ilst` children's [types] in file order, the exact bytes of the first picture's `data`
      * payload (after its 8-byte type and locale prefix), and the UTF-8 `desc`, which Media3 skips.
+     * [kept] holds, whole and in file order, every child a tag write must carry over as it is: the
+     * picture (any size or format, every image in it) and each atom [IlstAtoms] does not rebuild, such
+     * as a composer, sort names, ReplayGain or another app's `----` freeform values.
      */
     class Tags(
         val types: List<String>,
         val cover: ByteArray?,
         val description: String?,
+        val kept: List<ByteArray> = emptyList(),
     ) : Mp4IlstSnapshot {
         /** True when Media3 should have returned entries: anything beyond `desc` and `ldes`. */
         val hasMedia3Atoms: Boolean get() = types.any { it !in MEDIA3_SKIPPED }
@@ -57,6 +61,7 @@ internal sealed interface Mp4IlstSnapshot {
             val moov = Mp4Boxes.readFully(channel, moovSpan.start, moovSpan.size.toInt())
             val udta = moov.child(Mp4Boxes.headerSize(moov), UDTA) ?: return NoTags
             val types = mutableListOf<String>()
+            val kept = mutableListOf<ByteArray>()
             var cover: ByteArray? = null
             var description: String? = null
             Mp4Boxes
@@ -68,13 +73,33 @@ internal sealed interface Mp4IlstSnapshot {
                     Mp4Boxes.children(ilst, Mp4Boxes.headerSize(ilst), ilst.size).forEach { entrySpan ->
                         types += entrySpan.type
                         val entry = Mp4Boxes.slice(ilst, entrySpan)
+                        if (carriedOver(entrySpan.type, entry)) kept += entry
                         when (entrySpan.type) {
                             COVR -> if (cover == null) cover = dataPayload(entry)
                             Mp4TextAtoms.DESCRIPTION -> if (description == null) description = textOf(entry)
                         }
                     }
                 }
-            return if (types.isEmpty()) NoTags else Tags(types, cover, description)
+            return if (types.isEmpty()) NoTags else Tags(types, cover, description, kept)
+        }
+
+        /** Whether a tag write keeps [entry] byte for byte: anything but the atoms it writes itself. */
+        private fun carriedOver(
+            type: String,
+            entry: ByteArray,
+        ): Boolean =
+            when (type) {
+                in REBUILT -> false
+                FREEFORM -> freeformMean(entry) != FlowTagFields.NAMESPACE
+                else -> true
+            }
+
+        /** The `mean` of a `----` atom: whose freeform value it is. */
+        private fun freeformMean(entry: ByteArray): String? {
+            val mean = entry.child(Mp4Boxes.headerSize(entry), MEAN) ?: return null
+            val start = Mp4Boxes.headerSize(mean) + FULL_BOX_PREFIX_BYTES
+            if (mean.size < start) return null
+            return String(mean, start, mean.size - start, Charsets.UTF_8)
         }
 
         private fun dataPayload(entry: ByteArray): ByteArray? {
@@ -104,6 +129,30 @@ internal sealed interface Mp4IlstSnapshot {
         private const val ILST = "ilst"
         private const val DATA = "data"
         private const val COVR = "covr"
+        private const val FREEFORM = "----"
+        private const val MEAN = "mean"
+        private const val FULL_BOX_PREFIX_BYTES = 4
+
+        /**
+         * The atoms [IlstAtoms.build] writes from the tags, so a write never doubles them (`gnre`, the
+         * old numeric genre, comes back as the `©gen` Media3 read it as).
+         */
+        private val REBUILT =
+            setOf(
+                "\u00A9nam",
+                "\u00A9ART",
+                "\u00A9alb",
+                "aART",
+                "trkn",
+                "disk",
+                "\u00A9gen",
+                "gnre",
+                "\u00A9day",
+                "\u00A9cmt",
+                Mp4TextAtoms.DESCRIPTION,
+                "\u00A9lyr",
+                "\u00A9too",
+            )
         private const val DATA_PREFIX_BYTES = 8
         private const val DATA_TYPE_BYTE = 3
         private const val DATA_TYPE_UTF8 = 1

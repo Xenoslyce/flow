@@ -14,9 +14,11 @@ internal object IlstAtoms {
     private const val DATA_TYPE_PNG = 14
     private const val COPYRIGHT_SIGN = 0xA9.toByte()
 
+    /** [kept]: whole `ilst` children carried over from the file as they are (a repair write; see Mp4IlstSnapshot). */
     fun build(
         tags: DownloadTags,
         cover: ByteArray?,
+        kept: List<ByteArray> = emptyList(),
     ): ByteArray {
         val atoms = ByteArrayOutputStream()
         atoms.writeText(copyrightType("nam"), tags.title)
@@ -33,6 +35,7 @@ internal object IlstAtoms {
         atoms.writeText(copyrightType("too"), ENCODER_NAME)
         cover?.let(::coverAtom)?.let(atoms::write)
         FlowTagFields.encode(tags).forEach { (name, value) -> atoms.write(freeformAtom(name, value)) }
+        kept.forEach(atoms::write)
         return box(type("ilst"), atoms.toByteArray())
     }
 

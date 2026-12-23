@@ -9,7 +9,7 @@ import io.github.aedev.flow.utils.foldForSearch
  * transition, mashup or snippet, and an 8D or bass boosted copy. A pick may carry a marker the
  * seed's own title carries, so radio from an extended mix still plays extended mixes. Sped up,
  * slowed, reverb and nightcore versions stay: the listener wants those (Dec 23). So do remixes, live
- * takes and covers, a label's radio or clean edit, and a song titled only "Intro" or "Outro".
+ * takes and covers, a label's radio or clean edit or extended mix, and an album's own "Intro" or "The Outro".
  */
 internal object RadioEdits {
     private val Markers =
@@ -17,12 +17,17 @@ internal object RadioEdits {
             """\b(?:extended|intro|outro|edit|edited|fixed|transition|mash\s*up|snippet|""" +
                 """8d|bass\s*boosted|type\s*beat|ai\s*cover|v[2-9])\b""",
         )
-    private val LabelEdits = Regex("""\b(?:radio|clean|explicit|dirty|single|album)\s+edit\b""")
+
+    /** A label's own versions: "Radio Edit", "Clean Edit", and a dance label's "Extended Mix" or "Extended Version". */
+    private val LabelEdits = Regex("""\b(?:(?:radio|clean|explicit|dirty|single|album)\s+edit|extended\s+(?:mix|version))\b""")
 
     /** Speed and space edits stay; one named with one, like "Nightcore Edit", is that and not a fan edit. */
     private val SpeedEdits =
         Regex("""\b(?:sped\s*up|speed\s*up|slowed|reverb|nightcore)(?:\s*(?:\+|and|&)\s*(?:sped\s*up|slowed|reverb))*\s+edit\b""")
     private val NonWord = Regex("""[^\p{L}\p{N}]+""")
+
+    /** Words an album's own intro or outro track carries beside the marker. */
+    private val AlbumTrackWords = setOf("the", "a", "an", "skit", "interlude", "part", "pt")
 
     /** Spellings of one marker, settled to one word. */
     private val Same = mapOf("edited" to "edit")
@@ -32,8 +37,15 @@ internal object RadioEdits {
         val text = SpeedEdits.replace(LabelEdits.replace(title.foldForSearch(), " "), " ")
         val found = Markers.findAll(text).map { it.value.replace(NonWord, "").let { word -> Same[word] ?: word } }.toSet()
         if (found.isEmpty()) return found
-        // A title that is only a marker ("Intro", "Outro") is an album's own track, not an edit of a song.
-        return if (Markers.replace(text, " ").replace(NonWord, "").isEmpty()) emptySet() else found
+        // Only a marker ("Intro", "The Outro", "Intro (Skit)") is an album track, not an edit of a song.
+        val rest =
+            Markers
+                .replace(
+                    text,
+                    " ",
+                ).split(NonWord)
+                .filter { it.isNotEmpty() && it !in AlbumTrackWords && it.toIntOrNull() == null }
+        return if (rest.isEmpty()) emptySet() else found
     }
 
     /**

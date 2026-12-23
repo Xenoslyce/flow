@@ -28,7 +28,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * stop. Read only and logged out on both platforms; a dropped connection is retried with a growing
  * wait (2, 4, 8 … up to 30 seconds) for as long as the screen is open, starting again from 2 seconds
  * once a connection gets through. A Kick channel with no chat room, or a Kick handshake Flow does not
- * recognise three times in a row, shows "chat unavailable" instead of trying forever. [emotes] is
+ * recognise three times before it connects, shows "chat unavailable" instead of trying forever. [emotes] is
  * read for every line, so lines get third party emotes as soon as those finish loading.
  */
 @Singleton
@@ -210,8 +210,9 @@ internal class ChatHandshakeUnknown(
 /**
  * When to try a dropped chat again. Waits grow 2, 4, 8, 16, 30 seconds while failures run together
  * and start over at 2 once a connection gets through, so an evening of healthy chat with the odd drop
- * never leaves the next one waiting half a minute. A refused request, or an unrecognised handshake
- * three times running, stops the retries (D1 rows 21 and 23).
+ * never leaves the next one waiting half a minute. A refused request, or a third unrecognised
+ * handshake before any connection gets through (network drops between them don't reset the count: a
+ * site that changed its handshake stays changed), stops the retries (D1 rows 21 and 23).
  */
 internal class ChatRetry {
     private var failuresInARow = 0

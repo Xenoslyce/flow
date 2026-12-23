@@ -7,7 +7,7 @@ import io.github.aedev.flow.player.analytics.AutoplayPictureTrace.Outcome
 import io.github.aedev.flow.player.surface.FrameCounts
 import org.junit.Test
 
-/** The Autoplay picture line names the window its decoder counts cover, now that the watch ends at 1.5 s. */
+/** The Autoplay picture line names the window its decoder counts cover, whole seconds or not. */
 class PlayerStatsAutoplayWindowTest {
     private val snapshot =
         PlayerStatsSnapshot(

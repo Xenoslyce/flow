@@ -111,7 +111,7 @@ class PreservingTagWriteTest {
         }
 
     @Test
-    fun `an oversized picture stops the write instead of vanishing`() =
+    fun `an oversized picture is carried over as it is`() =
         runTest {
             val big = jpeg + ByteArray(1_000_001)
             val udta = unmarkedUdta(entry("\u00A9nam", text("File title")), entry("covr", data(13, big)))
@@ -119,11 +119,13 @@ class PreservingTagWriteTest {
 
             val plan = preserving.plan(file, mapOf(DownloadTagField.ALBUM to "Album"), record, overridePopulated = false)
 
-            assertThat(preserving.writeAndVerify(copyOf(file), plan as PreservingTagWrite.Plan.Write)).isEqualTo("picture did not survive")
+            val copy = copyOf(file)
+            assertThat(preserving.writeAndVerify(copy, plan as PreservingTagWrite.Plan.Write)).isNull()
+            assertThat((Mp4IlstSnapshot.read(copy) as Mp4IlstSnapshot.Tags).cover).isEqualTo(big)
         }
 
     @Test
-    fun `a picture in a format flow cannot embed stops the write`() =
+    fun `a picture in a format flow cannot embed is carried over as it is`() =
         runTest {
             val bmp = byteArrayOf(0x42, 0x4D) + ByteArray(64)
             val udta = unmarkedUdta(entry("\u00A9nam", text("File title")), entry("covr", data(27, bmp)))
@@ -131,7 +133,9 @@ class PreservingTagWriteTest {
 
             val plan = preserving.plan(file, mapOf(DownloadTagField.ALBUM to "Album"), record, overridePopulated = false)
 
-            assertThat(preserving.writeAndVerify(copyOf(file), plan as PreservingTagWrite.Plan.Write)).isEqualTo("picture did not survive")
+            val copy = copyOf(file)
+            assertThat(preserving.writeAndVerify(copy, plan as PreservingTagWrite.Plan.Write)).isNull()
+            assertThat((Mp4IlstSnapshot.read(copy) as Mp4IlstSnapshot.Tags).cover).isEqualTo(bmp)
         }
 
     @Test

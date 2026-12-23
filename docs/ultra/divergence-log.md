@@ -1203,17 +1203,18 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `LiveChatModerationTest`, case in `LiveChatReseedTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
 
-### 50. Autoplay's frozen picture is fixed at 1.5 s instead of 3 s (Duet polish), Dec 23
+### 50. Autoplay's frozen picture is fixed at 2 s instead of 3 s (Duet polish), Dec 23
 
-- **Change:** the missing-picture watch (entry 17) checks at 0.4, 1 and 1.5 seconds after an autoplayed
+- **Change:** the missing-picture watch (entry 17) checks at 0.4, 1 and 2 seconds after an autoplayed
   video starts playing, not 0.4, 1 and 3, so a video playing sound behind a frozen thumbnail gets its
-  resync or reload at 1.5 s. The Autoplay picture line in Stats for nerds names the window its decoder
-  counts cover (`Evidence.windowMs`), "first 1.5 s" now. `EnhancedPlayerManager.kt` stays at 4,176 lines.
+  resync or reload at 2 s. The Autoplay picture line in Stats for nerds names the window its decoder
+  counts cover (`Evidence.windowMs`), "first 2 s" now. A first try at 1.5 s sat too close to the
+  surface's own 1.2 s resync and a slow decoder's first frame, so a review moved it to 2 s. `EnhancedPlayerManager.kt` stays at 4,176 lines.
 - **Why:** the owner, Dec 12: the freeze "resolves in 3 seconds" with the watch, "but I wish we could make
   it not freeze at all". A freeze that always ends at the recovery is a stuck picture, not a slow one, and
   a re-attached surface already counts as stuck after 1.2 s.
-- **Gain:** half the frozen time. A first frame slower than 1.5 s now gets a resync it may not have
-  needed, which costs a short hitch.
+- **Gain:** a third off the frozen time. A first frame slower than 2 s now gets a resync it may not
+  have needed, which costs a short hitch.
 - **Upstream files:** `player/EnhancedPlayerManager.kt` (one constant, the evidence builder),
   `player/stats/PlayerStatsSnapshot.kt`; new test `PlayerStatsAutoplayWindowTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep; drop restores the 3 s wait.
@@ -1233,3 +1234,20 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `ui/components/musicplayer/queue/QueueHeader.kt`, `ui/components/musicplayer/full/NowPlayingSlotContent.kt`;
   new test `RadioReasonVideoSwitchTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep while the Afterwork queue work is in.
+
+### 52. M4A repair writes carry over every tag Flow doesn't write; a carried failed read still gets its finished tags (Duet polish), Dec 23
+
+- **Change:** `IlstAtoms.build` and `Mp4TagWriter.write` gained a `kept` list (default empty) of whole
+  `ilst` children written back byte for byte. The tag repair (`PreservingTagWrite`, ULTRA-033, fork file)
+  fills it from the file: the picture as stored (any size, any format, every image in it) and each atom
+  the writer does not rebuild, such as a composer, sort names, ReplayGain and another app's `----` values;
+  it checks the staged copy holds them unchanged. A Flow download retagged in another app keeps that
+  app's shown values instead of Flow's marker. `LocalLibraryLoader` publishes a good read's finished tags
+  even while a failed read is carrying its files (entry 44), still marked failed.
+- **Why:** a review of the Duet fixes: the repair rebuilt `ilst` from Flow's fixed set, so a Picard-tagged
+  file lost its composer and ReplayGain for good, and a cover over 1 MB or not JPEG/PNG made the repair fail
+  on every pass.
+- **Upstream files:** `data/video/downloader/tags/IlstAtoms.kt`, `data/video/downloader/tags/Mp4TagWriter.kt`,
+  `data/localmedia/LocalLibraryLoader.kt`; new tests `PreservingTagWriteCarryTest`,
+  `LocalLibraryCarriedCompletionTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep while ULTRA-033's repair is in.

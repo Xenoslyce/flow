@@ -26,8 +26,9 @@ class Mp4TagWriter
             file: File,
             tags: DownloadTags,
             cover: ByteArray? = null,
+            kept: List<ByteArray> = emptyList(),
         ) {
-            val ilst = IlstAtoms.build(tags, cover)
+            val ilst = IlstAtoms.build(tags, cover, kept)
             Mp4MoovFile.edit(file) { moov, headerSize -> rebuildMoov(moov, headerSize, ilst) }
         }
 
