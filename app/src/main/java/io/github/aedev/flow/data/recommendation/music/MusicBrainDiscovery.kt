@@ -51,6 +51,8 @@ internal object MusicBrainDiscovery {
         trackIds.addAll(brain.trackHistory.keys)
         trackIds.addAll(brain.trackPlays.keys)
         for (trackId in trackIds) {
+            // A song marked Not interested, or skipped until rested, stays out like it does on every other shelf.
+            if (MusicBrainSkips.isRested(brain, trackId, nowMs)) continue
             val history = historyOf(brain, trackId) ?: continue
             if (history.plays < MusicBrainParams.HISTORY_OBSESSION_MIN_PLAYS) continue
             if (history.lastPlayedMs <= 0L || history.lastPlayedMs >= staleBefore) continue
@@ -98,6 +100,7 @@ internal object MusicBrainDiscovery {
         val candidates = ArrayList<Candidate>()
         for ((trackId, meta) in brain.trackMeta) {
             if (trackId.isBlank() || meta.title.isBlank() || meta.artist.isBlank()) continue
+            if (MusicBrainSkips.isRested(brain, trackId, nowMs)) continue
             if (meta.artistKey in hidden || meta.artist.trim().lowercase() in hidden) continue
             if (brain.isArtistBlocked(meta.artistKey)) continue
             if (MusicBrainRanker.isInDislikeCooldown(brain, meta.artistKey, nowMs)) continue
@@ -160,14 +163,20 @@ internal object MusicBrainDiscovery {
 
     /**
      * Summaries persisted by current imports, or for brains and replay payloads written before
-     * history existed, the latest-ring summary those imports already left behind.
+     * history existed, the latest-ring summary those imports already left behind. With both, the
+     * count is never below the ring's: plays Flow heard itself, which an import skips as already
+     * known, live only in the ring, so the summary alone can undercount a real favourite. The burst
+     * stays the summary's, which saw every imported play and not only the ring's last few.
      */
     internal fun historyOf(
         brain: MusicBrain,
         trackId: String,
-    ): MusicTrackHistory? =
-        brain.trackHistory[trackId]?.takeIf { it.plays > 0 }
-            ?: historyFromRing(brain.trackPlays[trackId])
+    ): MusicTrackHistory? {
+        val summary = brain.trackHistory[trackId]?.takeIf { it.plays > 0 }
+        val ring = historyFromRing(brain.trackPlays[trackId])
+        if (summary == null || ring == null) return summary ?: ring
+        return summary.copy(plays = maxOf(summary.plays, ring.plays))
+    }
 
     internal fun historyFromRing(stamps: List<Long>?): MusicTrackHistory? {
         if (stamps.isNullOrEmpty()) return null
