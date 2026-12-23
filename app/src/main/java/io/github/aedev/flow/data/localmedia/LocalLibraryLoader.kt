@@ -88,6 +88,8 @@ internal class LocalLibraryLoader(
         refreshJob =
             scope.launch {
                 try {
+                    // Fork: an album that had no cover is looked at again, for art added since.
+                    LocalArtworkFetcher.forgetMisses()
                     reindex()
                     reload(force = true)
                 } finally {

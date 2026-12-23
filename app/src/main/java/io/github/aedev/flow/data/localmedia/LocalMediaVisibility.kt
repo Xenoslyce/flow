@@ -36,7 +36,13 @@ fun LocalMediaItem.hiddenReason(settings: LocalMediaSettings): HiddenReason? {
     if (isVideo) return null
     if (settings.hideAppAudio) {
         val folder = path.lowercase()
-        if (APP_AUDIO_PATH_FRAGMENTS.any { folder.contains(it) }) return HiddenReason.APP_AUDIO
+        // Fork: a fragment ending in "/" is a whole folder name, so "XL Recordings/" or "Smoke Signal/" stays in.
+        val segments = folder.split('/')
+        val appAudio =
+            APP_AUDIO_PATH_FRAGMENTS.any { fragment ->
+                if (fragment.endsWith('/')) fragment.dropLast(1) in segments else folder.contains(fragment)
+            }
+        if (appAudio) return HiddenReason.APP_AUDIO
     }
     val minMs = settings.minAudioSeconds * MILLIS_PER_SECOND
     if (minMs > 0 && durationMs in 1 until minMs) return HiddenReason.TOO_SHORT

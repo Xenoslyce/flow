@@ -1827,3 +1827,19 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   coming back after an offline rename; a taken-back collection marked caught up when its read never started.
 - **Upstream files:** `sync2/service/LinkedSync.kt`, `sync2/data/KeptBatches.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 89. Device music: MP3 years, label folders stay in, a failed tag read is tried again (Duet polish), Dec 23
+
+- **Change:** `LocalEmbeddedTags`: a tag read that throws isn't kept, so the next pass reads the file again instead
+  of keeping it untagged until the file changes; the year falls back to ID3v2.3 `TYER` (v2.2 `TYE`), which most MP3
+  taggers write, so MP3 albums get their year. `READ_VERSION` and `WAV_READ_VERSION` go to 3, so every file is read
+  again once to pick the year up. `LocalMediaVisibility`: app-audio fragments that end in "/" match a whole folder
+  name, so "XL Recordings/" or "Smoke Signal/" isn't hidden as app audio. `LocalLibraryBuild` (fork): an album is
+  listed under any of its tracks' album artist, not only the first track's, so a compilation whose first track lacks
+  the tag stays under Various Artists. `LocalLibraryLoader`: pull to refresh forgets which albums had no cover.
+- **Why:** a review of the device library. Left for a ticket: songs under 60 s hidden even when they're tagged album
+  tracks (upstream's default, the owner's call); a cover picked for a WAV album keyed by a different album name; old
+  covers kept in memory after retagging; folder art added after a `.none` marker; renamed folders on refresh; folder
+  names on Android 8 and 9; a second full read after a refresh; reader timeouts saved as untagged.
+- **Upstream files:** `data/localmedia/LocalEmbeddedTags.kt`, `LocalMediaVisibility.kt`, `LocalLibraryLoader.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

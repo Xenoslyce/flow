@@ -112,10 +112,13 @@ class LocalEmbeddedTags
                             round
                                 .map { item ->
                                     async {
-                                        item.id to
-                                            StoredEmbeddedText(item.fileStamp, read(Uri.parse(item.contentUri)), version = item.readVersion)
+                                        // Fork: a read that failed isn't kept, so the next pass tries the file again.
+                                        read(Uri.parse(item.contentUri))?.let { text ->
+                                            item.id to StoredEmbeddedText(item.fileStamp, text, version = item.readVersion)
+                                        }
                                     }
                                 }.awaitAll()
+                                .filterNotNull()
                         }
                 }
             } finally {
@@ -217,7 +220,7 @@ class LocalEmbeddedTags
             )
         }
 
-        private suspend fun read(uri: Uri): EmbeddedText =
+        private suspend fun read(uri: Uri): EmbeddedText? =
             withContext(PerformanceDispatcher.diskIO) {
                 try {
                     val embedded = readOwnParsers(uri) ?: readWithMedia3(uri)
@@ -226,7 +229,7 @@ class LocalEmbeddedTags
                     throw e
                 } catch (e: Exception) {
                     Log.w(TAG, "Reading the tags of $uri failed: ${e.message}")
-                    EmbeddedText()
+                    null
                 }
             }
 
@@ -273,7 +276,13 @@ class LocalEmbeddedTags
                 trackTotal = tags.trackTotal ?: vorbis.number(VORBIS_TRACK_TOTAL) ?: vorbis.number(VORBIS_TOTAL_TRACKS),
                 discNumber = tags.discNumber ?: vorbis.number(VORBIS_DISC),
                 genre = embeddedField(tags.genre) ?: vorbis.first(VORBIS_GENRE),
-                year = (tags.releaseDate ?: vorbis.first(VORBIS_DATE))?.take(4)?.toIntOrNull(),
+                // Fork: ID3v2.3 and v2.2 keep the year in TYER and TYE, which most MP3 taggers write.
+                year =
+                    (
+                        tags.releaseDate ?: vorbis.first(
+                            VORBIS_DATE,
+                        ) ?: frameText(entries, ID3_YEAR, ID3_YEAR_V22)
+                    )?.take(4)?.toIntOrNull(),
                 artists = credits.names.takeIf { it.size > 1 || credits.source != LocalArtistSource.TAG }.orEmpty(),
                 artistSource = credits.source?.takeIf { it != LocalArtistSource.TAG },
             )
@@ -299,15 +308,20 @@ class LocalEmbeddedTags
             const val FILE_NAME = "local_embedded_tags.json"
             const val PARALLEL_READS = 4
 
-            /** 1: credits, Vorbis comments and genres are read; every older read is read again once. */
-            const val READ_VERSION = 1
+            /**
+             * 1: credits, Vorbis comments and genres are read. 3 (fork): ID3v2.3 years are read, so every
+             * file read before is read again once.
+             */
+            const val READ_VERSION = 3
 
             /**
              * 2, WAV files only: their ID3 and `INFO` chunks are read, so a WAV read by version 1 is
-             * read again once. A later change to every file's read goes past both.
+             * read again once. 3 (fork): years, as for every file.
              */
-            const val WAV_READ_VERSION = 2
+            const val WAV_READ_VERSION = 3
             const val ID3_ARTIST = "TPE1"
+            const val ID3_YEAR = "TYER"
+            const val ID3_YEAR_V22 = "TYE"
             const val VORBIS_TITLE = "TITLE"
             const val VORBIS_ARTIST = "ARTIST"
             const val VORBIS_ALBUM = "ALBUM"
@@ -334,6 +348,19 @@ internal fun vorbisFields(entries: List<Metadata.Entry>): Map<String, List<Strin
         .groupBy({ it.first }, { it.second })
 
 private fun Map<String, List<String>>.first(key: String): String? = get(key)?.firstOrNull()
+
+/** The first value of the ID3 text frame named by any of [ids]. */
+private fun frameText(
+    entries: List<Metadata.Entry>,
+    vararg ids: String,
+): String? =
+    entries.firstNotNullOfOrNull { entry ->
+        (entry as? TextInformationFrame)
+            ?.takeIf { it.id in ids }
+            ?.values
+            ?.firstOrNull()
+            ?.let(::embeddedField)
+    }
 
 /** "3" and "3/12" both read as 3. */
 private fun Map<String, List<String>>.number(key: String): Int? =

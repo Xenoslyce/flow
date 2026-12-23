@@ -155,11 +155,12 @@ internal object LocalLibraryBuild {
     /**
      * The artist an album is listed under: its album artist when tagged, else the first credited
      * artist most of its tracks share, so "#RICHAXXHAITIAN" sits under Mach Hommy however many
-     * guests each track credits. With no majority, its first track's artist.
+     * guests each track credits. With no majority, its first track's artist. Fork: any tagged track
+     * counts, since an album joined by [albumJoins] may start with the one track missing the tag.
      */
     private fun albumArtistOf(ordered: List<LocalSong>): LocalSong {
         val first = ordered.first()
-        if (first.albumArtist.isNotEmpty()) return first
+        ordered.firstOrNull { it.albumArtist.isNotEmpty() }?.let { return it }
         val leading = ordered.groupBy { it.creditKeys.firstOrNull() }.maxByOrNull { it.value.size } ?: return first
         return leading.value.takeIf { it.size * 2 > ordered.size }?.first() ?: first
     }
