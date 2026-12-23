@@ -88,7 +88,7 @@ class LocalEmbeddedTags
         suspend fun forFile(
             mediaStoreId: Long,
             uri: Uri,
-        ): EmbeddedText = lock.withLock { loaded()[mediaStoreId]?.text } ?: read(uri)
+        ): EmbeddedText = lock.withLock { loaded()[mediaStoreId]?.text } ?: read(uri) ?: EmbeddedText()
 
         private suspend fun readMissing(items: List<LocalMediaItem>) {
             val missing =
