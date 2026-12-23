@@ -327,8 +327,7 @@ internal class MusicRadioSession(
         params: String?,
         title: String? = null,
     ) {
-        // Invalidate any in-flight refill's generation, so its late publish cannot append
-        // pre-tune picks into the tuned pool (ULTRA-041; cancellation alone misses blocking fetches).
+        // A late refill must not append pre-tune picks into the tuned pool (ULTRA-041; cancellation alone misses blocking fetches).
         runs.invalidate()
         tuning = RadioTune.of(title)
         runs.launch(
@@ -358,10 +357,11 @@ internal class MusicRadioSession(
                 )
                 manager.setRadioStationActive(true)
                 if (picks.isNotEmpty()) {
-                    manager.updateAutomixItems(picks.map { it.track })
-                    manager.addRadioReasons(brain.radioReasons(picks, current))
+                    val reasons = brain.radioReasons(picks, current)
                     remember(picks.map { it.track })
                     withContext(Dispatchers.Main) {
+                        manager.updateAutomixItems(picks.map { it.track })
+                        manager.addRadioReasons(reasons)
                         applyTunedPool()
                         maybeExtend()
                     }
@@ -618,20 +618,20 @@ internal class MusicRadioSession(
         generation: Long,
     ) {
         if (picks.isEmpty()) return
-        // Rechecked at the mutation point (ULTRA-041): a tune or reseed that landed while this
-        // batch gathered owns the pool now, and its picks must not append into the new radio.
-        val stale = runs.generation() != generation
-        if (stale) {
-            Log.d(TAG, "publish dropped: stale radio generation")
-            return
-        }
         val tracks = picks.map { it.track }
-        if (replace) manager.updateAutomixItems(tracks, artistCap) else manager.appendAutomixItems(tracks, artistCap)
-        // Pooled picks are served from here on, so a later refill cannot re-mix them (ULTRA-041).
-        remember(tracks)
-        manager.addRadioReasons(brain.radioReasons(picks, manager.currentTrack.value))
-        // The queue may already be short, or ended, by the time the songs arrive.
-        withContext(Dispatchers.Main) { maybeExtend() }
+        val reasons = brain.radioReasons(picks, manager.currentTrack.value)
+        // On the main thread, where the queue's own edits run: the pool's reason store is not thread-safe.
+        withContext(Dispatchers.Main) {
+            // Rechecked at the mutation point (ULTRA-041): a tune or reseed that landed meanwhile owns the pool now.
+            if (runs.generation() != generation) {
+                Log.d(TAG, "publish dropped: stale radio generation")
+                return@withContext
+            }
+            if (replace) manager.updateAutomixItems(tracks, artistCap) else manager.appendAutomixItems(tracks, artistCap)
+            remember(tracks) // Served from here on, so a later refill cannot re-mix them (ULTRA-041).
+            manager.addRadioReasons(reasons)
+            maybeExtend() // The queue may already be short, or ended, by the time the songs arrive.
+        }
     }
 
     /**

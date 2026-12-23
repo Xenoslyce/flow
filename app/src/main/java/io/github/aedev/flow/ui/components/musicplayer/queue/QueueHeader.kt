@@ -126,6 +126,7 @@ internal fun QueueHeader(
                 currentIndex = currentIndex,
                 currentDurationMs = currentDurationMs,
                 positionState = positionState,
+                repeats = repeatMode != RepeatMode.OFF,
             )
         }
         IconButton(onClick = { queuePickerOpen = true }) {

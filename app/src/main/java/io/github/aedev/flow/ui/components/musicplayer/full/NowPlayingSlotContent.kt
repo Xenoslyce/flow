@@ -15,6 +15,7 @@ import androidx.media3.common.Player
 import io.github.aedev.flow.data.local.MusicPlayerTitleAlign
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.sources.MusicIds
+import io.github.aedev.flow.player.RepeatMode
 import io.github.aedev.flow.ui.components.layout.navigation.LocalMediaNavigator
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueueActions
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueueList
@@ -157,6 +158,7 @@ internal fun NowPlayingSidePane(
                     currentIndex = uiState.currentQueueIndex,
                     currentDurationMs = currentDurationMs,
                     positionState = positionState,
+                    repeats = uiState.repeatMode != RepeatMode.OFF,
                     modifier =
                         Modifier
                             .fillMaxWidth()

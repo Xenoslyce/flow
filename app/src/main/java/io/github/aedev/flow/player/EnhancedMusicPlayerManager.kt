@@ -751,14 +751,15 @@ object EnhancedMusicPlayerManager {
             ?: MusicVideoItems.streamUri(videoId, showsVideo(videoId))
 
     /**
-     * Puts [track] in place of the queue entry at [index] while that entry is still [expectedId].
-     * The playing entry keeps its place in the song, within [track]'s length. Main thread only.
+     * Puts [track] in place of the queue entry at [index] while that entry is still [expectedId], the playing entry keeping
+     * its place within [track]'s length; [keepReason] keeps its radio reason (the Song/Video switch). Main thread only.
      */
     fun replaceQueueTrack(
         index: Int,
         expectedId: String,
         track: MusicTrack,
         showsVideo: Boolean,
+        keepReason: Boolean = false,
     ): Boolean {
         val p = player ?: return false
         val queue = _queue.value
@@ -768,13 +769,12 @@ object EnhancedMusicPlayerManager {
         videoIds -= expectedId
         if (showsVideo) videoIds += track.videoId
         _queue.value = queue.toMutableList().also { it[index] = track }
-        radioOccurrences.replaceQueueTrackAt(index, track)
+        radioOccurrences.replaceQueueTrackAt(index, track, keepReason)
         syncRadioReasons()
         queueShadowTracker.replaceTrack(index, track, _queue.value, "replaceQueueTrack")
-        val isCurrent = p.currentMediaItemIndex == index
-        val positionMs = p.currentPosition
+        val positionMs = p.currentPosition.takeIf { p.currentMediaItemIndex == index }
         p.replaceMediaItem(index, buildMediaItem(track))
-        if (isCurrent) p.seekTo(index, MusicVideoPlanner.positionWithin(positionMs, track.duration))
+        if (positionMs != null) p.seekTo(index, MusicVideoPlanner.positionWithin(positionMs, track.duration))
         triggerQueueSave()
         return true
     }

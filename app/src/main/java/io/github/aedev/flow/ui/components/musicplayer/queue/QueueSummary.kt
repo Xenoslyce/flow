@@ -13,13 +13,17 @@ import androidx.compose.ui.res.stringResource
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.music.model.MusicTrack
 
-/** The Up Next count with an estimated time left, kept out of the queue scan on position ticks. */
+/**
+ * The Up Next count with an estimated time left, kept out of the queue scan on position ticks. While the queue
+ * [repeats] it never runs out, so the count stands alone.
+ */
 @Composable
 internal fun QueueSummary(
     queue: List<MusicTrack>,
     currentIndex: Int,
     currentDurationMs: Long,
     positionState: State<Long>,
+    repeats: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val timeBase = remember(queue, currentIndex) { queueTimeBase(queue, currentIndex) }
@@ -27,7 +31,7 @@ internal fun QueueSummary(
         derivedStateOf { timeBase.estimate(currentDurationMs, positionState.value).display() }
     }
     val trackCount = pluralStringResource(R.plurals.queue_track_count, queue.size, queue.size)
-    val estimate = queueTimeEstimateText(timeDisplay)
+    val estimate = if (repeats) null else queueTimeEstimateText(timeDisplay)
     Text(
         text = if (estimate == null) trackCount else "$trackCount ${stringResource(R.string.metadata_separator)} $estimate",
         style = MaterialTheme.typography.bodySmall,

@@ -36,7 +36,7 @@ internal class RadioReasonOccurrences {
         if (queue.any { it.why != null } || pool.any { it.why != null }) projectionDirty = true
         queue.clear()
         pool.clear()
-        nextId = 1L
+        // nextId keeps counting: an undo can still hand back a slot from before the reset, and two live slots must never share an id.
     }
 
     private fun newSlot(track: MusicTrack): RadioReasonSlot = RadioReasonSlot(nextId++, track)
@@ -139,15 +139,23 @@ internal class RadioReasonOccurrences {
         pool.addAll(next)
     }
 
+    /** [keepReason]: the same song in another form (the Song/Video switch), so its radio reason and lane stay with it. */
     fun replaceQueueTrackAt(
         index: Int,
         track: MusicTrack,
+        keepReason: Boolean = false,
     ): Boolean {
         if (index !in queue.indices) return false
         val old = queue[index]
         val sourceId = old.radioSourceId ?: old.track.videoId.takeIf { old.radioOwned || old.why != null }
         if (old.why != null) projectionDirty = true
-        queue[index] = old.copy(track = track, why = null, rememberedLane = null, radioSourceId = sourceId)
+        queue[index] =
+            old.copy(
+                track = track,
+                why = old.why.takeIf { keepReason },
+                rememberedLane = old.rememberedLane.takeIf { keepReason },
+                radioSourceId = sourceId,
+            )
         return true
     }
 

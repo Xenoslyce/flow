@@ -1217,3 +1217,19 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `player/EnhancedPlayerManager.kt` (one constant, the evidence builder),
   `player/stats/PlayerStatsSnapshot.kt`; new test `PlayerStatsAutoplayWindowTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep; drop restores the 3 s wait.
+
+### 51. Radio reasons stay put through the Song/Video switch; Up next drops its time left on repeat (Duet polish), Dec 23
+
+- **Change:** `EnhancedMusicPlayerManager.replaceQueueTrack` gained `keepReason` (default false), which the
+  Song/Video switch (`MusicVideoSwitch`) passes, so a radio song keeps its "why this is playing" line and its
+  copy-switch lane when it becomes its video and back. Up next's header (`QueueHeader`, `NowPlayingSlotContent`)
+  shows only the count while repeat is on, not a time left that never comes. Radio's pool edits moved onto
+  the main thread in `MusicRadioSession` (fork file), since the Afterwork reason store isn't thread-safe.
+  `EnhancedMusicPlayerManager.kt` stays at 2,110 lines.
+- **Why:** a review of the Afterwork queue work: Video mode wiped the reasons the old id-keyed map kept, and
+  radio refills wrote the reason store from a background thread while the queue edited it on the main one,
+  which can crash or pin reasons to the wrong song.
+- **Upstream files:** `player/EnhancedMusicPlayerManager.kt`, `player/musicvideo/MusicVideoSwitch.kt`,
+  `ui/components/musicplayer/queue/QueueHeader.kt`, `ui/components/musicplayer/full/NowPlayingSlotContent.kt`;
+  new test `RadioReasonVideoSwitchTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep while the Afterwork queue work is in.

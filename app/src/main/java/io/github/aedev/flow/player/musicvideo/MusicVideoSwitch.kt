@@ -49,7 +49,7 @@ private object PlayerManagerQueue : MusicVideoQueue {
         expectedId: String,
         track: MusicTrack,
         showsVideo: Boolean,
-    ) = EnhancedMusicPlayerManager.replaceQueueTrack(index, expectedId, track, showsVideo)
+    ) = EnhancedMusicPlayerManager.replaceQueueTrack(index, expectedId, track, showsVideo, keepReason = true)
 }
 
 /**
