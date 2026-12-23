@@ -1108,16 +1108,12 @@ class PlayerPreferences(
 
     /** Returns the stored SponsorBlock user ID, generating a new UUID if not set. */
     suspend fun getOrCreateSbUserId(): String {
-        val prefs = context.playerPreferencesDataStore.data.first()
-        val existing = prefs[Keys.SB_USER_ID]
-        if (!existing.isNullOrBlank()) return existing
-        val newId =
-            java.util.UUID
-                .randomUUID()
-                .toString()
-                .replace("-", "")
-        context.playerPreferencesDataStore.edit { it[Keys.SB_USER_ID] = newId }
-        return newId
+        var id = ""
+        // Check and write in one transaction, so two first callers cannot keep different ids (ULTRA-001).
+        context.playerPreferencesDataStore.edit { prefs ->
+            id = prefs[Keys.SB_USER_ID]?.takeIf(String::isNotBlank) ?: newSponsorBlockUserId().also { prefs[Keys.SB_USER_ID] = it }
+        }
+        return id
     }
 
     // Slider Style preference.
