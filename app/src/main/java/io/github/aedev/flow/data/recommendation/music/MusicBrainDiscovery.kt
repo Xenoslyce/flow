@@ -26,7 +26,12 @@ internal object MusicBrainDiscovery {
     private const val MONTH_MS = 30 * DAY_MS
     private const val BASE_TITLE_WEIGHT = 0.05
     private val BracketGroup = Regex("""\s*[(\[][^)\]]*[)\]]""")
-    private val TrailingSegment = Regex("""\s+-\s+(.+)$""")
+
+    /** The last " - " part of a title only: "Artist - Song - 2011 Remaster" gives "2011 Remaster", never "Song - 2011 Remaster". */
+    private val TrailingSegment = Regex("""\s+-\s+((?:(?!\s-\s).)+)$""")
+
+    /** Words that make a version its own song even beside a remaster or clean marker: "Live at Wembley / 2017 Remaster". */
+    private val DistinctVersion = Regex("""(?i)\b(live|remix|acoustic|demo|instrumental|unplugged|cover)\b""")
     private val VersionMarker =
         Regex(
             """(?i)\b(remaster(?:ed)?|mono|stereo|radio edit|single version|album version|explicit|clean|deluxe|bonus track|reissue|anniversary|original recording|original mix)\b""",
@@ -227,7 +232,7 @@ internal object MusicBrainDiscovery {
         return artist + '\u0001' + folded.replace(NonWord, " ").trim()
     }
 
-    private fun isVersionMarker(text: String): Boolean = VersionMarker.containsMatchIn(text)
+    private fun isVersionMarker(text: String): Boolean = VersionMarker.containsMatchIn(text) && !DistinctVersion.containsMatchIn(text)
 
     private data class Candidate(
         val trackId: String,
