@@ -1122,3 +1122,46 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   test `ChatRetryTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep; drop restores the never-resetting backoff, the
   endless Kick handshake retry and the spinner on every automatic retry.
+
+### 44. Library reads that fail keep the last good library, and equal re-reads still publish (ULTRA-027, ULTRA-028), Dec 23
+
+- **Change:** `LocalMediaStore.query` throws an `IOException` when MediaStore hands back no cursor,
+  instead of reading that as an empty device, so `LocalLibraryLoader` keeps publishing the previous
+  library when a later read fails. The loader also tracks the read it last published by identity
+  (`publish()`), because a `StateFlow` keeps its old object when the new one is equal, and a re-read
+  equal to the last one still has to hand its finished tag reads on.
+- **Why:** relay tickets ULTRA-028 (a busy MediaStore blanked the library and wiped the tag cache)
+  and ULTRA-027 (an equal re-read dropped its tags).
+- **Gain:** no blank library after a busy moment, tag reads kept. No schema, preference or key change.
+- **Upstream files:** `data/localmedia/LocalMediaStore.kt`, `data/localmedia/LocalLibraryLoader.kt`;
+  new tests `LocalMediaStoreNoCursorTest`, `LocalLibraryKeepsGoodReadTest`, `LocalLibraryEqualReadTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep; drop brings back the blank library on a null cursor.
+
+### 45. SponsorBlock's anonymous id is made in one transaction (ULTRA-001), Dec 23
+
+- **Change:** `getOrCreateSbUserId` reads and writes the id inside one `playerPreferencesDataStore.edit`,
+  so two first reads at once can't each make their own id; the id itself comes from a new
+  `newSponsorBlockUserId()` in `data/local/SponsorBlockUserId.kt`.
+- **Why:** relay ticket ULTRA-001. Same preference key, same id format, so an existing id is kept.
+- **Gain:** one stable SponsorBlock id per install. `PlayerPreferences.kt` shrinks by four lines.
+- **Upstream files:** `data/local/PlayerPreferences.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep; drop brings back the read-then-write race.
+
+### 46. Library music search looks through the chosen source (ULTRA-020), Dec 23
+
+- **Change:** the music tab's search answers for the source the viewer picked. `LocalMediaViewModel.searchState`
+  is now a `LocalSourceSearch` built by `localSourceSearches` (new `LocalSourceSearch.kt`): Device
+  searches the device library as before, Downloads matches only Flow's downloads, and Mixed shows the
+  device's grouped results with the matching downloads after them under Downloads
+  (`LocalDownloadSearchRows.kt`), each row played and liked by the video id it was downloaded under.
+  A source switch mid-query searches again; results for another source never stay on screen.
+  `LocalMediaContent` passes the download play, long-press and like actions through.
+- **Why:** relay ticket ULTRA-020, contract ratified on the ticket Dec 13: before, every source
+  searched the device library, so a download listed under Downloads could not be found and device
+  songs turned up there instead.
+- **Gain:** search finds what the list shows. Typing still never rebuilds the whole state. No schema,
+  preference or key change; `data/localmedia/LocalMusicSearch.kt` is unchanged.
+- **Upstream files:** `ui/screens/library/LocalMediaViewModel.kt`, `ui/screens/library/LocalMediaContent.kt`;
+  fork files `LocalMusicLibraryContent.kt`, new `LocalSourceSearch.kt` and `LocalDownloadSearchRows.kt`;
+  new test `LocalSourceSearchTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep; drop makes every source search the device again.

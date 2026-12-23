@@ -16,9 +16,7 @@ import io.github.aedev.flow.data.localmedia.LocalMediaPreferences
 import io.github.aedev.flow.data.localmedia.LocalMediaRepository
 import io.github.aedev.flow.data.localmedia.LocalMediaSettings
 import io.github.aedev.flow.data.localmedia.LocalMusicLibrary
-import io.github.aedev.flow.data.localmedia.LocalSearchState
 import io.github.aedev.flow.data.localmedia.hiddenReason
-import io.github.aedev.flow.data.localmedia.localSearchStates
 import io.github.aedev.flow.data.music.DownloadManager
 import io.github.aedev.flow.data.music.PlaylistRepository
 import io.github.aedev.flow.data.music.sources.MusicIds
@@ -169,14 +167,17 @@ class LocalMediaViewModel
             if (count > 0) viewModelScope.launch { preferences.dismissRepairBanner(count) }
         }
 
-        /** The music search: settled, cancelled per keystroke and matched off the main thread. */
-        val searchState: StateFlow<LocalSearchState> =
-            localSearchStates(
-                libraries = uiState.map { it.musicLibrary },
+        /**
+         * The music search over the chosen source's songs (ULTRA-020): settled, cancelled per
+         * keystroke or source switch and matched off the main thread.
+         */
+        val searchState: StateFlow<LocalSourceSearch> =
+            localSourceSearches(
+                corpora = uiState.map { it.searchCorpus() },
                 queries = selection.map { if (it.kind == MediaKind.Music) it.filters.query else "" },
                 debounceMs = SUGGESTION_DEBOUNCE_MS,
             ).flowOn(Dispatchers.Default)
-                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SHARING_TIMEOUT_MS), LocalSearchState())
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SHARING_TIMEOUT_MS), LocalSourceSearch())
 
         /**
          * What the viewer has chosen, as typed. The music query is left out of [uiState], which the

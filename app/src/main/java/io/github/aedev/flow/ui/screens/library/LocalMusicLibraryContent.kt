@@ -33,7 +33,6 @@ import io.github.aedev.flow.data.localmedia.LocalMusicSearchResults
 import io.github.aedev.flow.data.localmedia.LocalRowType
 import io.github.aedev.flow.data.localmedia.LocalSearchGroup
 import io.github.aedev.flow.data.localmedia.LocalSearchPhase
-import io.github.aedev.flow.data.localmedia.LocalSearchState
 import io.github.aedev.flow.data.localmedia.LocalSearchTopResult
 import io.github.aedev.flow.data.localmedia.LocalSong
 import io.github.aedev.flow.ui.components.shared.ArtworkThumbnail
@@ -49,6 +48,10 @@ internal class LocalLibraryActions(
     val onOpenArtist: (String) -> Unit,
     val onOpenAlbum: (String) -> Unit,
     val onOpenGenre: (String) -> Unit,
+    /** A Flow download a search matched: played with the matched downloads, long-pressed, liked (ULTRA-020). */
+    val onPlayDownloads: (List<LocalMusicEntry>, Int, Boolean) -> Unit,
+    val onLongClickDownload: (LocalMusicEntry) -> Unit,
+    val onToggleLike: (String) -> Unit,
 )
 
 /** The full list a grouped-search Play all queues: every match, not the capped rows on screen. */
@@ -69,7 +72,7 @@ internal fun shuffleStartIndex(
  */
 internal fun LazyGridScope.localMusicLibraryItems(
     state: LocalMediaUiState,
-    search: LocalSearchState,
+    search: LocalSourceSearch,
     expandedSearch: Set<LocalSearchGroup>,
     onToggleSearchGroup: (LocalSearchGroup) -> Unit,
     actions: LocalLibraryActions,
@@ -165,24 +168,26 @@ internal fun LazyGridScope.localMusicLibraryItems(
 }
 
 /**
- * The grouped results from [search], which the view model ranked off the main thread; nothing is
- * matched here. Each section shows up to its cap, then See all.
+ * The grouped results from [search], which the view model ranked off the main thread for the
+ * chosen source; nothing is matched here. The device's sections show up to their cap, then See
+ * all; the Flow downloads matched follow as their own section (ULTRA-020).
  */
 private fun LazyGridScope.groupedSearchItems(
     state: LocalMediaUiState,
-    search: LocalSearchState,
+    search: LocalSourceSearch,
     expanded: Set<LocalSearchGroup>,
     onToggleGroup: (LocalSearchGroup) -> Unit,
     actions: LocalLibraryActions,
 ) {
-    val results = search.results
-    val phase = search.phase(state.selection.filters.query, libraryFailed = state.failed)
-    if (phase != LocalSearchPhase.POPULATED || results == null) {
+    val found = search.results
+    val phase = search.phase(state.selection.filters.query, state.selection.musicSource, libraryFailed = state.failed)
+    if (phase != LocalSearchPhase.POPULATED || found == null) {
         fullSpan("search_message") {
             LocalSearchMessage(phase, Modifier.padding(horizontal = 16.dp, vertical = 32.dp))
         }
         return
     }
+    val results = found.device
     val playAllSongs = searchPlayAllList(results)
     if (playAllSongs.isNotEmpty()) {
         fullSpan("search_play_all") { LocalSongsPlayAllRow(playAllSongs, actions) }
@@ -233,6 +238,7 @@ private fun LazyGridScope.groupedSearchItems(
         localSongItems(LocalListSection.SEARCH, songs, actions)
         searchMoreItem(results, LocalSearchGroup.SONGS, expanded, onToggleGroup)
     }
+    downloadSearchItems(found.downloads, actions)
 }
 
 private fun LazyGridScope.searchMoreItem(
@@ -310,21 +316,35 @@ private fun LocalSongsPlayAllRow(
     actions: LocalLibraryActions,
 ) {
     if (songs.isEmpty()) return
+    PlayAllCountRow(
+        count = songs.size,
+        onShuffle = { actions.onPlaySongs(songs, shuffleStartIndex(songs.size), true) },
+        onPlayAll = { actions.onPlaySongs(songs, 0, false) },
+    )
+}
+
+/** A song count with Shuffle and Play all, for any list of songs. */
+@Composable
+internal fun PlayAllCountRow(
+    count: Int,
+    onShuffle: () -> Unit,
+    onPlayAll: () -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = pluralStringResource(R.plurals.local_songs_count, songs.size, songs.size),
+            text = pluralStringResource(R.plurals.local_songs_count, count, count),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
         )
-        FilledTonalIconButton(onClick = { actions.onPlaySongs(songs, shuffleStartIndex(songs.size), true) }) {
+        FilledTonalIconButton(onClick = onShuffle) {
             Icon(Icons.Filled.Shuffle, contentDescription = stringResource(R.string.shuffle))
         }
-        FilledTonalIconButton(onClick = { actions.onPlaySongs(songs, 0, false) }) {
+        FilledTonalIconButton(onClick = onPlayAll) {
             Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.play_all))
         }
     }

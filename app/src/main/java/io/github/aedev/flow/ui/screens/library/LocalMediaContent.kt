@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.localmedia.LocalMediaItem
 import io.github.aedev.flow.data.localmedia.LocalSearchGroup
-import io.github.aedev.flow.data.localmedia.LocalSearchState
 import io.github.aedev.flow.data.localmedia.LocalSong
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.ui.OnTabReselected
@@ -99,7 +98,7 @@ internal fun LocalMediaContent(
     modifier: Modifier = Modifier,
     banner: (@Composable () -> Unit)? = null,
     scrollToTopRoute: String? = null,
-    search: LocalSearchState = LocalSearchState(),
+    search: LocalSourceSearch = LocalSourceSearch(),
 ) {
     val isVideos = state.selection.kind == MediaKind.Videos
     val isMusic = !isVideos
@@ -177,6 +176,9 @@ internal fun LocalMediaContent(
                                 onOpenArtist = actions.onOpenArtist,
                                 onOpenAlbum = actions.onOpenAlbum,
                                 onOpenGenre = actions.onOpenGenre,
+                                onPlayDownloads = actions.onPlayMusic,
+                                onLongClickDownload = { actions.onLongClickDownload(it.track) },
+                                onToggleLike = actions.onToggleLike,
                             ),
                     )
                 } else if (isMusic) {
