@@ -92,7 +92,7 @@ internal class PlaybackSessionApplier(
                 if (!isLoadCurrent(load.token)) return
                 uiState.update { it.applyLocalCopyReady(load.videoId, step) }
                 announceLocalCopy(load)
-                if (step.needsSponsorBlockBackfill) backfillSponsorBlockSegments(load.videoId)
+                if (step.needsSponsorBlockBackfill) backfillSponsorBlockSegments(load.videoId, load.token)
                 armLocalCopyMetadata(load)
                 withContext(Dispatchers.Main) {
                     if (isLoadCurrent(load.token)) playerManager.setStoredLoudness(load.videoId, step.loudnessGainDb)
@@ -298,7 +298,10 @@ internal class PlaybackSessionApplier(
         }
     }
 
-    private fun backfillSponsorBlockSegments(videoId: String) {
+    private fun backfillSponsorBlockSegments(
+        videoId: String,
+        token: Long,
+    ) {
         scope.launch(networkDispatcher) {
             try {
                 val segments = sponsorBlockRepository.getSegments(videoId)
@@ -309,16 +312,8 @@ internal class PlaybackSessionApplier(
                 )
                 Log.d(TAG, "Backfilled ${segments.size} SB segments for $videoId")
                 // Fork: only onto the download still on screen, never a video opened since.
-                if (segments.isNotEmpty()) {
-                    uiState.update {
-                        if (it.cachedVideo?.id ==
-                            videoId
-                        ) {
-                            it.copy(offlineSponsorBlockSegments = segments)
-                        } else {
-                            it
-                        }
-                    }
+                if (segments.isNotEmpty() && isLoadCurrent(token)) {
+                    uiState.update { it.copy(offlineSponsorBlockSegments = segments) }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "SB backfill failed for $videoId", e)
