@@ -44,11 +44,14 @@ import io.github.aedev.flow.utils.LoadErrorKind
 import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
@@ -133,12 +136,13 @@ class ShortsViewModel
         /** Mirrors the controller's state into [uiState], the single thing the screen observes. */
         private fun publishQueue() {
             val controller = queue ?: return
-            _uiState.value =
-                _uiState.value.copy(
+            _uiState.update {
+                it.copy(
                     shorts = controller.items.value,
                     currentIndex = controller.currentIndex.value,
                     isLoadingMore = controller.isLoadingMore.value,
                 )
+            }
         }
 
         fun isVideoLikedState(videoId: String): StateFlow<Boolean> = engagementState.isLiked(videoId)
@@ -175,7 +179,7 @@ class ShortsViewModel
                 viewModelScope.launch(PerformanceDispatcher.networkIO) {
                     try {
                         controller.loadInitial(resolved.openAtVideoId)
-                        _uiState.value = _uiState.value.copy(isLoading = false)
+                        _uiState.update { it.copy(isLoading = false) }
                         publishQueue()
 
                         val items = controller.items.value
@@ -187,8 +191,10 @@ class ShortsViewModel
                     } catch (e: Exception) {
                         Log.e(TAG, "Error loading shorts queue", e)
                         if (openedEarly) {
-                            // The opened short is already playing; paging retries the feed later.
-                            _uiState.value = _uiState.value.copy(isLoading = false)
+                            // The opened short is already playing; paging retries the feed now (Fork: the one
+                            // request made while the page loaded was turned away, and no swipe asks again).
+                            _uiState.update { it.copy(isLoading = false) }
+                            loadMoreShorts()
                             return@launch
                         }
                         queue = null
@@ -204,9 +210,11 @@ class ShortsViewModel
         fun retry(source: ShortsQueueSource) {
             queue = null
             loadedSource = null
-            _uiState.value = _uiState.value.copy(error = null)
+            _uiState.update { it.copy(error = null) }
             load(source)
         }
+
+        private var moreRetryMs = MORE_RETRY_FIRST_MS
 
         fun loadMoreShorts() {
             val controller = queue ?: return
@@ -214,18 +222,28 @@ class ShortsViewModel
             if (_uiState.value.isLoading || !controller.hasMore || controller.isLoadingMore.value) return
 
             viewModelScope.launch(PerformanceDispatcher.networkIO) {
-                _uiState.value = _uiState.value.copy(isLoadingMore = true)
+                _uiState.update { it.copy(isLoadingMore = true) }
                 val before = controller.items.value.size
                 try {
                     controller.loadMore()
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.e(TAG, "Error loading more shorts", e)
                 } finally {
-                    _uiState.value = _uiState.value.copy(isLoadingMore = false)
+                    _uiState.update { it.copy(isLoadingMore = false) }
                     publishQueue()
                 }
                 val after = controller.items.value.size
-                if (after > before && prefetch.currentRequest(after) != null) loadMoreShorts()
+                val wanted = prefetch.currentRequest(after) != null
+                if (after > before) moreRetryMs = MORE_RETRY_FIRST_MS
+                // Fork: a page that failed or brought nothing new is asked again after a pause while the reel still
+                // wants more, so the end of the reel isn't final once the connection comes back.
+                if (after == before && wanted && controller.hasMore) {
+                    delay(moreRetryMs)
+                    moreRetryMs = (moreRetryMs * 2).coerceAtMost(MORE_RETRY_MAX_MS)
+                }
+                if (wanted) loadMoreShorts()
             }
         }
 
@@ -252,7 +270,7 @@ class ShortsViewModel
         fun updateCurrentIndex(index: Int) {
             val controller = queue ?: return
             controller.setCurrentIndex(index)
-            _uiState.value = _uiState.value.copy(currentIndex = controller.currentIndex.value)
+            _uiState.update { it.copy(currentIndex = controller.currentIndex.value) }
 
             prefetch
                 .onViewportChanged(currentItemCount = controller.items.value.size, lastVisibleItemIndex = index)
@@ -306,6 +324,31 @@ class ShortsViewModel
             channelName: String,
             channelThumbnail: String,
         ) = engagementState.toggleSubscription(channelId, channelName, channelThumbnail)
+
+        /**
+         * Fork: a reel's own subscribe. A reel opened early, or one from a sequence, may not know its channel yet, or
+         * know it only by handle; it is resolved first, as Don't show this channel does, and never saved blank.
+         */
+        suspend fun toggleSubscription(short: ShortVideo) {
+            val metadata =
+                if (short.channelId.startsWith(
+                        "UC",
+                    )
+                ) {
+                    null
+                } else {
+                    withContext(PerformanceDispatcher.networkIO) { repository.getLiveWatchMetadata(short.id) }
+                }
+            val channelId = metadata?.channelId.orEmpty().ifBlank { short.channelId.takeIf { it.startsWith("UC") }.orEmpty() }
+            if (channelId.isBlank()) {
+                _snackbarMessage.value = context.getString(R.string.channel_metadata_unavailable)
+                return
+            }
+            toggleSubscription(channelId, metadata?.channelName.orEmpty().ifBlank { short.channelName }, short.channelThumbnailUrl)
+        }
+
+        /** Fork: the double-tap's like; it only ever likes, so a gesture made before the heart caught up never unlikes. */
+        suspend fun likeShort(short: ShortVideo) = engagementState.like(short)
 
         fun toggleSaveShort(short: ShortVideo) = engagementState.toggleSave(short)
 
@@ -423,6 +466,8 @@ class ShortsViewModel
 
         companion object {
             private const val TAG = "ShortsViewModel"
+            private const val MORE_RETRY_FIRST_MS = 5_000L
+            private const val MORE_RETRY_MAX_MS = 60_000L
 
             /** Reels kept loaded past the one on screen, and how few remaining arm the next page. */
             private const val PREFETCH_AHEAD_REELS = 12

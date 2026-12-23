@@ -20,6 +20,7 @@ import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.model.ShortVideo
 import io.github.aedev.flow.player.shorts.ShortsPlayerPool
 import io.github.aedev.flow.ui.utils.rememberPowerSaving
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -70,6 +71,9 @@ internal fun ShortsPagerPlaybackEffects(
     LaunchedEffect(playPage, playShortId, targetHeight) {
         val height = targetHeight ?: return@LaunchedEffect
         val current = shorts.getOrNull(playPage) ?: return@LaunchedEffect
+        // Fork: a quality or network change alone never restarts a reel already up (a paused one stays paused); the
+        // reload effect swaps its streams.
+        if (preparedShortId.value == current.id) return@LaunchedEffect
         preparedShortId.value = null
         playerPool.initialize(context)
         playerPool.setCurrentVideo(current)
@@ -185,6 +189,8 @@ private suspend fun prepareReel(
             videoAdaptiveManifest = streams.videoAdaptiveManifest,
             captions = streams.captions,
         )
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         Log.e(TAG, "Failed to prepare player for ${short.id}", e)
     }
@@ -201,6 +207,8 @@ private suspend fun reloadReel(
     try {
         val streams = viewModel.getPlaybackStreams(short.id, targetHeight, preferredLang) ?: return
         playerPool.reloadWithVideoUrl(index, short.id, streams.videoUrl, streams.videoDashManifest)
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         Log.e(TAG, "Quality change: failed to reload ${short.id}", e)
     }

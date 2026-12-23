@@ -1582,3 +1582,19 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `data/backup/BackupKinds.kt`, `notification/AutoBackupWorker.kt`; new `data/local/BackupFolderWrite.kt`, test
   `RestorePlaylistsMergeTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 74. Shorts: no sound after the reel empties, paused stays paused, the reel keeps loading (Duet polish), Dec 23
+
+- **Change:** `ShortsScreen` pauses the pool when the queue empties under the reel (the last Short removed, a new
+  source loading) and reuses one pool reference. `ShortsPagerEffects`: a quality or network change alone no longer
+  re-activates a reel already up, so a paused Short stays paused (the reload effect swaps its streams); a resolve
+  cancelled by a swipe is no longer treated as a failure that releases the new page's slot. `ShortsViewModel`: every
+  state write goes through `update`, so a write from one thread can't put back another's older state (a stuck
+  `isLoading` ended paging for good); a Short opened early whose first page failed asks for the feed again; a page
+  that failed or brought nothing new is asked again after 5 s, doubling to 60 s, while the reel wants more; a reel's
+  subscribe resolves a missing or handle-only channel first and never saves a blank one; the double-tap only ever
+  likes (`ShortsEngagementState.like`). `ShortsPipEffects`: pausing in the window shows Play, not Pause.
+- **Why:** a review of the Shorts reel.
+- **Upstream files:** `ui/screens/shorts/ShortsViewModel.kt`, `ShortsEngagementState.kt`, `ShortsScreen.kt`,
+  `ShortsPagerEffects.kt`, `ShortsPipEffects.kt`, `ui/components/shorts/ShortsReelPage.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

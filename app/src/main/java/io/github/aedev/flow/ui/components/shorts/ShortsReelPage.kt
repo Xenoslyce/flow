@@ -211,7 +211,7 @@ internal fun ShortsReelPage(
     }
 
     fun toggleSubscription() {
-        scope.launch { viewModel.toggleSubscription(short.channelId, short.channelName, short.channelThumbnailUrl) }
+        scope.launch { viewModel.toggleSubscription(short) }
         haptic.performHapticFeedback(toggleHapticType(nowOn = !isSubscribed))
     }
 
@@ -270,7 +270,7 @@ internal fun ShortsReelPage(
                             },
                             onDoubleTap = {
                                 if (!isLiked) {
-                                    scope.launch { viewModel.toggleLike(short) }
+                                    scope.launch { viewModel.likeShort(short) }
                                     pageState.showLikeAnimation = true
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 }

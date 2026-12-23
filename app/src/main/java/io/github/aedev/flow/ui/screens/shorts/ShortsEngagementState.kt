@@ -78,6 +78,12 @@ internal class ShortsEngagementState(
         }
     }
 
+    /** Fork: likes [short] unless it already is liked. */
+    suspend fun like(short: ShortVideo) {
+        val video = short.toVideo()
+        if (engagement.likeState(video.id).first() != "LIKED") engagement.like(video)
+    }
+
     suspend fun toggleSubscription(
         channelId: String,
         channelName: String,
