@@ -55,6 +55,15 @@ internal object RadioEdits {
         seedSeconds: Int,
     ): Boolean = seconds > LONG_FORM_SECONDS && seedSeconds <= SONG_SECONDS
 
+    /**
+     * YouTube Music's own radio page for [seedTitle], less the video uploads that are fan edits it isn't.
+     * A song's own audio stays whatever its title says, so an album's official "Extended Mix" still plays.
+     */
+    fun page(
+        tracks: List<MusicTrack>,
+        seedTitle: String,
+    ): List<MusicTrack> = tracks.filterNot { it.isVideoSong && isEdit(it.title, seedTitle) }
+
     /** Whether [title] is a fan edit that [seedTitle] isn't: it carries a marker the seed's title doesn't. */
     fun isEdit(
         title: String,

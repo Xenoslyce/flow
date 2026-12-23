@@ -580,9 +580,9 @@ internal class MusicRadioSession(
     private suspend fun taste(picks: List<RadioPick>): RadioTaste =
         RadioTaste(brain.trackSignals(picks.map { it.track }).plays, brain.listenedArtistKeys())
 
-    /** A YouTube Music radio page in Flow's taste order. */
-    private suspend fun youTubeMusic(tracks: List<MusicTrack>): List<RadioPick> =
-        tasteOrder(tracks.map { RadioPick(it, RadioWhy(RadioLane.YOUTUBE_MUSIC, RadioSignal.RADIO, seedTitle)) })
+    /** A YouTube Music radio page in Flow's taste order, less fan-edit uploads ([RadioEdits.page]). */
+    private suspend fun youTubeMusic(page: List<MusicTrack>): List<RadioPick> =
+        tasteOrder(RadioEdits.page(page, seedTitle).map { RadioPick(it, RadioWhy(RadioLane.YOUTUBE_MUSIC, RadioSignal.RADIO, seedTitle)) })
 
     private suspend fun stationPicks(count: Int): List<RadioPick> =
         stations.refill(count).map { RadioPick(it, RadioWhy(RadioLane.YOUTUBE_MUSIC, RadioSignal.STATION, seedTitle)) }
