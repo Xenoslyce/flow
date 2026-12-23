@@ -1779,3 +1779,17 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `player/EnhancedPlayerManager.kt`, `player/quality/QualityManager.kt`,
   `player/error/PlayerErrorHandler.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 86. Reminders and the daily limit: bedtime fires every night, no "live" alert for a premiere being watched (Duet polish), Dec 23
+
+- **Change:** `ReminderReceiver`: after the bedtime reminder posts, tomorrow's alarm is set (the alarm is one-shot and
+  was only set again when Flow's process next started, so a phone that kept Flow alive got one reminder).
+  `UpcomingVideoReminderWorker`: a premiere that already has a saved place in history (being watched) gets no "now
+  live" alert; the reminder is still cleared. `DailyLimitGuard`: watch time is booked at least every minute, so a
+  process killed mid-playback loses at most a minute instead of everything since the last check.
+- **Why:** a review of reminders, the daily limit and background work. Left for a ticket: exact-alarm permission
+  (late reminders on Android 12+), alarms after a time-zone change, rescheduled premieres, the limit while a car is
+  connected, one notification id shared by every reminder kind, dead download notification actions.
+- **Upstream files:** `notification/ReminderReceiver.kt`, `notification/UpcomingVideoReminderWorker.kt`,
+  `notification/DailyLimitGuard.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
