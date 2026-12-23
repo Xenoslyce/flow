@@ -1320,12 +1320,13 @@ class Media3MusicService : MediaLibraryService() {
     private fun restartFailedItem(
         failed: MusicPlaybackRecoveryPlanner.FailedItem,
         fromStart: Boolean = false,
+        resume: Boolean = player.playWhenReady, // Fork: a song paused while it waited to retry stays paused.
     ) {
         val index = playerIndexOf(failed)
         if (index == MusicQueuePlanner.INDEX_UNSET) return
         player.seekTo(index, if (fromStart) 0L else failed.resumePositionMs)
         player.prepare()
-        player.play()
+        if (resume) player.play()
     }
 
     private fun shuffleFromCurrentItem() {
@@ -1427,7 +1428,7 @@ class Media3MusicService : MediaLibraryService() {
                 try {
                     player.pause()
                     delay(BASE_RETRY_DELAY_MS * 3)
-                    restartFailedItem(failed)
+                    restartFailedItem(failed, resume = true)
                 } catch (e: Exception) {
                     Log.e(TAG, "AudioTrack recovery failed", e)
                     handleFinalFailure(failed)
@@ -1494,9 +1495,8 @@ class Media3MusicService : MediaLibraryService() {
     }
 
     /**
-     * Rebuilds a streaming item so the next prepare resolves a fresh url. Returns false when the
-     * item is gone or plays from a local file, which has no url to refresh — rewriting one would
-     * silently turn offline playback into a stream.
+     * Rebuilds a streaming item so the next prepare resolves a fresh url. Returns false when the item is gone or plays from a
+     * local file, which has no url to refresh — rewriting one would silently turn offline playback into a stream.
      */
     private fun refreshStreamMediaItem(failed: MusicPlaybackRecoveryPlanner.FailedItem): Boolean {
         val index = playerIndexOf(failed)
@@ -1770,9 +1770,9 @@ class Media3MusicService : MediaLibraryService() {
             taskRemovalLog("onTaskRemoved ignored, side task $root")
             return
         }
+        val keep = lifecyclePlaybackPreferences.settings.keepPlayingAfterSwipe // Fork: a chosen gap between songs is still playing.
         val keepsPlaying =
-            ::player.isInitialized &&
-                player.keepsPlayingOnTaskRemoved(lifecyclePlaybackPreferences.settings.keepPlayingAfterSwipe, isPlaybackOngoing())
+            ::player.isInitialized && (player.keepsPlayingOnTaskRemoved(keep, isPlaybackOngoing()) || (keep && trackGap?.waiting == true))
         taskRemovalLog("onTaskRemoved root=$root keepsPlaying=$keepsPlaying ${taskRemovalSnapshot()}")
         if (keepsPlaying) return
         pauseAllPlayersAndStopSelf()
@@ -1855,7 +1855,7 @@ class Media3MusicService : MediaLibraryService() {
                     // The system keeps the audio hardware awake for as long as a paused offloaded
                     // track exists (#1367); leaving offload makes the player release it.
                     if (isOffloaded) updateOffload { it.copy(pausedLong = true) }
-                    if (!isAppInForeground() && pendingRetryJob?.isActive != true && !waitingForNetwork) {
+                    if (!isAppInForeground() && !(player.playWhenReady && (pendingRetryJob?.isActive == true || waitingForNetwork))) {
                         stopSelf()
                     }
                 }

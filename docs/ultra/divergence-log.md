@@ -2050,3 +2050,19 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   suggestions from an older query staying under newer text when a request fails.
 - **Upstream files:** `data/comments/CommentsPager.kt`, `ui/screens/shorts/ShortsViewModel.kt`, `ShortsScreen.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 102. Music service: a paused song stays paused when its retry lands, the idle stop only waits for a retry the listener still wants, a swipe during a track gap keeps playing (Duet polish), Dec 23
+
+- **Change:** `Media3MusicService.restartFailedItem` takes `resume` (default: the player's play-when-ready), so a song the
+  listener paused while it waited to retry, or for the network, is prepared but not started when the retry lands; the
+  audio renderer path, which pauses on purpose before its retry, passes `resume = true`. The background idle stop skips
+  `stopSelf` for a pending retry or network wait only while the listener still wants playback, so a paused, failed song
+  no longer keeps the service and its notification up for hours. `onTaskRemoved` counts a TrackGap pause between songs as
+  playing when "keep playing after swipe" is on. Same line count (2192): one KDoc reflowed to make room.
+- **Why:** a review of the service folder on Dec 23; the first two come from this branch's own idle-stop guard (commit
+  89be625c5). Left for a ticket: the idle stop's bare `stopSelf` letting the paused notification come back (#1025 pattern;
+  needs an `@OptIn` line the file can't take); headset Play after Close restoring the queue through a still-bound
+  service; `pausedForMute` never expiring, so connecting headphones can resume; the headphone-resume marker race; a
+  quality change possibly splitting a listen; resumed video-list items coming back as songs; splitting the file.
+- **Upstream files:** `service/Media3MusicService.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
