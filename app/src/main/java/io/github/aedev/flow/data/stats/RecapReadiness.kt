@@ -32,15 +32,15 @@ class RecapReadiness
          * month that just closed. Null when nothing is waiting or it was already opened or dismissed.
          */
         suspend fun readyPeriod(now: YearMonth = YearMonth.now()): RecapPeriod? {
-            val shown = context.recapPreferences.data.first()[LAST_SHOWN]
+            val shown = shownPeriods(context.recapPreferences.data.first()[LAST_SHOWN])
             if (now.monthValue == JANUARY) {
                 val year = now.year - 1
                 val activity = (1..MONTHS_PER_YEAR).sumOf { activityIn(LedgerTime.monthKey(YearMonth.of(year, it))) }
-                if (shown != year.toString() && activity >= MIN_YEAR_ACTIVITY) return RecapPeriod.Year(year)
+                if (year.toString() !in shown && activity >= MIN_YEAR_ACTIVITY) return RecapPeriod.Year(year)
             }
             val closed = now.minusMonths(1)
             val key = LedgerTime.monthKey(closed)
-            if (shown == key) return null
+            if (key in shown) return null
             return RecapPeriod.Month(closed).takeIf { activityIn(key) >= MIN_ACTIVITY }
         }
 
@@ -51,8 +51,15 @@ class RecapReadiness
                     is RecapPeriod.Year -> period.year.toString()
                     RecapPeriod.AllTime -> return
                 }
-            context.recapPreferences.edit { it[LAST_SHOWN] = key }
+            // Fork: the last few periods shown, so in January dismissing the year and then December doesn't bring the year back.
+            context.recapPreferences.edit {
+                it[LAST_SHOWN] =
+                    (shownPeriods(it[LAST_SHOWN]) - key + key).takeLast(KEPT_PERIODS).joinToString(",")
+            }
         }
+
+        /** The periods already offered, oldest first; a value from before the fork holds one. */
+        private fun shownPeriods(stored: String?): List<String> = stored?.split(',')?.filter(String::isNotBlank).orEmpty()
 
         private suspend fun activityIn(monthKey: String): Int = videoStats.monthViews(monthKey) + musicBrain.monthPlays(monthKey)
 
@@ -61,5 +68,6 @@ class RecapReadiness
             const val MIN_YEAR_ACTIVITY = 100
             const val JANUARY = 1
             const val MONTHS_PER_YEAR = 12
+            const val KEPT_PERIODS = 4
         }
     }

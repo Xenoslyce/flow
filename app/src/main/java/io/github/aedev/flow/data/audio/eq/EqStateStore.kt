@@ -47,7 +47,10 @@ class EqStateStore
         override suspend fun load(): EqState =
             runCatching {
                 val preferences = context.audioSettingsDataStore.data.first()
-                preferences[STATE]?.let(EqStateJson::decode)?.let { return@runCatching it }
+                preferences[STATE]?.let { stored ->
+                    // Fork: a state this build can't read (a newer build's filter, synced in) stays stored, not reset flat.
+                    return@runCatching EqStateJson.decode(stored) ?: EqState().also { Log.w(TAG, "Equalizer state unreadable here, kept") }
+                }
                 val migrated =
                     EqLegacyMigration.migrate(
                         profileName = preferences[LEGACY_PROFILE],

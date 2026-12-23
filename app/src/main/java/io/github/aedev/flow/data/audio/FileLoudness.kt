@@ -10,9 +10,12 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.player.audio.LoudnessMeter
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -49,6 +52,12 @@ class FileLoudness
         @Volatile private var loaded = false
         private val book by lazy { File(context.noBackupFilesDir, BOOK_FILE) }
 
+        // Fork: the stored levels are read at once, not on the first measure(), which waits behind another file's
+        // decode; a file measured before used to start at the untagged level and jump mid-song after a restart.
+        init {
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { load() }
+        }
+
         /** The level of the file [mediaId] in LKFS, once measured; null before. */
         fun knownLkfs(mediaId: String): Float? = levels[mediaId]?.lkfs
 
@@ -82,7 +91,9 @@ class FileLoudness
             }
         }
 
+        @Synchronized
         private fun load() {
+            if (loaded) return
             loaded = true
             runCatching {
                 if (!book.exists()) return

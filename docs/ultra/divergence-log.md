@@ -1843,3 +1843,21 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   names on Android 8 and 9; a second full read after a refresh; reader timeouts saved as untagged.
 - **Upstream files:** `data/localmedia/LocalEmbeddedTags.kt`, `LocalMediaVisibility.kt`, `LocalLibraryLoader.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 90. Recap, stats and the equalizer: January recaps settle, cleared searches stay cleared, an unreadable EQ is kept (Duet polish), Dec 23
+
+- **Change:** `RecapReadiness`: the stored value under the same key holds the last few periods shown (comma separated;
+  an older single value reads as one), so in January dismissing last year's recap and then December's doesn't bring
+  the year back each time the screen opens. `MonthlyLedgerStore.save` takes `closedEdited`, and `VideoStatsRecorder`
+  sets it after a FORGET entry, so clearing search history also rewrites closed months on disk instead of the old
+  searches coming back after a restart. `VideoStatsRecorder` runs entries one at a time in the order they were made,
+  so an undone dislike or a search cleared right away can't land before the entry it undoes. `EqStateStore`: a stored
+  equalizer state this build can't decode (a newer build's filter, synced in) stays stored instead of being replaced
+  by a flat one. `FileLoudness` (fork): stored levels are read at start, so a measured device file doesn't start at the
+  untagged level and jump mid-song after a restart.
+- **Why:** a review of audio levels, the equalizer and stats. Left for a ticket: a file changed in place keeps its old
+  level; a timeout marks a long mix unreadable for the session; output EQ presets after slow Bluetooth routing;
+  Replay's distinct counts and art; ReplayGain defaults before settings load; music ledger forgets the same way.
+- **Upstream files:** `data/stats/RecapReadiness.kt`, `MonthlyLedgerStore.kt`, `VideoStatsRecorder.kt`,
+  `data/audio/eq/EqStateStore.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
