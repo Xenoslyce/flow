@@ -896,7 +896,7 @@ internal object NeuroScoring {
         if (matchers.isEmpty()) return false
         val titleLower = NeuroText.fold(title, HanFold.ALWAYS)
         val channelLower = NeuroText.fold(channelName, HanFold.ALWAYS)
-        if (matchers.phrases.any { titleLower.contains(it) || channelLower.contains(it) }) return true
+        if (matchers.phraseHit(titleLower, channelLower)) return true
         if (matchers.tokens.isEmpty()) return false
         return sequenceOf(titleLower, channelLower)
             .flatMap { it.splitToSequence(' ', '-', '_', '|', ',', '.', ':', '(', ')', '[', ']', '#') }

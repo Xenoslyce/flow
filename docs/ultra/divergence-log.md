@@ -1894,3 +1894,20 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `player/sponsorblock/SponsorBlockHandler.kt`, `player/EnhancedPlayerManager.kt`,
   `player/musicvideo/MusicVideoSwitch.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 93. Blocked topics match on word boundaries and in CJK; onboarding keeps a restored brain; the AI list refills (Duet polish), Dec 23
+
+- **Change:** `NeuroScoring.isBlockedByText` (same line count) asks `NeuroBlockText.kt` (fork) for phrase hits: a
+  blocked phrase matches on word boundaries ("car crash" no longer hides "Oscar Crashes"), and a blocked word in
+  Chinese, Japanese or Korean, whose titles have no spaces, matches anywhere in the text. `OnboardingViewModel`: a
+  Flow backup imported during onboarding keeps the interests it restored instead of the picks replacing them; the
+  channel search shows it's searching from the first key, so "No channels found" no longer flashes during the
+  debounce. `AiListRepository`: switching back to a list server whose list is on disk (304 or same version) refills
+  the emptied filter instead of leaving it empty until the next version.
+- **Why:** a review of the content filter and onboarding. Left for a ticket: the AI list matcher not ready for the
+  first feed after a cold start; a channel blocked from the player still in the next video's related lane;
+  subscribed channels on handle-only rows; quick double taps on onboarding Subscribe; failed channel searches read as
+  empty.
+- **Upstream files:** `data/recommendation/NeuroScoring.kt`, `ui/screens/onboarding/OnboardingViewModel.kt`,
+  `data/contentfilter/aislist/AiListRepository.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
