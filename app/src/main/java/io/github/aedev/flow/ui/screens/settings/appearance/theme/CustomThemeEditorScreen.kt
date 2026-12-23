@@ -23,7 +23,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -281,7 +280,7 @@ private fun Modifier.transparencyChecker(cell: Color): Modifier =
     }
 
 private val DraftSaver =
-    Saver<MutableState<CustomTheme?>, String>(
-        save = { state -> state.value?.let(CustomThemeCodec::encodeOne) },
-        restore = { raw -> mutableStateOf(CustomThemeCodec.decode(raw).firstOrNull()) },
+    Saver<CustomTheme?, String>(
+        save = { theme -> theme?.let(CustomThemeCodec::encodeOne) },
+        restore = { raw -> CustomThemeCodec.decode(raw).firstOrNull() },
     )
