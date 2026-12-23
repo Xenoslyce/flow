@@ -55,6 +55,7 @@ class DownloadController
         private val downloads: VideoDownloadManager,
         private val preferences: PlayerPreferences,
         private val waits: DownloadWaits,
+        private val notifier: DownloadNotifier? = null,
     ) {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -99,7 +100,7 @@ class DownloadController
             onResult: (EnqueueOutcome) -> Unit = {},
         ): Job = scope.launch { onResult(enqueue(request, replaceExisting)) }
 
-        fun pause(videoId: String) = setStatus(videoId, DownloadItemStatus.PAUSED).also { waits.clear(videoId) }
+        fun pause(videoId: String) = setStatus(videoId, DownloadItemStatus.PAUSED).also { stopWaiting(videoId) }
 
         fun resume(videoId: String) = setStatus(videoId, DownloadItemStatus.PENDING).also { waits.clear(videoId) }
 
@@ -112,10 +113,19 @@ class DownloadController
          */
         fun cancel(videoId: String): Job =
             scope.launch {
-                waits.clear(videoId)
+                stopWaiting(videoId)
                 downloadDao.updateAllItemsStatus(videoId, DownloadItemStatus.CANCELLED)
                 downloads.deleteDownload(videoId)
             }
+
+        /**
+         * Fork: a download waiting out a failure has no job to take its "Waiting" notification down,
+         * so a pause or cancel does it here (a running job posts its own Paused, or clears it, on stop).
+         */
+        private fun stopWaiting(videoId: String) {
+            if (waits.isWaiting(videoId)) notifier?.dismiss(videoId)
+            waits.clear(videoId)
+        }
 
         /** Makes sure the queue runs when anything is waiting in it, e.g. at app start. */
         fun ensureQueueRunning(): Job =

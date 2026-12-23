@@ -113,7 +113,7 @@ class DownloadQueue
             pace: YouTubePace,
             start: (String) -> Job,
         ) {
-            val plan = DownloadQueuePlan.of(rows, running.keys, limit, held, pace.startBudget())
+            val plan = DownloadQueuePlan.of(rows, running.keys, limit, held, pace.startBudget(), waits.limitTries())
             plan.toStop.forEach { videoId -> running.remove(videoId)?.cancel() }
             plan.toStart.forEach { videoId -> running[videoId] = start(videoId) }
             pace.took(plan.toStart.size)
@@ -145,6 +145,7 @@ internal data class DownloadQueuePlan(
             limit: Int,
             held: Set<String> = emptySet(),
             startBudget: Int = Int.MAX_VALUE,
+            limitTries: Map<String, Int> = emptyMap(),
         ): DownloadQueuePlan {
             val statuses = rows.associate { it.videoId to it.status }
             val toStop = running.filter { statuses[it] == null || statuses[it] in STOP_REQUESTS }
@@ -153,6 +154,7 @@ internal data class DownloadQueuePlan(
                 rows
                     .asSequence()
                     .filter { it.status == DownloadItemStatus.PENDING && it.videoId !in running && it.videoId !in held }
+                    .sortedBy { limitTries[it.videoId] ?: 0 }
                     .map { it.videoId }
                     .take((limit - stillRunning).coerceAtMost(startBudget).coerceAtLeast(0))
                     .toList()

@@ -1341,3 +1341,18 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `YouTubeLyricsProvider.kt`, `YouTubeSubtitleLyricsProvider.kt`, `SimpMusicLyricsProvider.kt`; new test
   `LyricsRefusedFallbackTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 60. "YouTube is limiting" pauses: other downloads probe first, one probe after a late wake (Duet polish), Dec 23
+
+- **Change:** `DownloadWaits.limitTries` and `DownloadQueuePlan.of(limitTries)` start pending downloads that met
+  fewer limits in a row first, so after a pause a video YouTube keeps refusing no longer goes first every time.
+  The fork's `YouTubePace` holds one start at most after a pause until a download gets its streams, so a queue
+  that wakes late (Doze) sends one probe, not a burst. `DownloadTransfer` passes the bytes a transfer already
+  has (or its saved blocks) with a limit, so the row keeps its progress instead of dropping to 0 %.
+  `DownloadController` takes down the "Waiting" notification of a held download that is paused or cancelled
+  (`DownloadNotifier` is an optional last constructor parameter, so existing tests construct it unchanged).
+- **Why:** a review of the Dec 12 pacing: one refused video could hold a 200-song queue for a day, and a
+  cancelled waiting download kept its notification with buttons that did nothing.
+- **Upstream files:** `data/video/downloader/work/DownloadWaits.kt`, `DownloadQueue.kt`, `DownloadTransfer.kt`,
+  `DownloadController.kt`; new test `YouTubeLimitProbeTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep while the pace is in.
