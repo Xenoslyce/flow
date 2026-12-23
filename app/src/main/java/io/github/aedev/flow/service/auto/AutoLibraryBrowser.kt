@@ -132,7 +132,9 @@ internal class AutoLibraryBrowser(
                     if (single != null) {
                         expand(single)
                     } else {
-                        Picked(resolveEach(mediaItems), startIndex.coerceAtLeast(0), fromVideoList = false, startPositionMs)
+                        // Fork: the start follows its song when items that can't be played are dropped before it.
+                        val each = mediaItems.map { resolveEach(listOf(it)).firstOrNull() }
+                        Picked(each.filterNotNull(), each.take(startIndex.coerceAtLeast(0)).count { it != null }, false, startPositionMs)
                     }
                 if (picked.tracks.isEmpty()) {
                     future.setException(IllegalArgumentException("Nothing to play for ${mediaItems.map { it.mediaId }}"))
@@ -198,7 +200,9 @@ internal class AutoLibraryBrowser(
             AutoBrowseTree.songOf(item.mediaId) ?: return Picked(resolveEach(listOf(item)), 0, fromVideoList = false)
         val tracks = withContext(PerformanceDispatcher.diskIO) { library.tracks(parentId) }.orEmpty()
         val index = tracks.indexOfFirst { it.videoId == videoId }
-        if (index < 0) return Picked(resolveEach(listOf(item)), 0, fromVideoList = false)
+        // Fork: a song the list no longer holds (it moved on since the car drew it) still leads the list rather than
+        // playing alone.
+        if (index < 0) return Picked(resolveEach(listOf(item)) + tracks, 0, fromVideoList = AutoBrowseTree.isVideoList(parentId))
         if (!AutoBrowseTree.isVideoList(parentId)) return Picked(tracks, index, fromVideoList = false)
         val resumeMs = withContext(PerformanceDispatcher.diskIO) { library.resumePositionMs(videoId) }
         return Picked(tracks, index, fromVideoList = true, startPositionMs = resumeMs)

@@ -1543,3 +1543,22 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `MusicCollectionActionsViewModel.kt`, `MusicHomeChipFeed.kt`, `MusicHomeLibraryViewModel.kt`; new
   `ArtistDetailsLoad.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 72. Sleep timer, restart resume, Android Auto: the right player, the right copy, the right song (Duet polish), Dec 23
+
+- **Change:** `SleepTimerManager`: the player a running timer was set from stays its own while another screen
+  attaches, and when it fires it pauses every player attached since launch, so a timer set in the music player
+  can't pause only a video; End of song also fires on a repeat-one loop and when the crossfader hands the song off
+  (`songEnded()`, called from `MusicCrossfader.handOff`, which stays at 600 lines). `restoredMusicQueue` keeps the
+  saved place when it holds the saved song, so a queue with the song twice resumes at the copy that was playing,
+  and `musicResumptionItems` starts there. `replaceAround` puts the current item between before and after on an
+  empty player (a restored queue not loaded yet) and starts on it (`EnhancedMusicPlayerManager` stays 2110).
+  `MusicResumeTracker` takes the measured length for a skipped item with none in its metadata.
+  `AutoLibraryBrowser`: the start of a multi-item play follows its song when unplayable items drop out, and a song
+  the car's list no longer holds leads that list instead of playing alone.
+- **Why:** a review of the sleep timer, restart resume, media buttons and Android Auto.
+- **Upstream files:** `player/SleepTimerManager.kt`, `player/crossfade/MusicCrossfader.kt`, `player/MusicQueueSwap.kt`,
+  `player/RestoredMusicQueue.kt`, `service/MusicPlaybackResumption.kt`, `player/MusicResumeTracker.kt`,
+  `service/auto/AutoLibraryBrowser.kt`, `player/EnhancedMusicPlayerManager.kt`; new tests `RestoredQueueCopyTest`,
+  `SleepTimerEndOfSongTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

@@ -1382,7 +1382,7 @@ object EnhancedMusicPlayerManager {
         syncRadioReasons()
         queueShadowTracker.replaceAll(replaced, "replaceQueue")
         playerItemFiles = emptyMap()
-        player?.replaceAround(before.map { buildMediaItem(it) }, after.map { buildMediaItem(it) })
+        player?.replaceAround(before.map { buildMediaItem(it) }, after.map { buildMediaItem(it) }) { buildMediaItem(current) }
         if (newQueue) {
             clearPendingPlayNext()
             _radioStationActive.value = false
