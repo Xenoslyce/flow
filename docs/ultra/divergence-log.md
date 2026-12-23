@@ -2083,3 +2083,15 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `data/backup/BackupCoordinator.kt`, `data/local/SubscriptionRepository.kt`,
   `data/engagement/HiddenContentStore.kt`, `VideoFeedbackUseCase.kt`, `ui/screens/settings/taste/TasteViewModel.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 104. Transcripts and translation: no crash on lines that share a start, Lingva keeps blank lines (Duet polish), Dec 23
+
+- **Change:** `TranscriptItem.Line.key` adds a hash of the line's text to its start time, so two transcript lines that
+  start at the same moment no longer give the LazyColumn a repeated key, which crashed the transcript sheet.
+  `TranslationServer.lingvaChunks` keeps empty lines (`"".chunked(n)` is an empty list), so lyrics, descriptions and long
+  comments translated through a Lingva server keep their stanza and paragraph breaks.
+- **Why:** a review of the transcript and translation folders on Dec 23. Left for a ticket: Lingva cutting a long line
+  every 500 chars mid-word and rejoining with a newline; rolling VTT captions showing each line twice; json3 text losing
+  anything between a "<" and a ">"; one global lock in MusicArtistLookup; localized view counts parsed wrong.
+- **Upstream files:** `data/translation/TranslationServer.kt`, `ui/components/videoplayer/sheet/TranscriptItems.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
