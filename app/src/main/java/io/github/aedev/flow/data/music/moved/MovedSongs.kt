@@ -41,12 +41,19 @@ internal object MovedSongs {
         candidate: MovedCandidate,
     ): String? {
         if (!asked.add(oldId)) return null
-        val newId = MovedSongMatch.movedTo(oldId, YouTube.musicVideoIdBehind(oldId).getOrNull())
+        // Fork: a lookup that failed (offline, a timeout) is asked again later, not taken as "never moved".
+        val behind = YouTube.musicVideoIdBehind(oldId).onFailure { asked.remove(oldId) }
+        val newId = MovedSongMatch.movedTo(oldId, behind.getOrNull())
         if (newId == null) {
             log("no new id for $oldId")
             return null
         }
-        val song = YouTube.queue(listOf(newId)).getOrNull()?.firstOrNull { it.id == newId }
+        val song =
+            YouTube
+                .queue(listOf(newId))
+                .onFailure { asked.remove(oldId) }
+                .getOrNull()
+                ?.firstOrNull { it.id == newId }
         val same = song != null && MovedSongMatch.isSameSong(candidate.details.facts(), song.facts())
         log("$oldId moved to $newId, same song: $same")
         if (!same) return null

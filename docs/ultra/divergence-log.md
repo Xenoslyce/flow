@@ -1983,3 +1983,20 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `ui/screens/subscriptions/SubscriptionFeedFilter.kt`, `SubscriptionsViewModel.kt`,
   `data/shorts/feed/ShortsFeedPager.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 98. Music data: a fan edit is never a strong copy, shelves search this year, moved songs retry, versions keep their video (Duet polish), Dec 23
+
+- **Change:** `SongIdentity.equivalence` (fork) rates two titles with different fan-edit markers (`RadioEdits.markers`:
+  "Fixed", "with intro", "Bass Boosted" and the like) WEAK, so liking or remembering a fan edit no longer counts as
+  the original song; sped up and slowed versions aren't markers and keep their own rules. `YouTubeMusicService`: the
+  New releases shelf and the trending fallback search the current year instead of a hardcoded 2025.
+  `MovedSongs.find`: a lookup that failed (offline, a timeout) is asked again later instead of being taken as "never
+  moved" for the rest of the process. `MusicVideoMatching`: a live, remixed, sped up, slowed, acoustic, instrumental
+  or nightcore song isn't switched to the original's official video.
+- **Why:** a review of the music data folder and Bandit's Dec 23 complaint about fan edits. Left for a ticket:
+  SoundCloud "Artist - Song" titles under the same artist; "Song - X Remix" read as artist "Song"; Bandcamp album pages
+  crediting the label; motion artwork cache keys that ignore versions; offline track-detail lookups settled blank;
+  Canvas errors cached as misses for 3 days; SoundCloud sets missing a failed batch; favorites saved read-then-write.
+- **Upstream files:** `data/music/YouTubeMusicService.kt`, `data/music/moved/MovedSongs.kt`,
+  `data/music/video/MusicVideoMatching.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

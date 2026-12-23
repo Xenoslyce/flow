@@ -37,6 +37,9 @@ internal object MusicVideoMatching {
             "behind the scenes",
         )
 
+    /** The recordings a song's own title names, which its video must name too. */
+    private val SongVersions = listOf("live", "remix", "instrumental", "sped up", "slowed", "reverb", "acoustic", "nightcore")
+
     fun pick(
         song: MusicTrack,
         candidates: List<SongItem>,
@@ -50,6 +53,8 @@ internal object MusicVideoMatching {
             sameArtist(song, candidate) &&
             musicTitleKey(candidate.title, song.artistNames()) == musicTitleKey(song.title, song.artistNames()) &&
             OtherVersions.none { it.isWordIn(candidate.title) && !it.isWordIn(song.title) } &&
+            // Fork: a sped up, live or remixed song isn't switched to the original's video.
+            SongVersions.none { it.isWordIn(song.title) && !it.isWordIn(candidate.title) } &&
             plausibleLength(song.duration, candidate.duration)
 
     private fun sameArtist(
