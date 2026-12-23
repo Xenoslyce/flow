@@ -197,8 +197,12 @@ internal class LiveChatController(
                     }
                     consecutiveFailures = 0
                     reseeds = 0
+                    // Fork: what a moderator took down leaves the chat, shown or still to drip in.
+                    if (page.removedIds.isNotEmpty() || page.removedAuthors.isNotEmpty()) {
+                        _messages.update { shown -> shown.filterNot { it.isTakenDown(page) } }
+                    }
 
-                    val fresh = page.messages.filter { seen.add(it.id) }
+                    val fresh = page.messages.filter { !it.isTakenDown(page) && seen.add(it.id) }
                     val visibleFresh =
                         if (isInitialPage) {
                             isInitialPage = false
@@ -235,6 +239,9 @@ internal class LiveChatController(
                 }
             }
     }
+
+    private fun LiveChatMessage.isTakenDown(page: LiveChatRepository.LiveChatPage): Boolean =
+        id in page.removedIds || authorChannelId?.let { it in page.removedAuthors } == true
 
     private fun append(message: LiveChatMessage) {
         _messages.update { current ->

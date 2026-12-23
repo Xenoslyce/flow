@@ -1189,3 +1189,16 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Gain:** chat comes back on its own after a hiccup. Polling still runs only while the panel shows.
 - **Upstream files:** `ui/screens/player/LiveChatController.kt`; new test `LiveChatReseedTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 49. YouTube live chat drops what moderators take down (Duet polish, D1 review), Dec 23
+
+- **Change:** `GetLiveChatResponse` reads YouTube's moderation actions (a message marked deleted or
+  removed, every message of a viewer timed out or banned) and each message's sender channel;
+  `LiveChatRepository.livePageOf` hands them on in `LiveChatPage.removedIds` and `removedAuthors`, and
+  `LiveChatController` takes those messages out of the chat, shown or still to drip in.
+- **Why:** D1 review, non-blocking row: Flow showed spam and slurs moderators had already removed.
+- **Gain:** the chat matches what YouTube shows. New fields all default, so older payloads parse as before.
+- **Upstream files:** `innertube/models/response/GetLiveChatResponse.kt`, `data/model/LiveChatMessage.kt`,
+  `data/repository/LiveChatRepository.kt`, `ui/screens/player/LiveChatController.kt`; new test
+  `LiveChatModerationTest`, case in `LiveChatReseedTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

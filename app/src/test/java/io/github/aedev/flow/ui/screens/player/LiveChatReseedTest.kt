@@ -22,7 +22,10 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 
-/** D1 C-D: a run of failed YouTube chat polls starts over from a fresh position instead of freezing the chat. */
+/**
+ * D1 C-D: a run of failed YouTube chat polls starts over from a fresh position instead of freezing the
+ * chat, and what a moderator takes down leaves it.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveChatReseedTest {
     private val testDispatcher = StandardTestDispatcher()
@@ -89,6 +92,30 @@ class LiveChatReseedTest {
             assertThat(settled).isEqualTo(24)
             assertThat(polls).isEqualTo(settled)
             coVerify(exactly = 4) { repository.initialContinuation("v1") }
+        }
+
+    @Test
+    fun `a message a moderator takes down leaves the shown chat`() =
+        chatTest { controller ->
+            coEvery { repository.poll(any()) } answers {
+                polls++
+                when (polls) {
+                    1 -> LiveChatRepository.LiveChatPage(listOf(message("a"), message("b")), "seed", 1_000L)
+                    else -> LiveChatRepository.LiveChatPage(emptyList(), "seed", 1_000L, removedIds = setOf("a"))
+                }
+            }
+
+            controller.start("v1")
+            controller.setPanelVisible(true)
+            // The first page drips both in by 250 ms; the next poll comes at one second.
+            advanceTimeBy(600L)
+            runCurrent()
+            assertThat(controller.messages.value.map { it.id }).containsExactly("a", "b")
+
+            advanceTimeBy(1_000L)
+            runCurrent()
+
+            assertThat(controller.messages.value.map { it.id }).containsExactly("b")
         }
 
     private fun message(id: String) =

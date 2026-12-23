@@ -22,6 +22,8 @@ data class LiveChatMessage(
     val superChatAmount: String? = null,
     val superChatArgb: Int? = null,
     val superChatHeaderArgb: Int? = null,
+    /** Fork: the sender's channel, so a timeout or ban takes their messages down. */
+    val authorChannelId: String? = null,
 )
 
 enum class LiveChatMessageType { TEXT, SUPER_CHAT, MEMBERSHIP }

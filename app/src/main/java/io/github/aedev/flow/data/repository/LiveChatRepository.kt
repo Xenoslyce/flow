@@ -27,6 +27,9 @@ class LiveChatRepository
             val messages: List<LiveChatMessage>,
             val nextContinuation: String?,
             val timeoutMs: Long,
+            /** Fork: messages a moderator took down, and viewers whose messages were all taken down. */
+            val removedIds: Set<String> = emptySet(),
+            val removedAuthors: Set<String> = emptySet(),
         )
 
         suspend fun initialContinuation(videoId: String): String? =
@@ -54,12 +57,28 @@ class LiveChatRepository
                     } ?: return@withContext null
 
                 val cont = response.continuationContents?.liveChatContinuation ?: return@withContext null
-                val continuationObj = cont.continuations.firstOrNull()
-                val next = continuationObj?.token()
-                val timeout = pollDelayMs(continuationObj?.timeoutMs())
-                val messages = cont.actions.mapNotNull { it.addChatItemAction?.item?.toMessage() }
-                LiveChatPage(messages = messages, nextContinuation = next, timeoutMs = timeout)
+                livePageOf(cont)
             }
+
+        /** One live page: its new messages, what moderators took down, and the next continuation. */
+        internal fun livePageOf(cont: GetLiveChatResponse.LiveChatContinuation): LiveChatPage {
+            val continuationObj = cont.continuations.firstOrNull()
+            val removedIds = HashSet<String>()
+            val removedAuthors = HashSet<String>()
+            cont.actions.forEach { action ->
+                (action.markChatItemAsDeletedAction ?: action.removeChatItemAction)?.targetItemId?.let(removedIds::add)
+                (action.markChatItemsByAuthorAsDeletedAction ?: action.removeChatItemByAuthorAction)
+                    ?.externalChannelId
+                    ?.let(removedAuthors::add)
+            }
+            return LiveChatPage(
+                messages = cont.actions.mapNotNull { it.addChatItemAction?.item?.toMessage() },
+                nextContinuation = continuationObj?.token(),
+                timeoutMs = pollDelayMs(continuationObj?.timeoutMs()),
+                removedIds = removedIds,
+                removedAuthors = removedAuthors,
+            )
+        }
 
         /** A message of a finished stream's chat, and when in the video it was sent. */
         data class ReplayMessage(
@@ -166,6 +185,7 @@ class LiveChatRepository
                 superChatAmount = purchaseAmountText?.value(),
                 superChatArgb = bodyBackgroundColor?.toInt(),
                 superChatHeaderArgb = headerBackgroundColor?.toInt(),
+                authorChannelId = authorExternalChannelId,
             )
         }
 
