@@ -1562,3 +1562,23 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `service/auto/AutoLibraryBrowser.kt`, `player/EnhancedMusicPlayerManager.kt`; new tests `RestoredQueueCopyTest`,
   `SleepTimerEndOfSongTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 73. Backups: a restore keeps newer playlist songs, a failed backup keeps the last good one (Duet polish), Dec 23
+
+- **Change:** restoring any backup no longer writes over a playlist that is still here: `restorePlaylists`
+  (new, `data/local/BackupFolderWrite.kt`) keeps its row and entries and puts back only the entries the backup had
+  besides, each in its old place when free. Before, `insertPlaylist`'s REPLACE cascaded every newer entry away,
+  Watch Later included. Folder backups (`writeToFolder`, now `writeBackupToFolder`, which moves 50 lines out of
+  `BackupRepository`) are written whole to a `.partial` file first and only then take the old file's place (by
+  rename, or a copy where the folder can't rename), so a failed automatic backup leaves the last good one intact.
+  `BackupRuns.lock` (in `BackupKinds.kt`) holds the coordinator's work and the scheduled backup, which retries
+  later rather than writing the same files at once. Automatic backups name the profiles they leave out instead of
+  a plain success (`BackupCoordinator.backUpNow`, `AutoBackupWorker`). A busy or failed export deletes only a file
+  that is empty, never a backup picked to be overwritten. An engine that can't be written fails the backup rather
+  than saving an empty engine entry. Fork file `BackupSeal.kt`: running out of memory deriving the key reads as a
+  failure instead of crashing the app.
+- **Why:** a review of backups and restores, ranked by data a user could lose.
+- **Upstream files:** `data/local/BackupRepository.kt` (1744 to 1703 lines), `data/backup/BackupCoordinator.kt`,
+  `data/backup/BackupKinds.kt`, `notification/AutoBackupWorker.kt`; new `data/local/BackupFolderWrite.kt`, test
+  `RestorePlaylistsMergeTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

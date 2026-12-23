@@ -124,6 +124,9 @@ object BackupSeal {
             ByteArray(KEY_BYTES).also { out ->
                 Argon2BytesGenerator().apply { init(params) }.generateBytes(password, out)
             }
+        } catch (e: OutOfMemoryError) {
+            // A phone with less memory free than the backup's key setting asks for fails to open it, not the app.
+            throw IllegalStateException("Not enough memory to open this backup (${kdf.memoryKib} KiB)", e)
         } finally {
             password.fill(0)
         }

@@ -208,7 +208,8 @@ class BackupRepository(
         engine.initialize()
         return ByteArrayOutputStream()
             .also { bos ->
-                engine.exportBrainToStream(bos)
+                // Fork: an engine that didn't write fails the backup, never an empty engine entry called a success.
+                check(engine.exportBrainToStream(bos)) { "The recommendation engine could not be written" }
             }.toByteArray()
     }
 
@@ -1596,8 +1597,9 @@ class BackupRepository(
         }
         database.withTransaction {
             backupData.videos?.forEach { database.videoDao().insertVideoOrIgnore(it) }
-            backupData.playlists?.forEach { database.playlistDao().insertPlaylist(it) }
-            backupData.playlistVideos?.forEach { database.playlistDao().insertPlaylistVideoCrossRef(it) }
+            // Fork: a playlist still here keeps what it holds now and gets back what the backup had besides; writing
+            // its row over would cascade every newer entry away (Watch Later included).
+            restorePlaylists(database.playlistDao(), backupData.playlists.orEmpty(), backupData.playlistVideos.orEmpty())
             backupData.subscriptionGroups?.let { groups ->
                 if (groups.isNotEmpty()) {
                     database.subscriptionGroupDao().insertAll(groups)
@@ -1638,56 +1640,13 @@ class BackupRepository(
         }
     }
 
+    /** Fork: written whole beside the old file before it replaces it; see [writeBackupToFolder]. */
     internal suspend fun writeToFolder(
         folderUri: Uri,
         filename: String,
         mimeType: String,
         write: (OutputStream) -> Unit,
-    ): Result<Unit> =
-        withContext(Dispatchers.IO) {
-            try {
-                val treeDocId = DocumentsContract.getTreeDocumentId(folderUri)
-                val treeUri = DocumentsContract.buildDocumentUriUsingTree(folderUri, treeDocId)
-                val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(folderUri, treeDocId)
-
-                val existingDocId =
-                    context.contentResolver
-                        .query(
-                            childrenUri,
-                            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME),
-                            null,
-                            null,
-                            null,
-                        )?.use { cursor ->
-                            val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                            val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                            var found: String? = null
-                            while (cursor.moveToNext()) {
-                                if (cursor.getString(nameCol) == filename) {
-                                    found = cursor.getString(idCol)
-                                    break
-                                }
-                            }
-                            found
-                        }
-
-                val targetUri =
-                    if (existingDocId != null) {
-                        DocumentsContract.buildDocumentUriUsingTree(folderUri, existingDocId)
-                    } else {
-                        DocumentsContract.createDocument(context.contentResolver, treeUri, mimeType, filename)
-                            ?: return@withContext Result.failure(Exception("Failed to create document: $filename"))
-                    }
-
-                context.contentResolver.openOutputStream(targetUri, "wt")?.use { outputStream ->
-                    write(outputStream)
-                } ?: return@withContext Result.failure(Exception("Could not open output stream for $filename"))
-
-                Result.success(Unit)
-            } catch (e: Exception) {
-                Result.failure(e)
-            }
-        }
+    ): Result<Unit> = writeBackupToFolder(context, folderUri, filename, mimeType, write)
 
     suspend fun exportDataToFolder(folderUri: Uri): Result<Unit> =
         withContext(Dispatchers.IO) {
