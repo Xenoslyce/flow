@@ -21,9 +21,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -39,6 +44,7 @@ import io.github.aedev.flow.ui.components.shared.FlowErrorState
 import io.github.aedev.flow.ui.components.shared.FlowFilterChip
 import io.github.aedev.flow.ui.components.shared.FlowLoadingIndicator
 import io.github.aedev.flow.utils.LoadErrorKind
+import kotlinx.coroutines.launch
 
 internal const val VIDEO_BROWSE_ROUTE = "videoBrowse"
 
@@ -52,15 +58,26 @@ fun VideoBrowseScreen(
     viewModel: VideoBrowseViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val recipePlaybackHandler =
-        onRecipePlay?.let { callback ->
-            { request: VideoRecipePlaybackRequest ->
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val notPlayable = stringResource(R.string.live_stream_recipe_unavailable)
+    val recipePlaybackHandler: ((VideoRecipePlaybackRequest) -> Unit)? =
+        if (onRecipePlay == null) {
+            null
+        } else {
+            { request ->
                 val prepared = viewModel.prepareRecipePlayback(request)
-                if (prepared != null) callback(prepared)
+                // A tap that does nothing reads as a broken screen; say why instead.
+                if (prepared != null) {
+                    onRecipePlay(prepared)
+                } else {
+                    scope.launch { snackbarHostState.showSnackbar(notPlayable) }
+                }
             }
         }
     Scaffold(
         modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             FlowTopBar(
                 title = stringResource(R.string.video_browse_title),
@@ -102,6 +119,7 @@ fun VideoBrowseScreen(
                     source = uiState.searchSource,
                     partialFailure = uiState.searchPartialFailure,
                     onRetry = viewModel::retrySearchDiscovery,
+                    loadingMore = uiState.searchLoadingMore,
                 )
             } else {
                 VideoBrowseCategoryBar(
@@ -109,6 +127,7 @@ fun VideoBrowseScreen(
                     onSelect = viewModel::select,
                 )
                 VideoBrowseBody(
+                    category = uiState.selected,
                     content = uiState.content,
                     onRetry = viewModel::retry,
                     onVideoClick = onVideoClick,
@@ -146,6 +165,7 @@ private fun VideoBrowseCategoryBar(
 
 @Composable
 private fun VideoBrowseBody(
+    category: VideoBrowseCategory,
     content: VideoBrowseContent,
     onRetry: () -> Unit,
     onVideoClick: (Video) -> Unit,
@@ -184,13 +204,16 @@ private fun VideoBrowseBody(
                     modifier = modifier,
                 )
             } else {
-                VideoGroupList(
-                    content = content,
-                    onVideoClick = onVideoClick,
-                    onPlaylistClick = onPlaylistClick,
-                    onRecipePlay = onRecipePlay,
-                    modifier = modifier,
-                )
+                // A fresh list per category, so Anime does not open halfway down where Movies was left.
+                key(category) {
+                    VideoGroupList(
+                        content = content,
+                        onVideoClick = onVideoClick,
+                        onPlaylistClick = onPlaylistClick,
+                        onRecipePlay = onRecipePlay,
+                        modifier = modifier,
+                    )
+                }
             }
         }
     }

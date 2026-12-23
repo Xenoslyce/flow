@@ -19,10 +19,12 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -33,6 +35,7 @@ import io.github.aedev.flow.data.video.browse.VideoBrowseCategory
 import io.github.aedev.flow.data.video.browse.VideoCatalogSource
 import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
 import io.github.aedev.flow.ui.components.shared.FlowEmptyState
+import io.github.aedev.flow.ui.components.shared.FlowFeedProgress
 import io.github.aedev.flow.ui.components.shared.FlowFilterChip
 import io.github.aedev.flow.ui.components.shared.FlowSearchField
 import io.github.aedev.flow.utils.LoadErrorKind
@@ -98,8 +101,12 @@ internal fun VideoBrowseSearchBody(
     source: VideoCatalogSource = VideoCatalogSource.ANANTPLAY_RECIPE,
     partialFailure: LoadErrorKind? = null,
     onRetry: (() -> Unit)? = null,
+    loadingMore: Boolean = false,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
+        if (loadingMore && results.isNotEmpty()) {
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+        }
         if (partialFailure != null) {
             val failureMessage =
                 stringResource(
@@ -116,7 +123,22 @@ internal fun VideoBrowseSearchBody(
                 }
             }
         }
-        if (results.isEmpty()) {
+        if (results.isEmpty() && loadingMore) {
+            // Provider catalogs answer seconds after the instant matches; "no results" before they
+            // do would send people away from a title that is about to appear.
+            Column(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                FlowFeedProgress()
+                Text(
+                    text = stringResource(R.string.video_browse_search_loading_more),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else if (results.isEmpty()) {
             FlowEmptyState(
                 title = stringResource(R.string.video_browse_search_no_results_title),
                 subtitle = stringResource(R.string.video_browse_search_no_results_subtitle),

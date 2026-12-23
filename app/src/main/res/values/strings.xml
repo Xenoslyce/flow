@@ -6434,4 +6434,5 @@
     <string name="live_recipe_skip_forward">Forward 10 seconds</string>
     <string name="live_recipe_fullscreen">Fullscreen</string>
     <string name="live_recipe_exit_fullscreen">Exit fullscreen</string>
+    <string name="video_browse_search_loading_more">Searching more sources…</string>
 </resources>

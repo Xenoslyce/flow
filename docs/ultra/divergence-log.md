@@ -1087,3 +1087,19 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `res/values/strings.xml`; new test only otherwise.
 - **Upstream PR:** none. **Re-apply or drop:** keep the policy and controls; drop restores the
   play/pause-only overlay, the unconditional `keepScreenOn` and the landscape side column.
+
+### 42. Video browse: searching state, fresh scroll per category, no silent taps (Duet polish), Dec 23
+
+- **Change:** `VideoBrowseUiState.searchLoadingMore` is true while Red Bull or native provider
+  catalogs are still being fetched for a search; the search body shows a thin progress bar over
+  the instant matches, and "Searching more sources…" instead of "No matches" while nothing has
+  matched yet. Each category gets its own list state, so switching from a scrolled Movies list to
+  Anime starts at the top. A tap on a pick whose verified record is gone (the browse screen's
+  `prepareRecipePlayback` returns null) now shows a snackbar instead of doing nothing.
+- **Why:** typing a title showed "No matches in Media" and then the title appeared seconds later;
+  categories opened halfway down; dead taps read as a frozen screen.
+- **Gain:** UX only. No new fetches, hosts, caching or schema.
+- **Upstream files:** `ui/screens/video/{VideoBrowseViewModel,VideoBrowseScreen,VideoBrowseSearch}.kt`,
+  `res/values/strings.xml`.
+- **Upstream PR:** none. **Re-apply or drop:** keep; drop restores the immediate empty state, the
+  shared scroll position and the silent no-op tap.

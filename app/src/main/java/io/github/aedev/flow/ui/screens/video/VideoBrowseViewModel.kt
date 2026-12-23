@@ -43,6 +43,7 @@ import io.github.aedev.flow.data.video.browse.isSupportedRedBullCategory
 import io.github.aedev.flow.utils.LoadErrorKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -80,6 +81,8 @@ data class VideoBrowseUiState(
     val searchResults: List<MediaCatalogSearchResult> = emptyList(),
     val searchSource: VideoCatalogSource = VideoCatalogSource.ANANTPLAY_RECIPE,
     val searchPartialFailure: LoadErrorKind? = null,
+    /** True while provider catalogs are still being fetched for the current search. */
+    val searchLoadingMore: Boolean = false,
 ) {
     val isSearching: Boolean get() = query.isNotBlank()
 }
@@ -96,6 +99,7 @@ class VideoBrowseViewModel
         val uiState: StateFlow<VideoBrowseUiState> = _uiState.asStateFlow()
         private var loadJob: Job? = null
         private var discoveryJob: Job? = null
+        private var discoveriesRunning = 0
         private var discoveryAttempted = false
         private var redBullPartialFailure: LoadErrorKind? = null
         private val nativeAttempted = HashSet<NativeVideoProvider>()
@@ -245,13 +249,23 @@ class VideoBrowseViewModel
             if (catalogDiscovery == null && nativeProviders.isEmpty()) return
             if (catalogDiscovery != null) discoveryAttempted = true
             nativeProviders.forEach { nativeAttempted.add(it) }
+            // Shown as "searching more sources" so an empty first result is not read as "nothing here".
+            discoveriesRunning++
+            _uiState.update { it.copy(searchLoadingMore = true) }
             discoveryJob =
                 viewModelScope.launch {
-                    if (catalogDiscovery != null) {
-                        launch { performRedBullDiscovery(catalogDiscovery) }
-                    }
-                    if (nativeCatalogDiscovery != null && nativeProviders.isNotEmpty()) {
-                        launch { performNativeDiscovery(nativeCatalogDiscovery, nativeProviders) }
+                    try {
+                        coroutineScope {
+                            if (catalogDiscovery != null) {
+                                launch { performRedBullDiscovery(catalogDiscovery) }
+                            }
+                            if (nativeCatalogDiscovery != null && nativeProviders.isNotEmpty()) {
+                                launch { performNativeDiscovery(nativeCatalogDiscovery, nativeProviders) }
+                            }
+                        }
+                    } finally {
+                        discoveriesRunning--
+                        if (discoveriesRunning == 0) _uiState.update { it.copy(searchLoadingMore = false) }
                     }
                 }
         }
