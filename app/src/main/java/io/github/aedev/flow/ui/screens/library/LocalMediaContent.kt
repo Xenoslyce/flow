@@ -104,6 +104,7 @@ internal fun LocalMediaContent(
     val isMusic = !isVideos
     val filters = state.selection.filters
     val gridState = rememberLazyGridState()
+    KeepPagePlaces(gridState, state.selection)
     var expandedSearch by rememberSaveable(filters.query.trim(), stateSaver = LocalSearchGroupsSaver) {
         mutableStateOf(emptySet<LocalSearchGroup>())
     }

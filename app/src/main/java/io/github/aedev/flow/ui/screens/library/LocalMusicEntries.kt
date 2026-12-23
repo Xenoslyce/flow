@@ -88,10 +88,8 @@ internal fun buildMusicEntries(
         .asSequence()
         .filter { entry -> words.all { it in entry.searchText } }
         .filter { filters.length.matches(it.durationMs) }
-        .filter { entry ->
-            !filters.unwatchedOnly ||
-                entry.localItem?.let { it.watchState(playback, nowMs) in setOf(WatchState.NEW, WatchState.UNWATCHED) } ?: true
-        }.sortedWith(entryOrder(filters.sort, playback))
+        // Fork: Unwatched is a Videos chip; carried over to Music it hid every played song with no chip to undo it.
+        .sortedWith(entryOrder(filters.sort, playback))
         .toList()
 }
 

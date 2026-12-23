@@ -1861,3 +1861,19 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `data/stats/RecapReadiness.kt`, `MonthlyLedgerStore.kt`, `VideoStatsRecorder.kt`,
   `data/audio/eq/EqStateStore.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 91. Library screens: selections end with their list, searches queue every match, pages keep their place (Duet polish), Dec 23
+
+- **Change:** `LocalMediaScreen`: a selection ends as soon as its list can't be selected from (another view, a detail
+  page, a music search), so Select all and the toolbar never act on rows that aren't shown (Select all during a music
+  search used to pick the whole library); Select all uses the ids shown; the resume check for access granted in
+  settings is keyed on the current access, so it no longer rescans on every return once access was granted here.
+  `LocalMediaContent`: each page drawn in the shared grid (folder list, a folder, a view, a detail) keeps its own place
+  (`LocalPagePlaces.kt`, fork), so a page opens at the top or where it was left and back returns to its row. Fork files:
+  the Unwatched chip (a Videos chip) no longer filters Music; a tapped song in music search queues every match;
+  a delete that needs no consent prompt ends the selection.
+- **Why:** a review of the Library screens. Left for a ticket: the empty state shown while the first scan after a
+  grant runs; access granted elsewhere (Downloads) not reloading the library; the videos route opening on Music after
+  the music route; two-pane folders and back.
+- **Upstream files:** `ui/screens/library/LocalMediaScreen.kt`, `LocalMediaContent.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

@@ -237,7 +237,7 @@ private fun LazyGridScope.groupedSearchItems(
     val songs = results.shownSongs(LocalSearchGroup.SONGS in expanded)
     if (songs.isNotEmpty()) {
         fullSpan("search_songs_header") { FlowSectionHeader(stringResource(R.string.local_library_songs)) }
-        localSongItems(LocalListSection.SEARCH, songs, actions)
+        localSongItems(LocalListSection.SEARCH, songs, actions, queue = results.songs)
         searchMoreItem(results, LocalSearchGroup.SONGS, expanded, onToggleGroup)
     }
     downloadSearchItems(found.downloads, actions)
@@ -259,6 +259,8 @@ private fun LazyGridScope.localSongItems(
     section: LocalListSection,
     songs: List<LocalSong>,
     actions: LocalLibraryActions,
+    // Fork: search shows the first rows of [queue]; a tap queues every match, as Play all does.
+    queue: List<LocalSong> = songs,
 ) {
     itemsIndexed(
         songs,
@@ -271,7 +273,7 @@ private fun LazyGridScope.localSongItems(
             supporting = song.durationMs.takeIf { it > 0L }?.let(::formatDurationMillis),
             supportingColor = MaterialTheme.colorScheme.onSurfaceVariant,
             titleMaxLines = 1,
-            onClick = { actions.onPlaySongs(songs, index, false) },
+            onClick = { actions.onPlaySongs(queue, index, false) },
             onLongClick = { actions.onLongClick(song) },
             modifier = Modifier.padding(horizontal = 16.dp),
             thumbnail = { ArtworkThumbnail(artwork = song.artwork, placeholder = Icons.Outlined.MusicNote) },
