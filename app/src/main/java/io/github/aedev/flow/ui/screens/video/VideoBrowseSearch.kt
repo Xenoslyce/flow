@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
@@ -24,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -102,7 +104,11 @@ internal fun VideoBrowseSearchBody(
     partialFailure: LoadErrorKind? = null,
     onRetry: (() -> Unit)? = null,
     loadingMore: Boolean = false,
+    resetKey: Any? = null,
 ) {
+    // A new query or filter starts at the top; the old list's scroll would open the new one mid-way.
+    val listState = rememberLazyListState()
+    LaunchedEffect(resetKey) { listState.scrollToItem(0) }
     Column(modifier = modifier.fillMaxSize()) {
         if (loadingMore && results.isNotEmpty()) {
             LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
@@ -148,6 +154,7 @@ internal fun VideoBrowseSearchBody(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),
+                state = listState,
                 contentPadding = PaddingValues(bottom = 24.dp),
             ) {
                 item(key = "search-source", contentType = "status") {

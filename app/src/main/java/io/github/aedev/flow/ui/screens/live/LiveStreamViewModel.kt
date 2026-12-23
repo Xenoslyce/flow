@@ -135,6 +135,9 @@ class LiveStreamViewModel
         private var loadRevision = 0
         private var errorsInARow = 0
 
+        /** An automatic re-lookup is running with the old picture still up (D1 Q4); the stream it finds plays next. */
+        private var relooking = false
+
         /** Where Retry picks a failed film back up; live streams rejoin the live edge instead. */
         private var resumeRecipeAtMs: Long? = null
 
@@ -153,7 +156,18 @@ class LiveStreamViewModel
         var player: ExoPlayer? = null
             private set
 
-        fun retry() = start()
+        /** The viewer's own Retry: a fresh try, with the silent re-lookups a newly opened stream gets. */
+        fun retry() {
+            errorsInARow = 0
+            start()
+        }
+
+        /**
+         * Whether a picture is up and its stream in hand: not the error screen or the first lookup (sound must
+         * never start behind those), and not an automatic re-lookup, whose new stream plays as the viewer wants.
+         */
+        private val mayResume: Boolean
+            get() = (_load.value is LiveLoad.Ready || _load.value is LiveLoad.ReadyRecipe) && !relooking
 
         /** The screen came to the front (true) or left it (false): play and read chat only while in front. */
         fun setInFront(front: Boolean) {
@@ -162,7 +176,7 @@ class LiveStreamViewModel
             if (front) {
                 // Resume at the live edge only if the viewer wants playback; a manual pause
                 // survives rotation and backgrounding until they press play themselves.
-                if (_userWantsPlay.value) {
+                if (_userWantsPlay.value && mayResume) {
                     if (recipeRoute.isRecipeMode && !isLivePlayback) {
                         player.play()
                     } else {
@@ -186,8 +200,8 @@ class LiveStreamViewModel
             _userWantsPlay.value = true
             val player = player ?: return
             // Backgrounded: intent alone is recorded; setInFront(true) resumes. Never start
-            // buffering/audio while the screen is not in front.
-            if (inFront.value) {
+            // buffering/audio while the screen is not in front, or re-prepare a stream being looked up again.
+            if (inFront.value && mayResume) {
                 if (recipeRoute.isRecipeMode && !isLivePlayback) {
                     // Play after the credits means watch it again, not a silent no-op at the end.
                     if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
@@ -218,14 +232,17 @@ class LiveStreamViewModel
             val player = player ?: return
             _quality.value = choice
             val builder = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+            var found = false
             if (choice != null) {
                 for (group in player.currentTracks.groups) {
                     if (group.type != C.TRACK_TYPE_VIDEO) continue
                     val index = (0 until group.length).firstOrNull { qualityOf(group, it) == choice } ?: continue
                     builder.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, index))
+                    found = true
                     break
                 }
             }
+            if (choice != null && !found && player.currentTracks.containsType(C.TRACK_TYPE_VIDEO)) _quality.value = null
             player.trackSelectionParameters = builder.build()
         }
 
@@ -245,6 +262,7 @@ class LiveStreamViewModel
             // anyway (or a late success after retry/replace) must not touch the player.
             val revision = ++loadRevision
             if (!keepScreen || _load.value !is LiveLoad.Ready) _load.value = LiveLoad.Loading
+            relooking = keepScreen
             loadJob =
                 viewModelScope.launch {
                     val stream =
@@ -253,10 +271,14 @@ class LiveStreamViewModel
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Throwable) {
-                            if (revision == loadRevision) _load.value = LiveLoad.Failed(failure(e))
+                            if (revision == loadRevision) {
+                                relooking = false
+                                _load.value = LiveLoad.Failed(failure(e))
+                            }
                             return@launch
                         }
                     if (revision != loadRevision) return@launch
+                    relooking = false
                     play(stream)
                     _load.value = LiveLoad.Ready(stream)
                     val fetchedEmotes = sources.emotes(stream)
@@ -359,6 +381,9 @@ class LiveStreamViewModel
                             .flatMap { group -> (0 until group.length).mapNotNull { qualityOf(group, it) } }
                             .distinct()
                             .sortedWith(compareByDescending<LiveQuality> { it.height }.thenByDescending { it.frameRate })
+                    // A reload brings new track groups that the picked quality's override no longer reaches:
+                    // pick it again on them, or fall back to Auto (and say so) when the new stream lacks it.
+                    if (tracks.containsType(C.TRACK_TYPE_VIDEO)) _quality.value?.let(::selectQuality)
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {

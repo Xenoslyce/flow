@@ -6,6 +6,7 @@
 
 package io.github.aedev.flow.ui.screens.video
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -43,6 +44,7 @@ import io.github.aedev.flow.ui.components.shared.FlowEmptyState
 import io.github.aedev.flow.ui.components.shared.FlowErrorState
 import io.github.aedev.flow.ui.components.shared.FlowFilterChip
 import io.github.aedev.flow.ui.components.shared.FlowLoadingIndicator
+import io.github.aedev.flow.ui.screens.live.liveRecipeRoute
 import io.github.aedev.flow.utils.LoadErrorKind
 import kotlinx.coroutines.launch
 
@@ -67,14 +69,17 @@ fun VideoBrowseScreen(
         } else {
             { request ->
                 val prepared = viewModel.prepareRecipePlayback(request)
-                // A tap that does nothing reads as a broken screen; say why instead.
-                if (prepared != null) {
+                // A tap that does nothing reads as a broken screen; say why instead. A request the
+                // playback page has no route for is one too.
+                if (prepared != null && liveRecipeRoute(prepared) != null) {
                     onRecipePlay(prepared)
                 } else {
                     scope.launch { snackbarHostState.showSnackbar(notPlayable) }
                 }
             }
         }
+    // Back clears a search before it leaves the page.
+    BackHandler(enabled = uiState.query.isNotEmpty(), onBack = viewModel::clearQuery)
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -120,6 +125,7 @@ fun VideoBrowseScreen(
                     partialFailure = uiState.searchPartialFailure,
                     onRetry = viewModel::retrySearchDiscovery,
                     loadingMore = uiState.searchLoadingMore,
+                    resetKey = uiState.query to uiState.searchCategory,
                 )
             } else {
                 VideoBrowseCategoryBar(

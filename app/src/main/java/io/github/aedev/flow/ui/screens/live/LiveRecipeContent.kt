@@ -18,12 +18,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +36,8 @@ import io.github.aedev.flow.R
 /**
  * A browse pick playing in the live owner. Upright, the picture sits over its title and source;
  * turned sideways, or after the fullscreen button, the picture takes the whole screen with the
- * system bars hidden. Back leaves fullscreen before it leaves the screen.
+ * system bars hidden. Back leaves fullscreen before it leaves the screen. [fullscreen] lives with the
+ * screen, so a playback hiccup's error view and Retry land back in fullscreen.
  */
 @Composable
 internal fun LiveRecipeContent(
@@ -47,8 +47,9 @@ internal fun LiveRecipeContent(
     quality: LiveQuality?,
     viewModel: LiveStreamViewModel,
     onBack: () -> Unit,
+    fullscreenState: MutableState<Boolean>,
 ) {
-    var fullscreen by rememberSaveable { mutableStateOf(false) }
+    var fullscreen by fullscreenState
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     RecipeFullscreenEffect(lockLandscape = fullscreen, hideBars = landscape)
     BackHandler(enabled = fullscreen) { fullscreen = false }

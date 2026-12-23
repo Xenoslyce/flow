@@ -1251,3 +1251,15 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `data/localmedia/LocalLibraryLoader.kt`; new tests `PreservingTagWriteCarryTest`,
   `LocalLibraryCarriedCompletionTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep while ULTRA-033's repair is in.
+
+### 53. A film opens once per tap (Duet polish), Dec 23
+
+- **Change:** the fork's recipe route in `FlowNavigation` navigates with `launchSingleTop`, so a double tap on
+  a film row opens one playback page, not two players stacked on the same film. Fork-only files in the same
+  commit: the live view model never re-prepares a stream behind the error screen or during an automatic
+  re-lookup, keeps the picked quality across a reload, and gives Retry fresh auto-retries; Video browse
+  says why a film can't play instead of a dead tap, starts new search results at the top and clears a
+  search on Back; a film keeps fullscreen through an error and Retry.
+- **Why:** a review of the live and Video browse screens.
+- **Upstream files:** `ui/FlowNavigation.kt` (one line).
+- **Upstream PR:** none. **Re-apply or drop:** keep while the media branch is in.
