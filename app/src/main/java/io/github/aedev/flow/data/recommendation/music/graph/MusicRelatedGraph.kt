@@ -49,14 +49,16 @@ class MusicRelatedGraph
                         InnertubeMusicService.getRelatedPage(seedId, audioOnly = true)?.also { graph.recordRelated(seedId, seed, it) }
                     }
                 }
+            // The fetch leaves the table when it ends, even after every caller stopped waiting, so a
+            // miss during a network drop is not served to every later ask for the rest of the run
+            // (ULTRA-029). Removing by value keeps a newer fetch for the same seed in place.
+            fetch.invokeOnCompletion { inFlight.remove(seedId, fetch) }
             return try {
                 fetch.await()?.also { onOrigin(Origin.NETWORK) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
                 null
-            } finally {
-                if (fetch.isCompleted) inFlight.remove(seedId, fetch)
             }
         }
     }
