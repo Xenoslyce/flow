@@ -97,17 +97,24 @@ class ScrobbleStore
 
         suspend fun current(): ScrobbleSettings = settings.first()
 
+        /**
+         * Signs [service] in, or out with null. Fork: [keepQueue] keeps the unsent listens and loves, for
+         * a sign-out the service forced (a lapsed session), so they go out once the viewer signs back in.
+         */
         suspend fun setAccount(
             service: ScrobbleService,
             account: ScrobbleAccount?,
+            keepQueue: Boolean = false,
         ) {
             val sealed = account?.let { withContext(Dispatchers.IO) { KeystoreSecretBox.seal(it.secret) } }
             context.scrobbleDataStore.edit { preferences ->
                 if (account == null || sealed == null) {
                     preferences.remove(nameKey(service))
                     preferences.remove(secretKey(service))
-                    preferences.remove(queueKey(ScrobbleTarget.Service(service)))
-                    preferences.remove(lovesKey(ScrobbleTarget.Service(service)))
+                    if (!keepQueue) {
+                        preferences.remove(queueKey(ScrobbleTarget.Service(service)))
+                        preferences.remove(lovesKey(ScrobbleTarget.Service(service)))
+                    }
                 } else {
                     preferences[nameKey(service)] = account.userName
                     preferences[secretKey(service)] = sealed

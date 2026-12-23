@@ -1,11 +1,11 @@
 package io.github.aedev.flow.data.scrobble
 
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -216,6 +216,12 @@ class AudioscrobblerClient(
             } catch (e: IOException) {
                 Log.w(TAG, "${params["method"]} failed: ${e.message}")
                 SendOutcome.Retry
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Fork: an answer shaped unlike Last.fm's (a proxy page, an error object) keeps the batch.
+                Log.w(TAG, "${params["method"]} gave an unreadable answer: ${e.message}")
+                SendOutcome.Retry
             }
         }
 
@@ -244,12 +250,21 @@ class AudioscrobblerClient(
             runCatching { Json.parseToJsonElement(text).jsonObject }.getOrElse { throw IOException("HTTP ${response.code}") }
         }
 
-    private fun JsonObject.errorCode(): Int? = this["error"]?.jsonPrimitive?.int
+    // An "error" that is not a number (a string code, an object) reads as UNREADABLE_ERROR, which retries.
+    private fun JsonObject.errorCode(): Int? =
+        this["error"]?.let { error ->
+            runCatching {
+                error.jsonPrimitive.content
+                    .trim()
+                    .toInt()
+            }.getOrDefault(UNREADABLE_ERROR)
+        }
 
-    private fun JsonObject.errorMessage(): String? = this["message"]?.jsonPrimitive?.content
+    private fun JsonObject.errorMessage(): String? = this["message"]?.let { runCatching { it.jsonPrimitive.content }.getOrNull() }
 
     companion object {
         const val MAX_BATCH = 50
+        internal const val UNREADABLE_ERROR = -1
         const val LASTFM_URL = "https://ws.audioscrobbler.com/2.0/"
         const val LIBREFM_URL = "https://libre.fm/2.0/"
         private const val TAG = "Audioscrobbler"
@@ -289,7 +304,12 @@ private fun md5Hex(text: String): String =
 internal fun outcomeOf(errorCode: Int?): SendOutcome =
     when (errorCode) {
         null -> SendOutcome.Sent
+
         4, 9, 10, 26 -> SendOutcome.SignedOut
-        8, 11, 16, 29 -> SendOutcome.Retry
+
+        // Fork: 13 is a bad signature (a mistyped own-key secret) and the rest an unreadable answer;
+        // neither says the listens are bad, so they wait instead of being dropped.
+        8, 11, 13, 16, 29, AudioscrobblerClient.UNREADABLE_ERROR -> SendOutcome.Retry
+
         else -> SendOutcome.Sent
     }

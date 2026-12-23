@@ -1356,3 +1356,19 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `data/video/downloader/work/DownloadWaits.kt`, `DownloadQueue.kt`, `DownloadTransfer.kt`,
   `DownloadController.kt`; new test `YouTubeLimitProbeTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep while the pace is in.
+
+### 61. Scrobbling keeps unsent listens through sign-outs and odd replies (Duet polish), Dec 23
+
+- **Change:** `ScrobbleStore.setAccount(keepQueue)`: a sign-out the service forces (lapsed session, key error)
+  drops the account but keeps its unsent listens and loves for the next sign-in; a sign-out the viewer taps
+  still clears them. A missing own Last.fm key is a retry, not a sign-out. `AudioscrobblerClient` retries on
+  error 13 (a mistyped own-key secret) and on an answer it can't read (an error that isn't a number, a proxy
+  page) instead of dropping the batch or crashing. `Scrobbler` logs a failed send instead of crashing the app,
+  sends now-playing one at a time and only for the newest song, and sends no love while Deep Flow keeps
+  scrobbles private. Fork-only: the normaliser's uploader split skips YouTube Music songs, whose artist is a
+  credit ("Roxy Music"), and a smiley ending a title (":)") stays.
+- **Why:** a review of scrobbling: one session error deleted a week of offline listens, and an own-key typo
+  silently dropped every batch.
+- **Upstream files:** `data/scrobble/Scrobbler.kt`, `ScrobbleStore.kt`, `AudioscrobblerClient.kt`; new test
+  `ScrobbleKeepsListensTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
