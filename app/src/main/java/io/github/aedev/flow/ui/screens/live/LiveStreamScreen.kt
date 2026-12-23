@@ -26,6 +26,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -109,25 +112,35 @@ fun LiveStreamScreen(
 
             is LiveLoad.Ready -> {
                 val player = viewModel.player ?: return@Box
-                val video: @Composable (Modifier) -> Unit = { modifier ->
-                    LiveStreamVideo(
-                        player,
-                        qualities,
-                        quality,
-                        viewModel::selectQuality,
-                        viewModel::pauseByUser,
-                        viewModel::playByUser,
-                        onBack,
-                        modifier,
-                    )
-                }
+                val currentQualities by rememberUpdatedState(qualities)
+                val currentQuality by rememberUpdatedState(quality)
+                val currentChat by rememberUpdatedState(chat)
+                val currentBack by rememberUpdatedState(onBack)
+                // Fork: one picture and one chat moved between the upright and sideways layouts, so
+                // turning the phone keeps the video's surface, its controls and the chat's scroll (D1 V-D).
+                val video =
+                    remember(player, viewModel) {
+                        movableContentOf { modifier: Modifier ->
+                            LiveStreamVideo(
+                                player,
+                                currentQualities,
+                                currentQuality,
+                                viewModel::selectQuality,
+                                viewModel::pauseByUser,
+                                viewModel::playByUser,
+                                { currentBack() },
+                                modifier,
+                            )
+                        }
+                    }
+                val chatPane = remember { movableContentOf { modifier: Modifier -> LiveChatPane(currentChat, modifier) } }
                 if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
                     Row(Modifier.fillMaxSize()) {
                         video(Modifier.weight(1f).fillMaxHeight())
                         Column(Modifier.width(SIDE_CHAT_WIDTH.dp).fillMaxHeight()) {
                             ChannelHeader(state.stream)
                             HorizontalDivider()
-                            LiveChatPane(chat, Modifier.weight(1f))
+                            chatPane(Modifier.weight(1f))
                         }
                     }
                 } else {
@@ -135,7 +148,7 @@ fun LiveStreamScreen(
                         video(Modifier.fillMaxWidth().aspectRatio(VIDEO_ASPECT))
                         ChannelHeader(state.stream)
                         HorizontalDivider()
-                        LiveChatPane(chat, Modifier.weight(1f))
+                        chatPane(Modifier.weight(1f))
                     }
                 }
             }

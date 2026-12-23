@@ -19,7 +19,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,24 +55,34 @@ internal fun LiveRecipeContent(
     val badgeLabel =
         info.format.liveRecipeLabelRes()?.let { stringResource(it) }
             ?: stringResource(R.string.player_live_label)
-    val video: @Composable (Modifier) -> Unit = { modifier ->
-        LiveStreamVideo(
-            player = player,
-            qualities = qualities,
-            quality = quality,
-            onQuality = viewModel::selectQuality,
-            onPause = viewModel::pauseByUser,
-            onPlay = viewModel::playByUser,
-            onBack = { if (fullscreen) fullscreen = false else onBack() },
-            modifier = modifier,
-            label = badgeLabel,
-            isLive = info.isLive,
-            onSkip = viewModel::skipBy,
-            onSeekTo = viewModel::seekTo,
-            fullscreen = fullscreen,
-            onToggleFullscreen = { fullscreen = !fullscreen },
-        )
-    }
+    val currentQualities by rememberUpdatedState(qualities)
+    val currentQuality by rememberUpdatedState(quality)
+    val currentLabel by rememberUpdatedState(badgeLabel)
+    val currentInfo by rememberUpdatedState(info)
+    val currentBack by rememberUpdatedState(onBack)
+    // Fork: one picture moved between the upright and sideways layouts, so turning the phone or going
+    // fullscreen keeps the video's surface and controls instead of building a new player view (D1 V-D).
+    val video =
+        remember(player, viewModel) {
+            movableContentOf { modifier: Modifier ->
+                LiveStreamVideo(
+                    player = player,
+                    qualities = currentQualities,
+                    quality = currentQuality,
+                    onQuality = viewModel::selectQuality,
+                    onPause = viewModel::pauseByUser,
+                    onPlay = viewModel::playByUser,
+                    onBack = { if (fullscreen) fullscreen = false else currentBack() },
+                    modifier = modifier,
+                    label = currentLabel,
+                    isLive = currentInfo.isLive,
+                    onSkip = viewModel::skipBy,
+                    onSeekTo = viewModel::seekTo,
+                    fullscreen = fullscreen,
+                    onToggleFullscreen = { fullscreen = !fullscreen },
+                )
+            }
+        }
     if (landscape) {
         video(Modifier.fillMaxSize())
     } else {
