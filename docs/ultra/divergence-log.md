@@ -1202,3 +1202,18 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `data/repository/LiveChatRepository.kt`, `ui/screens/player/LiveChatController.kt`; new test
   `LiveChatModerationTest`, case in `LiveChatReseedTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 50. Autoplay's frozen picture is fixed at 1.5 s instead of 3 s (Duet polish), Dec 23
+
+- **Change:** the missing-picture watch (entry 17) checks at 0.4, 1 and 1.5 seconds after an autoplayed
+  video starts playing, not 0.4, 1 and 3, so a video playing sound behind a frozen thumbnail gets its
+  resync or reload at 1.5 s. The Autoplay picture line in Stats for nerds names the window its decoder
+  counts cover (`Evidence.windowMs`), "first 1.5 s" now. `EnhancedPlayerManager.kt` stays at 4,176 lines.
+- **Why:** the owner, Dec 12: the freeze "resolves in 3 seconds" with the watch, "but I wish we could make
+  it not freeze at all". A freeze that always ends at the recovery is a stuck picture, not a slow one, and
+  a re-attached surface already counts as stuck after 1.2 s.
+- **Gain:** half the frozen time. A first frame slower than 1.5 s now gets a resync it may not have
+  needed, which costs a short hitch.
+- **Upstream files:** `player/EnhancedPlayerManager.kt` (one constant, the evidence builder),
+  `player/stats/PlayerStatsSnapshot.kt`; new test `PlayerStatsAutoplayWindowTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep; drop restores the 3 s wait.

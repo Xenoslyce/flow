@@ -107,13 +107,16 @@ internal object PlayerStatsFormatter {
         val evidence =
             report.evidence?.let { e ->
                 val c = e.counts
-                "first 3 s: drawn ${c.drawn}, fed ${c.fed}, skipped ${c.skipped}, dropped ${c.dropped}, " +
+                "first ${window(e.windowMs)}: drawn ${c.drawn}, fed ${c.fed}, skipped ${c.skipped}, dropped ${c.dropped}, " +
                     "to keyframe ${c.toKeyframe}, decoder starts ${c.decoderStarts}, " +
                     "video ${if (e.videoSelected) "on" else "off"}, surface ${if (e.surfaceValid) "ok" else "none"}" +
                     if (e.markOnAnotherVideo) ", frame marked for another video" else ""
             }
         return listOfNotNull(listOfNotNull(head, outcome).joinToString(", "), evidence).joinToString("; ")
     }
+
+    /** A watch window as "3 s" or "1.5 s". */
+    private fun window(ms: Long): String = if (ms % 1_000L == 0L) "${ms / 1_000L} s" else String.format(Locale.ROOT, "%.1f s", ms / 1_000.0)
 
     /** "1.84 s: streams 1.21 s, setup 0.03 s, picture 0.60 s", each leg left out when it wasn't seen. */
     private fun startup(legs: VideoStartupTrace.Legs): String {

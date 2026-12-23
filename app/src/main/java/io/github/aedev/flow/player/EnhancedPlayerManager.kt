@@ -3619,12 +3619,12 @@ class EnhancedPlayerManager private constructor() {
     ): AutoplayPictureTrace.Evidence? {
         val p = player ?: return null
         val (counters, counts) = videoFrameCounts()
-        val mark = _firstFrameVideoId.value
         return AutoplayPictureTrace.Evidence(
             counts = counts.since(baseline.second.takeIf { counters === baseline.first }),
             videoSelected = p.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO),
             surfaceValid = surfaceManager?.isSurfaceValid() == true,
-            markOnAnotherVideo = mark != null && mark != videoId,
+            markOnAnotherVideo = _firstFrameVideoId.value.let { mark -> mark != null && mark != videoId },
+            windowMs = MISSING_PICTURE_CHECKS_MS.last(),
         )
     }
 
@@ -4164,10 +4164,10 @@ private const val SURFACE_FIRST_FRAME_TIMEOUT_MS = 1_200L
  * When a playing video's picture is checked, from the moment it started playing. Once the player is
  * ready a frame lands within a frame time or two, so frames being drawn by the first check with no
  * first-frame mark mean the picture is up under the thumbnail. The last check is how long it may go
- * with nothing drawn before it counts as sound without picture: far past a slow device and well
- * short of the viewer giving up and reopening the video.
+ * with nothing drawn before it counts as sound without picture: past a slow first frame (a surface's
+ * is 1.2 s above), and short enough that the stuck picture the owner saw for 3 s is cut in half.
  */
-private val MISSING_PICTURE_CHECKS_MS = longArrayOf(400L, 1_000L, 3_000L)
+private val MISSING_PICTURE_CHECKS_MS = longArrayOf(400L, 1_000L, 1_500L)
 
 /** How long a recovered video's picture is waited for, to time it for Stats for nerds. */
 private const val MISSING_PICTURE_AFTER_RECOVERY_MS = 10_000L
