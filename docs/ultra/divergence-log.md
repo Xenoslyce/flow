@@ -1877,3 +1877,20 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   the music route; two-pane folders and back.
 - **Upstream files:** `ui/screens/library/LocalMediaScreen.kt`, `LocalMediaContent.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 92. SponsorBlock rewinds into a skipped segment stay put; a cut-short video lookup ends the flip (Duet polish), Dec 23
+
+- **Change:** `SponsorBlockHandler.skipTargetForSeek` takes where the seek starts (`EnhancedPlayerManager.skipSegmentAt`
+  passes the player's position, same line count): a seek back into a segment already skipped plays it as asked, so a
+  10 s rewind just past a sponsor no longer bounces forward; a segment at the very start still lands on its end, and a
+  call without a start behaves as before. `MusicVideoSwitch`: a video lookup cancelled by a new song clears the
+  "just flipped" flag, so a later song without a video doesn't turn Video off with a warning.
+- **Why:** a review of captions, SponsorBlock and music video swaps. Left for a ticket: a chosen live performance takes
+  the song's length (the swap can seek past its end); swapping back from a longer video lands on the song's last
+  2 s (`MusicVideoPlannerTest` pins the clamp); auto-translated captions shown as rolling ASR lines; the TV CC
+  button ignoring the stored language; YouTube's pen colors painting over the user's caption colors; segments that
+  overlap an auto-skip marked handled; two same-language tracks without a vssId. Exactness outranking authorship in
+  caption choice is pinned by `SubtitleChoiceTest` and stays.
+- **Upstream files:** `player/sponsorblock/SponsorBlockHandler.kt`, `player/EnhancedPlayerManager.kt`,
+  `player/musicvideo/MusicVideoSwitch.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

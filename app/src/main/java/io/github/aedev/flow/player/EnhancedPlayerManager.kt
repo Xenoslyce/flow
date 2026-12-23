@@ -2849,7 +2849,7 @@ class EnhancedPlayerManager private constructor() {
     }
 
     private fun skipSegmentAt(position: Long): Boolean {
-        val segmentEnd = sponsorBlockHandler?.skipTargetForSeek(position) ?: return false
+        val segmentEnd = sponsorBlockHandler?.skipTargetForSeek(position, fromMs = player?.currentPosition) ?: return false
         skipToSegmentEnd(segmentEnd)
         return true
     }
