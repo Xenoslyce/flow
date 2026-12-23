@@ -15,6 +15,7 @@ internal object RadioCopySwitch {
     /** Plays the other copy of [videoId]; false when it has none or left the queue and the pool. Main thread only. */
     fun switch(videoId: String): Boolean {
         val manager = EnhancedMusicPlayerManager
+        // The song playing first, when it is this one: the menu row is keyed by song, not by queue entry.
         val occurrence = manager.radioCopyOccurrence(videoId) ?: return false
         val why = occurrence.why
         val other = why.original ?: return false

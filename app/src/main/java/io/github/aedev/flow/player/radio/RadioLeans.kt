@@ -4,6 +4,7 @@ import android.util.Log
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
+import io.github.aedev.flow.data.recommendation.music.primaryArtistKey
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.player.MusicRadioPlanner
 import kotlinx.coroutines.CancellationException
@@ -102,7 +103,10 @@ internal class RadioLeans(
                             val picks =
                                 withTimeoutOrNull(WAIT_MS) {
                                     if (lane == RadioLane.YOUTUBE_MUSIC) {
-                                        feed.around(seed, radio.served).map { RadioPick(it, RadioWhy(lane, RadioSignal.RADIO, seed.title)) }
+                                        // The same fan-edit rule as the main radio's YouTube Music page (RadioEdits.page).
+                                        RadioEdits
+                                            .page(feed.around(seed, radio.served), seed.title)
+                                            .map { RadioPick(it, RadioWhy(lane, RadioSignal.RADIO, seed.title)) }
                                     } else {
                                         lanes.fetch(lane, seed, youTubeId, FETCH)
                                     }
@@ -113,7 +117,13 @@ internal class RadioLeans(
                     .toMap()
             val songKey = MusicRadioPlanner.keyOf(seed)
             val queued = EnhancedMusicPlayerManager.queue.value.mapTo(HashSet(), MusicRadioPlanner::keyOf)
-            val skip = { track: MusicTrack -> MusicRadioPlanner.keyOf(track).let { it == songKey || it in queued || it in radio.served } }
+            // One song per artist among the picks, and none by the song's own artist, so a lean never plays
+            // one artist four times running (YouTube Music's page, the files and a same-artist search agree).
+            val artists = hashSetOf(seed.primaryArtistKey())
+            val skip = { track: MusicTrack ->
+                MusicRadioPlanner.keyOf(track).let { it == songKey || it in queued || it in radio.served } ||
+                    !artists.add(track.primaryArtistKey())
+            }
             RadioLeaning.marked(RadioBlend.mix(found, shares, RadioLeaning.PICKS, skip).picks, lean)
         }
 

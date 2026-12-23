@@ -19,32 +19,45 @@ internal object RadioEdits {
                 """8d|bass\s*boosted|type\s*beat|ai\s*cover|v[2-9])\b""",
         )
 
-    /** A label's own versions: "Radio Edit", "Clean Edit", and a dance label's "Extended Mix" or "Extended Version". */
-    private val LabelEdits = Regex("""\b(?:(?:radio|clean|explicit|dirty|single|album)\s+edit|extended\s+(?:mix|version))\b""")
+    /** A label's own versions: "Radio Edit", "Club Edit", "VIP Edit", and a dance label's "Extended Mix" or "Extended Version". */
+    private val LabelEdits =
+        Regex("""\b(?:(?:radio|clean|explicit|dirty|single|album|club|vip|original|short|main)\s+edit|extended\s+(?:mix|version))\b""")
 
-    /** Speed and space edits stay; one named with one, like "Nightcore Edit", is that and not a fan edit. */
+    /** Speed and space edits stay; one named with one, like "Nightcore Edit" or "Slowed & Reverbed Edit", is that and not a fan edit. */
     private val SpeedEdits =
-        Regex("""\b(?:sped\s*up|speed\s*up|slowed|reverb|nightcore)(?:\s*(?:\+|and|&)\s*(?:sped\s*up|slowed|reverb))*\s+edit\b""")
+        Regex(
+            """\b(?:sped\s*up|speed\s*up|slowed(?:\s+down)?|reverb(?:ed)?|nightcore)""" +
+                """(?:\s*(?:\+|and|&)\s*(?:sped\s*up|slowed(?:\s+down)?|reverb(?:ed)?))*\s+edit\b""",
+        )
     private val NonWord = Regex("""[^\p{L}\p{N}]+""")
+
+    /** A hyphen inside a word ("Sped-Up", "Mash-Up", "Bass-Boosted"); a spaced " - " between artist and song stays. */
+    private val InWordHyphen = Regex("""(?<=[\p{L}\p{N}])-(?=[\p{L}\p{N}])""")
+
+    /** A featured artist's credit, which says nothing about whether a track is an album's own intro. */
+    private val FeatCredit = Regex("""[(\[]?\b(?:feat|ft|featuring)\b\.?[^)\]]*[)\]]?""")
 
     /** Words an album's own intro or outro track carries beside the marker. */
     private val AlbumTrackWords = setOf("the", "a", "an", "skit", "interlude", "part", "pt")
+
+    /** The markers an album's own track is named by. */
+    private val AlbumTrackMarkers = setOf("intro", "outro")
 
     /** Spellings of one marker, settled to one word. */
     private val Same = mapOf("edited" to "edit")
 
     /** The fan-edit markers [title] carries, each as one lowercase word ("mashup"). */
     fun markers(title: String): Set<String> {
-        val text = SpeedEdits.replace(LabelEdits.replace(title.foldForSearch(), " "), " ")
+        val text = SpeedEdits.replace(LabelEdits.replace(title.foldForSearch().replace(InWordHyphen, " "), " "), " ")
         val found = Markers.findAll(text).map { it.value.replace(NonWord, "").let { word -> Same[word] ?: word } }.toSet()
-        if (found.isEmpty()) return found
-        // Only a marker ("Intro", "The Outro", "Intro (Skit)") is an album track, not an edit of a song.
+        // An album's own intro or outro is only that ("Intro", "The Outro", "Intro (Skit)", "Artist - Outro",
+        // "Intro (feat. X)"): the song's own part follows an uploader's "Artist - ". "Song - Extended Intro" is an edit.
+        if (found.isEmpty() || !AlbumTrackMarkers.containsAll(found)) return found
+        val songPart = FeatCredit.replace(text.substringAfterLast(" - "), " ")
         val rest =
             Markers
-                .replace(
-                    text,
-                    " ",
-                ).split(NonWord)
+                .replace(songPart, " ")
+                .split(NonWord)
                 .filter { it.isNotEmpty() && it !in AlbumTrackWords && it.toIntOrNull() == null }
         return if (rest.isEmpty()) emptySet() else found
     }

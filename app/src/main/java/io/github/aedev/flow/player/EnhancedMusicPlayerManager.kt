@@ -331,7 +331,7 @@ object EnhancedMusicPlayerManager {
         syncRadioReasons()
     }
 
-    internal fun radioCopyOccurrence(videoId: String): RadioCopyOccurrence? = radioOccurrences.copyOccurrence(videoId)
+    internal fun radioCopyOccurrence(videoId: String) = radioOccurrences.copyOccurrence(videoId, currentQueueIndex.value)
 
     internal fun replaceRadioCopy(
         occurrenceId: Long,

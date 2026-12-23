@@ -329,7 +329,7 @@ internal class MusicRadioSession(
     ) {
         // A late refill must not append pre-tune picks into the tuned pool (ULTRA-041; cancellation alone misses blocking fetches).
         runs.invalidate()
-        tuning = RadioTune.of(title)
+        val before = tuning.also { tuning = RadioTune.of(title) }
         runs.launch(
             RadioRunKind.TUNE,
             Dispatchers.IO,
@@ -348,7 +348,7 @@ internal class MusicRadioSession(
                         filters = page?.filters.orEmpty()
                         youTubeMusic(page?.tracks.orEmpty())
                     }
-                if (!answered && mixed.picks.isEmpty()) return@launch
+                if (!answered) return@launch run { if (mixed.generation == runs.generation()) tuning = before } // Up next stays
                 val picks = spread(mixed.picks, current)
                 manager.setRadioFilters(
                     filters

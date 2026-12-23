@@ -330,9 +330,14 @@ internal class RadioReasonOccurrences {
         return false
     }
 
-    fun copyOccurrence(videoId: String): RadioCopyOccurrence? {
+    /** [videoId]'s radio occurrence, the one at [playingIndex] first: the copy switch acts on the song playing. */
+    fun copyOccurrence(
+        videoId: String,
+        playingIndex: Int = -1,
+    ): RadioCopyOccurrence? {
         val slot =
-            queue.firstOrNull { it.track.videoId == videoId && it.why != null }
+            queue.getOrNull(playingIndex)?.takeIf { it.track.videoId == videoId && it.why != null }
+                ?: queue.firstOrNull { it.track.videoId == videoId && it.why != null }
                 ?: pool.firstOrNull { it.track.videoId == videoId && it.why != null }
                 ?: return null
         return RadioCopyOccurrence(slot.id, slot.track, slot.why ?: return null, slot.rememberedLane)

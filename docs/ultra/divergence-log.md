@@ -1296,3 +1296,17 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   would have shown the same edits in Up next right after the update the owner installs.
 - **Upstream files:** `player/RestoredMusicQueue.kt`; new test `RestoredPoolEditsTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep while the radio rules are in.
+
+### 57. The song menu's copy switch acts on the song playing (Duet polish), Dec 23
+
+- **Change:** `EnhancedMusicPlayerManager.radioCopyOccurrence` passes the playing queue index to the fork's
+  `RadioReasonOccurrences.copyOccurrence`, which tries that entry first. Along with it, fork-only radio
+  fixes: YouTube Music's song leans drop fan edits as the main radio page does and keep one song per artist;
+  hyphenated spellings ("Sped-Up", "Mash-Up"), a label's club, VIP or original edit, a featured credit and
+  an uploader's "Artist - " prefix read as their plain forms; a tuned or playlist mix that ran out hands
+  over to the radio's anchors after one more read; a tune that fails keeps Up next and the earlier tune.
+- **Why:** a review of the radio: with one song queued twice, switching the playing one's copy swapped the
+  first entry instead; the rest let fan edits back in or let the YouTube Music lane run dry.
+- **Upstream files:** `player/EnhancedMusicPlayerManager.kt` (one line, stays at 2,110 lines); new tests
+  `RadioCopyPlayingTest`, `RadioEditsSpellingTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep while the radio's reasons are in.
