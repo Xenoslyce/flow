@@ -2159,3 +2159,18 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `data/subscriptions/SubscriptionFeedRepository.kt`, `SubscriptionFeedMerger.kt`,
   `data/innertube/RssSubscriptionService.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 109. Video Home: a pull right as the first load lands takes effect, a chip's spinner stops on switching, the saved feed stays the new one while it waits (Duet polish), Dec 23
+
+- **Change:** `HomeFeedLoader` reads whether to hold the new feed back after its exclusions read (a suspend added by
+  entry 88's era, commit 880930a9e), so a pull made in that gap lands the feed instead of holding it behind cards the
+  pull already cleared, which also left old cards stacked under the next feed. `HomeChipFeeds.select` clears the
+  refresh spinner, which a cancelled chip refresh could leave on, since a cached chip loads nothing that clears it.
+  `HomeWave2Discovery` and `HomeLateMerges` don't save the on-screen cached cards over the saved feed while a new feed
+  waits behind them, so a killed app still opens on the new feed.
+- **Why:** a review of the video Home folder on Dec 23. Left for a ticket: chip feeds keeping a video after Not
+  interested or a block; refreshes from deep in the feed not scrolling to the top; an empty feed as a blank page;
+  a failed chip refresh replacing a working chip feed; a pull settling a held feed that is hours old; Continue watching
+  using a fixed 90% instead of the watched threshold; a refresh with no Shorts keeping the old shelf.
+- **Upstream files:** `ui/screens/home/HomeFeedLoader.kt`, `HomeWave2Discovery.kt`, `HomeLateMerges.kt`, `chips/HomeChipFeeds.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

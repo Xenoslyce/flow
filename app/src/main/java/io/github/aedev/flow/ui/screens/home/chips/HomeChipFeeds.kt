@@ -141,7 +141,10 @@ class HomeChipFeeds
             (chip as? HomeChip.Interest)?.let { interest ->
                 scope.launch { FlowNeuroEngine.noteSessionTopics(interest.interest.topics.take(HomeChipParams.SESSION_TOPICS)) }
             }
-            chipsState.update { it.copy(selected = chip.key, feed = cache.get(chip, System.currentTimeMillis()) ?: ChipFeed.Loading) }
+            // Fork: the cancelled refresh can't clear its spinner, and a cached chip loads nothing that would.
+            chipsState.update {
+                it.copy(selected = chip.key, feed = cache.get(chip, System.currentTimeMillis()) ?: ChipFeed.Loading, isRefreshing = false)
+            }
             load(chip, force = false)
         }
 

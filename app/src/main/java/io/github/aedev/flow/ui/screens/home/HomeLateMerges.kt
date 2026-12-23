@@ -123,7 +123,8 @@ internal class HomeLateMerges(
                 )
             if (updated.size == state.videos.size) return@update state
             added = updated.size - state.videos.size
-            merged = updated
+            // Fork: while a new feed waits behind the cached cards, the saved feed is that new one.
+            merged = updated.takeIf { state.pendingFeed == null }
             HomeFeedCache.update(updated, state.shorts)
             val admittedOrigins =
                 newlyAdmittedOrigins(

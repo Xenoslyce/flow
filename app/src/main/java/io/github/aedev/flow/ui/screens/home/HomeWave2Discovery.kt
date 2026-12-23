@@ -88,7 +88,8 @@ internal class HomeWave2Discovery(
                                         .distinctBy { it.channelId }
                                 if (uniqueNew.isEmpty()) return@update state
                                 val updated = state.videos + uniqueNew
-                                updatedSnapshot = updated
+                                // Fork: while a new feed waits behind the cached cards, the saved feed is that new one.
+                                updatedSnapshot = updated.takeIf { state.pendingFeed == null }
                                 HomeFeedCache.update(updated, state.shorts)
                                 state.copy(
                                     videos = updated,
