@@ -69,8 +69,8 @@ class StationEngine
 
         /** What each depth can reach for [seeds], read from disk and the connection only. */
         suspend fun reach(seeds: List<StationSeed>): StationReach {
-            val local = runCatching { sources.localMusic() }.getOrDefault(emptyList()).filterNot { it.isVideo }
-            val liked = runCatching { sources.liked() }.getOrDefault(emptyList())
+            val local = runSuspendCatching { sources.localMusic() }.getOrDefault(emptyList()).filterNot { it.isVideo }
+            val liked = runSuspendCatching { sources.liked() }.getOrDefault(emptyList())
             val online = sources.online()
             val plan = builder.plan(seeds, local, liked, online = false)
             return StationReach(reachGaps(plan, online, storedGraph = sources.hasStoredGraph(plan.anchors, plan.channelIds)))
@@ -82,7 +82,7 @@ class StationEngine
          * offers no genre seed.
          */
         suspend fun genreFor(track: MusicTrack): String? {
-            val local = runCatching { sources.localMusic() }.getOrDefault(emptyList()).filterNot { it.isVideo }
+            val local = runSuspendCatching { sources.localMusic() }.getOrDefault(emptyList()).filterNot { it.isVideo }
             val own = local.firstOrNull { it.mediaId == track.videoId }?.genre
             if (own != null && genreKeys(own).isNotEmpty()) return own
             val artist = track.stationArtistKey()
@@ -352,9 +352,9 @@ class StationEngine
             val banned = store.bannedKeys()
             val feedback = store.feedback(candidates.flatMap { it.track.stationSongKeys() })
             val tracks = candidates.map { it.track }
-            val brainOrder = runCatching { brain.rankTracks(tracks, MusicBrainRanker.SURFACE_RADIO).map { it.videoId } }.getOrNull()
-            val read = runCatching { brain.trackSignals(tracks) }.getOrNull()
-            val likedIds = runCatching { sources.liked().mapTo(HashSet()) { it.videoId } }.getOrDefault(emptySet())
+            val brainOrder = runSuspendCatching { brain.rankTracks(tracks, MusicBrainRanker.SURFACE_RADIO).map { it.videoId } }.getOrNull()
+            val read = runSuspendCatching { brain.trackSignals(tracks) }.getOrNull()
+            val likedIds = runSuspendCatching { sources.liked().mapTo(HashSet()) { it.videoId } }.getOrDefault(emptySet())
             val artistSkips = HashMap<String, Int>()
             if (read != null) {
                 for (track in tracks) {
