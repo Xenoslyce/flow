@@ -435,7 +435,7 @@ class BackupCoordinator
         ): Boolean {
             val started =
                 run(context.getString(R.string.settings_backup_exporting), notify = false) {
-                    val wasEmpty = withContext(Dispatchers.IO) { isEmpty(uri) }
+                    val sizeBefore = withContext(Dispatchers.IO) { sizeOf(uri) }
                     val result =
                         try {
                             export()
@@ -447,7 +447,8 @@ class BackupCoordinator
                     result.fold(
                         onSuccess = { BackupOperation.Succeeded(it) },
                         onFailure = {
-                            withContext(Dispatchers.IO) { if (wasEmpty) discard(uri) }
+                            // Fork: a file the failed export already rewrote is half a backup under the old one's name.
+                            withContext(Dispatchers.IO) { if ((sizeBefore ?: 0L) <= 0L || sizeOf(uri) != sizeBefore) discard(uri) }
                             BackupOperation.Failed(context.getString(failureRes))
                         },
                     )
@@ -457,8 +458,10 @@ class BackupCoordinator
         }
 
         /** Fork: false only for a file known to hold something, so a backup picked to be overwritten is never deleted. */
-        private fun isEmpty(uri: Uri): Boolean =
-            runCatching { context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize <= 0L } }.getOrNull() ?: true
+        private fun isEmpty(uri: Uri): Boolean = (sizeOf(uri) ?: 0L) <= 0L
+
+        private fun sizeOf(uri: Uri): Long? =
+            runCatching { context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull()
 
         /** A profile without a slice yet has never been left since this build, so its data isn't in the file. */
         private fun masterMessage(missing: List<String>): String =

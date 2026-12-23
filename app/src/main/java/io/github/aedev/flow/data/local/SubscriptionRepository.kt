@@ -281,6 +281,7 @@ class SubscriptionRepository private constructor(
         } else {
             copy(
                 isNotificationEnabled = isNotificationEnabled || existing.isNotificationEnabled,
+                isMusic = isMusic || existing.isMusic,
                 // A second Subscribe on a followed channel keeps when it was first followed (the inbox counts from then).
                 subscribedAt = minOf(subscribedAt, existing.subscribedAt),
                 lastVideoId = lastVideoId ?: existing.lastVideoId,

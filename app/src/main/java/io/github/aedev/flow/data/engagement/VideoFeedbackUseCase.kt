@@ -36,6 +36,7 @@ class VideoFeedbackUseCase
         private val videoStats: VideoStatsRecorder,
         private val watchLaterCleanup: WatchLaterCleanup,
         private val blockedNames: BlockedChannelNames,
+        private val hiddenContent: HiddenContentStore,
     ) {
         /** Adds [video] to Watch later, or takes it out; returns whether it is saved afterwards. */
         suspend fun toggleWatchLater(video: Video): Boolean {
@@ -79,6 +80,7 @@ class VideoFeedbackUseCase
         suspend fun unblockChannel(channelId: String) {
             FlowNeuroEngine.unblockChannel(context, channelId)
             blockedNames.forget(channelId)
+            hiddenContent.channelUnblocked(channelId)
         }
 
         suspend fun markNotInterested(video: Video) {

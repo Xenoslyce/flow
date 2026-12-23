@@ -2066,3 +2066,20 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   quality change possibly splitting a listen; resumed video-list items coming back as songs; splitting the file.
 - **Upstream files:** `service/Media3MusicService.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 103. Backups and hides: a failed export over an old backup doesn't leave half a file, a re-import keeps the music mark, an unblock shows the channel again (Duet polish), Dec 23
+
+- **Change:** `BackupCoordinator.exportTo` remembers the picked file's size and, when the export fails, deletes the file
+  if it was empty or the failed export already rewrote it, so a half-written zip never sits under the old backup's name
+  (a file the export never touched is still kept). `SubscriptionRepository.keepingLocalState` keeps a channel's
+  `isMusic` mark through a re-import, as it already kept the bell. `HiddenContentStore.channelUnblocked`, called from
+  `VideoFeedbackUseCase.unblockChannel` (snackbar Undo) and `TasteViewModel.unblockChannel`, takes the channel out of the
+  hidden set, so Search, Channel and History show it again without a restart.
+- **Why:** a review of the backup and engagement folders on Dec 23 (the export case came from this branch's commit
+  3640b100e). Left for a ticket: a wrong passphrase ending the encrypted restore instead of asking again; a sealed
+  backup's sign-ins lost when restored under another profile; NewPipe entries skipped or stored as "@handle" without a
+  word; blocking from a live card storing a handle; un-liking a song leaving it in favourites and loved on Last.fm;
+  device transfer leaving out blocked channels; the bus keeping only 8 events for a slow listener.
+- **Upstream files:** `data/backup/BackupCoordinator.kt`, `data/local/SubscriptionRepository.kt`,
+  `data/engagement/HiddenContentStore.kt`, `VideoFeedbackUseCase.kt`, `ui/screens/settings/taste/TasteViewModel.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
