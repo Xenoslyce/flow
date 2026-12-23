@@ -156,7 +156,7 @@ class VideoBrowseViewModel
                     query = query,
                     searchResults = results,
                     searchSource = searchSourceFor(results),
-                    searchPartialFailure = currentSearchFailure(),
+                    searchPartialFailure = currentSearchFailure(current.searchCategory),
                 )
             maybeLoadDiscovery()
         }
@@ -175,7 +175,7 @@ class VideoBrowseViewModel
                     searchCategory = category,
                     searchResults = results,
                     searchSource = searchSourceFor(results),
-                    searchPartialFailure = if (query.isBlank()) null else currentSearchFailure(),
+                    searchPartialFailure = if (query.isBlank()) null else currentSearchFailure(category),
                 )
             maybeLoadDiscovery()
         }
@@ -198,7 +198,7 @@ class VideoBrowseViewModel
             }
             if (!retryNeeded) return
             _uiState.update { state ->
-                state.copy(searchPartialFailure = currentSearchFailure())
+                state.copy(searchPartialFailure = currentSearchFailure(state.searchCategory))
             }
             maybeLoadDiscovery()
         }
@@ -350,7 +350,7 @@ class VideoBrowseViewModel
                     state.copy(
                         searchResults = results,
                         searchSource = searchSourceFor(results),
-                        searchPartialFailure = currentSearchFailure(),
+                        searchPartialFailure = currentSearchFailure(current.searchCategory),
                     )
                 } else {
                     state
@@ -358,7 +358,13 @@ class VideoBrowseViewModel
             }
         }
 
-        private fun currentSearchFailure(): LoadErrorKind? = redBullPartialFailure ?: nativePartialFailures.values.firstOrNull()
+        /**
+         * A source that failed and could have answered a search in [category]: one outside it says nothing about
+         * these results, and Retry, which refetches only the sources in the category, could never clear it.
+         */
+        private fun currentSearchFailure(category: VideoBrowseCategory?): LoadErrorKind? =
+            redBullPartialFailure?.takeIf { category == null || isSupportedRedBullCategory(category) }
+                ?: nativePartialFailures.entries.firstOrNull { category == null || category in it.key.categories }?.value
 
         private fun searchSourceFor(results: List<MediaCatalogSearchResult>): VideoCatalogSource {
             val sources = results.flatMap(MediaCatalogSearchResult::sources).toSet()

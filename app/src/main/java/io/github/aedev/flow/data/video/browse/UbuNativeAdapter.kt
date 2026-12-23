@@ -18,7 +18,7 @@ internal class UbuNativeAdapter : NativeVideoProviderAdapter {
         now: Instant,
     ): NativeCatalogResult =
         catalogCall {
-            val html = fetcher.fetch(provider.recipeId, INDEX_URL)
+            val html = fetcher.fetchSuspending(provider.recipeId, INDEX_URL)
             NativeCatalogResult.Loaded(parseUbuCatalogPage(html))
         }
 
@@ -35,7 +35,7 @@ internal class UbuNativeAdapter : NativeVideoProviderAdapter {
             val pageUrl =
                 policy.allowedPageUrl("https://ubu.com/film/$slug.html")
                     ?: return@playbackCall NativePlaybackResolution.Failed(NativePlaybackFailure.INVALID_ID)
-            val html = fetcher.fetch(provider.recipeId, pageUrl)
+            val html = fetcher.fetchSuspending(provider.recipeId, pageUrl)
             val directSource = parseUbuFilmSource(html)
             val rawSource =
                 if (directSource != null) {
@@ -44,7 +44,7 @@ internal class UbuNativeAdapter : NativeVideoProviderAdapter {
                     val detailUrl =
                         parseUbuFilmDetailUrl(html, slug, policy)
                             ?: return@playbackCall invalid()
-                    val detailHtml = fetcher.fetch(provider.recipeId, detailUrl)
+                    val detailHtml = fetcher.fetchSuspending(provider.recipeId, detailUrl)
                     parseUbuFilmSource(detailHtml) ?: return@playbackCall invalid()
                 }
             val allowedUrl = policy.allowedPlaybackUrl(rawSource) ?: return@playbackCall invalid()

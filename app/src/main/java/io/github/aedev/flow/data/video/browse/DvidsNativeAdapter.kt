@@ -18,7 +18,7 @@ internal class DvidsNativeAdapter : NativeVideoProviderAdapter {
         now: Instant,
     ): NativeCatalogResult =
         catalogCall {
-            val xml = fetcher.fetch(provider.recipeId, RSS_URL)
+            val xml = fetcher.fetchSuspending(provider.recipeId, RSS_URL)
             NativeCatalogResult.Loaded(parseDvidsCatalogPage(xml))
         }
 
@@ -38,7 +38,7 @@ internal class DvidsNativeAdapter : NativeVideoProviderAdapter {
                     fetcher = fetcher,
                     videoId = title.titleId,
                 ) ?: return@playbackCall NativePlaybackResolution.Failed(NativePlaybackFailure.NOT_FOUND)
-            val html = fetcher.fetch(provider.recipeId, pageUrl)
+            val html = fetcher.fetchSuspending(provider.recipeId, pageUrl)
             val source = parseDvidsPlaybackSource(html, policy) ?: return@playbackCall invalid()
             NativePlaybackResolution.Ready(
                 provider = provider,
@@ -49,11 +49,11 @@ internal class DvidsNativeAdapter : NativeVideoProviderAdapter {
             )
         }
 
-    private fun findDvidsPageUrl(
+    private suspend fun findDvidsPageUrl(
         fetcher: RecipePageFetcher,
         videoId: String,
     ): String? {
-        val xml = fetcher.fetch(provider.recipeId, RSS_URL)
+        val xml = fetcher.fetchSuspending(provider.recipeId, RSS_URL)
         val item =
             DvidsPatterns.ITEM.findAll(xml).firstOrNull { match ->
                 val link =

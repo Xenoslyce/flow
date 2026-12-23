@@ -171,6 +171,8 @@ internal data class SearchableGroup(
 internal data class SearchField(
     val facet: MediaSearchFacet,
     val text: String,
+    /** An opaque id (a recipe hash, a provider's numeric id): found by the whole id only, never by a piece of it. */
+    val exactOnly: Boolean = false,
 )
 
 internal enum class MediaSearchFacet {
@@ -250,28 +252,34 @@ private fun searchableFields(
     fun add(
         facet: MediaSearchFacet,
         raw: String?,
+        exactOnly: Boolean = false,
     ) {
         val normalized = raw?.let(::normalizeText).orEmpty()
-        if (normalized.isNotEmpty()) fields += SearchField(facet, normalized)
+        if (normalized.isNotEmpty()) fields += SearchField(facet, normalized, exactOnly)
     }
+
+    fun id(
+        facet: MediaSearchFacet,
+        raw: String?,
+    ) = add(facet, raw, exactOnly = true)
     for (selection in group.selections) {
         add(MediaSearchFacet.TITLE, selection.title)
         add(MediaSearchFacet.CHANNEL, selection.channelName)
         when (val playback = selection.playback) {
             is VideoCatalogPlayback.AnantPlayRecipeStream -> {
-                add(MediaSearchFacet.PROVIDER, playback.recipeId)
+                id(MediaSearchFacet.PROVIDER, playback.recipeId)
                 when (val input = playback.input) {
                     is VideoRecipeInput.Title -> {
-                        add(MediaSearchFacet.PROVIDER, input.titleId)
+                        id(MediaSearchFacet.PROVIDER, input.titleId)
                     }
 
                     is VideoRecipeInput.Episode -> {
-                        add(MediaSearchFacet.PROVIDER, input.episodeId)
-                        add(MediaSearchFacet.EPISODE, input.episodeId)
+                        id(MediaSearchFacet.PROVIDER, input.episodeId)
+                        id(MediaSearchFacet.EPISODE, input.episodeId)
                     }
 
                     is VideoRecipeInput.Live -> {
-                        add(MediaSearchFacet.EVENT, input.eventId)
+                        id(MediaSearchFacet.EVENT, input.eventId)
                     }
 
                     is VideoRecipeInput.Browse -> {
@@ -281,11 +289,11 @@ private fun searchableFields(
             }
 
             is VideoCatalogPlayback.YouTubeVideo -> {
-                add(MediaSearchFacet.PROVIDER, playback.video.id)
+                id(MediaSearchFacet.PROVIDER, playback.video.id)
             }
 
             is VideoCatalogPlayback.YouTubePlaylist -> {
-                add(MediaSearchFacet.PROVIDER, playback.playlistId)
+                id(MediaSearchFacet.PROVIDER, playback.playlistId)
             }
 
             is VideoCatalogPlayback.Unavailable -> {
@@ -300,23 +308,23 @@ private fun searchableFields(
         entryMetadata.aliases.forEach { add(MediaSearchFacet.TITLE, it) }
         entryMetadata.providerNames.forEach { add(MediaSearchFacet.PROVIDER, it) }
         entryMetadata.identity?.let { identity ->
-            add(MediaSearchFacet.PROVIDER, identity.workId)
-            add(MediaSearchFacet.SERIES, identity.seriesId)
-            add(MediaSearchFacet.CHANNEL, identity.channelId)
-            add(MediaSearchFacet.EVENT, identity.eventId)
-            add(MediaSearchFacet.PROVIDER, identity.recordingId)
-            add(MediaSearchFacet.PROVIDER, identity.editionId)
-            add(MediaSearchFacet.PROVIDER, identity.audioEditionId)
+            id(MediaSearchFacet.PROVIDER, identity.workId)
+            id(MediaSearchFacet.SERIES, identity.seriesId)
+            id(MediaSearchFacet.CHANNEL, identity.channelId)
+            id(MediaSearchFacet.EVENT, identity.eventId)
+            id(MediaSearchFacet.PROVIDER, identity.recordingId)
+            id(MediaSearchFacet.PROVIDER, identity.editionId)
+            id(MediaSearchFacet.PROVIDER, identity.audioEditionId)
             addEpisodeNumbers(
                 season = identity.seasonNumber,
                 episode = identity.episodeNumber,
                 absolute = identity.absoluteNumber,
                 add = { value -> add(MediaSearchFacet.EPISODE, value) },
             )
-            for ((namespace, id) in identity.providerIds) {
+            for ((namespace, providerId) in identity.providerIds) {
                 add(MediaSearchFacet.PROVIDER, namespace)
-                add(MediaSearchFacet.PROVIDER, id)
-                add(MediaSearchFacet.PROVIDER, "$namespace:$id")
+                id(MediaSearchFacet.PROVIDER, providerId)
+                id(MediaSearchFacet.PROVIDER, "$namespace:$providerId")
             }
         }
     }
@@ -371,7 +379,8 @@ private fun bestQuality(
     var best: Int? = null
     for (form in forms) {
         for (field in fields) {
-            val quality = matchQuality(form.text, field.text) ?: continue
+            val quality =
+                (if (field.exactOnly) QUALITY_EXACT.takeIf { field.text == form.text } else matchQuality(form.text, field.text)) ?: continue
             val current = best
             if (current == null || quality < current) best = quality
         }
@@ -380,7 +389,8 @@ private fun bestQuality(
     if (best == null) {
         val allWordsMatch =
             forms.any { form ->
-                form.words.size > 1 && form.words.all { word -> fields.any { it.text.contains(word) } }
+                form.words.size > 1 &&
+                    form.words.all { word -> fields.any { it.text.contains(word) && (!it.exactOnly || it.text == word) } }
             }
         if (allWordsMatch) best = QUALITY_ALL_WORDS
     }

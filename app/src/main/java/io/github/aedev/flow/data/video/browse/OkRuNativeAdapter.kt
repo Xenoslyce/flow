@@ -146,9 +146,8 @@ internal fun extractOkRuManifestUrl(html: String): String? {
         val match = OkRuPatterns.MANIFEST.find(unescaped)
         if (match != null) {
             val raw = decodeHtmlEntities(match.groupValues[1]).trim()
-            if (!raw.startsWith("https://")) return null
-            if (raw.any { it.isWhitespace() }) return null
-            return raw
+            // A broken one (a stray space, an escaped scheme) is passed over for the next marker, not taken as the page's answer.
+            if (raw.startsWith("https://") && raw.none { it.isWhitespace() }) return raw
         }
         searchFrom = marker + MANIFEST_MARKER.length
     }

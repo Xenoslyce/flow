@@ -18,7 +18,7 @@ internal class TokyVideoNativeAdapter : NativeVideoProviderAdapter {
         now: Instant,
     ): NativeCatalogResult =
         catalogCall {
-            val html = fetcher.fetch(provider.recipeId, INDEX_URL)
+            val html = fetcher.fetchSuspending(provider.recipeId, INDEX_URL)
             NativeCatalogResult.Loaded(parseTokyVideoCatalogPage(html))
         }
 
@@ -36,11 +36,11 @@ internal class TokyVideoNativeAdapter : NativeVideoProviderAdapter {
             val pageUrl =
                 policy.allowedPageUrl("https://www.tokyvideo.com/video/${title.titleId}")
                     ?: return@playbackCall NativePlaybackResolution.Failed(NativePlaybackFailure.INVALID_ID)
-            val videoHtml = fetcher.fetch(provider.recipeId, pageUrl)
+            val videoHtml = fetcher.fetchSuspending(provider.recipeId, pageUrl)
             if (parseTokyVideoVideoTitle(videoHtml).isBlank()) return@playbackCall invalid()
             val embedRaw = extractTokyVideoEmbedUrl(videoHtml) ?: return@playbackCall invalid()
             val embedUrl = policy.allowedPageUrl(embedRaw) ?: return@playbackCall invalid()
-            val embedHtml = fetcher.fetch(provider.recipeId, embedUrl)
+            val embedHtml = fetcher.fetchSuspending(provider.recipeId, embedUrl)
             val sourceUrl = extractTokyVideoSourceUrl(embedHtml, policy) ?: return@playbackCall invalid()
             NativePlaybackResolution.Ready(
                 provider = provider,

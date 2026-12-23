@@ -19,7 +19,7 @@ internal class CinemataNativeAdapter : NativeVideoProviderAdapter {
         now: Instant,
     ): NativeCatalogResult =
         catalogCall {
-            val raw = fetcher.fetch(provider.recipeId, LISTING_URL)
+            val raw = fetcher.fetchSuspending(provider.recipeId, LISTING_URL)
             NativeCatalogResult.Loaded(parseCinemataCatalogPage(raw))
         }
 
@@ -37,7 +37,7 @@ internal class CinemataNativeAdapter : NativeVideoProviderAdapter {
             val detailUrl =
                 policy.allowedPageUrl("https://cinemata.org/api/v1/media/${target.routeId}")
                     ?: return@playbackCall NativePlaybackResolution.Failed(NativePlaybackFailure.INVALID_ID)
-            val body = fetcher.fetch(provider.recipeId, detailUrl)
+            val body = fetcher.fetchSuspending(provider.recipeId, detailUrl)
             val detail =
                 parseNativeJsonObject(body)
                     ?: return@playbackCall NativePlaybackResolution.Failed(NativePlaybackFailure.INVALID_RESPONSE)

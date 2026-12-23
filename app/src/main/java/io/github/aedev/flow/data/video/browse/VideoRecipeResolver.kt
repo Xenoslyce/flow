@@ -95,9 +95,10 @@ class OkHttpRecipePageFetcher
                     !response.isSuccessful -> throw RecipePageHttpException()
                 }
                 if (response.body.contentLength() > MAX_BODY_BYTES) throw RecipePageInvalidException()
-                val body = response.peekBody(MAX_BODY_BYTES).string()
-                if (body.length >= MAX_BODY_BYTES) throw RecipePageInvalidException()
-                return body
+                // Counted in bytes before decoding: a page of multi-byte text has fewer characters than bytes.
+                val peeked = response.peekBody(MAX_BODY_BYTES + 1)
+                if (peeked.contentLength() > MAX_BODY_BYTES) throw RecipePageInvalidException()
+                return peeked.string()
             }
         }
 

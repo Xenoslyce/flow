@@ -18,7 +18,7 @@ internal class NfajNativeAdapter : NativeVideoProviderAdapter {
         now: Instant,
     ): NativeCatalogResult =
         catalogCall {
-            val html = fetcher.fetch(provider.recipeId, INDEX_URL)
+            val html = fetcher.fetchSuspending(provider.recipeId, INDEX_URL)
             NativeCatalogResult.Loaded(parseNfajCatalogPage(html))
         }
 
@@ -37,15 +37,15 @@ internal class NfajNativeAdapter : NativeVideoProviderAdapter {
             val workUrl =
                 policy.allowedPageUrl("https://meiji.filmarchives.jp/works/$id.html")
                     ?: return@playbackCall NativePlaybackResolution.Failed(NativePlaybackFailure.INVALID_ID)
-            val workHtml = fetcher.fetch(provider.recipeId, workUrl)
+            val workHtml = fetcher.fetchSuspending(provider.recipeId, workUrl)
             val playPath = parseNfajPlayPath(workHtml, id) ?: return@playbackCall invalid()
             val playUrl =
                 policy.allowedPageUrl("https://meiji.filmarchives.jp$playPath")
                     ?: return@playbackCall invalid()
-            val playHtml = fetcher.fetch(provider.recipeId, playUrl)
+            val playHtml = fetcher.fetchSuspending(provider.recipeId, playUrl)
             val iframeUrl = parseNfajIframeUrl(playHtml) ?: return@playbackCall invalid()
             val allowedIframe = policy.allowedPageUrl(iframeUrl) ?: return@playbackCall invalid()
-            val iframeBody = fetcher.fetch(provider.recipeId, allowedIframe)
+            val iframeBody = fetcher.fetchSuspending(provider.recipeId, allowedIframe)
             val hash = parseNfajHash(allowedIframe) ?: return@playbackCall invalid()
             if (!iframeBody.contains("/stream/nfc/$hash/")) return@playbackCall invalid()
             val master = "https://h10.cs.nii.ac.jp/stream/nfc/$hash/hls/auto/master.m3u8"

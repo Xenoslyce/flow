@@ -19,7 +19,7 @@ internal class OtcsNativeAdapter : NativeVideoProviderAdapter {
         now: Instant,
     ): NativeCatalogResult =
         catalogCall {
-            val schedule = fetcher.fetch(provider.recipeId, SCHEDULE_URL)
+            val schedule = fetcher.fetchSuspending(provider.recipeId, SCHEDULE_URL)
             NativeCatalogResult.Loaded(parseOtcsCatalogPage(schedule))
         }
 
@@ -36,7 +36,7 @@ internal class OtcsNativeAdapter : NativeVideoProviderAdapter {
             val rootUrl =
                 policy.allowedPageUrl("https://otcs.minuspoint.com/")
                     ?: return@playbackCall invalid()
-            val html = fetcher.fetch(provider.recipeId, rootUrl)
+            val html = fetcher.fetchSuspending(provider.recipeId, rootUrl)
             val unescaped = unescapeEmbedded(html)
             if (!unescaped.contains("/hls/0/stream.m3u8")) return@playbackCall invalid()
             val allowed =

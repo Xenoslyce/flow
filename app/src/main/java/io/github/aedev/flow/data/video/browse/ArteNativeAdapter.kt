@@ -22,7 +22,7 @@ internal class ArteNativeAdapter : NativeVideoProviderAdapter {
         now: Instant,
     ): NativeCatalogResult =
         catalogCall {
-            val html = fetcher.fetch(provider.recipeId, INDEX_URL)
+            val html = fetcher.fetchSuspending(provider.recipeId, INDEX_URL)
             NativeCatalogResult.Loaded(parseArteCatalogPage(html))
         }
 
@@ -41,7 +41,7 @@ internal class ArteNativeAdapter : NativeVideoProviderAdapter {
             val configUrl =
                 policy.allowedPageUrl("https://api.arte.tv/api/player/v2/config/en/$programId")
                     ?: return@playbackCall NativePlaybackResolution.Failed(NativePlaybackFailure.INVALID_ID)
-            val body = fetcher.fetch(provider.recipeId, configUrl)
+            val body = fetcher.fetchSuspending(provider.recipeId, configUrl)
             val root =
                 parseNativeJsonObject(body)
                     ?: return@playbackCall invalid()

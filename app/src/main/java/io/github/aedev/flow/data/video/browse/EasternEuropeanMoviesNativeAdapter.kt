@@ -20,7 +20,7 @@ internal class EasternEuropeanMoviesNativeAdapter(
         now: Instant,
     ): NativeCatalogResult =
         catalogCall {
-            val html = fetcher.fetch(provider.recipeId, INDEX_URL)
+            val html = fetcher.fetchSuspending(provider.recipeId, INDEX_URL)
             NativeCatalogResult.Loaded(parseEasternEuropeanMoviesCatalogPage(html))
         }
 
@@ -43,7 +43,7 @@ internal class EasternEuropeanMoviesNativeAdapter(
             val pageUrl =
                 policy.allowedPageUrl("https://easterneuropeanmovies.com/${title.titleId}")
                     ?: return@playbackCall NativePlaybackResolution.Failed(NativePlaybackFailure.INVALID_ID)
-            val html = fetcher.fetch(provider.recipeId, pageUrl)
+            val html = fetcher.fetchSuspending(provider.recipeId, pageUrl)
             val rawSource = parseEasternEuropeanMoviesSource(html) ?: return@playbackCall invalid()
             val allowed = policy.allowedPlaybackUrl(rawSource) ?: return@playbackCall invalid()
             val parsed = allowed.toHttpUrlOrNull() ?: return@playbackCall invalid()
