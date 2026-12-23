@@ -819,7 +819,7 @@ class Media3MusicService : MediaLibraryService() {
                             newPosition.mediaItemIndex,
                             newPosition.positionMs,
                         )
-                    if (replayed) newPosition.mediaItem?.mediaId?.let(radio::onReplay)
+                    if (replayed && abLoop?.looping != true) newPosition.mediaItem?.mediaId?.let(radio::onReplay) // not an A-B loop's seek
                 }
 
                 override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
@@ -868,7 +868,7 @@ class Media3MusicService : MediaLibraryService() {
                             item.mediaId,
                             playlistChanged = reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED && !versionSwap,
                         )
-                        if (!versionSwap) sessionLyrics?.load(item)
+                        sessionLyrics?.load(item) // the video version's own fit, or the lock screen loses its line
                     }
 
                     widgetPublisher.publish(player)
@@ -906,7 +906,7 @@ class Media3MusicService : MediaLibraryService() {
                     if (playbackState == Player.STATE_ENDED) {
                         // Radio raced the queue end: append now and keep playing.
                         radio.maybeExtend()
-                        if (player.hasNextMediaItem()) {
+                        if (player.hasNextMediaItem() && !io.github.aedev.flow.player.SleepTimerManager.pauseAtEndOfMedia) {
                             player.seekToNextMediaItem()
                             player.play()
                         }
@@ -958,7 +958,7 @@ class Media3MusicService : MediaLibraryService() {
 
                         MutePausePolicy.Action.RESUME -> {
                             pausedForMute = false
-                            player.play()
+                            if (getSystemService(android.media.AudioManager::class.java)?.isMusicActive != true) player.play()
                         }
 
                         MutePausePolicy.Action.NONE -> {}
@@ -985,7 +985,7 @@ class Media3MusicService : MediaLibraryService() {
                             HeadphoneResume.set(this@Media3MusicService, prefs.resumeFromHeadphones.first())
                         }
                         val playingId = player.currentMediaItem?.mediaId
-                        if (learnMediaId == null) learnMediaId = playingId?.let(videoSwitch::listenId)
+                        if (learnMediaId == null) startListenSession(playingId) // a replay after the end is a new listen
                         if (learnTrack?.videoId != learnMediaId) learnTrack = listenTrack(playingId)
                         refreshLearnDuration()
                         learnPlayingSinceMs = android.os.SystemClock.elapsedRealtime()
@@ -1084,7 +1084,7 @@ class Media3MusicService : MediaLibraryService() {
     // player's own duration — valid once READY — is the reliable denominator.
     private fun refreshLearnDuration() {
         if (!::player.isInitialized) return
-        if (player.currentMediaItem?.mediaId != learnMediaId) return
+        if (player.currentMediaItem?.mediaId?.let(videoSwitch::listenId) != learnMediaId) return
         val d = player.duration
         if (d > 0) learnDurationMs = d
     }
@@ -1855,7 +1855,7 @@ class Media3MusicService : MediaLibraryService() {
                     // The system keeps the audio hardware awake for as long as a paused offloaded
                     // track exists (#1367); leaving offload makes the player release it.
                     if (isOffloaded) updateOffload { it.copy(pausedLong = true) }
-                    if (!isAppInForeground()) {
+                    if (!isAppInForeground() && pendingRetryJob?.isActive != true && !waitingForNetwork) {
                         stopSelf()
                     }
                 }

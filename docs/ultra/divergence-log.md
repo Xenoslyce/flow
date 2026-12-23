@@ -1372,3 +1372,19 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `data/scrobble/Scrobbler.kt`, `ScrobbleStore.kt`, `AudioscrobblerClient.kt`; new test
   `ScrobbleKeepsListensTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 62. Music service: replays count, the video version keeps its listen and lock-screen line (Duet polish), Dec 23
+
+- **Change:** `Media3MusicService` (stays at 2,192 lines): playing a song again after the queue ended starts a new
+  listen (fresh start time, now playing, occurrence) instead of patching the old one, which Last.fm dropped as a
+  duplicate; the player's duration is recorded for the video version of a song too (matched by listen id), so a
+  listen with no metadata duration still counts; the lock-screen lyrics load for the video version after the
+  Song/Video switch; volume coming back after a mute pause doesn't resume Flow over another app that is playing;
+  the idle stop waits while an error retry or a wait for the network is pending; the radio-race continue at the
+  queue's end respects the end-of-song sleep timer; an A-B loop's seeks no longer lean the radio. Also
+  `MusicCrossfader` drops a fade when a call or another app suppresses playback (598 lines, under 600), and the
+  fork's `AbLoopPlayer.looping` says whether a loop is set.
+- **Why:** a review of the playback service: replays after the end never scrobbled, a video-version listen with
+  no duration was lost, and the lock screen showed no lyric after the switch.
+- **Upstream files:** `service/Media3MusicService.kt`, `player/crossfade/MusicCrossfader.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

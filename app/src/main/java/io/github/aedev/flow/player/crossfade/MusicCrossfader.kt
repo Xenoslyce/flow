@@ -139,6 +139,7 @@ internal class MusicCrossfader(
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 runIncomingClock(isPlaying)
+                if (!isPlaying && stage != CrossfadeStage.IDLE && session.playbackSuppressionReason != 0) abort("a call") // ducked
                 if (isPlaying && (stage == CrossfadeStage.FADING || stage == CrossfadeStage.THROUGH_IN)) {
                     handler.removeCallbacks(fadeStep)
                     handler.post(fadeStep)
