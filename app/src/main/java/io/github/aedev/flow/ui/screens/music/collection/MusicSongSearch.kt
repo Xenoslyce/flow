@@ -7,6 +7,7 @@ import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,6 +50,7 @@ class MusicSongSearch(
                     runCatching { YouTubeMusicService.searchMusic(query, limit = RESULT_LIMIT) }
                         .onFailure { Log.w("MusicSongSearch", "Search failed", it) }
                         .getOrDefault(emptyList())
+                ensureActive() // Fork: a search replaced while it ran never writes its old query back.
                 _state.value = SongSearchState(query = query, isSearching = false, results = results)
             }
     }

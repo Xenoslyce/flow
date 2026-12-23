@@ -355,14 +355,15 @@ class PlaylistRepository
         /**
          * Appends [videos] to the end of the playlist, preserving the order they are given in.
          * Positions are a plain ascending ordering key here, unlike the negative "newest first"
-         * timestamps Watch Later and Saved Shorts stamp on their own rows.
+         * timestamps Watch Later and Saved Shorts stamp on their own rows. Fork: returns how many of
+         * [videos] were new to the playlist.
          */
         suspend fun addVideosToPlaylist(
             targetPlaylistId: String,
             videos: List<Video>,
-        ) {
-            if (videos.isEmpty()) return
-            try {
+        ): Int {
+            if (videos.isEmpty()) return 0
+            return try {
                 videoDao.mergeMetadata(videos.map(::normalizedEntity))
                 playlistDao.appendPlaylistVideos(targetPlaylistId, videos.map { it.id }, videos.first().thumbnailUrl)
             } catch (e: Exception) {
@@ -380,11 +381,22 @@ class PlaylistRepository
             playlistDao.updatePlaylistThumbnail(playlistId, newThumb)
         }
 
-        /** Removes [videoIds] and returns what [restorePlaylistVideos] needs to put them back. */
+        /**
+         * Removes [videoIds] and returns what [restorePlaylistVideos] needs to put them back. Fork: an id written
+         * as a row key, "id#2", takes only that copy of a song the playlist holds more than once.
+         */
         suspend fun takeVideosFromPlaylist(
             playlistId: String,
             videoIds: Collection<String>,
-        ): List<PlaylistVideoCrossRef> = playlistDao.takePlaylistVideos(playlistId, videoIds.toList())
+        ): List<PlaylistVideoCrossRef> =
+            if (videoIds.none { '#' in it }) {
+                playlistDao.takePlaylistVideos(playlistId, videoIds.toList())
+            } else {
+                playlistDao.takePlaylistRows(
+                    playlistId,
+                    videoIds.map { it.substringBefore('#') to it.substringAfter('#', "").toIntOrNull() },
+                )
+            }
 
         suspend fun restorePlaylistVideos(entries: List<PlaylistVideoCrossRef>) {
             if (entries.isNotEmpty()) playlistDao.restorePlaylistVideos(entries)

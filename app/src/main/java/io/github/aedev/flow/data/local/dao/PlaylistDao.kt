@@ -141,6 +141,34 @@ interface PlaylistDao {
         return taken
     }
 
+    /**
+     * Fork: removes rows as one change and returns their entries. A row names a song and which copy of it,
+     * counted from 1 in playlist order, so one copy of a song the playlist holds twice goes; no copy, every one.
+     */
+    @Transaction
+    suspend fun takePlaylistRows(
+        playlistId: String,
+        rows: List<Pair<String, Int?>>,
+    ): List<PlaylistVideoCrossRef> {
+        val copies = getCrossRefs(playlistId, rows.map { it.first }.distinct()).sortedBy { it.position }.groupBy { it.videoId }
+        val taken =
+            rows
+                .flatMap { (videoId, copy) ->
+                    copies[videoId].orEmpty().let {
+                        if (copy ==
+                            null
+                        ) {
+                            it
+                        } else {
+                            listOfNotNull(it.getOrNull(copy - 1))
+                        }
+                    }
+                }.distinct()
+        taken.forEach { removeVideoAtPosition(playlistId, it.position) }
+        updatePlaylistThumbnail(playlistId, getFirstVideoThumbnail(playlistId).orEmpty())
+        return taken
+    }
+
     /** Adds a whole playlist with its entries as one change, so it never appears half filled. */
     @Transaction
     suspend fun insertPlaylistWithVideos(
@@ -160,15 +188,17 @@ interface PlaylistDao {
         playlistId: String,
         videoIds: List<String>,
         fallbackThumbnail: String,
-    ) {
+    ): Int {
         val alreadyInPlaylist = getVideoIdsInPlaylist(playlistId).toHashSet()
-        var nextPosition = (getMaxPlaylistPosition(playlistId) ?: -1L) + 1L
+        val firstPosition = (getMaxPlaylistPosition(playlistId) ?: -1L) + 1L
+        var nextPosition = firstPosition
         videoIds.forEach { videoId ->
             if (alreadyInPlaylist.add(videoId)) {
                 insertPlaylistVideoCrossRef(PlaylistVideoCrossRef(playlistId = playlistId, videoId = videoId, position = nextPosition++))
             }
         }
         updatePlaylistThumbnail(playlistId, getFirstVideoThumbnail(playlistId) ?: fallbackThumbnail)
+        return (nextPosition - firstPosition).toInt() // Fork: how many were new, for the "Added N" message.
     }
 
     /**

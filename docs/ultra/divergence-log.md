@@ -1488,3 +1488,23 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `ui/components/musicplayer/full/FullPlayerSheets.kt`, `ui/components/musicplayer/mini/MiniBarActions.kt`; new
   `MusicDjOrder.kt`, tests `SaveSongSheetFollowsSongTest`, `MusicSeekGuardRestartTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 69. Music collection pages: whole lists, one copy removed, honest counts (Duet polish), Dec 23
+
+- **Change:** `MusicCollectionViewModel`: saving to the library, exporting, sharing and Add all load every page with
+  `withEveryPage(whole = true)` (new, in `MusicCollectionUiState.kt`) and report a failure instead of saving part of
+  a long playlist; Create and add loads first, so a failed page leaves no empty playlist. A saved playlist shows
+  YouTube's first page followed by the saved songs it lacks until the other pages come in, never just the first
+  page, and an empty answer leaves the saved copy. A next page for a token a full load already used is dropped.
+  Download all counts each song once, stays quiet on a second tap while the first runs, and a saved album downloads
+  as an album. Removing a row of your playlist passes its row key, so one copy of a song held twice goes
+  (`PlaylistDao.takePlaylistRows`, `PlaylistRepository.takeVideosFromPlaylist` reads `id#n`). `appendPlaylistVideos`
+  and `addVideosToPlaylist` return how many were new, and "Added N" messages count those (`MusicCollectionMerge`,
+  `PlaylistDetailMerge`). Date sorts keep the collection order when no song has a date, and an undated song is the
+  newest. A replaced Add songs search never writes its old query back (`MusicSongSearch`).
+- **Why:** a review of the music collection page.
+- **Upstream files:** `ui/screens/music/collection/MusicCollectionViewModel.kt` (at 600), `MusicCollectionUiState.kt`,
+  `MusicCollectionScreen.kt`, `MusicCollectionList.kt`, `MusicCollectionSorting.kt`, `MusicCollectionMerge.kt`,
+  `MusicSongSearch.kt`, `ui/screens/playlists/PlaylistDetailMerge.kt`, `data/local/dao/PlaylistDao.kt`; fork file
+  `data/local/PlaylistRepository.kt`; new tests `PlaylistRowsTest`, `MusicCollectionDateSortTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

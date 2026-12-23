@@ -84,7 +84,8 @@ internal fun MusicCollectionList(
     reorderState: ReorderableLazyListState,
     onTrackClick: (key: String) -> Unit,
     onTrackMenu: (MusicTrack) -> Unit,
-    onRemove: (MusicTrack) -> Unit,
+    // Fork: the row's key, so one copy of a song the list holds twice is the one removed.
+    onRemove: (key: String) -> Unit,
     onCollectionClick: (MusicPlaylist) -> Unit,
     onCollectionMenu: (MusicPlaylist) -> Unit,
     modifier: Modifier = Modifier,
@@ -149,7 +150,7 @@ internal fun MusicCollectionList(
                             }
                         },
                     showMenu = false,
-                    trailingContent = if (mode.inSelection) null else removeButton(mode.kind, track, onRemove),
+                    trailingContent = if (mode.inSelection) null else removeButton(mode.kind, track) { onRemove(key) },
                 )
             }
         }

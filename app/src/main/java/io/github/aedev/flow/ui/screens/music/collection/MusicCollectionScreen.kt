@@ -328,7 +328,7 @@ private fun CollectionContent(
                             }
                         },
                         onTrackMenu = musicMenus::openSong,
-                        onRemove = { viewModel.removeTracks(setOf(it.videoId)) },
+                        onRemove = { key -> viewModel.removeTracks(setOf(key)) },
                         onCollectionClick = { callbacks.onCollectionClick(it.id) },
                         onCollectionMenu = { musicMenus.openCollection(it.toCollectionActionItem(isAlbum = true)) },
                         header = header,
@@ -377,7 +377,7 @@ private fun CollectionContent(
                             onAddToQueue = { callbacks.onAddToQueue(selectedTracks).also { exitSelection() } },
                             onAddTo = { sheet = CollectionSheet.AddTo(selectedTracks) },
                             onDownload = { viewModel.download(selectedTracks).also { exitSelection() } },
-                            onRemove = { viewModel.removeTracks(selectedTracks.mapTo(HashSet()) { it.videoId }).also { exitSelection() } },
+                            onRemove = { viewModel.removeTracks(selectedKeys.orEmpty()).also { exitSelection() } },
                         ),
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
