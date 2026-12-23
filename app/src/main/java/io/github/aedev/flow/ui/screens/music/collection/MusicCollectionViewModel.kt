@@ -152,18 +152,8 @@ class MusicCollectionViewModel
                 ) {
                     _messages.send(CollectionMessage(pluralRes = R.plurals.songs_downloading, count = count, args = listOf(count)))
                 }
-                val kind =
-                    _state.value.kind.takeUnless {
-                        it == MusicCollectionKind.SAVED &&
-                            remoteKind(collectionId) == MusicCollectionKind.ALBUM
-                    }
-                if (songs !=
-                    null
-                ) {
-                    downloads.downloadSongs(songs)
-                } else {
-                    details?.let { downloads.downloadAll(kind ?: MusicCollectionKind.ALBUM, it) }
-                }
+                val kind = _state.value.kind.let { if (it == MusicCollectionKind.SAVED) remoteKind(collectionId) else it }
+                if (songs != null) downloads.downloadSongs(songs) else details?.let { downloads.downloadAll(kind, it) }
             }
         }
 
@@ -249,7 +239,7 @@ class MusicCollectionViewModel
                 val message =
                     when (kind) {
                         MusicCollectionKind.OWN -> {
-                            val removed = playlists.takePlaylistRows(collectionId, rows)
+                            val removed = playlists.takeVideosFromPlaylist(collectionId, rows)
                             if (removed.isEmpty()) return@launch
                             CollectionMessage(
                                 pluralRes = R.plurals.songs_removed_from_playlist,
