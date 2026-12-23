@@ -1793,3 +1793,21 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `notification/ReminderReceiver.kt`, `notification/UpcomingVideoReminderWorker.kt`,
   `notification/DailyLimitGuard.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 87. Profiles: a failed switch gives the old profile its reminders back, one switch at a time (Duet polish), Dec 23
+
+- **Change:** `ProfileSwitcher` runs one switch at a time (a `Mutex`), and a switch that fails after it cancelled the
+  running profile's work queues that work again (`restoreProfileWork`, a no-op default on `ProfileSwitchSteps`; the
+  app's steps run `ProfileWorkReconciler`). Once the new profile is persisted, the restart runs uncancellable, and
+  `AppProfileSwitchSteps.restart` exits even if the relaunch can't start, so the registry and the running process never
+  disagree. `persistActive` fails the switch when the target was removed since the refusal check. `ProfileWorkReconciler`
+  and `PostSwitchWork` wait for a copied or restored profile's pending slice before re-arming reminders and redrawing
+  widgets. `ProfileRepository.create` removes a half-copied profile also when the copy is cancelled.
+  `ProfileSlices.writeSwitchSlice` deletes its partial file when the switch's timeout cancels the export.
+- **Why:** a review of profiles. Left for a ticket: a timed-out slice export leaves an older slice in the next master
+  backup without naming the profile; links held during a switch can overwrite each other; a master restore with an
+  unsafe id stops halfway; a restore replaces the look of profiles already on the device; deletes during a switch; work
+  stamped with a blank profile id when the registry can't be read.
+- **Upstream files:** `data/profile/ProfileSwitcher.kt`, `AppProfileSwitchSteps.kt`, `ProfileWorkReconciler.kt`,
+  `PostSwitchWork.kt`, `ProfileRepository.kt`, `ProfileSlices.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

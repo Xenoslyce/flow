@@ -5,11 +5,13 @@ import android.net.Uri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.video.downloader.collection.DownloadedCollections
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.cancellation.CancellationException
 
 /** Creates, renames and deletes profiles. Switching to one restarts the process (see ProfileSwitcher). */
 @Singleton
@@ -41,17 +43,28 @@ class ProfileRepository
             require(name.isNotBlank()) { "A new profile needs a name" }
             val profile = registry.add(name.trim(), colorKey, avatar) ?: return CreateResult.LimitReached
             if (copy.isEmpty()) return CreateResult.Created(profile)
-            return slices.get().writeSeed(profile.id, copy).fold(
+            val seeded =
+                try {
+                    slices.get().writeSeed(profile.id, copy)
+                } catch (e: CancellationException) {
+                    dropHalfMade(profile.id)
+                    throw e
+                }
+            return seeded.fold(
                 onSuccess = { CreateResult.Created(profile) },
                 onFailure = { cause ->
-                    withContext(Dispatchers.IO) {
-                        registry.remove(profile.id)
-                        ProfileFolders.of(context).delete(profile.id)
-                    }
+                    dropHalfMade(profile.id)
                     CreateResult.CopyFailed(cause)
                 },
             )
         }
+
+        // Fork: not cancellable, so leaving the screen mid-copy can't keep a half-copied profile.
+        private suspend fun dropHalfMade(id: String) =
+            withContext(NonCancellable + Dispatchers.IO) {
+                registry.remove(id)
+                ProfileFolders.of(context).delete(id)
+            }
 
         suspend fun rename(
             id: String,

@@ -24,6 +24,8 @@ class ProfileWorkReconciler
         private val scrobbleStore: ScrobbleStore,
     ) {
         suspend fun reconcile() {
+            // Fork: a copied or restored profile's settings and reminders land with its pending slice.
+            PendingSlice.await()
             val (keep, drop) = remindersToRestore(preferences.upcomingReminders.first(), System.currentTimeMillis())
             keep.forEach { UpcomingVideoReminderWorker.restore(context, it) }
             drop.forEach { preferences.setUpcomingVideoReminder(it.videoId, enabled = false) }

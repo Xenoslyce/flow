@@ -1,5 +1,9 @@
 package io.github.aedev.flow.data.profile
 
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -36,6 +40,9 @@ interface ProfileSwitchSteps {
     /** Cancels what the running profile left scheduled or showing: its work, its alarms and its notifications. */
     suspend fun cancelProfileWork()
 
+    /** Queues again what [cancelProfileWork] cancelled, when a switch fails and this profile stays open. */
+    suspend fun restoreProfileWork() {}
+
     /** Deletes caches that hold what the running profile searched for or shared. */
     suspend fun clearCaches()
 
@@ -57,9 +64,15 @@ class ProfileSwitcher internal constructor(
     @Inject
     constructor(steps: AppProfileSwitchSteps) : this(steps, WRITE_TIMEOUT_MS)
 
-    suspend fun switchTo(target: String): SwitchResult {
+    // Fork: one switch at a time. A second waits, then finds the first restarted the app or failed and reopened.
+    private val switching = Mutex()
+
+    suspend fun switchTo(target: String): SwitchResult = switching.withLock { switchOnce(target) }
+
+    private suspend fun switchOnce(target: String): SwitchResult {
         steps.refusal(target)?.let { return SwitchResult.Refused(it) }
         steps.closeGate(target)
+        var workCancelled = false
         try {
             steps.finishOpenSessions()
             steps.saveQueue()
@@ -69,14 +82,18 @@ class ProfileSwitcher internal constructor(
             // Bounded like the writes: a slow export leaves this profile out of the next master backup, never stuck.
             withTimeoutOrNull(SLICE_TIMEOUT_MS) { steps.writeSlice() }
             // Cancelled before the new profile is persisted: WorkManager reruns interrupted work in the next process.
+            workCancelled = true
             steps.cancelProfileWork()
             steps.clearCaches()
             steps.persistActive(target)
-            steps.restart()
         } catch (e: Throwable) {
+            // Fork: the profile that stays open gets back the reminders, alarms and scrobbles the switch cancelled.
+            if (workCancelled) withContext(NonCancellable) { runCatching { steps.restoreProfileWork() } }
             steps.reopenGate()
             throw e
         }
+        // Fork: once persisted, the next start is the new profile, so this process must not run on as the old one.
+        withContext(NonCancellable) { steps.restart() }
         return SwitchResult.Restarting
     }
 
