@@ -2095,3 +2095,20 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   anything between a "<" and a ">"; one global lock in MusicArtistLookup; localized view counts parsed wrong.
 - **Upstream files:** `data/translation/TranslationServer.kt`, `ui/components/videoplayer/sheet/TranscriptItems.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 105. New-upload alerts ring again, once; one upload is stored once; auto backup says when it has no folder (Duet polish), Dec 23
+
+- **Change:** `SubscriptionNotifications.showSubscriptionUpdates` no longer posts only what `recordNew` found new: the
+  notification check seeds the feed, and the seed lists the upload in the inbox first, so entry 88's "ring once" filter
+  (commit cda9075f8) silenced nearly every belled upload. Each video now rings once per process through an in-memory set
+  of the last 500 posted, which still covers the periodic and immediate checks finding one upload. `NotificationRepository
+  .recordNew` holds a Mutex across its check and insert, so two callers at once can't both store one upload.
+  `AutoBackupWorker` posts the failure notification with "No folder selected" when a schedule has no folder, and each
+  outcome cancels the other's notification, so "Auto backup failed" doesn't sit beside a later success.
+- **Why:** a review of the notification workers on Dec 23; the silenced alerts were this branch's own regression. Left for
+  a ticket: a restored backup's old last-seen uploads ringing a flood; a bell turned back on ringing for old uploads;
+  `.partial` backup files whose provider adds an extension and are never cleaned; per-video notification ids overlapping
+  fixed ids.
+- **Upstream files:** `notification/SubscriptionNotifications.kt`, `notification/AutoBackupWorker.kt`,
+  `data/local/NotificationRepository.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

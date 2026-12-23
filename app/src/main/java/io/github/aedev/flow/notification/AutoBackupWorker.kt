@@ -134,7 +134,10 @@ class AutoBackupWorker(
 
             val folderUriStr =
                 playerPrefs.autoBackupFolderUri.first()
-                    ?: return@withContext Result.failure()
+                    // Fork: a schedule with no folder says so instead of failing without a word every period.
+                    ?: return@withContext Result.failure().also {
+                        showNotification(appContext, success = false, text = appContext.getString(R.string.auto_backup_no_folder))
+                    }
 
             val folderUri = Uri.parse(folderUriStr)
             val profileCount =
@@ -223,6 +226,8 @@ class AutoBackupWorker(
                 .build()
 
         val notifId = if (success) NOTIFICATION_ID_SUCCESS else NOTIFICATION_ID_FAILURE
+        // Fork: the newest outcome is the only one showing, so a failure doesn't sit beside the later success.
+        nm.cancel(if (success) NOTIFICATION_ID_FAILURE else NOTIFICATION_ID_SUCCESS)
         nm.notify(notifId, notification)
     }
 }
