@@ -89,8 +89,8 @@ internal fun CustomThemeEditorScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var editing by rememberSaveable { mutableStateOf(ThemeVariant.DARK) }
-    // Fork: unsaved colour changes survive a rotation.
-    var draft by rememberSaveable(saved?.id, stateSaver = DraftSaver) { mutableStateOf(saved) }
+    // Fork: unsaved colour changes survive a rotation and process death (keyed on the route's id, known at once).
+    var draft by rememberSaveable(themeId, stateSaver = DraftSaver) { mutableStateOf(saved) }
     var pickingRole by remember { mutableStateOf<ThemeRole?>(null) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     val current = draft ?: saved

@@ -66,7 +66,7 @@ internal fun SettingsListScope.playbackSections(
         switch(PlaybackIndex.tiltFullscreen, viewModel.tiltFullscreen, viewModel::setTiltFullscreen)
         switch(PlaybackIndex.autoplay, viewModel.autoplay, viewModel::setAutoplay, enabled = !state.loopAll)
         switch(PlaybackIndex.queueAutoplay, viewModel.queueAutoplay, viewModel::setQueueAutoplay, enabled = !state.loopAll)
-        choice(PlaybackIndex.autoplayCountdown, onClick = { openDialog(PlaybackDialog.AUTOPLAY_COUNTDOWN) }) {
+        choice(PlaybackIndex.autoplayCountdown, onClick = { openDialog(PlaybackDialog.AUTOPLAY_COUNTDOWN) }, enabled = !state.loopAll) {
             val seconds by viewModel.autoplayCountdown.collectAsStateWithLifecycle()
             countdownLabel(seconds)
         }
@@ -357,14 +357,26 @@ private fun SettingsListScope.shortsPlayerSection(
         viewModel::setShortsPlayerPrompt,
         enabled = state.shortsContent && !state.disableShortsPlayer,
     )
-    choice(PlaybackShortsIndex.shortsPlaybackMode, onClick = { openDialog(PlaybackDialog.SHORTS_MODE) }) {
+    // Fork: these only steer the Shorts player, so they grey out with it, like the prompt above.
+    val shortsPlayer = state.shortsContent && !state.disableShortsPlayer
+    choice(PlaybackShortsIndex.shortsPlaybackMode, onClick = { openDialog(PlaybackDialog.SHORTS_MODE) }, enabled = shortsPlayer) {
         val mode by viewModel.shortsPlaybackMode.collectAsStateWithLifecycle()
         val seconds by viewModel.shortsAutoScrollSeconds.collectAsStateWithLifecycle()
         shortsModeLabel(mode, seconds)
     }
-    switch(PlaybackShortsIndex.shortsBackgroundPlay, viewModel.shortsBackgroundPlay, viewModel::setShortsBackgroundPlay)
-    switch(PlaybackShortsIndex.shortsPip, viewModel.shortsPip, viewModel::setShortsPip)
-    switch(PlaybackShortsIndex.shortsContinueIntoFeed, viewModel.shortsContinueIntoFeed, viewModel::setShortsContinueIntoFeed)
+    switch(
+        PlaybackShortsIndex.shortsBackgroundPlay,
+        viewModel.shortsBackgroundPlay,
+        viewModel::setShortsBackgroundPlay,
+        enabled = shortsPlayer,
+    )
+    switch(PlaybackShortsIndex.shortsPip, viewModel.shortsPip, viewModel::setShortsPip, enabled = shortsPlayer)
+    switch(
+        PlaybackShortsIndex.shortsContinueIntoFeed,
+        viewModel.shortsContinueIntoFeed,
+        viewModel::setShortsContinueIntoFeed,
+        enabled = shortsPlayer,
+    )
 }
 
 @Composable

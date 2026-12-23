@@ -78,6 +78,7 @@ import io.github.aedev.flow.ui.screens.settings.quality.codecLabel
 import io.github.aedev.flow.ui.screens.settings.quality.musicQualityLabel
 import io.github.aedev.flow.ui.screens.settings.quality.videoQualityLabel
 import io.github.aedev.flow.ui.utils.rememberDocumentPickerAvailable
+import kotlin.math.roundToInt
 
 private enum class DownloadPicker { QUALITY, CODEC, MUSIC_QUALITY, AUTO_DOWNLOAD }
 
@@ -128,8 +129,11 @@ internal fun DownloadSettingsScreen(
                         Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
                     )
                 }
+                // Fork: a folder whose provider kept no lasting grant would stop working after a restart, and
+                // saving it released the old folder's grant; the old folder stays instead.
+                val kept = context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
                 val tree = uri.toString()
-                viewModel.setLocation(target, DownloadLocation(path = DownloadFiles.treePath(tree), treeUri = tree))
+                if (kept) viewModel.setLocation(target, DownloadLocation(path = DownloadFiles.treePath(tree), treeUri = tree))
                 locationTarget = null
             }
         }
@@ -227,18 +231,18 @@ internal fun DownloadSettingsScreen(
             slider(
                 DownloadsIndex.concurrentDownloads,
                 value = concurrentDownloads.toFloat(),
-                onValueCommitted = { viewModel.setConcurrentDownloads(it.toInt()) },
+                onValueCommitted = { viewModel.setConcurrentDownloads(it.roundToInt()) },
                 valueRange = 1f..MAX_CONCURRENT_DOWNLOADS.toFloat(),
                 steps = MAX_CONCURRENT_DOWNLOADS - 2,
-                valueLabel = { it.toInt().toString() },
+                valueLabel = { it.roundToInt().toString() },
             )
             slider(
                 DownloadsIndex.threads,
                 value = threads.toFloat(),
-                onValueCommitted = { viewModel.setThreads(it.toInt()) },
+                onValueCommitted = { viewModel.setThreads(it.roundToInt()) },
                 valueRange = 1f..MAX_DOWNLOAD_THREADS.toFloat(),
                 steps = MAX_DOWNLOAD_THREADS - 2,
-                valueLabel = { it.toInt().toString() },
+                valueLabel = { it.roundToInt().toString() },
             )
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

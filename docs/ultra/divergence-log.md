@@ -1911,3 +1911,21 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `data/recommendation/NeuroScoring.kt`, `ui/screens/onboarding/OnboardingViewModel.kt`,
   `data/contentfilter/aislist/AiListRepository.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 94. Settings: Use keeps your style, Shorts options grey out with the Shorts player, Save keeps the cache size (Duet polish), Dec 23
+
+- **Change:** `CustomThemesViewModel.use` reads the stored style at the moment of the tap; a never-collected state held
+  its Dark placeholder, so Use on a custom theme switched Light and AMOLED users to Dark. `PlaybackSections`: the
+  Shorts playback mode, background play, PiP and continue-into-feed rows grey out with the Shorts player, like its
+  prompt row, and the autoplay countdown greys out with Loop all. `PlaybackSettingsViewModel.setWatchActionOrder`:
+  an action the sheet hides (Report AI while reporting is off) keeps its saved place in the order.
+  `DownloadSettingsScreen`: a picked folder is saved only when its provider kept a lasting write grant (otherwise the
+  old folder and its grant stay); the download sliders round instead of truncating. `DownloadCacheCustomSizeDialog`:
+  Save without an edit keeps the stored size instead of the rounded text's. `CustomThemeEditorScreen`: the unsaved
+  draft is keyed on the route's theme id, so it also survives process death.
+- **Why:** a review of the playback, downloads, wellbeing and appearance settings. Left for a ticket: pickers showing
+  no choice for a stored value outside their options (long-press speed, crossfade, audio language).
+- **Upstream files:** `ui/screens/settings/appearance/theme/CustomThemesViewModel.kt`, `CustomThemeEditorScreen.kt`,
+  `ui/screens/settings/playback/PlaybackSections.kt`, `PlaybackSettingsViewModel.kt`,
+  `ui/screens/settings/downloads/DownloadSettingsScreen.kt`, `DownloadCacheCustomSizeDialog.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

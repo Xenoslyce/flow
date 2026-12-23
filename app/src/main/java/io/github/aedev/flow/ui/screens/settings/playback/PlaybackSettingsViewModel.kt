@@ -25,6 +25,7 @@ import io.github.aedev.flow.ui.components.videoplayer.info.WatchAction
 import io.github.aedev.flow.ui.components.videoplayer.info.WatchActionOrder
 import io.github.aedev.flow.ui.screens.settings.SettingsViewModel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
@@ -399,7 +400,14 @@ class PlaybackSettingsViewModel
         fun setLyricsProviderOrder(names: List<String>) = write { preferences.setLyricsProviderOrder(LyricsProviderOrder.serialize(names)) }
 
         internal fun setWatchActionOrder(actions: List<WatchAction>) =
-            write { preferences.setWatchActionOrder(WatchActionOrder.serialize(actions)) }
+            write {
+                // Fork: an action the sheet hides (Report AI while reporting is off) keeps its saved place.
+                val merged = actions.toMutableList()
+                WatchActionOrder.ordered(preferences.watchActionOrder.first()).forEachIndexed { index, action ->
+                    if (action !in merged) merged.add(index.coerceAtMost(merged.size), action)
+                }
+                preferences.setWatchActionOrder(WatchActionOrder.serialize(merged))
+            }
 
         internal fun setWatchActionVisible(
             action: WatchAction,

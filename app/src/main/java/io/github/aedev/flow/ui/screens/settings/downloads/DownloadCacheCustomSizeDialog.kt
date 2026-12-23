@@ -36,7 +36,9 @@ internal fun DownloadCacheCustomSizeDialog(
     val startUnit = currentMb?.let(CacheSizeInput::unitFor) ?: CacheSizeUnit.MB
     var unit by rememberSaveable { mutableStateOf(startUnit) }
     var text by rememberSaveable { mutableStateOf(currentMb?.let { CacheSizeInput.format(it, startUnit) }.orEmpty()) }
-    val megabytes = CacheSizeInput.parse(text, unit)
+    // Fork: the field shows the size rounded; Save without an edit keeps the stored size, not the rounded one.
+    val untouched = currentMb != null && unit == startUnit && text == CacheSizeInput.format(currentMb, startUnit)
+    val megabytes = if (untouched) currentMb else CacheSizeInput.parse(text, unit)
     val invalid = text.isNotBlank() && megabytes == null
 
     FlowAlertDialog(
