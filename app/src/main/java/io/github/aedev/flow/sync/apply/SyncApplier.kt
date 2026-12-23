@@ -24,6 +24,9 @@ import io.github.aedev.flow.sync.protocol.ApplyStats
 import io.github.aedev.flow.sync.protocol.CollectionWire
 import io.github.aedev.flow.sync.protocol.SyncCollection
 import io.github.aedev.flow.sync.protocol.SyncSerialization
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -276,10 +279,14 @@ class SyncApplier
                 recordPeer(peer)
             } catch (e: Throwable) {
                 android.util.Log.e(TAG, "merge failed at collection=$failedCollection; rolling back", e)
-                if (crossStore) runCatching { restoreBackup() }
+                // Fork: a cancelled merge still rolls back (the restore can't run in a cancelled coroutine), and
+                // the user is told it was rolled back only when the restore actually worked.
+                val restored = !crossStore || withContext(NonCancellable) { runCatching { restoreBackup() }.getOrDefault(false) }
+                if (e is CancellationException) throw e
                 val where = failedCollection?.let { " applying '$it'" } ?: ""
                 val reason = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
-                throw SyncApplyException("Merge failed$where and was rolled back. Cause: $reason", e)
+                val outcome = if (restored) "was rolled back" else "could not be fully rolled back"
+                throw SyncApplyException("Merge failed$where and $outcome. Cause: $reason", e)
             } finally {
                 runCatching { snapshotFile().delete() }
             }
@@ -324,9 +331,8 @@ class SyncApplier
             }
         }
 
-        private suspend fun restoreBackup() {
-            slices.import(Uri.fromFile(snapshotFile()))
-        }
+        /** True when the pre-merge slice went back in. */
+        private suspend fun restoreBackup(): Boolean = slices.import(Uri.fromFile(snapshotFile())).isSuccess
     }
 
 /**

@@ -1647,3 +1647,17 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `app/src/github/.../updater/UpdateDownloadWorker.kt`, `AppUpdateInstaller.kt`,
   `data/update/GitHubRelease.kt`, `AppRelease.kt`, `ui/screens/update/UpdateViewModel.kt`, `UpdateScreen.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 78. Device sync: playlists keep their dates and private flag, dislikes survive, a cancelled merge rolls back (Duet polish), Dec 23
+
+- **Change:** `SyncDataAccess.writePlaylists`: rewriting a synced playlist's row drops its songs, so each song now keeps
+  the date it was added on this device (or the peer's, for a new one) instead of all becoming "added today"; the
+  private flag stays this device's own. `writeLikes`: an unlike never erases a dislike made here (dislikes aren't
+  exported, so a like turned dislike read as an unlike) nor a like carried under the other kind. `SyncApplier`: a
+  merge cancelled midway still rolls back (the restore runs non-cancellable and the cancel is rethrown as a cancel),
+  and the failure message says "rolled back" only when the restore worked. Local writes only: the merged records,
+  and so convergence with the desktop, are unchanged.
+- **Why:** a review of device sync. Left for a ticket: ranks in the playlist item hash, title-matched playlists not
+  keeping the adopted id, edit stamps taken at sync time, and the Room part committing before the other stores.
+- **Upstream files:** `sync/apply/SyncDataAccess.kt`, `sync/apply/SyncApplier.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
