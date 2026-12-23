@@ -142,37 +142,14 @@ fun LiveStreamScreen(
 
             is LiveLoad.ReadyRecipe -> {
                 val player = viewModel.player ?: return@Box
-                val info = state.recipe
-                val badgeLabel =
-                    info.format.liveRecipeLabelRes()?.let { stringResource(it) }
-                        ?: stringResource(R.string.player_live_label)
-                val video: @Composable (Modifier) -> Unit = { modifier ->
-                    LiveStreamVideo(
-                        player = player,
-                        qualities = qualities,
-                        quality = quality,
-                        onQuality = viewModel::selectQuality,
-                        onPause = viewModel::pauseByUser,
-                        onPlay = viewModel::playByUser,
-                        onBack = onBack,
-                        modifier = modifier,
-                        label = badgeLabel,
-                        isLive = info.isLive,
-                    )
-                }
-                if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-                    Row(Modifier.fillMaxSize()) {
-                        video(Modifier.weight(1f).fillMaxHeight())
-                        Column(Modifier.width(SIDE_CHAT_WIDTH.dp).fillMaxHeight()) {
-                            RecipeHeader(info)
-                        }
-                    }
-                } else {
-                    Column(Modifier.fillMaxSize()) {
-                        video(Modifier.fillMaxWidth().aspectRatio(VIDEO_ASPECT))
-                        RecipeHeader(info)
-                    }
-                }
+                LiveRecipeContent(
+                    player = player,
+                    info = state.recipe,
+                    qualities = qualities,
+                    quality = quality,
+                    viewModel = viewModel,
+                    onBack = onBack,
+                )
             }
         }
     }
@@ -199,41 +176,6 @@ private fun ChannelHeader(stream: LiveStream) {
                     platformName(stream.channel.platform),
                 ).joinToString(" · ")
             Text(details, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        }
-    }
-}
-
-@Composable
-private fun RecipeHeader(info: LiveRecipeInfo) {
-    val formatLabel = info.format.liveRecipeLabelRes()?.let { stringResource(it) }
-    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                info.title,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (info.channelName.isNotBlank()) {
-                Text(
-                    info.channelName,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            val details =
-                listOfNotNull(
-                    formatLabel,
-                    stringResource(R.string.video_origin_original_provider),
-                ).joinToString(" · ")
-            Text(
-                details,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

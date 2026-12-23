@@ -6429,4 +6429,9 @@
     <!-- Watch later: pick a saved video -->
     <string name="watch_later_pick_for_me">Pick for me</string>
     <string name="watch_later_pick_none">No playable videos to pick in Watch later</string>
+    <!-- Browse picks playing in the live screen: film controls -->
+    <string name="live_recipe_skip_back">Back 10 seconds</string>
+    <string name="live_recipe_skip_forward">Forward 10 seconds</string>
+    <string name="live_recipe_fullscreen">Fullscreen</string>
+    <string name="live_recipe_exit_fullscreen">Exit fullscreen</string>
 </resources>

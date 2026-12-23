@@ -134,6 +134,9 @@ class LiveStreamViewModel
         private var loadRevision = 0
         private var errorsInARow = 0
 
+        /** Where Retry picks a failed film back up; live streams rejoin the live edge instead. */
+        private var resumeRecipeAtMs: Long? = null
+
         private val recipeLoader =
             LiveRecipeLoader(
                 recipeResolver = recipeResolver,
@@ -185,6 +188,8 @@ class LiveStreamViewModel
             // buffering/audio while the screen is not in front.
             if (inFront.value) {
                 if (recipeRoute.isRecipeMode && !isLivePlayback) {
+                    // Play after the credits means watch it again, not a silent no-op at the end.
+                    if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
                     player.play()
                 } else {
                     player.seekToDefaultPosition()
@@ -192,6 +197,19 @@ class LiveStreamViewModel
                     player.play()
                 }
             }
+        }
+
+        /** Moves a film by [deltaMs]; live streams have no position worth moving. */
+        fun skipBy(deltaMs: Long) {
+            val player = player ?: return
+            if (isLivePlayback || !player.isCurrentMediaItemSeekable) return
+            player.seekTo(LivePlaybackPolicy.skipTarget(player.currentPosition, deltaMs, player.duration))
+        }
+
+        fun seekTo(positionMs: Long) {
+            val player = player ?: return
+            if (isLivePlayback || !player.isCurrentMediaItemSeekable) return
+            player.seekTo(LivePlaybackPolicy.skipTarget(positionMs, 0L, player.duration))
         }
 
         /** Locks the picture to [choice], or lets the player choose when null. */
@@ -284,13 +302,15 @@ class LiveStreamViewModel
             mimeType: String = MimeTypes.APPLICATION_M3U8,
         ) {
             val player = player ?: newPlayer(recipeId).also { player = it }
-            player.setMediaItem(
+            val item =
                 MediaItem
                     .Builder()
                     .setUri(playlistUrl)
                     .setMimeType(mimeType)
-                    .build(),
-            )
+                    .build()
+            val resumeAt = resumeRecipeAtMs.takeIf { !isLivePlayback }
+            resumeRecipeAtMs = null
+            if (resumeAt != null) player.setMediaItem(item, resumeAt) else player.setMediaItem(item)
             player.prepare()
             player.playWhenReady = inFront.value && _userWantsPlay.value
         }
@@ -339,6 +359,17 @@ class LiveStreamViewModel
                     if (playbackState == Player.STATE_READY) errorsInARow = 0
                 }
 
+                override fun onPlayWhenReadyChanged(
+                    playWhenReady: Boolean,
+                    reason: Int,
+                ) {
+                    // Unplugged headphones or another app's audio: the pause is the viewer's now,
+                    // so coming back to the screen must not restart sound from the speaker.
+                    if (!playWhenReady && LivePlaybackPolicy.systemPauseKeepsPaused(reason)) {
+                        _userWantsPlay.value = false
+                    }
+                }
+
                 override fun onPlayerError(error: PlaybackException) {
                     val player = player ?: return
                     if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
@@ -348,6 +379,8 @@ class LiveStreamViewModel
                     }
                     if (recipeRoute.isRecipeMode) {
                         if (_load.value is LiveLoad.ReadyRecipe) {
+                            resumeRecipeAtMs =
+                                LivePlaybackPolicy.recipeResumePosition(isLivePlayback, player.currentPosition, player.duration)
                             _load.value = LiveLoad.Failed(LiveFailure.PLAYBACK, isRecipe = true)
                         }
                         return

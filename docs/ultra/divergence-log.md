@@ -1062,3 +1062,28 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `ui/screens/playlists/WatchLaterPick.kt`; test only otherwise.
 - **Upstream PR:** none. **Re-apply or drop:** keep selector/button/action and tests; drop removes
   `WatchLaterPick.kt`, header button, strings and test, restoring the screen/header unchanged.
+
+### 41. Film controls, fullscreen and sticky system pauses for browse picks (Duet polish), Dec 23
+
+- **Change:** recipes that are not live (films, replays, short films and clips from Video browse)
+  get a bottom seek row (elapsed, `MediaSeekBar` with buffered progress, length), back/forward
+  ten-second skips beside play/pause, a fullscreen button that locks landscape, and a landscape
+  layout that gives the picture the whole screen with the system bars hidden; Back leaves
+  fullscreen first. `LiveStreamViewModel` gains `skipBy`/`seekTo` (non-live, seekable only),
+  restarts an ended film on Play, keeps the last position of a failed film so Retry resumes there
+  (live still rejoins the edge), and treats a pause the player makes for unplugged headphones or
+  permanent focus loss as the viewer's pause, so returning to the screen no longer restarts sound
+  from the speaker (D1 finding F4; applies to Twitch/Kick too). The picture keeps the screen awake
+  only while it is meant to play, not while paused, failed or ended. Pure rules live in
+  `LivePlaybackPolicy` with `LivePlaybackPolicyTest`; the recipe layout moved from
+  `LiveStreamScreen` into `LiveRecipeContent`, controls into `LiveRecipeTransport`.
+- **Why:** Movies, TV and Anime picks played with no way to seek, a paused film kept the phone
+  awake, a network blip sent a feature film back to 0:00, and landscape wasted a third of the
+  screen on a header.
+- **Gain:** UX and battery only; the position ticker runs only while the seek row is shown and the
+  film plays. No player owner, data source, host, schema or preference changes.
+- **Upstream files:** `ui/screens/live/{LiveStreamViewModel,LiveStreamScreen,LiveStreamVideo}.kt`,
+  new `LivePlaybackPolicy.kt`, `LiveRecipeContent.kt`, `LiveRecipeTransport.kt`,
+  `res/values/strings.xml`; new test only otherwise.
+- **Upstream PR:** none. **Re-apply or drop:** keep the policy and controls; drop restores the
+  play/pause-only overlay, the unconditional `keepScreenOn` and the landscape side column.

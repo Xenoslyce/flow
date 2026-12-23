@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,7 +55,9 @@ import kotlinx.coroutines.delay
 
 /**
  * The stream's picture with Flow's usual black letterbox. A tap shows back, play or pause, and the
- * quality menu for a few seconds. The screen stays on while it plays.
+ * quality menu for a few seconds; a film or replay also gets ten-second skips, a seek row and, when
+ * [onToggleFullscreen] is given, a fullscreen button. The screen stays on only while it is meant to
+ * play, so a paused or finished film lets the phone sleep.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -68,14 +72,28 @@ internal fun LiveStreamVideo(
     modifier: Modifier = Modifier,
     label: String? = null,
     isLive: Boolean = true,
+    onSkip: (Long) -> Unit = {},
+    onSeekTo: (Long) -> Unit = {},
+    fullscreen: Boolean = false,
+    onToggleFullscreen: (() -> Unit)? = null,
 ) {
     val badgeText = label ?: stringResource(R.string.player_live_label)
     var playing by remember(player) { mutableStateOf(player.isPlaying) }
+    var keepOn by remember(player) {
+        mutableStateOf(LivePlaybackPolicy.keepsScreenOn(player.playWhenReady, player.playbackState))
+    }
     DisposableEffect(player) {
         val listener =
             object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     playing = isPlaying
+                }
+
+                override fun onEvents(
+                    player: Player,
+                    events: Player.Events,
+                ) {
+                    keepOn = LivePlaybackPolicy.keepsScreenOn(player.playWhenReady, player.playbackState)
                 }
             }
         player.addListener(listener)
@@ -83,8 +101,11 @@ internal fun LiveStreamVideo(
     }
     var controls by remember { mutableStateOf(true) }
     var menu by remember { mutableStateOf(false) }
-    LaunchedEffect(controls, menu, playing) {
-        if (controls && !menu && playing) {
+    var scrubbing by remember { mutableStateOf(false) }
+    // Bumped by every skip so a run of taps keeps the controls up until the last one settles.
+    var touches by remember { mutableIntStateOf(0) }
+    LaunchedEffect(controls, menu, playing, scrubbing, touches) {
+        if (controls && !menu && playing && !scrubbing) {
             delay(CONTROLS_SHOWN_MS)
             controls = false
         }
@@ -100,11 +121,14 @@ internal fun LiveStreamVideo(
                     layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                    keepScreenOn = true
+                    keepScreenOn = keepOn
                     this.player = player
                 }
             },
-            update = { it.player = player },
+            update = {
+                it.player = player
+                it.keepScreenOn = keepOn
+            },
             onRelease = { it.player = null },
             modifier = Modifier.fillMaxSize(),
         )
@@ -135,6 +159,7 @@ internal fun LiveStreamVideo(
                                 ).padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                     Box(Modifier.weight(1f))
+                    if (onToggleFullscreen != null) RecipeFullscreenButton(fullscreen, onToggleFullscreen)
                     if (qualities.isNotEmpty()) {
                         Box {
                             IconButton(onClick = { menu = true }) {
@@ -147,17 +172,37 @@ internal fun LiveStreamVideo(
                         }
                     }
                 }
-                FilledTonalIconButton(
-                    onClick = {
-                        // Intent goes through the ViewModel so lifecycle foregrounding
-                        // cannot undo a manual pause (ULTRA-021).
-                        if (playing) onPause() else onPlay()
-                    },
-                    modifier = Modifier.align(Alignment.Center),
+                Row(
+                    Modifier.align(Alignment.Center),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
-                    Icon(
-                        imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = stringResource(if (playing) R.string.pause else R.string.play),
+                    val skip: (Long) -> Unit = { delta ->
+                        touches++
+                        onSkip(delta)
+                    }
+                    if (!isLive) RecipeSkipButton(forward = false, onSkip = skip)
+                    FilledTonalIconButton(
+                        onClick = {
+                            // Intent goes through the ViewModel so lifecycle foregrounding
+                            // cannot undo a manual pause (ULTRA-021).
+                            if (playing) onPause() else onPlay()
+                        },
+                    ) {
+                        Icon(
+                            imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = stringResource(if (playing) R.string.pause else R.string.play),
+                        )
+                    }
+                    if (!isLive) RecipeSkipButton(forward = true, onSkip = skip)
+                }
+                if (!isLive) {
+                    RecipeSeekRow(
+                        player = player,
+                        playing = playing,
+                        onSeekTo = onSeekTo,
+                        onScrubbing = { scrubbing = it },
+                        modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
             }
