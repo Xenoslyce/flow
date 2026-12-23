@@ -320,7 +320,7 @@ internal fun VideoBackgroundBar(
         ) {
             BackgroundBarContent(
                 video = video,
-                isPlaying = playerState.playWhenReady,
+                isPlaying = playerState.playWhenReady && !playerState.hasEnded,
                 isBuffering = playerState.isBuffering,
                 hasQueue = hasQueue,
                 onOpenQueue = onOpenQueue,
@@ -378,7 +378,14 @@ private fun BackgroundBarContent(
                 isBuffering = isBuffering,
                 onClick = {
                     val manager = EnhancedPlayerManager.getInstance()
-                    if (isPlaying) manager.pause() else manager.play()
+                    // Fork: an ended video starts over; play() does nothing on an ended player.
+                    if (isPlaying) {
+                        manager.pause()
+                    } else if (manager.playerState.value.hasEnded) {
+                        manager.replay()
+                    } else {
+                        manager.play()
+                    }
                 },
                 modifier = chrome,
             )

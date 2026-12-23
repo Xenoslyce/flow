@@ -1742,3 +1742,22 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `ui/components/musicplayer/full/PlayerQueueActions.kt`, `queue/QueueList.kt`,
   `queue/QueuePullUpSheet.kt`, `controls/PlayerProgressSlider.kt`, `motion/MusicSheetDragGestureHandler.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 84. Video gestures and controls: brightness starts where it is, skips add up, likes stay on their video (Duet polish), Dec 23
+
+- **Change:** `PlayerDragGestures`: a brightness swipe starts from the window's own brightness (the shared level is
+  stale once fullscreen has cleared the override, so the first nudge jumped to about 50%), and brightness or volume
+  is the side the drag started on for the whole drag (the file shrinks by one line). `MiniPlayerSlot`: the mini
+  player's ±10 s seeks from the player's live position, so repeated taps add up. `VideoBackgroundBar`: an ended
+  video shows Play and starts over. `EnhancedPlayerManager.restartFromAutoplayCountdown`: a countdown card fading out
+  after it fired restarts nothing (same line count). `VideoInfoContent`: the Save state is per video, so the last
+  video's Saved never shows on the next. `PlayerEngagementController`: a like, dislike or removal that lands after the
+  next video loaded leaves that video's state alone. `PlayerScrubController`: a scrub hold the player never echoes
+  (a new video loaded first) lets go after 3 s.
+- **Why:** a review of the video player's gestures, controls, overlays and action row. Left for a ticket: a
+  press-and-hold inside the double-tap window, fine scrub across a video change, mini player seeks on live.
+- **Upstream files:** `ui/components/videoplayer/gesture/PlayerDragGestures.kt`, `VideoBackgroundBar.kt`,
+  `controls/PlayerScrubController.kt`, `ui/screens/player/stage/MiniPlayerSlot.kt`,
+  `ui/screens/player/content/VideoInfoContent.kt`, `ui/screens/player/PlayerEngagementController.kt`,
+  `player/EnhancedPlayerManager.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

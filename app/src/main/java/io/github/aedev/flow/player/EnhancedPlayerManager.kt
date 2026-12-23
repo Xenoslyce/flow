@@ -2244,7 +2244,7 @@ class EnhancedPlayerManager private constructor() {
     }
 
     fun restartFromAutoplayCountdown() {
-        autoplayCountdownController.stop()
+        if (!autoplayCountdownController.stop()) return // Fork: a card fading out after it fired restarts nothing
         releaseAdvanceWakeLock()
         player?.seekTo(0)
         player?.play()

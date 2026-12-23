@@ -9,6 +9,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -86,8 +87,8 @@ internal fun VideoInfoContent(
     val aiReportEnabled by viewModel.aiReportEnabled.collectAsStateWithLifecycle()
     var showAiReport by rememberSaveable(video.id) { mutableStateOf(false) }
     val isVideoDownloaded = remember(downloadedVideoIds, video.id) { downloadedVideoIds.contains(video.id) }
-    val isVideoSaved by remember(video.id) { viewModel.isVideoSavedToAnyPlaylist(video.id) }
-        .collectAsStateWithLifecycle(initialValue = false)
+    // Fork: per video, so the last video's Saved never shows on the next one while its own answer loads.
+    val isVideoSaved by produceState(false, video.id) { viewModel.isVideoSavedToAnyPlaylist(video.id).collect { value = it } }
 
     if (showAddToPlaylistDialog) {
         SaveVideoSheet(

@@ -19,6 +19,7 @@ import kotlin.math.abs
 
 private const val LIVE_SCRUB_SEEK_INTERVAL_MS = 80L
 private const val LIVE_SCRUB_IMMEDIATE_DELTA_MS = 750L
+private const val SCRUB_HOLD_MAX_MS = 3_000L
 
 /**
  * The scrub state of the player controls: the position the overlay should render, whether a scrub
@@ -125,6 +126,11 @@ internal fun rememberPlayerScrubController(
             if (abs(settledPosition - pendingScrubTarget) <= 1_000L) {
                 scrubPosition = null
             }
+        }
+        // Fork: a player that never reports the spot (a new video loaded first) lets the bar follow it again.
+        LaunchedEffect(pendingScrubTarget) {
+            delay(SCRUB_HOLD_MAX_MS)
+            scrubPosition = null
         }
     }
 

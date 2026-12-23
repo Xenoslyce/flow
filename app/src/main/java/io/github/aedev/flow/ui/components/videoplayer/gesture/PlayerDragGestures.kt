@@ -119,6 +119,7 @@ internal fun Modifier.playerDragGestures(
         val thresholds = PlayerGestureThresholds(density)
         var isCenterZone = false
         var isSpeedDrag = false
+        var isLeftSide = false // Fork: brightness or volume is the side the drag started on, for the whole drag
         val speedDrag =
             SpeedSwipeDrag(
                 haptics = haptics,
@@ -151,11 +152,10 @@ internal fun Modifier.playerDragGestures(
         val brightnessTicks = GestureTicker { haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) }
         val volumeTicks = GestureTicker { haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) }
 
-        // Each vertical drag accumulates its own level rather than re-reading the one it just
-        // published. screenState is snapshot state and a pointer handler can run several times
-        // between two frames, so the read-back lags the write: every event after the first in a
-        // frame started from a stale base, which is what made brightness jitter and made volume
-        // appear to slide back down when a second swipe continued from a boosted level.
+        // Each vertical drag accumulates its own level rather than re-reading the one it just published. screenState
+        // is snapshot state and a pointer handler can run several times between two frames, so the read-back lags the
+        // write: every event after the first in a frame started from a stale base, which made brightness jitter and
+        // volume slide back down when a second swipe continued from a boosted level.
         var volumeGestureLevel = Float.NaN
         var brightnessGestureLevel = Float.NaN
 
@@ -172,9 +172,9 @@ internal fun Modifier.playerDragGestures(
             if (screenHeight <= 0f) return
 
             if (brightnessGestureLevel.isNaN()) {
-                val level = currentBrightnessLevel()
-                // Auto reads as -1; seed just under the auto threshold so the first upward nudge
-                // leaves auto instead of jumping to whatever brightness it had before.
+                // Auto reads as -1; seed just under the auto threshold so the first upward nudge leaves auto. Fork: the
+                // window's own brightness, since the shared level is stale once fullscreen has cleared the override.
+                val level = currentActivity?.window?.attributes?.screenBrightness ?: currentBrightnessLevel()
                 brightnessGestureLevel = if (level < 0f) AUTO_BRIGHTNESS_SEED else level
             }
 
@@ -488,6 +488,7 @@ internal fun Modifier.playerDragGestures(
                     } else {
                         val width = size.width
                         isCenterZone = offset.x > width * 0.33f && offset.x < width * 0.67f
+                        isLeftSide = offset.x < width / 2
                         isSpeedDrag =
                             currentIsFullscreen &&
                             !isCenterZone &&
@@ -522,7 +523,6 @@ internal fun Modifier.playerDragGestures(
                         }
 
                         PlayerDragAxis.VERTICAL -> {
-                            val width = size.width
                             when {
                                 isCenterZone -> {
                                     if (exitDragTravel == 0f && moreDragTravel == 0f) exitVelocity.resetTracking()
@@ -534,7 +534,7 @@ internal fun Modifier.playerDragGestures(
                                     speedDrag.drag(delta.y, SpeedSwipeStepTravel.toPx())
                                 }
 
-                                change.position.x < width / 2 -> {
+                                isLeftSide -> {
                                     if (currentBrightnessSwipeGesturesEnabled) applyBrightnessDrag(delta.y)
                                 }
 

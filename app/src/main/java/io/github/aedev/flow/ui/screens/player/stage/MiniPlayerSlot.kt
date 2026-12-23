@@ -68,10 +68,10 @@ internal fun MiniPlayerSlot(
                 }
             },
             onSkipForward = {
-                playerManager.seekTo(screenState.currentPosition + 10000)
+                playerManager.seekTo((playerManager.getPlayer()?.currentPosition ?: screenState.currentPosition) + 10000)
             },
             onSkipBack = {
-                playerManager.seekTo(screenState.currentPosition - 10000)
+                playerManager.seekTo((playerManager.getPlayer()?.currentPosition ?: screenState.currentPosition) - 10000)
             },
             onNext = {
                 playerViewModel.playNext()
