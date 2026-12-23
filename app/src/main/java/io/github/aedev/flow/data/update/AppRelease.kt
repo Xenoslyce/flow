@@ -22,7 +22,12 @@ data class ReleaseApk(
 
 /** Orders dotted version names, ignoring a leading `v` and anything after the first `-`. */
 object AppVersions {
-    fun normalize(version: String): String = version.trim().removePrefix("v").substringBefore('-')
+    fun normalize(version: String): String =
+        version
+            .trim()
+            .removePrefix("v")
+            .substringBefore('-')
+            .substringBefore('+')
 
     fun nightly(run: Int): String = "nightly.$run"
 

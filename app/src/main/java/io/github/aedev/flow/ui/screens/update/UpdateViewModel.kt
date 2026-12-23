@@ -8,10 +8,10 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.update.AppRelease
 import io.github.aedev.flow.data.update.ReleaseNotes
-import io.github.aedev.flow.data.update.UpdateFailure
 import io.github.aedev.flow.data.update.UpdateRepository
 import io.github.aedev.flow.data.update.parseReleaseNotes
 import io.github.aedev.flow.updater.AppUpdateInstaller
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -31,6 +31,8 @@ data class UpdateUiState(
     val notes: ReleaseNotes? = null,
     val stage: UpdateStage = UpdateStage.Available,
     val loading: Boolean = false,
+    // Fork: the check failed and nothing is known, which is not the same as being up to date.
+    val checkFailed: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -44,6 +46,7 @@ class UpdateViewModel
     ) : ViewModel() {
         private val canInstall = MutableStateFlow(installer.canInstall())
         private val loading = MutableStateFlow(updates.latest.value == null)
+        private val checkFailed = MutableStateFlow(false)
 
         val state: StateFlow<UpdateUiState> =
             combine(
@@ -62,15 +65,29 @@ class UpdateViewModel
                     }
                 },
                 loading,
-            ) { state, isLoading -> state.copy(loading = isLoading && state.release == null) }
-                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UpdateUiState(loading = loading.value))
+                checkFailed,
+            ) { state, isLoading, failed ->
+                state.copy(loading = isLoading && state.release == null, checkFailed = failed && state.release == null)
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UpdateUiState(loading = loading.value))
 
         init {
-            if (loading.value) {
-                viewModelScope.launch {
-                    runCatching { updates.fetch() }
-                    loading.value = false
-                }
+            if (loading.value) check()
+        }
+
+        fun check() {
+            loading.value = true
+            checkFailed.value = false
+            viewModelScope.launch {
+                checkFailed.value =
+                    try {
+                        updates.fetch()
+                        false
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        true
+                    }
+                loading.value = false
             }
         }
 
@@ -80,8 +97,12 @@ class UpdateViewModel
             val release = current.release ?: return
             when (val stage = current.stage) {
                 UpdateStage.Available -> installer.download(release)
-                is UpdateStage.Failed -> if (stage.reason == UpdateFailure.INSTALL) install(release) else installer.download(release)
+
+                // Fork: after Android refused the file, Retry fetches it again rather than offering the same file forever.
+                is UpdateStage.Failed -> installer.download(release)
+
                 UpdateStage.Ready -> install(release)
+
                 else -> Unit
             }
         }

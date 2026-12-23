@@ -1633,3 +1633,17 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `ChannelCommunityController.kt`, `ui/components/channel/ChannelTabItems.kt`, `ChannelCommunityPosts.kt`,
   `ui/screens/notifications/NotificationViewModel.kt`, `data/local/SubscriptionRepository.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 77. In-app updater: long downloads finish, a failed check says so, Retry downloads again (Duet polish), Dec 23
+
+- **Change:** `UpdateDownloadWorker`: the download client drops the app's 60 s whole-call limit (the read timeout
+  stays), so an APK that takes over a minute no longer fails every time; a Cancel tapped while the file is checked
+  leaves nothing installable. `AppUpdateInstaller`: a new download clears an old failed install; any installer refusal
+  fails the install instead of crashing the app. `UpdateViewModel`/`UpdateScreen`: a check that fails with nothing
+  known shows the failure with Retry instead of "Flow is up to date"; Retry after Android refused an install downloads
+  the file again rather than offering the same file forever. `GitHubRelease`: the nightly offered is the highest run,
+  since CI uploads the new APK before deleting the old. `AppRelease`: `+build` metadata no longer hides the last number.
+- **Why:** a review of the in-app updater (the fork updates itself from its own nightlies).
+- **Upstream files:** `app/src/github/.../updater/UpdateDownloadWorker.kt`, `AppUpdateInstaller.kt`,
+  `data/update/GitHubRelease.kt`, `AppRelease.kt`, `ui/screens/update/UpdateViewModel.kt`, `UpdateScreen.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

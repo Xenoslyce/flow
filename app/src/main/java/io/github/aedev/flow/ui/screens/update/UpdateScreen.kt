@@ -62,6 +62,7 @@ import io.github.aedev.flow.data.update.AppVersions
 import io.github.aedev.flow.data.update.UpdateFailure
 import io.github.aedev.flow.ui.components.layout.topbar.FlowTopBar
 import io.github.aedev.flow.ui.components.shared.FlowEmptyState
+import io.github.aedev.flow.ui.components.shared.FlowErrorState
 import io.github.aedev.flow.ui.components.shared.FlowLoadingIndicator
 import io.github.aedev.flow.ui.components.shared.FlowLogo
 import io.github.aedev.flow.ui.components.shared.FlowMaxContentWidth
@@ -137,6 +138,10 @@ fun UpdateScreen(
             when {
                 state.loading -> {
                     FlowLoadingIndicator()
+                }
+
+                release == null && state.checkFailed -> {
+                    FlowErrorState(error = stringResource(R.string.update_check_failed), onRetry = viewModel::check)
                 }
 
                 release == null -> {
