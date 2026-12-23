@@ -43,7 +43,8 @@ internal interface LocalMediaSource {
  * Keeps the last read of [source] and reads again on open, on reported changes and on [refresh].
  * Every read runs under one lock and publishes into one state, so a refresh always ends, and clears
  * [refreshing], whether or not a screen is collecting when it finishes. Each good read is published
- * at once and again when [LocalMediaSource.complete] finishes with it, unless a newer read came first.
+ * at once and again when [LocalMediaSource.complete] finishes with it, unless a newer read came first;
+ * a failed read after a good one leaves the good one published.
  */
 @OptIn(FlowPreview::class)
 internal class LocalLibraryLoader(
@@ -116,7 +117,10 @@ internal class LocalLibraryLoader(
                 lastGoodGeneration = generation
                 complete(loaded)
             }
-            latest.value = loaded
+            // A read that fails after a good one keeps the good one on screen: a busy or restarting
+            // MediaStore is not a reason to blank the library (ULTRA-028). The first read still
+            // reports its failure, since there is nothing better to show.
+            latest.value = if (loaded.failed && previous != null) previous else loaded
         }
 
     private fun complete(read: LocalLibrary) {
