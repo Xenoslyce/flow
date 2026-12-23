@@ -1,6 +1,7 @@
 package io.github.aedev.flow.data.recommendation.music.station
 
 import android.util.Log
+import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.musicArtistKey
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
@@ -165,7 +166,7 @@ class StationEngine
                 val exempt = stationExemptArtists(state.seeds, StationDepth.ofHop(filled))
                 val next =
                     StationSequencer.refill(
-                        state.pending,
+                        visibleReserve(state.pending),
                         state.emitted,
                         state.recentArtists,
                         limit,
@@ -200,6 +201,18 @@ class StationEngine
                 }
                 batch.picked.map { it.toMusicTrack() }
             }
+
+        /**
+         * The saved reserve without device files the library no longer shows: a folder hidden, a
+         * file deleted or under the length limit since the reserve was saved (ULTRA-022). Kept as
+         * saved when it holds no device file, or the device list reads empty (not loaded yet).
+         */
+        private suspend fun visibleReserve(pending: List<StationTrack>): List<StationTrack> {
+            if (pending.none { LocalMediaIds.isLocal(it.videoId) }) return pending
+            val shown = runSuspendCatching { sources.localMusic() }.getOrNull()?.mapTo(HashSet()) { it.mediaId }
+            if (shown.isNullOrEmpty()) return pending
+            return pending.filter { !LocalMediaIds.isLocal(it.videoId) || it.videoId in shown }
+        }
 
         /** Whether the stored row says a station is running, for the service to know whether one may own a restored queue. */
         val active: Flow<Boolean> get() = store.active
