@@ -12,25 +12,28 @@ class RadioEditsTest {
                 "CARTI (Narcissist intro)",
                 "HOODBYAIR - I Am Music intro",
                 "Ken Car\$on (EXTENDED INTRO)",
-                "Sky (sped up)",
-                "Sky - Slowed + Reverb",
                 "Magnolia x Shoota mashup",
-                "Stop Breathing (Speed Up)",
                 "EVILJORDAN snippet",
                 "Long Time v2",
-                "R.I.P. Fredo (Nightcore Edit)",
+                "Shoota (8D Audio)",
+                "Rockstar Made transition edit",
             )
 
         edits.forEach { title -> assertThat(RadioEdits.isEdit(title, seedTitle = "CRUSH")).isTrue() }
     }
 
     @Test
-    fun `songs, remixes, live takes and label edits stay`() {
+    fun `songs, sped up and slowed versions, remixes, live takes and label edits stay`() {
         val keepers =
             listOf(
                 "Sky",
                 "TUNDRA/H00DBYAIR (Official Music Video)",
                 "FE!N (feat. Playboi Carti)",
+                "Sky (sped up)",
+                "Sky - Slowed + Reverb",
+                "Stop Breathing (Speed Up)",
+                "R.I.P. Fredo (Nightcore Edit)",
+                "Vamp Anthem (Slowed + Reverb Edit)",
                 "Sky (Remix)",
                 "Magnolia (Live)",
                 "Long Time (Radio Edit)",
@@ -45,13 +48,13 @@ class RadioEditsTest {
 
     @Test
     fun `radio from an edit keeps edits of the same kind`() {
-        assertThat(RadioEdits.isEdit("Sky (Sped Up)", seedTitle = "Stop Breathing (speed up)")).isFalse()
-        assertThat(RadioEdits.isEdit("Sky (Sped Up + Reverb)", seedTitle = "Stop Breathing (sped up)")).isTrue()
+        assertThat(RadioEdits.isEdit("Sky (Extended Mix)", seedTitle = "Stop Breathing (Extended Mix)")).isFalse()
+        assertThat(RadioEdits.isEdit("Sky (Extended Intro)", seedTitle = "Stop Breathing (Extended Mix)")).isTrue()
     }
 
     @Test
     fun `markers are settled to one spelling`() {
-        assertThat(RadioEdits.markers("Song (Speed Up) [Mash Up]")).containsExactly("spedup", "mashup")
+        assertThat(RadioEdits.markers("Song (Bass Boosted) [Mash Up]")).containsExactly("bassboosted", "mashup")
         assertThat(RadioEdits.markers("Song (edited)")).containsExactly("edit")
     }
 }

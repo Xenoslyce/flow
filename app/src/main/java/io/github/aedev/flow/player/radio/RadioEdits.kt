@@ -5,26 +5,30 @@ import io.github.aedev.flow.utils.foldForSearch
 /**
  * Fork: fan-made edits of a song, which the radio lanes that read uploads (SoundCloud, Bandcamp and
  * YouTube's up next) leave out: an added or extended intro or outro, a "fixed" or edited cut, a
- * transition, mashup or snippet, and a sped up, slowed, reverb, nightcore, 8D or bass boosted copy.
- * A pick may carry a marker the seed's own title carries, so radio from a sped up song still plays
- * sped up songs. Remixes, live takes and covers are recordings of their own and stay; so does a
- * label's radio or clean edit, and a song titled only "Intro" or "Outro".
+ * transition, mashup or snippet, and an 8D or bass boosted copy. A pick may carry a marker the
+ * seed's own title carries, so radio from an extended mix still plays extended mixes. Sped up,
+ * slowed, reverb and nightcore versions stay: the listener wants those (Dec 23). So do remixes, live
+ * takes and covers, a label's radio or clean edit, and a song titled only "Intro" or "Outro".
  */
 internal object RadioEdits {
     private val Markers =
         Regex(
             """\b(?:extended|intro|outro|edit|edited|fixed|transition|mash\s*up|snippet|""" +
-                """sped\s*up|speed\s*up|slowed|reverb|nightcore|8d|bass\s*boosted|type\s*beat|ai\s*cover|v[2-9])\b""",
+                """8d|bass\s*boosted|type\s*beat|ai\s*cover|v[2-9])\b""",
         )
     private val LabelEdits = Regex("""\b(?:radio|clean|explicit|dirty|single|album)\s+edit\b""")
+
+    /** Speed and space edits stay; one named with one, like "Nightcore Edit", is that and not a fan edit. */
+    private val SpeedEdits =
+        Regex("""\b(?:sped\s*up|speed\s*up|slowed|reverb|nightcore)(?:\s*(?:\+|and|&)\s*(?:sped\s*up|slowed|reverb))*\s+edit\b""")
     private val NonWord = Regex("""[^\p{L}\p{N}]+""")
 
     /** Spellings of one marker, settled to one word. */
-    private val Same = mapOf("speedup" to "spedup", "edited" to "edit")
+    private val Same = mapOf("edited" to "edit")
 
-    /** The fan-edit markers [title] carries, each as one lowercase word ("spedup"). */
+    /** The fan-edit markers [title] carries, each as one lowercase word ("mashup"). */
     fun markers(title: String): Set<String> {
-        val text = LabelEdits.replace(title.foldForSearch(), " ")
+        val text = SpeedEdits.replace(LabelEdits.replace(title.foldForSearch(), " "), " ")
         val found = Markers.findAll(text).map { it.value.replace(NonWord, "").let { word -> Same[word] ?: word } }.toSet()
         if (found.isEmpty()) return found
         // A title that is only a marker ("Intro", "Outro") is an album's own track, not an edit of a song.
