@@ -56,6 +56,13 @@ internal class LocalLibraryLoader(
     private val lock = Mutex()
     private val latest = MutableStateFlow<LocalLibrary?>(null)
     private var lastGood: LocalLibrary? = null
+
+    /**
+     * The read on screen, by identity. [latest] cannot tell: a StateFlow keeps its old value when the
+     * new one is equal, so after a refresh that read the same files it would still hold the earlier
+     * object and the newer read's finished tags would never be published (ULTRA-027).
+     */
+    private var publishedRead: LocalLibrary? = null
     private var lastGoodGeneration: Long? = null
     private var refreshJob: Job? = null
     private var completion: Job? = null
@@ -100,7 +107,7 @@ internal class LocalLibraryLoader(
             val generation = runCatching { source.generation() }.getOrNull()
             val previous = lastGood
             if (!force && previous != null && generation != null && generation == lastGoodGeneration) {
-                latest.value = previous
+                publish(previous)
                 return@withLock
             }
             val loaded =
@@ -120,8 +127,13 @@ internal class LocalLibraryLoader(
             // A read that fails after a good one keeps the good one on screen: a busy or restarting
             // MediaStore is not a reason to blank the library (ULTRA-028). The first read still
             // reports its failure, since there is nothing better to show.
-            latest.value = if (loaded.failed && previous != null) previous else loaded
+            publish(if (loaded.failed && previous != null) previous else loaded)
         }
+
+    private fun publish(library: LocalLibrary) {
+        latest.value = library
+        publishedRead = library
+    }
 
     private fun complete(read: LocalLibrary) {
         completion?.cancel()
@@ -139,7 +151,7 @@ internal class LocalLibraryLoader(
                 lock.withLock {
                     if (lastGood !== read) return@withLock
                     lastGood = completed
-                    if (latest.value === read) latest.value = completed
+                    if (publishedRead === read) publish(completed)
                 }
             }
     }
