@@ -1420,3 +1420,19 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `ui/screens/player/PlaybackRequestController.kt`, `PlaybackLoadController.kt`,
   `PlaybackSessionApplier.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 65. Playlists: Undo never deletes another video, Add all copies every page, unsave keeps the list (Duet polish), Dec 23
+
+- **Change:** `PlaylistDao.restorePlaylistVideos` puts a removed video back in its place only when that place is
+  free (new query `videoIdAtPosition`, no schema change); otherwise after the last one, instead of a REPLACE
+  that deleted whichever video had taken it. `reorderPlaylistVideos` steps a row the new order leaves out
+  (Watch Later's music rows) past the end before a listed row moves onto its position, which used to crash on
+  the (playlistId, position) key. `PlaylistRepository`: adding to Watch Later or Saved Shorts skips a video
+  already there; Watch Later's list carries each video's date added, so its "Date added" sorts are no longer
+  backwards. `PlaylistDetailViewModel` (600 lines, at its ceiling): Add all and Create and add copy every page
+  of a YouTube playlist, not only the loaded ones, and unsaving keeps the list on screen so Save stores it whole.
+- **Why:** a review of playlists: Undo after an add silently deleted the added video, and unsave then save
+  stored an empty playlist.
+- **Upstream files:** `data/local/dao/PlaylistDao.kt`, `data/local/PlaylistRepository.kt`,
+  `ui/screens/playlists/PlaylistDetailViewModel.kt`; new test `PlaylistKeepsVideosTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

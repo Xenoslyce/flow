@@ -64,6 +64,8 @@ class PlaylistRepository
 
             // Save video
             updateVideoMetadata(video)
+            // Fork: saved once; a second row would show it twice (and crash a list keyed by id).
+            if (playlistDao.isVideoInPlaylist(SAVED_SHORTS_ID, video.id) > 0) return
 
             // Add relationship
             val position = System.currentTimeMillis()
@@ -100,6 +102,8 @@ class PlaylistRepository
                 // Save video
                 android.util.Log.d("PlaylistRepository", "Inserting video metadata")
                 updateVideoMetadata(video)
+                // Fork: already there; a second row would show it twice (and crash a list keyed by id).
+                if (playlistDao.isVideoInPlaylist(WATCH_LATER_ID, video.id) > 0) return
 
                 // Add relationship
                 val position = System.currentTimeMillis()
@@ -169,7 +173,9 @@ class PlaylistRepository
                 entities.map { it.toDomain() }
             }
 
-        fun getVideoOnlyWatchLaterFlow(): Flow<List<Video>> = getWatchLaterVideosFlow().map { list -> list.filter { !it.isMusic } }
+        // Fork: with each video's date added, which the "Date added" sorts and the export read.
+        fun getVideoOnlyWatchLaterFlow(): Flow<List<Video>> =
+            getPlaylistVideosWithAddedAtFlow(WATCH_LATER_ID).map { list -> list.filter { !it.isMusic } }
 
         fun getMusicOnlyWatchLaterFlow(): Flow<List<Video>> = getWatchLaterVideosFlow().map { list -> list.filter { it.isMusic } }
 
