@@ -1,5 +1,6 @@
 package io.github.aedev.flow.ui.screens.music
 
+import android.util.Log
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,6 +62,7 @@ import io.github.aedev.flow.ui.components.shared.FlowErrorState
 import io.github.aedev.flow.ui.components.shared.FlowPullToRefreshBox
 import io.github.aedev.flow.ui.components.shared.MusicScreenShimmerLoading
 import io.github.aedev.flow.ui.utils.reachUnderStatusBar
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
@@ -202,8 +204,18 @@ fun EnhancedMusicScreen(
         if (!surpriseBusy) {
             surpriseBusy = true
             scope.launch {
-                val track = viewModel.pickSurpriseTrack()
-                surpriseBusy = false
+                // Fork: a failed pick reads as nothing to surprise with, and never leaves the button stuck.
+                val track =
+                    try {
+                        viewModel.pickSurpriseTrack()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w("SurpriseMe", "Surprise pick failed", e)
+                        null
+                    } finally {
+                        surpriseBusy = false
+                    }
                 if (track != null) {
                     onSongClick(track, listOf(track), "surprise_me")
                 } else {

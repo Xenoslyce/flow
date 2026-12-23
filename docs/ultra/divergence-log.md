@@ -1165,3 +1165,13 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   fork files `LocalMusicLibraryContent.kt`, new `LocalSourceSearch.kt` and `LocalDownloadSearchRows.kt`;
   new test `LocalSourceSearchTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep; drop makes every source search the device again.
+
+### 47. Surprise me never sticks after a failed pick (Duet polish), Dec 23
+
+- **Change:** the Music tab's Surprise me clears its busy flag in a `finally` and reads a failed pick
+  as nothing to surprise with (the usual snackbar), instead of leaving the button dead for the rest
+  of the screen's life or crashing on an uncaught exception.
+- **Why:** found while reviewing the music discovery branch.
+- **Gain:** the button always works again. No data change.
+- **Upstream files:** `ui/screens/music/EnhancedMusicScreen.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
