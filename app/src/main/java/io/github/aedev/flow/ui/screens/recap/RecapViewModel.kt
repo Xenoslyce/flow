@@ -73,7 +73,12 @@ class RecapViewModel
         private var queriesSince: YearMonth? = null
         private var portraits: Map<String, String> = emptyMap()
         private var trackAlbums: Map<String, TrackAlbum> = emptyMap()
-        private var historyLoaded = false
+
+        // Fork: the All time channel list, kept apart from what's shown, so a month in between doesn't empty it.
+        private var channelCounts: List<ChannelVideoCount>? = null
+
+        // Fork: the period and source last asked for, so a quick second tap builds on the first, not on what showed.
+        private var asked: Pair<RecapPeriod, RecapSource>? = null
         private var loaded = false
 
         /** A period asked for before the ledgers finished loading; it wins over the newest month. */
@@ -100,11 +105,11 @@ class RecapViewModel
             }
         }
 
-        fun selectPeriod(period: RecapPeriod) = show(period, _state.value.source)
+        fun selectPeriod(period: RecapPeriod) = show(period, asked?.second ?: _state.value.source)
 
         fun selectSource(source: RecapSource) {
             viewModelScope.launch { preferences.setRecapSource(source.name) }
-            show(_state.value.period, source)
+            show(asked?.first ?: _state.value.period, source)
         }
 
         /** Opens on [period] rather than the newest month, for a recap opened from its own card. */
@@ -120,6 +125,7 @@ class RecapViewModel
             period: RecapPeriod,
             source: RecapSource,
         ) {
+            asked = period to source
             foldJob?.cancel()
             foldJob =
                 viewModelScope.launch {
@@ -136,11 +142,10 @@ class RecapViewModel
         }
 
         private suspend fun channelHistory(): List<ChannelVideoCount> {
-            if (historyLoaded) return _state.value.history
-            historyLoaded = true
-            return withContext(Dispatchers.IO) {
-                runCatching { watchHistoryDao.getChannelVideoCounts(HISTORY_CHANNELS) }.getOrDefault(emptyList())
-            }
+            channelCounts?.let { return it }
+            val counts = withContext(Dispatchers.IO) { runCatching { watchHistoryDao.getChannelVideoCounts(HISTORY_CHANNELS) }.getOrNull() }
+            channelCounts = counts
+            return counts.orEmpty()
         }
 
         /** Fetches the portraits the shown summary still lacks, then shows them where it still applies. */

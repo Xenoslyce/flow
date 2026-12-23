@@ -1709,3 +1709,20 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `player/dlna/DlnaMusicDriver.kt`, `player/crossfade/CrossfadeSessionPause.kt`,
   `ui/screens/settings/playback/PlaybackSettingsViewModel.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 82. Recap, categories, Replay, browse rows and settings: lists stay right after quick taps (Duet polish), Dec 23
+
+- **Change:** `RecapViewModel`: the All time channel list is kept on its own, so a month viewed in between no longer
+  empties it, and a failed read is tried again; a quick period tap then source tap (or the reverse) builds on the
+  first instead of losing it. `CategoriesViewModel`: each grid gets a new pager (`GridKey.generation`), so a refresh
+  or region change on Gaming or a "See all" loads anew, and a new grid starts loading instead of showing the last
+  grid's videos; pull-to-refresh drops every cached page of the tab, not only the sub-tab's. `ReplayScreen` (fork):
+  an empty period keeps the period picker. `VideoBrowseGroupRow` (fork): the row's text says what the row can do,
+  matching its cue and tap. `CustomThemeEditorScreen`: unsaved colour changes survive a rotation.
+  `PlaybackSettingsViewModel`: Automatic captions starts at the preference's own default, so it no longer flips on
+  after opening.
+- **Why:** a review of the browse, categories, Recap, Replay and Settings screens.
+- **Upstream files:** `ui/screens/recap/RecapViewModel.kt`, `ui/screens/categories/CategoriesViewModel.kt`,
+  `ui/screens/settings/appearance/theme/CustomThemeEditorScreen.kt`,
+  `ui/screens/settings/playback/PlaybackSettingsViewModel.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

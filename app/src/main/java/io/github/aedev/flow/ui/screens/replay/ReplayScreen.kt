@@ -1,6 +1,8 @@
 package io.github.aedev.flow.ui.screens.replay
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,11 +51,19 @@ internal fun ReplayScreen(
             }
 
             report == null || report.isEmpty -> {
-                FlowEmptyState(
-                    title = stringResource(R.string.replay_empty),
-                    icon = Icons.Outlined.Insights,
-                    modifier = Modifier.padding(padding),
-                )
+                // Fork: an empty period keeps its picker, so earlier months with plays can still be reached.
+                Column(Modifier.fillMaxSize().padding(padding)) {
+                    if (state.months.isNotEmpty() || state.years.isNotEmpty()) {
+                        Box(Modifier.padding(ScreenPadding)) {
+                            ReplayPeriodPicker(state.months, state.years, state.period, viewModel::selectPeriod, locale)
+                        }
+                    }
+                    FlowEmptyState(
+                        title = stringResource(R.string.replay_empty),
+                        icon = Icons.Outlined.Insights,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
 
             else -> {

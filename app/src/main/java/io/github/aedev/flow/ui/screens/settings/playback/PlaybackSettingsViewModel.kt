@@ -110,7 +110,7 @@ class PlaybackSettingsViewModel
 
         val audioLanguage = preferences.preferredAudioLanguage.asState(ORIGINAL_AUDIO)
         val subtitleLanguage = preferences.preferredSubtitleLanguage.asState(CaptionTrackResolver.NO_PREFERRED_LANGUAGE)
-        val autoCaptions = preferences.autoEnableSubtitles.asState(false)
+        val autoCaptions = preferences.autoEnableSubtitles.asState(true) // Fork: the preference's own default
 
         val relatedVideos = preferences.showRelatedVideos.asState(true)
         val relatedCollections = preferences.showRelatedCollections.asState(true)
