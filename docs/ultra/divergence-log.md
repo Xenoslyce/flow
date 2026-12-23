@@ -1449,3 +1449,22 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `player/audio/eq/EqualizerAudioProcessor.kt`, `data/audio/eq/EqualizerRepository.kt`; new
   tests `EqualizerBandCountGlideTest`, `EqualizerPreviewEndsTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 67. Subscriptions: no repeat or stale alerts, nothing lost to a busy refresh or a re-import (Duet polish), Dec 23
+
+- **Change:** `SubscriptionNotifications.showSubscriptionUpdates` posts only the videos the inbox did not hold yet,
+  so the periodic and the immediate check finding the same upload ring once. `ChannelRssParser.newEntriesSince`
+  takes the time the last upload was seen: when that upload is gone from the feed (deleted, made private), the
+  newest is announced only if it came out after that sighting. `SubscriptionCheckWorker` saves each channel's
+  last seen upload only after the alerts and downloads went out, and drops channels unfollowed while it ran.
+  `SubscriptionFeedRepository`: a refresh asked while another runs follows it, then refreshes the channels it
+  left out, instead of quietly doing nothing; the notification seed and the Home top-up write no rows for a
+  channel unfollowed meanwhile; a scheduled stream keeps its live + upcoming flags when a refresh rewrites its row.
+  `SubscriptionRepository`: subscribing over an existing record (Takeout or backup re-import) keeps its bell, last
+  seen upload and fetch times; a record coming back (Undo) starts its feed time at 0 so its rows are fetched again.
+- **Why:** a review of subscriptions: re-imports turned every bell off, Undo left the channel's feed empty, a
+  deleted upload re-announced the one before it, and a pull to refresh during a startup pass did nothing.
+- **Upstream files:** `notification/SubscriptionNotifications.kt`, `notification/SubscriptionCheckWorker.kt`,
+  `data/subscriptions/ChannelRssParser.kt`, `data/subscriptions/SubscriptionFeedRepository.kt`,
+  `data/local/SubscriptionRepository.kt`; new tests `SubscriptionKeepsLocalStateTest`, `ChannelRssDeletedLatestTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

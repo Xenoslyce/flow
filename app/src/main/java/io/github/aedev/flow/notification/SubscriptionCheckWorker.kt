@@ -187,6 +187,8 @@ class SubscriptionCheckWorker(
         }
     }
 
+    private val seen = ConcurrentHashMap<String, String>()
+
     private val dependencies: Dependencies by lazy {
         EntryPointAccessors.fromApplication(applicationContext, Dependencies::class.java)
     }
@@ -237,7 +239,7 @@ class SubscriptionCheckWorker(
                             .map { subscription ->
                                 async {
                                     try {
-                                        checkChannel(subscription, subscriptionRepository)
+                                        checkChannel(subscription)
                                     } catch (e: Exception) {
                                         Log.e(TAG, "Error checking channel ${subscription.channelName}", e)
                                         emptyList()
@@ -249,6 +251,9 @@ class SubscriptionCheckWorker(
                     }
                 }
 
+                // Fork: a channel unfollowed while the check ran gets no alert and no download.
+                val followed = subscriptionRepository.getAllSubscriptionIds()
+                newVideos.retainAll { it.channelId in followed }
                 // A collaboration two followed channels both list must still notify once.
                 val alerts = newVideos.filter(plan::alert).map { it.video }.distinctBy { it.videoId }
                 val downloads = newVideos.filter(plan::download).distinctBy { it.video.videoId }
@@ -274,6 +279,8 @@ class SubscriptionCheckWorker(
                     )
                 }
 
+                // Fork: the last seen upload moves only once its alert is out, so a check cut short re-finds it.
+                seen.forEach { (channelId, videoId) -> subscriptionRepository.updateChannelLatestVideo(channelId, videoId) }
                 Log.d(TAG, "Subscription check complete. Found ${newVideos.size} new videos.")
                 Result.success()
             } catch (e: Exception) {
@@ -318,10 +325,7 @@ class SubscriptionCheckWorker(
             LOOKUP_TIMEOUT_MS,
         )?.enriched
 
-    private suspend fun checkChannel(
-        subscription: ChannelSubscription,
-        repository: SubscriptionRepository,
-    ): List<CheckedEntry> {
+    private suspend fun checkChannel(subscription: ChannelSubscription): List<CheckedEntry> {
         val feed =
             dependencies.channelRssClient().fetch(subscription.channelId).getOrElse { error ->
                 Log.w(TAG, "Failed to check RSS for ${subscription.channelName}: ${error.message}")
@@ -350,8 +354,16 @@ class SubscriptionCheckWorker(
             reelVideoIds = reelVideoIds,
         )
 
-        val newEntries = ChannelRssParser.newEntriesSince(feed.entries, subscription.lastVideoId)
-        repository.updateChannelLatestVideo(subscription.channelId, latestVideo.videoId)
+        val newEntries =
+            ChannelRssParser.newEntriesSince(
+                feed.entries,
+                subscription.lastVideoId,
+                subscription.lastCheckTime.takeIf {
+                    it >
+                        0L
+                },
+            )
+        seen[subscription.channelId] = latestVideo.videoId
 
         if (newEntries.isNotEmpty()) {
             Log.d(TAG, "${newEntries.size} new video(s) for ${subscription.channelName}")

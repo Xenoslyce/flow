@@ -39,15 +39,20 @@ object SubscriptionNotifications {
         context: Context,
         videos: List<NewVideoEntry>,
         inbox: NotificationRepository,
-    ) = deliver(
-        videos = videos,
-        record = { inbox.recordNew(it) },
-        mayNotify = {
-            NotificationHelper.hasNotificationPermission(context) &&
-                PlayerPreferences(context).notifNewVideosEnabled.first()
-        },
-        notify = { post(context, it) },
-    )
+    ) {
+        // Fork: only what the inbox did not hold yet is posted. The periodic and the immediate check can
+        // find the same upload, and a video already announced must not ring again.
+        var fresh = emptySet<String>()
+        deliver(
+            videos = videos,
+            record = { entries -> fresh = inbox.recordNew(entries).mapTo(HashSet()) { it.videoId } },
+            mayNotify = {
+                NotificationHelper.hasNotificationPermission(context) &&
+                    PlayerPreferences(context).notifNewVideosEnabled.first()
+            },
+            notify = { all -> all.filter { it.videoId in fresh }.takeIf { it.isNotEmpty() }?.let { post(context, it) } },
+        )
+    }
 
     internal suspend fun deliver(
         videos: List<NewVideoEntry>,

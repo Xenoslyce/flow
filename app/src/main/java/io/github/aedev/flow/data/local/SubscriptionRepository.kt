@@ -269,7 +269,26 @@ class SubscriptionRepository private constructor(
 
     private fun ChannelSubscription.withPreservedThumbnail(preferences: Preferences): ChannelSubscription {
         val existing = preferences[channelKey(channelId)]?.let { deserializeChannel(it) }
-        return if (
+        return keepingLocalState(existing).thumbnailOver(existing)
+    }
+
+    // Fork: a Takeout or backup re-import rewrites records it knows nothing local about, so a channel already
+    // followed keeps its bell, its last seen upload and its feed time. A channel coming back (Undo, a fresh
+    // follow) has no feed rows left, so its feed time starts over and the next refresh fetches it.
+    internal fun ChannelSubscription.keepingLocalState(existing: ChannelSubscription?): ChannelSubscription =
+        if (existing == null) {
+            copy(lastFeedFetchAt = 0L)
+        } else {
+            copy(
+                isNotificationEnabled = isNotificationEnabled || existing.isNotificationEnabled,
+                lastVideoId = lastVideoId ?: existing.lastVideoId,
+                lastCheckTime = lastCheckTime.takeIf { it > 0L } ?: existing.lastCheckTime,
+                lastFeedFetchAt = lastFeedFetchAt.takeIf { it > 0L } ?: existing.lastFeedFetchAt,
+            )
+        }
+
+    private fun ChannelSubscription.thumbnailOver(existing: ChannelSubscription?): ChannelSubscription =
+        if (
             ThumbnailUrlResolver.isUnusableChannelAvatar(channelThumbnail) &&
             existing?.channelThumbnail?.isNotBlank() == true &&
             !ThumbnailUrlResolver.isUnusableChannelAvatar(existing.channelThumbnail)
@@ -278,7 +297,6 @@ class SubscriptionRepository private constructor(
         } else {
             this
         }
-    }
 
     private fun deserializeChannel(data: String): ChannelSubscription? = SubscriptionRecordCodec.decode(data)
 

@@ -132,18 +132,28 @@ class SubscriptionFeedRepository
          * Emits nothing when the plan is empty. When another refresh already holds the lock, follows
          * that one's progress instead of starting a second sweep.
          */
-        fun refresh(plan: SubscriptionRefreshPlan): Flow<SubscriptionFeedRefreshProgress> =
+        fun refresh(asked: SubscriptionRefreshPlan): Flow<SubscriptionFeedRefreshProgress> =
             flow {
-                if (plan.isEmpty) return@flow
+                if (asked.isEmpty) return@flow
+                var plan = asked
                 if (!refreshLock.tryLock()) {
-                    Log.d(TAG, "A subscription refresh is already running; following it")
+                    Log.d(TAG, "A subscription refresh is already running; following it, then the channels it left out")
+                    val waitedFrom = System.currentTimeMillis()
                     emitAll(
                         running.takeWhile { it != null }.filterNotNull().transformWhile {
                             emit(it)
                             !it.finished
                         },
                     )
-                    return@flow
+                    // Fork: a pull to refresh, a group or Retry asked while another sweep runs is not dropped.
+                    // Once that sweep lets go, this plan runs for the channels it did not fetch.
+                    refreshLock.lock()
+                    plan =
+                        runCatching { asked.leftAfter(waitedFrom) }.getOrElse { e ->
+                            refreshLock.unlock()
+                            throw e
+                        }
+                    if (plan.isEmpty) return@flow refreshLock.unlock()
                 }
 
                 val done =
@@ -160,6 +170,17 @@ class SubscriptionFeedRepository
                     emit(done.copy(videos = withContext(PerformanceDispatcher.diskIO) { loadCachedFeed(plan.scope) }))
                 }
             }
+
+        private suspend fun SubscriptionRefreshPlan.leftAfter(since: Long): SubscriptionRefreshPlan {
+            val fetched =
+                withContext(PerformanceDispatcher.diskIO) {
+                    subscriptionRepository.getAllSubscriptions().first().filter { it.lastFeedFetchAt >= since }.mapTo(
+                        HashSet(),
+                    ) { it.channelId }
+                }
+            val left = channelIds.filterNot { it in fetched }
+            return copy(channelIds = left, isFullRefresh = isFullRefresh && left.size == channelIds.size)
+        }
 
         private suspend fun runRefresh(
             plan: SubscriptionRefreshPlan,
@@ -349,6 +370,8 @@ class SubscriptionFeedRepository
             if (rows.isEmpty()) return
 
             withContext(PerformanceDispatcher.diskIO) {
+                // Fork: the check read its channel list before it polled; one unfollowed since keeps its feed empty.
+                if (channelId !in subscriptionRepository.getAllSubscriptionIds()) return@withContext
                 val before = cacheDao.getSubscriptionFeedForChannels(listOf(channelId)).map { it.toVideo() }
                 cacheDao.insertSubscriptionFeedIfAbsent(rows)
                 inbox.record(rows.map { it.toVideo() }, before, now)
@@ -404,8 +427,11 @@ class SubscriptionFeedRepository
             val recent = uploads.filter { it.timestamp > now - SUBSCRIPTION_CACHE_WINDOW_MS }
             if (recent.isEmpty()) return
             val stored = withContext(PerformanceDispatcher.diskIO) { loadCachedFeed() }
-            val (inserts, updates) = splitChannelTabUploads(recent, stored)
+            val (found, updates) = splitChannelTabUploads(recent, stored)
             withContext(PerformanceDispatcher.diskIO) {
+                // Fork: as persist() does, a channel unfollowed while the tabs were read gets no rows back.
+                val followed = subscriptionRepository.getAllSubscriptionIds()
+                val inserts = found.filter { it.channelId in followed }
                 cacheDao.insertSubscriptionFeedIfAbsent(inserts.map { it.toEntity(now) })
                 val insertedChannels = inserts.mapTo(HashSet()) { it.channelId }
                 inbox.record(inserts, stored.filter { it.channelId in insertedChannels }, now)
@@ -514,7 +540,8 @@ private fun Video.toEntity(
     timestamp = timestamp,
     channelThumbnailUrl = channelThumbnailUrl,
     isShort = isShort,
-    isLive = isLive,
+    // Fork: a scheduled stream is stored as live + upcoming (see toVideo), or a refresh turns it into a Premiere.
+    isLive = isLive || isScheduledLive,
     isUpcoming = isUpcoming,
     cachedAt = cachedAtMillis,
     feedChannelId = feedChannelId,
