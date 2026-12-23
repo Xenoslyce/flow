@@ -1,6 +1,7 @@
 package io.github.aedev.flow.player.radio
 
 import com.google.common.truth.Truth.assertThat
+import io.github.aedev.flow.data.music.model.MusicTrack
 import org.junit.Test
 
 class RadioEditsTest {
@@ -56,5 +57,19 @@ class RadioEditsTest {
     fun `markers are settled to one spelling`() {
         assertThat(RadioEdits.markers("Song (Bass Boosted) [Mash Up]")).containsExactly("bassboosted", "mashup")
         assertThat(RadioEdits.markers("Song (edited)")).containsExactly("edit")
+    }
+
+    @Test
+    fun `from a song, a mix, set or full album is left out, and from a long seed it stays`() {
+        val song = MusicTrack(videoId = "v1", title = "CRUSH", artist = "Playboi Carti", thumbnailUrl = "", duration = 200)
+        val longSeed = song.copy(duration = 45 * 60)
+        val unknownSeed = song.copy(duration = 0)
+
+        assertThat(RadioEdits.keeps("Carti Mix 2026", seconds = 60 * 60, seed = song)).isFalse()
+        assertThat(RadioEdits.keeps("Carti Mix 2026", seconds = 60 * 60, seed = unknownSeed)).isFalse()
+        assertThat(RadioEdits.keeps("Carti Mix 2026", seconds = 60 * 60, seed = longSeed)).isTrue()
+        assertThat(RadioEdits.keeps("Sky", seconds = 194, seed = song)).isTrue()
+        assertThat(RadioEdits.keeps("Sky", seconds = 0, seed = song)).isTrue()
+        assertThat(RadioEdits.keeps("Sky (Extended Intro)", seconds = 260, seed = song)).isFalse()
     }
 }

@@ -1,5 +1,6 @@
 package io.github.aedev.flow.player.radio
 
+import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.utils.foldForSearch
 
 /**
@@ -35,6 +36,25 @@ internal object RadioEdits {
         return if (Markers.replace(text, " ").replace(NonWord, "").isEmpty()) emptySet() else found
     }
 
+    /**
+     * Whether radio from [seed] keeps an upload titled [title], [seconds] long (0 when unknown): not a
+     * fan edit the seed isn't, and not a mix, set or full album when the seed is song-length.
+     */
+    fun keeps(
+        title: String,
+        seconds: Int,
+        seed: MusicTrack,
+    ): Boolean = !isEdit(title, seed.title) && !isLongForm(seconds, seed.duration)
+
+    /**
+     * Longer than any song when the seed is a song: a DJ mix, a live set or a full album upload.
+     * An unknown length on either side counts as song-length for the seed and as fine for the pick.
+     */
+    fun isLongForm(
+        seconds: Int,
+        seedSeconds: Int,
+    ): Boolean = seconds > LONG_FORM_SECONDS && seedSeconds <= SONG_SECONDS
+
     /** Whether [title] is a fan edit that [seedTitle] isn't: it carries a marker the seed's title doesn't. */
     fun isEdit(
         title: String,
@@ -43,4 +63,10 @@ internal object RadioEdits {
         val own = markers(title)
         return own.isNotEmpty() && !markers(seedTitle).containsAll(own)
     }
+
+    /** Past this many seconds an upload is a mix, set or album, not a song. */
+    private const val LONG_FORM_SECONDS = 15 * 60
+
+    /** A seed up to this long is a song, so radio from it plays songs. */
+    private const val SONG_SECONDS = 10 * 60
 }

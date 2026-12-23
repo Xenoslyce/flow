@@ -35,8 +35,8 @@ import javax.inject.Singleton
  * When SoundCloud or Bandcamp has no copy of the song, a search for its artist stands in. Their
  * finds play the same song from your files or YouTube Music where either has it ([RadioCopies]). A
  * lane that fails or takes too long gives nothing, and the others carry the radio. Fork: every
- * lane here leaves out fan edits of songs ([RadioEdits]), your listening included, so one radio
- * once queued doesn't come back.
+ * lane here leaves out fan edits of songs and, from a song, mixes and full albums ([RadioEdits]), your
+ * listening included, so one radio once queued doesn't come back.
  * YouTube Music's own radio is [YouTubeRadioFeed].
  */
 @Singleton
@@ -82,7 +82,7 @@ class RadioLanes
             val id = seed.videoId.takeUnless(MusicIds::isOffYouTube) ?: youTubeSeedId ?: return emptyList()
             return youTube
                 .getRelatedCandidates(id)
-                .filter { MusicHeuristics.looksLikeMusicVideo(it) && !RadioEdits.isEdit(it.title, seed.title) }
+                .filter { MusicHeuristics.looksLikeMusicVideo(it) && RadioEdits.keeps(it.title, it.duration, seed) }
                 .take(limit)
                 .map { video ->
                     // A label's "Artist - Song" upload is credited to the artist it names.
@@ -118,7 +118,7 @@ class RadioLanes
                 val related =
                     soundCloud
                         .related(trackId, limit + EDIT_SLACK)
-                        .filterNot { it.id == seed.videoId || RadioEdits.isEdit(it.title, seed.title) }
+                        .filter { it.id != seed.videoId && RadioEdits.keeps(it.title, it.durationSeconds, seed) }
                         .take(limit)
                 if (related.isNotEmpty()) return related.map { it.pick(RadioLane.SOUNDCLOUD, RadioSignal.RELATED, seed.title) }
             }
@@ -136,9 +136,8 @@ class RadioLanes
             if (!page.isNullOrBlank()) {
                 // Each recommendation is a page read, so none are asked for beyond the limit.
                 val recommended =
-                    bandcamp.recommended(page, limit).filterNot {
-                        it.id == seed.videoId ||
-                            RadioEdits.isEdit(it.title, seed.title)
+                    bandcamp.recommended(page, limit).filter {
+                        it.id != seed.videoId && RadioEdits.keeps(it.title, it.durationSeconds, seed)
                     }
                 if (recommended.isNotEmpty()) return recommended.map { it.pick(RadioLane.BANDCAMP, RadioSignal.RECOMMENDED, seed.title) }
             }
@@ -155,7 +154,7 @@ class RadioLanes
             val colours = covers.of(listOf(pool.seed) + pool.songs)
             val song = { track: MusicTrack -> WildSong(track, colours[track.videoId]) }
             // Fork: a fan edit radio once queued doesn't come back through your plays.
-            val songs = pool.songs.filterNot { RadioEdits.isEdit(it.title, seed.title) }
+            val songs = pool.songs.filter { RadioEdits.keeps(it.title, it.duration, seed) }
             return WildRadio.picks(song(pool.seed), songs.map(song), WildLinks(pool.after, pool.with, pool.thisHour), limit)
         }
 
@@ -182,7 +181,7 @@ class RadioLanes
                 .filter {
                     SongIdentity.sameArtist(it.artist, seed.artist) &&
                         !SongIdentity.sameSong(seed.title, seed.artist, it.title, it.artist) &&
-                        !RadioEdits.isEdit(it.title, seed.title)
+                        RadioEdits.keeps(it.title, it.durationSeconds, seed)
                 }.take(limit)
 
         private fun query(seed: MusicTrack): String = "${seed.artist} ${seed.title}".trim()
