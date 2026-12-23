@@ -1726,3 +1726,19 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `ui/screens/settings/appearance/theme/CustomThemeEditorScreen.kt`,
   `ui/screens/settings/playback/PlaybackSettingsViewModel.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 83. Queue sheet and player controls: the tapped copy plays, drags and menus keep their song (Duet polish), Dec 23
+
+- **Change:** `PlayerQueueActions`: tapping a song queued twice plays the copy tapped (`playQueuedEntry`) instead of
+  its first copy. `QueueList`: the playing row is found by key, so a drag past it no longer lends the now-playing look
+  to the row in its slot; a queue change during a drag is shown once the drag ends and that drop is dropped rather
+  than moving a different song; the row menu acts on its song where it is now (an Undo above it no longer shifts the
+  action to a neighbour). `PlayerProgressSlider`: the released seek spot holds until the player reports it (up to
+  1.5 s) instead of 200 ms, so the lock screen and mini bar seeks no longer jump back. `MusicSheetDragGestureHandler`:
+  a cancelled drag settles where it started instead of closing the bar. `QueuePullUpSheet`: a pull-up that ends
+  without a lift still settles.
+- **Why:** a review of the queue sheet, mini player, sliders and gestures. Left for a ticket: per-entry queue ids
+  (copies renumber after a removal), slider state recreated when the duration changes mid-drag, radio row keys.
+- **Upstream files:** `ui/components/musicplayer/full/PlayerQueueActions.kt`, `queue/QueueList.kt`,
+  `queue/QueuePullUpSheet.kt`, `controls/PlayerProgressSlider.kt`, `motion/MusicSheetDragGestureHandler.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

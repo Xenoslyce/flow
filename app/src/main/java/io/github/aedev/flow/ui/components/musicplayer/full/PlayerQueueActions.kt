@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import io.github.aedev.flow.R
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
+import io.github.aedev.flow.player.PlaybackTarget
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueueActions
 import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionUndo
 import io.github.aedev.flow.ui.components.shared.quickactions.sharedQuickActionsViewModel
@@ -27,7 +28,7 @@ internal fun rememberPlayerQueueActions(
     val radioFilters by EnhancedMusicPlayerManager.radioFilters.collectAsState()
     return remember(viewModel, quickActions, removedFromQueue, notThis, resources, sheets, namedQueues, radioFilters) {
         QueueActions(
-            onTrackClick = { viewModel.playFromQueue(it) },
+            onTrackClick = { index -> playQueueRow(index, viewModel::playFromQueue) },
             onMoveTrack = { from, to -> viewModel.moveTrack(from, to) },
             onPlayNextFromQueue = { viewModel.playNextFromQueuePosition(it) },
             onSendQueueTrackToEnd = { viewModel.moveQueueTrackToEnd(it) },
@@ -61,5 +62,22 @@ internal fun rememberPlayerQueueActions(
             onDeleteQueue = { viewModel.deleteNamedQueue(it) },
             onDjOrder = { viewModel.applyDjOrder() },
         )
+    }
+}
+
+/**
+ * Fork: a song queued twice plays the copy tapped. A tap otherwise asks for the song by id, which starts its first
+ * copy, or keeps the one playing; another device's queue already plays the exact entry.
+ */
+private fun playQueueRow(
+    index: Int,
+    byId: (Int) -> Unit,
+) {
+    val queue = EnhancedMusicPlayerManager.queue.value
+    val id = queue.getOrNull(index)?.videoId
+    if (id != null && PlaybackTarget.current == null && queue.count { it.videoId == id } > 1) {
+        EnhancedMusicPlayerManager.playQueuedEntry(index)
+    } else {
+        byId(index)
     }
 }

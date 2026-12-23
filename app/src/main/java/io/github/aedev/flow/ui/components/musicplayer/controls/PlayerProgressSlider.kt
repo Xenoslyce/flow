@@ -7,6 +7,8 @@ import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
@@ -26,7 +28,10 @@ import io.github.aedev.flow.ui.components.musicplayer.common.formatTime
 import io.github.aedev.flow.ui.components.shared.LocalDpadNavigation
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -39,6 +44,7 @@ fun PlayerProgressSlider(
     centerLabel: (@Composable () -> Unit)? = null,
 ) {
     val currentPosition = positionProvider()
+    val latestPosition by rememberUpdatedState(positionProvider)
     val interactionSource = remember { MutableInteractionSource() }
     val isDragged by interactionSource.collectIsDraggedAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -93,10 +99,16 @@ fun PlayerProgressSlider(
             if (isSeeking) {
                 onSeekTo(seekPreviewPosition.toLong())
             }
+            val target = seekPreviewPosition.toLong()
             clearSeekPreviewJob?.cancel()
             clearSeekPreviewJob =
                 seekPreviewScope.launch {
                     delay(200)
+                    // Fork: hold the released spot until the player reports it (or a moment passes), so a
+                    // position from before the seek never pulls the thumb back.
+                    withTimeoutOrNull(SEEK_ECHO_WAIT_MS) {
+                        snapshotFlow { latestPosition() }.first { abs(it - target) <= SEEK_ECHO_TOLERANCE_MS }
+                    }
                     isSeeking = false
                 }
         }
@@ -217,3 +229,6 @@ fun PlayerProgressSlider(
 private val DpadFocusRingWidth = 2.dp
 
 private fun Float.coerceAtPositive(minimumValue: Float): Float = if (this < minimumValue) minimumValue else this
+
+private const val SEEK_ECHO_WAIT_MS = 1_500L
+private const val SEEK_ECHO_TOLERANCE_MS = 1_500L

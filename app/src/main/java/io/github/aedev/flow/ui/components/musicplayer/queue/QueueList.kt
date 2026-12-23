@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -132,11 +133,13 @@ internal fun QueueList(
 
     val localQueue = remember { mutableStateListOf<MusicTrack>() }
     val localKeys = remember { mutableStateListOf<String>() }
-    LaunchedEffect(queue) {
+    val latestQueue by rememberUpdatedState(queue)
+
+    fun showQueue(shown: List<MusicTrack>) {
         localQueue.clear()
-        localQueue.addAll(queue)
+        localQueue.addAll(shown)
         localKeys.clear()
-        localKeys.addAll(queueKeys(queue))
+        localKeys.addAll(queueKeys(shown))
         selection.retain(localKeys)
     }
     val selecting = selection.active
@@ -148,25 +151,40 @@ internal fun QueueList(
     fun pickedTracks(): List<MusicTrack> = pickedIndices().mapNotNull { localQueue.getOrNull(it) }
 
     var dragInfo by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    // Fork: the queue a drag started on. A queue that changes under the drag (radio adding songs, an Undo) is
+    // shown once the drag ends, and the drop is dropped, since its indices no longer name the same songs.
+    var dragBase by remember { mutableStateOf<List<MusicTrack>?>(null) }
     val reorderableState =
         rememberReorderableLazyListState(listState) { from, to ->
             val fromIdx = from.index
             val toIdx = to.index
             if (fromIdx in localQueue.indices && toIdx in localQueue.indices && fromIdx != toIdx) {
+                if (dragInfo == null) dragBase = latestQueue
                 dragInfo = (dragInfo?.first ?: fromIdx) to toIdx
                 localQueue.add(toIdx, localQueue.removeAt(fromIdx))
                 localKeys.add(toIdx, localKeys.removeAt(fromIdx))
             }
         }
 
+    LaunchedEffect(queue) {
+        if (!reorderableState.isAnyItemDragging) showQueue(queue)
+    }
+
     LaunchedEffect(reorderableState.isAnyItemDragging) {
         if (!reorderableState.isAnyItemDragging) {
-            dragInfo?.let { (from, to) ->
-                if (from != to) actions.onMoveTrack(from, to)
+            val moved = dragInfo
+            if (moved != null && dragBase === queue) {
+                if (moved.first != moved.second) actions.onMoveTrack(moved.first, moved.second)
+            } else if (moved != null) {
+                showQueue(queue)
             }
             dragInfo = null
+            dragBase = null
         }
     }
+
+    // Fork: the playing row is known by its key, so a drag past it never lends its look to the row in its slot.
+    val currentKey = remember(queue, currentIndex) { queueKeys(queue).getOrNull(currentIndex) }
 
     LaunchedEffect(Unit) {
         if (currentIndex in queue.indices) {
@@ -187,11 +205,20 @@ internal fun QueueList(
 
     var menuTarget by remember { mutableStateOf<QueueMenuTarget?>(null) }
 
+    // Fork: where the menu's song is now; a queue that shifted while the menu was open (an Undo above it)
+    // moves the action with the song, and a song gone from the queue takes no action.
+    fun liveIndexOf(target: QueueMenuTarget): Int {
+        if (target.isRadioItem) return target.index
+        val at = target.key?.let(localKeys::indexOf) ?: target.index
+        return at.takeIf { localQueue.getOrNull(it)?.videoId == target.track.videoId } ?: -1
+    }
+
     fun onMenuAction(
         target: QueueMenuTarget,
         action: QueueRowMenuAction,
     ) {
-        val index = target.index
+        val index = liveIndexOf(target)
+        if (!target.isRadioItem && index < 0) return
         when (action) {
             QueueRowMenuAction.PLAY_NEXT -> {
                 if (target.isRadioItem) actions.onPlayNextRadio(target.track) else actions.onPlayNextFromQueue(index)
@@ -274,8 +301,8 @@ internal fun QueueList(
                                 ),
                             label = "queueRowLift",
                         )
-                        val isCurrent = index == currentIndex
                         val key = localKeys.getOrNull(index) ?: track.videoId
+                        val isCurrent = currentKey?.let { it == key } ?: (index == currentIndex)
                         QueueTrackRow(
                             track = track,
                             isCurrent = isCurrent,
@@ -290,7 +317,7 @@ internal fun QueueList(
                             rowKey = localKeys.getOrNull(index) ?: track.videoId,
                             onClick = { if (selecting) selection.toggle(key) else actions.onTrackClick(index) },
                             onSwipe = { swipe -> onQueueSwipe(swipe, index) },
-                            onMenu = if (isCurrent || selecting) null else ({ menuTarget = QueueMenuTarget(track, index, false) }),
+                            onMenu = if (isCurrent || selecting) null else ({ menuTarget = QueueMenuTarget(track, index, false, key) }),
                             onNotThis =
                                 if (isCurrent || selecting ||
                                     track.videoId !in radioReasons
@@ -448,7 +475,7 @@ internal fun QueueList(
         QueueRowMenuSheet(
             track = target.track,
             actions =
-                queueRowMenuActions(target.isRadioItem, target.index, localQueue.lastIndex).let { base ->
+                queueRowMenuActions(target.isRadioItem, liveIndexOf(target), localQueue.lastIndex).let { base ->
                     if (target.isRadioItem || target.track.videoId in radioReasons) withNotThis(base) else base
                 },
             onAction = { action -> onMenuAction(target, action) },
@@ -465,4 +492,5 @@ private class QueueMenuTarget(
     val track: MusicTrack,
     val index: Int,
     val isRadioItem: Boolean,
+    val key: String? = null,
 )
