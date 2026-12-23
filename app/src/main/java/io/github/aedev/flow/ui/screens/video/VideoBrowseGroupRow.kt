@@ -94,7 +94,7 @@ internal fun VideoBrowseGroupRow(
                 videoGroupSupportingText(
                     entry = selected,
                     identity = group.identity,
-                    availability = availability, // Fork: what the row can do, as its cue and tap say
+                    availability = selected.availability,
                 ),
             supportingColor =
                 if (onClick == null) {

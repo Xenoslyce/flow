@@ -1717,8 +1717,9 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   first instead of losing it. `CategoriesViewModel`: each grid gets a new pager (`GridKey.generation`), so a refresh
   or region change on Gaming or a "See all" loads anew, and a new grid starts loading instead of showing the last
   grid's videos; pull-to-refresh drops every cached page of the tab, not only the sub-tab's. `ReplayScreen` (fork):
-  an empty period keeps the period picker. `VideoBrowseGroupRow` (fork): the row's text says what the row can do,
-  matching its cue and tap. `CustomThemeEditorScreen`: unsaved colour changes survive a rotation.
+  an empty period keeps the period picker. `VideoBrowseGroupRow` (fork): a change to its text was reverted, since
+  `VideoBrowseRowTest` pins that a recipe stream shows what it is (Live now) even where it can't play here.
+  `CustomThemeEditorScreen`: unsaved colour changes survive a rotation.
   `PlaybackSettingsViewModel`: Automatic captions starts at the preference's own default, so it no longer flips on
   after opening.
 - **Why:** a review of the browse, categories, Recap, Replay and Settings screens.
