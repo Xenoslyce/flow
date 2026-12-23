@@ -2020,3 +2020,19 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `data/video/downloader/work/DownloadRetagger.kt`, `DownloadQueue.kt`, `DownloadRunner.kt`,
   `data/video/downloader/collection/CollectionPlan.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 100. Lyrics: Refresh doesn't blank the lock screen, word-synced copies get their recheck, lines past the end are refused, "[mm:ss]" stamps read (Duet polish), Dec 23
+
+- **Change:** `LyricsHelper.getLyrics`: a caller whose run a Refresh cancelled, with nothing left in memory, asks once more
+  instead of returning nothing, so lock screen and notification lyrics come back after Refresh. `fetchLyrics`: an
+  unverified word-synced copy no longer passes `alreadyShown = WORD` (which ended the run before any source was asked,
+  on every play); the run really looks, only a word-synced answer may replace the copy, and a look that finds none marks
+  it checked. A lookup with no song length doesn't remember "no lyrics" for a week. `LyricsChecks.hasReasonableTimestamps`
+  refuses lyrics whose last line starts more than 20 s after the end, such as studio timing on a sped up version.
+  `LyricsUtils`: LRC stamps without hundredths ("[01:23]", "[01:23.5]") are read instead of dropping their lines.
+- **Why:** a review of the lyrics folder on Dec 23 (the Refresh race came from this branch's own commit 96f42ff3a). Left
+  for a ticket: "[offset:]" in online LRC (the device-file path already applies it through the sync offset, so the fix
+  belongs there, not in the parser); BetterLyrics, LyricsPlus and Unison not checking versions; "Artist - Song" video
+  titles losing the song to the dash suffix; the shared run keyed by video only.
+- **Upstream files:** `data/lyrics/LyricsHelper.kt`, `LyricsChecks.kt`, `LyricsUtils.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

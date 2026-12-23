@@ -147,15 +147,28 @@ class LyricsHelper
                                 .collect { deliver(it.entries to it.source) }
                         }
                     }
+                val fetch = suspend { fetchLyrics(videoId, title, artist, duration, album, ctx) }
                 try {
-                    inFlight.join(videoId) { fetchLyrics(videoId, title, artist, duration, album, ctx) }
+                    inFlight.join(videoId, fetch)
                 } catch (e: CancellationException) {
                     // A hand pick or Refresh ended the run under this caller, which itself lives on.
                     currentCoroutineContext().ensureActive()
-                    cache[videoId]?.let { it to MEMORY_CACHE_NAME }
+                    // Fork: after a Refresh nothing is kept, so this caller (the lock screen, say) asks once more.
+                    cache[videoId]?.let { it to MEMORY_CACHE_NAME } ?: askAgain(videoId, fetch)
                 } finally {
                     watcher?.cancel()
                 }
+            }
+
+        private suspend fun askAgain(
+            videoId: String,
+            fetch: suspend () -> Pair<List<LyricsEntry>, String>?,
+        ): Pair<List<LyricsEntry>, String>? =
+            try {
+                inFlight.join(videoId, fetch)
+            } catch (e: CancellationException) {
+                currentCoroutineContext().ensureActive()
+                cache[videoId]?.let { it to MEMORY_CACHE_NAME }
             }
 
         private suspend fun fetchLyrics(
@@ -255,16 +268,22 @@ class LyricsHelper
             val providerEpochs = invalidation.currentProviderEpochs(providers.keys + listOfNotNull(savedProvider))
 
             savedCopy?.let { copy -> runAnswers.update { it + (videoId to copy) } }
+            // Fork: an unverified word-synced copy is really looked at again (shown as WORD, the run ended at once),
+            // and only a word-synced answer may replace it.
+            val recheckingWords = savedCopy?.kind == LyricsKind.WORD
             try {
                 val result =
                     LyricsProviderRun(
                         sources = providers.keys.toList(),
                         preferred = providers.keys.firstOrNull().orEmpty(),
-                        alreadyShown = savedCopy?.kind,
+                        alreadyShown = savedCopy?.kind?.takeUnless { recheckingWords },
                         ask = { name ->
                             askProvider(providers.getValue(name), videoId, cleanedTitle, artist, duration, album)
                         },
-                        show = { keepAnswer(targetContext, videoId, it, videoEpoch, providerEpochs) },
+                        show = {
+                            (!recheckingWords || it.kind == LyricsKind.WORD) &&
+                                keepAnswer(targetContext, videoId, it, videoEpoch, providerEpochs)
+                        },
                     ).run()
                 if (!invalidation.videoStillCurrent(videoId, videoEpoch)) {
                     Log.d(TAG, "Lyrics lookup for $videoId was invalidated while searching; dropping result")
@@ -288,7 +307,8 @@ class LyricsHelper
                     if (savedCopy != null && result.best == null && result.someSourceReplied) {
                         LyricsCacheManager.markUpgradeLookDone(targetContext, videoId)
                     }
-                    if (savedCopy == null && result.everySourceMissed && providers.size == registered.size) {
+                    // Fork: a lookup without the song's length can't match a fuzzy title, so its misses aren't remembered for a week.
+                    if (savedCopy == null && result.everySourceMissed && providers.size == registered.size && duration > 0) {
                         LyricsCacheManager.rememberNoLyrics(targetContext, videoId)
                     }
                 }
