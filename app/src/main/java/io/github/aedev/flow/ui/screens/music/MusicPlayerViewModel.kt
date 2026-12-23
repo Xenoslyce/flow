@@ -41,7 +41,6 @@ import io.github.aedev.flow.data.scrobble.Scrobbler
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.player.PlaybackTarget
 import io.github.aedev.flow.player.musicvideo.MusicVideoSwitch
-import io.github.aedev.flow.player.orderForBlend
 import io.github.aedev.flow.player.radio.RadioCopySwitch
 import io.github.aedev.flow.ui.components.music.sheet.resolveTrackArtists
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueueSwipes
@@ -222,11 +221,11 @@ class MusicPlayerViewModel
                             currentTrack = track,
                             lyrics = null,
                             syncedLyrics = emptyList(),
-                            // Fix: Reset duration and position to prevent showing previous track's info
+                            isLiked = it.isLiked && it.currentTrack?.videoId == track?.videoId,
                             duration = if (track != null) track.duration * 1000L else 0L,
                         )
                     }
-                    _currentPositionMs.value = 0L
+                    _currentPositionMs.value = seekGuard.restart()
                     track?.let {
                         checkIfFavorite(it.videoId)
                         lyrics.onSongChanged(it)
@@ -368,9 +367,10 @@ class MusicPlayerViewModel
             // file included, under the name it has, so the radio's Up next stays where it was.
             fromQueue: Boolean = false,
         ) {
+            loadTrackJob?.cancel() // Fork: an earlier tap still loading never overrides this one.
             // Tapping the song that is already loaded, from any list, keeps it going instead of
             // fetching and restarting it; a paused one resumes. The queue is left as it is.
-            if (!asRadio && isLoadedInPlayer(track.videoId)) {
+            if (!asRadio && PlaybackTarget.current == null && isLoadedInPlayer(track.videoId)) {
                 EnhancedMusicPlayerManager.play()
                 return
             }
@@ -381,6 +381,7 @@ class MusicPlayerViewModel
                 // Fork (ULTRA-019): the list as shown is the queue, downloads and streamed songs included.
                 // A saved queue or a station also keeps its name.
                 val label = if (fromQueue) EnhancedMusicPlayerManager.playingFrom.value else sourceName.takeIf { keepMixedQueue }
+                if (!fromQueue) EnhancedMusicPlayerManager.playContextGenre = null
                 playLocalMusic(track, queue, asRadio = asRadio, sourceName = label, startPositionMs = startPositionMs)
                 return
             }
@@ -390,7 +391,6 @@ class MusicPlayerViewModel
             // read it as one of its own files. A list holding this device's files plays here whole
             // instead and the driven device is released; rows are never dropped for the send.
             if (handoffToTarget(track, queue, external)) return
-            loadTrackJob?.cancel()
             // Genre-scoped surfaces tag their source; the genre becomes listen
             // context for this queue and is stripped from the display label.
             // Any non-tagged queue start clears the previous context.
@@ -660,7 +660,7 @@ class MusicPlayerViewModel
          */
         fun playRadioTrack(track: MusicTrack) {
             addRadioTrackToQueue(track)
-            val index = EnhancedMusicPlayerManager.queue.value.indexOfFirst { it.videoId == track.videoId }
+            val index = EnhancedMusicPlayerManager.queue.value.indexOfLast { it.videoId == track.videoId }
             if (index >= 0) EnhancedMusicPlayerManager.playQueuedEntry(index) else loadAndPlayTrack(track)
         }
 
@@ -702,8 +702,9 @@ class MusicPlayerViewModel
 
         fun fetchRelatedContent(videoId: String) {
             val key = videoSwitch.listenId(videoId)
-            if (key.isBlank() || isLocalMediaId(key)) return
             if (relatedKey.getAndSet(key) == key) return
+            val noRelated = key.isBlank() || isLocalMediaId(key) // Fork: a device file clears the last song's list.
+            if (noRelated) return _uiState.update { it.copy(relatedContent = emptyList(), isRelatedLoading = false) }
             viewModelScope.launch(PerformanceDispatcher.networkIO) {
                 _uiState.update { it.copy(isRelatedLoading = true) }
                 try {
@@ -731,21 +732,7 @@ class MusicPlayerViewModel
         }
 
         fun applyDjOrder() {
-            viewModelScope.launch {
-                val state = _uiState.value
-                // Only what is still to come is reordered; the songs already played keep their places.
-                val split = (state.currentQueueIndex + 1).coerceIn(0, state.queue.size)
-                val upcoming = state.queue.drop(split)
-                if (upcoming.size <= 1) return@launch
-                val snapshot = musicBrain.blendSnapshot()
-                val ordered =
-                    withContext(Dispatchers.Default) {
-                        orderForBlend(upcoming, state.currentTrack, snapshot)
-                    }
-                withContext(Dispatchers.Main.immediate) {
-                    EnhancedMusicPlayerManager.replaceQueue(state.queue.take(split) + ordered)
-                }
-            }
+            viewModelScope.launch { orderUpcomingForDj(_uiState::value, musicBrain) }
         }
 
         fun toggleShuffle() {

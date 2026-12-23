@@ -7,6 +7,8 @@ import io.github.aedev.flow.data.local.PlaylistRepository
 import io.github.aedev.flow.data.model.PlaylistInfo
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.music.model.MusicTrack
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -15,6 +17,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 import javax.inject.Inject
 
@@ -54,13 +58,33 @@ class SaveSongViewModel
 
         private val membershipLoaded = MutableStateFlow(false)
 
+        // Fork: one membership read at a time, so a slower read for the song before can't land last, and
+        // one playlist write at a time, so two quick taps reach the database in the order they were made.
+        private var membershipJob: Job? = null
+        private val writes = Mutex()
+
         fun loadMembership(videoId: String) {
+            membershipJob?.cancel()
             membershipLoaded.value = false
             _savedIds.value = emptySet()
-            viewModelScope.launch {
-                _savedIds.value = repository.getPlaylistIdsForVideo(videoId).toSet()
-                membershipLoaded.value = true
-            }
+            membershipJob =
+                viewModelScope.launch {
+                    try {
+                        _savedIds.value = repository.getPlaylistIdsForVideo(videoId).toSet()
+                        membershipLoaded.value = true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        android.util.Log.w("SaveSong", "Could not read the playlists holding $videoId", e)
+                    }
+                }
+        }
+
+        /** Fork: the several-songs sheet starts clean; marks left by the one-song sheet are about another song. */
+        fun startBatch() {
+            membershipJob?.cancel()
+            membershipLoaded.value = false
+            _savedIds.value = emptySet()
         }
 
         fun toggle(
@@ -72,10 +96,12 @@ class SaveSongViewModel
             _savedIds.update { if (wasSaved) it - playlistId else it + playlistId }
             viewModelScope.launch {
                 runCatching {
-                    if (wasSaved) {
-                        repository.removeVideoFromPlaylist(playlistId, track.videoId)
-                    } else {
-                        repository.addVideoToPlaylist(playlistId, track.toPlaylistVideo(System.currentTimeMillis()))
+                    writes.withLock {
+                        if (wasSaved) {
+                            repository.removeVideoFromPlaylist(playlistId, track.videoId)
+                        } else {
+                            repository.addVideoToPlaylist(playlistId, track.toPlaylistVideo(System.currentTimeMillis()))
+                        }
                     }
                 }.onFailure {
                     _savedIds.update { ids -> if (wasSaved) ids + playlistId else ids - playlistId }

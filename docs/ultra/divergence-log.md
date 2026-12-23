@@ -1468,3 +1468,23 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `data/subscriptions/ChannelRssParser.kt`, `data/subscriptions/SubscriptionFeedRepository.kt`,
   `data/local/SubscriptionRepository.kt`; new tests `SubscriptionKeepsLocalStateTest`, `ChannelRssDeletedLatestTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 68. Music player screen: taps, likes and sheets stay on the right song (Duet polish), Dec 23
+
+- **Change:** `MusicPlayerViewModel.loadAndPlayTrack` cancels an earlier tap still loading before anything else,
+  so tapping the playing song (or a handed-off one) after another can't be overridden by it; the tapped-song
+  shortcut is taken only when playing here, so tapping the loaded song while driving another device sends it
+  there. A device-file queue drops the genre of an earlier queue. A radio suggestion plays the copy just
+  added, not an earlier one. The heart resets on a song change until the new song's state arrives, and a
+  failed like rolls back only while that song is still playing. A seek in flight no longer freezes the next
+  song's bar at 0 (`MusicSeekGuard.restart`). A device file clears the last song's related list. DJ order moved
+  to `MusicDjOrder.kt` and applies only to the queue and song it was worked out for. The save and quick action
+  sheets act on the song they were opened for (`FullPlayerSheets`, `MiniBarActions`). `SaveSongViewModel`
+  reads one song's playlists at a time, survives a failed read, writes taps in order, and the several-songs
+  sheet starts without the one-song sheet's marks.
+- **Why:** a review of the music player screen.
+- **Upstream files:** `ui/screens/music/MusicPlayerViewModel.kt` (shrinks 848 to 835), `MusicPlayerTrackActions.kt`,
+  `MusicSeekGuard.kt`, `SaveSongViewModel.kt`, `ui/components/music/sheet/SaveSongSheet.kt`,
+  `ui/components/musicplayer/full/FullPlayerSheets.kt`, `ui/components/musicplayer/mini/MiniBarActions.kt`; new
+  `MusicDjOrder.kt`, tests `SaveSongSheetFollowsSongTest`, `MusicSeekGuardRestartTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

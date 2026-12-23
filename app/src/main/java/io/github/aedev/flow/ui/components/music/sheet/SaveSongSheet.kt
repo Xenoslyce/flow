@@ -83,6 +83,8 @@ fun SaveSongsSheet(
     val savedIds by viewModel.savedIds.collectAsStateWithLifecycle()
     var showCreateDialog by remember { mutableStateOf(false) }
 
+    LaunchedEffect(Unit) { viewModel.startBatch() }
+
     val entries =
         playlists.map { playlist ->
             CollectionSheetEntry(

@@ -114,12 +114,13 @@ internal fun MiniBarActionSheets(
     actions: MiniBarActions,
     track: MusicTrack,
 ) {
-    if (actions.saveOpen) SaveSongSheet(track = track, onDismiss = { actions.saveOpen = false })
+    // Fork: a sheet acts on the song it was opened for, even after the next song starts under it.
+    if (actions.saveOpen) SaveSongSheet(track = remember { track }, onDismiss = { actions.saveOpen = false })
     if (actions.sleepTimerOpen) MediaSleepTimerSheet(onDismiss = { actions.sleepTimerOpen = false })
     if (actions.audioOpen) AudioSettingsSheet(onDismiss = { actions.audioOpen = false })
     if (actions.optionsOpen) {
         MusicQuickActionsSheet(
-            track = track,
+            track = remember { track },
             onDismiss = { actions.optionsOpen = false },
             onAudioEffectsClick = { actions.audioOpen = true },
             onSleepTimerClick = { actions.sleepTimerOpen = true },

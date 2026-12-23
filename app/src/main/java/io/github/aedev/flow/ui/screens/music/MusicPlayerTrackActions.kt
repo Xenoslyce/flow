@@ -77,8 +77,9 @@ internal class MusicPlayerTrackActions(
                     throw e
                 } catch (e: Exception) {
                     android.util.Log.e("MusicLikeToggle", "Like toggle failed", e)
+                    // Fork: rolled back only while the song is still the one playing, never onto the next song's heart.
                     if (isCurrent) {
-                        uiState.update { it.copy(isLiked = wasLiked) }
+                        uiState.update { if (it.currentTrack?.videoId == trackToToggle.videoId) it.copy(isLiked = wasLiked) else it }
                     }
                     announceToggleLikeFailed()
                     return@launch
