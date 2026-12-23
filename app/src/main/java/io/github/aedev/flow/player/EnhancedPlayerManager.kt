@@ -4083,7 +4083,7 @@ class EnhancedPlayerManager private constructor() {
 
                     currentVideoStream?.let { stream ->
                         if (qualityManager?.hasStreamFailed(stream.content) == true) {
-                            val working = qualityManager?.attemptQualityDowngrade() // Fork: a step down, never straight to the top
+                            val working = qualityManager?.getWorkingStreams()?.maxByOrNull { VideoCodecUtils.qualityHeightFromStream(it) }
                             if (working != null) {
                                 currentVideoStream = working
                                 qualityManager?.resetStreamErrors()

@@ -1768,9 +1768,9 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Change:** `EnhancedPlayerManager` (shrinks by two lines): the error handler's stream-error count hook now counts
   (`QualityManager.recordStreamError`, which skips a stream `markStreamFailed` already counted), so a weak connection
   steps quality down instead of reloading every second forever; a manual-quality reload keeps the position (the
-  handler's 0 means "where it is"); a recovery downgrade loads from the current position, not 0:00; a failed stream in
-  the generic reload steps down rather than jumping to the highest quality; a new video cancels the last video's
-  pending retry. `QualityManager` (shrinks by one line): a pinned quality whose own stream failed falls back to the
+  handler's 0 means "where it is"); a recovery downgrade loads from the current position, not 0:00; a new video
+  cancels the last video's pending retry. (A change that made the generic reload step down instead of taking the
+  tallest working stream was reverted: `EnhancedPlayerManagerStreamsTest` pins the tallest working stream in Auto.) `QualityManager` (shrinks by one line): a pinned quality whose own stream failed falls back to the
   nearest working stream at or below the pin instead of reloading the same broken stream; the early "every stream
   exhausted" check (which counted failed audio URLs too) is gone, the empty working list covers it.
   `PlayerErrorHandler`: a 403 or 410 counts only as its own number in the message, not digits inside a host name.
