@@ -65,6 +65,9 @@ internal class LocalLibraryLoader(
      */
     private var publishedRead: LocalLibrary? = null
     private var lastGoodGeneration: Long? = null
+
+    /** Whether [lastGood]'s slower tag pass finished; one that threw gets another go on the next reload. */
+    private var lastGoodCompleted = false
     private var refreshJob: Job? = null
     private var completion: Job? = null
 
@@ -109,6 +112,7 @@ internal class LocalLibraryLoader(
             val previous = lastGood
             if (!force && previous != null && generation != null && generation == lastGoodGeneration) {
                 publish(previous)
+                if (!lastGoodCompleted && completion?.isActive != true) complete(previous)
                 return@withLock
             }
             val loaded =
@@ -123,6 +127,7 @@ internal class LocalLibraryLoader(
             if (!loaded.failed) {
                 lastGood = loaded
                 lastGoodGeneration = generation
+                lastGoodCompleted = false
                 complete(loaded)
             }
             // A read that fails after a good one still reports the failure, but carries the good
@@ -156,6 +161,7 @@ internal class LocalLibraryLoader(
                 lock.withLock {
                     if (lastGood !== read) return@withLock
                     lastGood = completed
+                    lastGoodCompleted = true
                     // Still marked failed when a failed read is what carries these files on screen.
                     if (publishedRead === read) publish(if (latest.value?.failed == true) completed.copy(failed = true) else completed)
                 }

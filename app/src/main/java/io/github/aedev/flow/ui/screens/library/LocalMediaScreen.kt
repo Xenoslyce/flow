@@ -130,7 +130,7 @@ fun LocalMediaScreen(
     val fileActions =
         LocalFileActions(
             onToggleLike = { viewModel.toggleLike(it.mediaId) },
-            isLiked = { state.musicEntries.firstOrNull { entry -> entry.localItem?.mediaId == it.mediaId }?.liked == true },
+            isLiked = { it.mediaId in state.likedIds },
             onPlayNext = { if (it.isVideo) quickActions.playVideoNext(it.toVideo()) else musicPlayer.playNext(it.toMusicTrack()) },
             onAddToQueue = { if (it.isVideo) quickActions.addVideoToQueue(it.toVideo()) else musicPlayer.addToQueue(it.toMusicTrack()) },
             onStartRadio = { if (!it.isVideo) musicPlayer.startRadio(it.toMusicTrack()) },

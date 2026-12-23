@@ -76,7 +76,7 @@ internal fun buildMusicEntries(
         visibleDeviceMusic(device, downloads, settings).map {
             it.toEntry(it.mediaId in likedIds, artworkOf(it), filedById[it.id])
         }
-    val flowDownloads = downloads.distinctBy { it.track.videoId }.map { it.toEntry(it.track.videoId in likedIds) }
+    val flowDownloads = downloadRows(downloads, likedIds)
     val entries =
         when (source) {
             LocalMusicSource.DEVICE -> onDevice
@@ -94,6 +94,29 @@ internal fun buildMusicEntries(
         }.sortedWith(entryOrder(filters.sort, playback))
         .toList()
 }
+
+/** A device song as a row, for one the filtered list doesn't hold; its liked mark is left to the caller. */
+internal fun deviceRow(
+    item: LocalMediaItem,
+    filed: LocalSong?,
+): LocalMusicEntry = item.toEntry(liked = false, artwork = null, filed = filed)
+
+/** Flow's downloads as rows, once each, with no search or filter applied. */
+internal fun downloadRows(
+    downloads: List<DownloadedTrack>,
+    likedIds: Set<String>,
+): List<LocalMusicEntry> = downloads.distinctBy { it.track.videoId }.map { it.toEntry(it.track.videoId in likedIds) }
+
+/**
+ * What a music search on Downloads or Mixed looks through: every download in the list's order, with
+ * the length and unwatched filters left off, as the device half of the search leaves them off too.
+ */
+internal fun searchableDownloads(
+    downloads: List<DownloadedTrack>,
+    likedIds: Set<String>,
+    sort: LocalSort,
+    playback: LocalPlayback,
+): List<LocalMusicEntry> = downloadRows(downloads, likedIds).sortedWith(entryOrder(sort, playback))
 
 /** How many songs [buildMusicEntries] lists with no filter, counted without building the rows. */
 internal fun musicEntryCount(

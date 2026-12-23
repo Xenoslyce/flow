@@ -1272,3 +1272,17 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   row's lookup before the first note, now also from a device file in a mixed list.
 - **Upstream files:** `ui/screens/music/MusicPlayStart.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep; drop restores the one-by-one wait.
+
+### 55. Device music: Like from any row, Music opens clean, a failed tag pass retries (Duet polish), Dec 23
+
+- **Change:** `LocalMediaUiState` gained `likedIds` and `searchDownloads` (in memory only). `LocalMediaViewModel.toggleLike`
+  finds a song the filtered list doesn't hold (a search hit in another folder, an album page) and
+  `LocalMediaScreen` reads liked marks from `likedIds`, so Like works and shows from every row. `showMusic`
+  clears a folder, page or search left open on the Videos tab. A Downloads or Mixed search looks through
+  every download, unfiltered, as the device half already did (fork `LocalSourceSearch`). `LocalLibraryLoader`
+  runs a tag pass that threw again on the next non-forced reload instead of waiting for a refresh.
+  `LocalMediaScreen.kt` stays at 422 lines.
+- **Why:** a review of the device music library and its search.
+- **Upstream files:** `ui/screens/library/LocalMediaViewModel.kt`, `ui/screens/library/LocalMediaScreen.kt`,
+  `data/localmedia/LocalLibraryLoader.kt`; new tests `LocalSearchFiltersTest`, `LocalLibraryTagRetryTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

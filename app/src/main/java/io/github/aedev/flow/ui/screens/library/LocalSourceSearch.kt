@@ -96,7 +96,7 @@ internal fun LocalMediaUiState.searchCorpus(): LocalSearchCorpus {
     return LocalSearchCorpus(
         source = selection.musicSource,
         library = musicLibrary,
-        downloads = if (listsDownloads) musicEntries.filter(LocalMusicEntry::isDownload) else emptyList(),
+        downloads = if (listsDownloads) searchDownloads else emptyList(),
     )
 }
 
