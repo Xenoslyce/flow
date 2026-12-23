@@ -16,6 +16,8 @@ import io.github.aedev.flow.R
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.paging.FeedTabPagingSource
+import io.github.aedev.flow.data.recommendation.FeedExclusions
+import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
 import io.github.aedev.flow.data.repository.YouTubeRepository
 import io.github.aedev.flow.data.shorts.isShort
 import io.github.aedev.flow.data.shorts.withoutShorts
@@ -26,6 +28,7 @@ import io.github.aedev.flow.innertube.pages.explore.ExploreDestinationPage
 import io.github.aedev.flow.innertube.pages.explore.ExploreSectionKind
 import io.github.aedev.flow.innertube.pages.renderer.FeedItem
 import io.github.aedev.flow.innertube.pages.renderer.FeedShelf
+import io.github.aedev.flow.innertube.pages.renderer.videoOrNull
 import io.github.aedev.flow.utils.LoadErrorKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -139,6 +142,8 @@ class CategoriesViewModel
             gridKey
                 .filterNotNull()
                 .flatMapLatest { key ->
+                    // Fork: a "see all" grid leaves out blocked channels and videos marked Not interested, as Home does.
+                    val hidden = feedExclusionsOrNone()
                     Pager(
                         config =
                             PagingConfig(
@@ -154,13 +159,24 @@ class CategoriesViewModel
                                 kind = ChannelTabKind.Videos,
                             )
                         },
-                    ).flow.onStart { emit(PagingData.empty(GridLoading)) } // Fork: never the last grid's videos
+                    ).flow
+                        .map { items -> items.filter { item -> item.videoOrNull()?.let { !hidden.hides(it) } ?: true } }
+                        .onStart { emit(PagingData.empty(GridLoading)) } // Fork: never the last grid's videos
                 }.cachedIn(viewModelScope)
                 .combine(preferences.shortsContentEnabled) { items, shortsEnabled ->
                     if (shortsEnabled) items else items.filter { !it.isShort() }
                 }
 
         private var loadJob: Job? = null
+
+        private suspend fun feedExclusionsOrNone(): FeedExclusions =
+            try {
+                FlowNeuroEngine.feedExclusions()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IllegalStateException) {
+                FeedExclusions.NONE // the engine isn't up yet
+            }
 
         /** Set once anything has been loaded, so a tap during the start read is not overridden. */
         private var started = false

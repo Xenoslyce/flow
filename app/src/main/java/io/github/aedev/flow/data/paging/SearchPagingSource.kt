@@ -16,6 +16,7 @@ import io.github.aedev.flow.innertube.pages.search.SearchHeader
 import io.github.aedev.flow.innertube.pages.search.SearchResultsPage
 import io.github.aedev.flow.innertube.pages.search.SearchSection
 import io.github.aedev.flow.utils.PerformanceDispatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
 
@@ -66,7 +67,17 @@ class SearchPagingSource(
             var requests = 0
             do {
                 val requested = continuation
-                val page = loadPage(query, filter.toSearchParams(exactQuery), requested)
+                val page =
+                    try {
+                        loadPage(query, filter.toSearchParams(exactQuery), requested)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // Fork: what earlier requests kept is already marked seen, so it goes out now and the
+                        // failed request is the next key; an error would lose it on Retry as a "duplicate".
+                        if (results.isEmpty()) throw e
+                        null
+                    } ?: break
                 val firstPage = params.key == null && requests == 0
                 if (firstPage) onHeader(page.header)
                 requests++
@@ -76,7 +87,7 @@ class SearchPagingSource(
                         musicFallback -> musicVideoSearch(query).map { SearchResultItem.VideoResult(it) }.also { onMusicFallback() }
                         filter.contentType == ContentType.SHORTS -> page.toShortsResults(shortsEnabled)
                         else -> page.toResultItems(shortsEnabled)
-                    }.withoutHidden(hidden)
+                    }.withoutHidden(hidden).map { it.withContentId() }
                 results +=
                     loadedItemKeys.filter(items.watchFiltered()) { it.identityKey() }
                 continuation = page.continuation.takeUnless { musicFallback || it == requested }
@@ -193,7 +204,10 @@ internal fun List<SearchResultItem>.withoutHidden(exclusions: FeedExclusions): L
 
             is SearchResultItem.ChannelResult -> {
                 exclusions.ai.learn(item.channel.id, item.channel.handle)
-                item.takeUnless { exclusions.hidesChannel(it.channel.id) }
+                // Fork: the card's "Latest from" strip drops hidden videos like any other strip.
+                item.takeUnless { exclusions.hidesChannel(it.channel.id) }?.let { card ->
+                    card.copy(latestVideos = card.latestVideos.filterNot { exclusions.hides(it) || exclusions.hidesAsAi(it) })
+                }
             }
 
             is SearchResultItem.PlaylistResult -> {
@@ -247,6 +261,13 @@ private fun FeedShelf.toShelfItem(shortsEnabled: Boolean): SearchResultItem? {
         collapsedItemCount = collapsedItemCount,
     )
 }
+
+/**
+ * Fork: a strip's id only counts strips within its own response, so page 2's "Shorts" strip had page 1's id
+ * and was dropped as a repeat. Its first item makes the id tell different strips apart; a true repeat still matches.
+ */
+private fun SearchResultItem.withContentId(): SearchResultItem =
+    if (this is SearchResultItem.ShelfResult) copy(id = "$id:${videos.firstOrNull()?.id ?: posts.firstOrNull()?.id.orEmpty()}") else this
 
 private fun SearchResultItem.identityKey(): String =
     when (this) {

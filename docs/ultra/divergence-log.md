@@ -2112,3 +2112,18 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `notification/SubscriptionNotifications.kt`, `notification/AutoBackupWorker.kt`,
   `data/local/NotificationRepository.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 106. Radio filter wording, search strips on later pages, a failed refill keeps its results, Explore grids hide what you hid (Duet polish), Dec 23
+
+- **Change:** `SearchPagingSource` gives each strip an id that ends with its first item, since the parser's id only
+  counts strips within one response and page 2's "Shorts" strip was dropped as page 1's; a refill request that fails
+  after earlier ones kept results returns those results with the failed request as the next key (an error lost them
+  on Retry, as they were already marked seen); a channel card's "Latest from" strip drops hidden videos.
+  `CategoriesViewModel`'s "see all" grids leave out blocked channels and videos marked Not interested, read once per
+  grid from `FlowNeuroEngine.feedExclusions()`. (Fork file, no entry needed: `RadioEdits` now also treats "Bass Boost"
+  and 9D/16D spellings of 8D as fan edits, per Bandit's "yes filter".)
+- **Why:** a review of the search paging and community folders on Dec 23. Left for a ticket: a failed reply load or
+  sort change on post comments leaving a spinner or an empty list; the Music fallback for age-checked searches
+  ignoring duration and date filters; channel search reading a failure as "no channels".
+- **Upstream files:** `data/paging/SearchPagingSource.kt`, `ui/screens/categories/CategoriesViewModel.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
