@@ -106,12 +106,18 @@ internal class CommentsPager(
     private var timedCursors: MutableList<CommentsPageResult> = mutableListOf()
     private var timedFromYouTube = false
     private var timedGeneration = 0
+
+    // Fork: each reset starts a new load; a Load more or first page from an older one lands nowhere.
+    private var loadGeneration = 0
+    private var moreJob: Job? = null
     private val repliesInFlight = mutableSetOf<String>()
 
     /** Empties the list, for a video with no comments to fetch and for a player being torn down. */
     fun clear() {
         loadJob?.cancel()
         loadJob = null
+        moreJob?.cancel()
+        loadGeneration++
         loadingVideoId = null
         activeSortToken = null
         _oldestCapped.value = false
@@ -162,6 +168,7 @@ internal class CommentsPager(
         resetForLoad(videoId, key)
         loadJob =
             scope.launch {
+                var comments = emptyList<Comment>()
                 try {
                     awaitPlaybackGate(videoId)
                     if (!isCurrentVideo(videoId)) return@launch
@@ -170,7 +177,7 @@ internal class CommentsPager(
                     page.totalText?.let { _totalText.value = it }
                     page.totalCount?.let { _totalCount.value = it }
                     _isDisabled.value = page.disabled
-                    var comments = page.comments.distinctByNonBlankKey(Comment::id)
+                    comments = page.comments.distinctByNonBlankKey(Comment::id)
                     var pages = 1
                     while (page.hasMore && pages < OLDEST_PAGE_LIMIT && isCurrentVideo(videoId)) {
                         page = fetch { fetchNextPage(videoId, page) } ?: break
@@ -184,6 +191,11 @@ internal class CommentsPager(
                     throw e
                 } catch (e: Exception) {
                     Log.e(TAG, "Error reading comments to their oldest", e)
+                    // Fork: a page that fails mid-walk keeps what was read, marked as cut short, instead of an empty sheet.
+                    if (comments.isNotEmpty() && isCurrentVideo(videoId) && activeSortToken == key) {
+                        _comments.value = comments
+                        _oldestCapped.value = true
+                    }
                 } finally {
                     if (loadingVideoId == videoId && activeSortToken == key) _isLoading.value = false
                 }
@@ -264,6 +276,7 @@ internal class CommentsPager(
         sortToken: String?,
     ) {
         resetForLoad(videoId, sortToken)
+        val generation = loadGeneration
         loadJob =
             scope.launch {
                 try {
@@ -283,7 +296,8 @@ internal class CommentsPager(
                 } catch (e: Exception) {
                     Log.e(TAG, "Error loading comments", e)
                 } finally {
-                    if (loadingVideoId == videoId) _isLoading.value = false
+                    // Fork: a cancelled first page finishing late leaves the next sort's spinner alone.
+                    if (loadingVideoId == videoId && generation == loadGeneration) _isLoading.value = false
                 }
             }
     }
@@ -293,6 +307,8 @@ internal class CommentsPager(
         sortToken: String?,
     ) {
         loadJob?.cancel()
+        moreJob?.cancel()
+        loadGeneration++
         // A re-sort keeps the header; a page without a count must not inherit the last video's (#1111).
         if (videoId != loadingVideoId) {
             _sortOptions.value = emptyList()
@@ -335,18 +351,20 @@ internal class CommentsPager(
         }
         if (!next.hasMore) return
         if (_isLoadingMore.value) return
-        scope.launch {
-            _isLoadingMore.value = true
-            try {
-                appendNextPage(videoId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "Error loading more comments", e)
-            } finally {
-                _isLoadingMore.value = false
+        val generation = loadGeneration
+        moreJob =
+            scope.launch {
+                _isLoadingMore.value = true
+                try {
+                    appendNextPage(videoId, generation)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error loading more comments", e)
+                } finally {
+                    if (generation == loadGeneration) _isLoadingMore.value = false
+                }
             }
-        }
     }
 
     private suspend fun fetchNextPage(
@@ -354,9 +372,12 @@ internal class CommentsPager(
         cursor: CommentsPageResult,
     ): CommentsPageResult? = cursor.continuation?.let { source.nextPage(videoId, it) }
 
-    private suspend fun appendNextPage(videoId: String) {
+    private suspend fun appendNextPage(
+        videoId: String,
+        generation: Int,
+    ) {
         val page = fetchNextPage(videoId, next) ?: return
-        if (!isCurrentVideo(videoId)) return
+        if (!isCurrentVideo(videoId) || generation != loadGeneration) return
         _comments.value = _comments.value.mergeDistinctByNonBlankKey(page.comments, Comment::id)
         next = page
         _hasMore.value = page.hasMore

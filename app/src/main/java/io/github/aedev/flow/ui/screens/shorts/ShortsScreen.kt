@@ -287,6 +287,7 @@ fun ShortsScreen(
                         ?.let(viewModel::loadMoreComments)
                 },
                 onLoadReplies = { viewModel.loadCommentReplies(it) },
+                onLoadMoreReplies = { viewModel.loadMoreCommentReplies(it) },
                 onAuthorClick = { authorChannelRef ->
                     showCommentsSheet = false
                     onChannelClick(authorChannelRef)

@@ -394,6 +394,12 @@ class ShortsViewModel
             comments.loadReplies(currentShort.id, comment)
         }
 
+        /** Fork: "Show more replies" in a reel's comments, which had nothing wired and spun forever. */
+        fun loadMoreCommentReplies(comment: Comment) {
+            val currentShort = _uiState.value.shorts.getOrNull(_uiState.value.currentIndex) ?: return
+            comments.loadMoreReplies(currentShort.id, comment)
+        }
+
         /** Opens a related chain from [short] and interleaves its first page right after the current reel. */
         fun wantMoreLikeThis(short: ShortVideo) {
             viewModelScope.launch(PerformanceDispatcher.networkIO) {

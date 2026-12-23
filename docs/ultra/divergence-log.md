@@ -2036,3 +2036,17 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   titles losing the song to the dash suffix; the shared run keyed by video only.
 - **Upstream files:** `data/lyrics/LyricsHelper.kt`, `LyricsChecks.kt`, `LyricsUtils.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 101. Comments: Shorts "Show more replies" works, a sort change drops the old order's late pages, a failed Oldest walk keeps what it read (Duet polish), Dec 23
+
+- **Change:** `ShortsViewModel.loadMoreCommentReplies`, wired in `ShortsScreen`, so "Show more replies" in a reel's
+  comments loads instead of spinning forever. `CommentsPager` keeps a load generation and the Load more job: a reset
+  (new sort, new video, clear) cancels a Load more in flight and drops its page, so Top's page 2 never lands under
+  Newest and reel A's comments never land in reel B's sheet; a cancelled first page that finishes late no longer
+  clears the next sort's spinner. A page that throws during the Oldest walk shows what was read, marked as cut short,
+  instead of an empty "no comments" sheet.
+- **Why:** a review of the comments folder on Dec 23. Left for a ticket: a failed Load more or replies request reads
+  as the end (the repository turns failures into an empty page), so the list stops and a replies button can vanish;
+  suggestions from an older query staying under newer text when a request fails.
+- **Upstream files:** `data/comments/CommentsPager.kt`, `ui/screens/shorts/ShortsViewModel.kt`, `ShortsScreen.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
