@@ -2162,8 +2162,8 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 
 ### 109. Video Home: a pull right as the first load lands takes effect, a chip's spinner stops on switching, the saved feed stays the new one while it waits (Duet polish), Dec 23
 
-- **Change:** `HomeFeedLoader` reads whether to hold the new feed back after its exclusions read (a suspend added by
-  entry 88's era, commit 880930a9e), so a pull made in that gap lands the feed instead of holding it behind cards the
+- **Change:** `HomeFeedLoader` reads whether to hold the new feed back after its exclusions read (a suspend
+  this branch added in commit 880930a9e), so a pull made in that gap lands the feed instead of holding it behind cards the
   pull already cleared, which also left old cards stacked under the next feed. `HomeChipFeeds.select` clears the
   refresh spinner, which a cancelled chip refresh could leave on, since a cached chip loads nothing that clears it.
   `HomeWave2Discovery` and `HomeLateMerges` don't save the on-screen cached cards over the saved feed while a new feed
