@@ -771,7 +771,7 @@ class EnhancedPlayerManager private constructor() {
             PlayerErrorHandler(
                 appContext = context.applicationContext,
                 stateFlow = _playerState,
-                onReloadStream = { position, reason -> reloadCurrentStream(position, reason) },
+                onReloadStream = { position, reason -> reloadCurrentStream(position.takeIf { it > 0L }, reason) }, // Fork: 0 = where it is
                 onQualityDowngrade = { attemptQualityDowngrade() },
                 onPlaybackShutdown = { onPlaybackShutdown() },
                 isPlayingDeviceFile = { currentLocalFilePath != null },
@@ -788,7 +788,7 @@ class EnhancedPlayerManager private constructor() {
                     } ?: emptySet()
                 },
                 markStreamFailed = { url -> qualityManager?.markStreamFailed(url) },
-                incrementStreamErrors = { qualityManager?.let { it.streamErrorCount } },
+                incrementStreamErrors = { qualityManager?.recordStreamError() }, // Fork: was a read that counted nothing
                 getStreamErrorCount = { qualityManager?.streamErrorCount ?: 0 },
                 isAdaptiveQualityEnabled = { qualityManager?.isAdaptiveQualityEnabled ?: true },
                 getManualQualityHeight = { qualityManager?.manualQualityHeight },
@@ -1481,6 +1481,7 @@ class EnhancedPlayerManager private constructor() {
 
     private fun resetPlaybackStateForNewVideo(videoId: String) {
         if (startPausedVideoId != videoId) startPausedVideoId = null
+        pendingReloadJob?.cancel() // Fork: the last video's retry never reloads this one
         clearAutoplayCountdownInternal()
         currentVideoId = videoId
         liveQualityHeights = emptyList()
@@ -4082,10 +4083,7 @@ class EnhancedPlayerManager private constructor() {
 
                     currentVideoStream?.let { stream ->
                         if (qualityManager?.hasStreamFailed(stream.content) == true) {
-                            val working =
-                                qualityManager?.getWorkingStreams()?.maxByOrNull {
-                                    VideoCodecUtils.qualityHeightFromStream(it)
-                                }
+                            val working = qualityManager?.attemptQualityDowngrade() // Fork: a step down, never straight to the top
                             if (working != null) {
                                 currentVideoStream = working
                                 qualityManager?.resetStreamErrors()
@@ -4110,7 +4108,7 @@ class EnhancedPlayerManager private constructor() {
         val newStream = qualityManager?.attemptQualityDowngrade()
         if (newStream != null) {
             currentVideoStream = newStream
-            loadMediaInternal(newStream, currentAudioStream)
+            loadMediaInternal(newStream, currentAudioStream, player?.currentPosition) // Fork: from where it was, not 0:00
         } else {
             _playerState.value =
                 _playerState.value.copy(

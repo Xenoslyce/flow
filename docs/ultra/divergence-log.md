@@ -1761,3 +1761,21 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `ui/screens/player/content/VideoInfoContent.kt`, `ui/screens/player/PlayerEngagementController.kt`,
   `player/EnhancedPlayerManager.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 85. Playback error recovery: network errors count, recovery keeps the spot, the last video's retry stays put (Duet polish), Dec 23
+
+- **Change:** `EnhancedPlayerManager` (shrinks by two lines): the error handler's stream-error count hook now counts
+  (`QualityManager.recordStreamError`, which skips a stream `markStreamFailed` already counted), so a weak connection
+  steps quality down instead of reloading every second forever; a manual-quality reload keeps the position (the
+  handler's 0 means "where it is"); a recovery downgrade loads from the current position, not 0:00; a failed stream in
+  the generic reload steps down rather than jumping to the highest quality; a new video cancels the last video's
+  pending retry. `QualityManager` (shrinks by one line): a pinned quality whose own stream failed falls back to the
+  nearest working stream at or below the pin instead of reloading the same broken stream; the early "every stream
+  exhausted" check (which counted failed audio URLs too) is gone, the empty working list covers it.
+  `PlayerErrorHandler`: a 403 or 410 counts only as its own number in the message, not digits inside a host name.
+- **Why:** a review of playback error recovery and quality. Left for a ticket: data saver capping Auto, a picked
+  quality surviving a stream refresh, quality flapping after a buffering downgrade, statuses other than
+  403/404/410/429/5xx leaving playback stopped, 429/5xx without a cap, manual quality reloading on every network error.
+- **Upstream files:** `player/EnhancedPlayerManager.kt`, `player/quality/QualityManager.kt`,
+  `player/error/PlayerErrorHandler.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

@@ -345,17 +345,13 @@ class PlayerErrorHandler(
         }
 
         // YouTube "data changed" keyword in error message
-        if (fullErrorInfo.contains("YouTube data changed", ignoreCase = true) ||
-            fullErrorInfo.contains("data changed", ignoreCase = true) ||
-            (fullErrorInfo.contains("403") || fullErrorInfo.contains("410"))
-        ) {
+        // Fork: a 403 or 410 standing as its own number, never digits inside a host name or an address.
+        val deniedCode = DeniedStatusText.find(fullErrorInfo)?.value?.toInt()
+        if (fullErrorInfo.contains("data changed", ignoreCase = true) || deniedCode != null) {
             PlayerDiagnostics.logWarning(TAG, "YouTube data-changed pattern detected in IO error — triggering extractor reload")
             // A 403 that arrives as a generic IO error is the same refusal, so it earns the same
             // verdict — otherwise the client that was just enforced escapes demotion on this path.
-            denialRecovery.handleIoStreamDenial(
-                isForbidden = fullErrorInfo.contains("403") || fullErrorInfo.contains("410"),
-                httpCode = if (fullErrorInfo.contains("410")) 410 else 403,
-            )
+            denialRecovery.handleIoStreamDenial(isForbidden = deniedCode != null, httpCode = deniedCode ?: 403)
             return
         }
 
@@ -551,3 +547,5 @@ class PlayerErrorHandler(
 
     // ── Internal helpers ──────────────────────────────────────────────────────
 }
+
+private val DeniedStatusText = Regex("""\b(403|410)\b""")
