@@ -56,7 +56,11 @@ internal class StreamSwapTable(
         urls: Collection<String?>,
     ) {
         if (videoId.isBlank()) return
-        urls.forEach { url -> StreamFile.of(url)?.let { videoBySet[it.setId] = videoId } }
+        val sets = urls.mapNotNull { StreamFile.of(it)?.setId }
+        // Fork: a fresh extraction (a set not seen yet) starts the budget over, so a video reopened hours later can
+        // swap again; swaps arrive through record(), not here, so the budget still stops a swap loop.
+        if (sets.any { it !in videoBySet }) swapsByVideo.remove(videoId)
+        sets.forEach { videoBySet[it] = videoId }
     }
 
     @Synchronized

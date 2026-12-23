@@ -1929,3 +1929,21 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `ui/screens/settings/playback/PlaybackSections.kt`, `PlaybackSettingsViewModel.kt`,
   `ui/screens/settings/downloads/DownloadSettingsScreen.kt`, `DownloadCacheCustomSizeDialog.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 95. Streaming: read-ahead stops at once and stays on this video, live URL refreshes back off, swaps start over per open (Duet polish), Dec 23
+
+- **Change:** `DiskReadAhead`: cancelling cancels the cache write in progress (the job's completion handler only ran
+  after the whole 60 s step had downloaded, so the read-ahead kept taking bandwidth from a starving player); loads of
+  another window (the next video's preload) no longer replace this video's stream; a pass started on an unmetered
+  network stops at the next step once the network is metered, when "unmetered only" is on.
+  `GaplessPreloadController`: a cancelled attempt's late cleanup no longer clears the attempt that replaced it, so
+  the next video isn't extracted and preloaded twice. `StreamSwapTable.register`: a fresh extraction starts the
+  video's swap budget over, so expired-URL recovery keeps working for a video reopened later in a long-running
+  process. `LiveSegmentUrls`: a refresh that failed or missed an itag waits 30 s before the next, instead of every
+  segment load starting a full extraction.
+- **Why:** a review of the cache, preloading, data sources and live playback. Left for a ticket: preloading at once
+  when the duration isn't known yet; direct-URL refreshes for users on the Web client; a live encoder pause longer
+  than the segment retries; cache keys filed under the current video.
+- **Upstream files:** `player/cache/DiskReadAhead.kt`, `player/preload/GaplessPreloadController.kt`,
+  `player/datasource/StreamSwapTable.kt`, `player/live/LiveSegmentUrls.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
