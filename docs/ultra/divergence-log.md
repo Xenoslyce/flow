@@ -1324,3 +1324,20 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `ui/screens/playlists/PlaylistDetailScreen.kt`; new tests `MusicBrainzWithdrawTest`,
   `RecordingCandidateDetailTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 59. Lyrics: a switched-off source's answer, Refresh and hand picks settle cleanly (Duet polish), Dec 23
+
+- **Change:** `LyricsProviderRun` drops an answer `show` refuses and shows the next-ranked line-synced one (or
+  the plain one) instead of none; a refused answer still keeps the run from reading as a clean miss.
+  `LyricsHelper.fetchLyrics` re-checks the run's best answer against its source's switch and epoch before
+  returning it, and only clears the memory copy when nothing good is left. `forceRefresh` bumps the song's
+  epoch and deletes its copies before cancelling the run, then clears memory once more; `applyManualLyrics`
+  puts the pick in place before cancelling. `LyricsProvider.answersById` (YouTube, YouTube subtitles,
+  SimpMusic) keeps id-only sources out of a device file's lookup, so their instant miss no longer puts a
+  word-sync upgrade off for a week when the name-based sources time out.
+- **Why:** a review of ULTRA-034/048/048b: turning a source off mid-lookup could leave its lyrics on screen
+  or show nothing at all, and Refresh racing a lock-screen reload could show nothing or the old lyrics.
+- **Upstream files:** `data/lyrics/LyricsHelper.kt`, `LyricsProviderRun.kt`, `LyricsProvider.kt`,
+  `YouTubeLyricsProvider.kt`, `YouTubeSubtitleLyricsProvider.kt`, `SimpMusicLyricsProvider.kt`; new test
+  `LyricsRefusedFallbackTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

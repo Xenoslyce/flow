@@ -25,6 +25,9 @@ interface LyricsProvider {
     /** A slow reply means the service is overloaded, so missing the deadline rests it like [LyricsSourceBusyException]. */
     val restsAfterTimeout: Boolean get() = false
 
+    /** Fork: looks lyrics up by the YouTube id alone, so a device file (which has none) is never asked. */
+    val answersById: Boolean get() = false
+
     fun isEnabled(context: Context): Boolean = true
 
     suspend fun getLyrics(

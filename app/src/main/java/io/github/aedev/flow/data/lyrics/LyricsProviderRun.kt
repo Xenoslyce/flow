@@ -86,6 +86,7 @@ internal class LyricsProviderRun(
     private var stopped = false
     private var anyFailed = false
     private var someSourceReplied = false
+    private var anyRefused = false
 
     suspend fun run(): LyricsRunResult =
         coroutineScope {
@@ -102,7 +103,8 @@ internal class LyricsProviderRun(
             )
         }
 
-    private fun nothingFound(): Boolean = lines.isEmpty() && plain == null && shown == null
+    // A refused answer was still found: the song has lyrics, so the run is no clean miss.
+    private fun nothingFound(): Boolean = !anyRefused && lines.isEmpty() && plain == null && shown == null
 
     private fun CoroutineScope.startNext() {
         if (running >= MAX_RUNNING) return
@@ -200,7 +202,18 @@ internal class LyricsProviderRun(
     private suspend fun endHoldIfDue() {
         if (!holding || !holdDone || !preferredSettled || shownKind == LyricsKind.WORD) return
         holding = false
-        display(lines.minBy(::lineRank))
+        showBestLine()
+    }
+
+    /**
+     * Fork: the best-ranked line answer that [show] takes. One it refuses (its source was switched
+     * off or invalidated mid-run) leaves the list, so the next one shows instead of none.
+     */
+    private suspend fun showBestLine(): Boolean {
+        while (lines.isNotEmpty()) {
+            if (display(lines.minBy(::lineRank))) return true
+        }
+        return false
     }
 
     private fun CoroutineScope.keepPlain(answer: LyricsAnswer) {
@@ -213,15 +226,21 @@ internal class LyricsProviderRun(
         val left = plain
         when {
             shownKind == LyricsKind.WORD -> Unit
-            holding -> display(lines.minBy(::lineRank))
+            holding -> if (!showBestLine() && shownKind == null) plain?.let { display(it) }
             shownKind == null && left != null -> display(left)
         }
     }
 
-    private suspend fun display(answer: LyricsAnswer) {
-        if (!show(answer)) return
+    private suspend fun display(answer: LyricsAnswer): Boolean {
+        if (!show(answer)) {
+            anyRefused = true
+            lines.remove(answer)
+            if (plain == answer) plain = null
+            return false
+        }
         shown = answer
         shownKind = answer.kind
+        return true
     }
 
     private fun lineRank(answer: LyricsAnswer): Int = if (answer.source == preferred) -1 else sources.indexOf(answer.source)

@@ -16,6 +16,8 @@ class SimpMusicLyricsProvider(
 ) : LyricsProvider {
     override val name = "SimpMusic"
 
+    override val answersById = true
+
     private val simpMusic = SimpMusicLyrics(client)
 
     override suspend fun getLyrics(
