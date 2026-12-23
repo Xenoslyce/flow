@@ -230,38 +230,51 @@ class DownloadTagRepairer
             candidate: DownloadRepairCandidate,
             fields: RepairFields,
             dryRun: Boolean = false,
+            overridePopulated: Boolean = false,
         ): TagWriteOutcome =
             withContext(Dispatchers.IO) {
                 if (fields.isEmpty()) return@withContext TagWriteOutcome.NOTHING_TO_DO
                 val file = candidate.file
-                val base =
+                val id = candidate.row.download.videoId
+                val plan =
                     try {
-                        DownloadSidecar.read(file)?.flow
-                            ?: reader.read(Uri.fromFile(file))?.flow
-                            ?: LegacyDownloadRequest.from(candidate.row).tags
+                        val record = LegacyDownloadRequest.from(candidate.row).tags
+                        if (!DownloadSidecar.isEmbeddable(file)) {
+                            return@withContext writeSidecar(file, id, fields, record, dryRun, overridePopulated)
+                        }
+                        preserving.plan(file, fields, record, overridePopulated)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        Log.w(TAG, "${candidate.row.download.videoId}: tags unreadable", e)
+                        Log.w(TAG, "$id: tags unreadable", e)
                         return@withContext TagWriteOutcome.FAILED
                     }
-                val tags = TagRepair(fields).merge(base)
-                if (!DownloadSidecar.isEmbeddable(file)) {
-                    return@withContext if (dryRun) TagWriteOutcome.TAGGED else sidecar(file, tags)
-                }
+                val write =
+                    when (plan) {
+                        PreservingTagWrite.Plan.NothingToDo -> {
+                            return@withContext TagWriteOutcome.NOTHING_TO_DO
+                        }
+
+                        is PreservingTagWrite.Plan.Refused -> {
+                            Log.w(TAG, "$id: left as it is, ${plan.reason}")
+                            return@withContext TagWriteOutcome.FAILED
+                        }
+
+                        is PreservingTagWrite.Plan.Write -> {
+                            plan
+                        }
+                    }
                 val copy = stagedCopyOf(file)
                 try {
                     if ((file.parentFile?.usableSpace ?: 0L) < file.length() * 2) return@withContext TagWriteOutcome.FAILED
                     file.copyTo(copy, overwrite = true)
-                    writer.write(copy, tags)
-                    val written = reader.read(Uri.fromFile(copy))
-                    if (written == null || !fields.all { (field, value) -> written.fieldValue(field) == value }) {
-                        Log.w(TAG, "${candidate.row.download.videoId}: written tags did not read back")
+                    preserving.writeAndVerify(copy, write)?.let { reason ->
+                        Log.w(TAG, "$id: left as it is, $reason")
                         return@withContext TagWriteOutcome.FAILED
                     }
                     val expectedMs = candidate.row.download.duration * 1000
                     if (!validator.isPlayable(copy, expectVideo = !candidate.row.isAudioOnly, expectedDurationMs = expectedMs)) {
-                        Log.w(TAG, "${candidate.row.download.videoId}: repaired copy did not play")
+                        Log.w(TAG, "$id: repaired copy did not play")
                         return@withContext TagWriteOutcome.FAILED
                     }
                     if (dryRun) return@withContext TagWriteOutcome.TAGGED
@@ -271,12 +284,37 @@ class DownloadTagRepairer
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: IOException) {
-                    Log.w(TAG, "${candidate.row.download.videoId}: repair failed", e)
+                    Log.w(TAG, "$id: repair failed", e)
                     TagWriteOutcome.FAILED
                 } finally {
                     if (copy.exists()) copy.delete()
                 }
             }
+
+        /**
+         * A container the app cannot tag keeps its tags in a sidecar. A sidecar that exists but cannot
+         * be read is left exactly as it is, the old sidecar's picture is carried into the new one, and
+         * a field the file has gained since planning is kept unless the viewer asked for it.
+         */
+        private suspend fun writeSidecar(
+            file: File,
+            id: String,
+            planned: RepairFields,
+            record: io.github.aedev.flow.data.video.downloader.tags.DownloadTags,
+            dryRun: Boolean,
+            overridePopulated: Boolean,
+        ): TagWriteOutcome {
+            val old = DownloadSidecar.read(file)
+            if (old == null && DownloadSidecar.fileFor(file).isFile) {
+                Log.w(TAG, "$id: sidecar unreadable, left as it is")
+                return TagWriteOutcome.FAILED
+            }
+            val current = old ?: reader.read(Uri.fromFile(file))
+            val fields = if (overridePopulated) planned else recheckPlannedFields(planned, current)
+            if (fields.isEmpty()) return TagWriteOutcome.NOTHING_TO_DO
+            val tags = TagRepair(fields).merge(current?.flow ?: preservingBase(current, record))
+            return if (dryRun) TagWriteOutcome.TAGGED else sidecar(file, tags, old?.cover)
+        }
 
         /**
          * A container the app cannot tag is covered by a sidecar file beside it, written atomically.
@@ -286,9 +324,10 @@ class DownloadTagRepairer
         private fun sidecar(
             file: File,
             tags: io.github.aedev.flow.data.video.downloader.tags.DownloadTags,
+            cover: ByteArray?,
         ): TagWriteOutcome =
             try {
-                DownloadSidecar.write(file, tags)
+                DownloadSidecar.write(file, tags, cover)
                 file.setLastModified(System.currentTimeMillis())
                 MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), null, null)
                 TagWriteOutcome.TAGGED
@@ -297,23 +336,12 @@ class DownloadTagRepairer
                 TagWriteOutcome.FAILED
             }
 
+        private val preserving = PreservingTagWrite(writer) { file -> reader.entries(Uri.fromFile(file)) }
+
         companion object {
             private const val TAG = "DownloadTagRepairer"
 
             /** The most files one confirmed run writes. */
             const val MAX_FILES = 200
         }
-    }
-
-private fun EmbeddedTags.fieldValue(field: DownloadTagField): String? =
-    when (field) {
-        DownloadTagField.TITLE -> title
-        DownloadTagField.ARTIST -> artist
-        DownloadTagField.ALBUM -> album
-        DownloadTagField.ALBUM_ARTIST -> albumArtist
-        DownloadTagField.TRACK_NUMBER -> trackNumber?.toString()
-        DownloadTagField.TRACK_TOTAL -> trackTotal?.toString()
-        DownloadTagField.DISC_NUMBER -> discNumber?.toString()
-        DownloadTagField.GENRE -> genre
-        DownloadTagField.RELEASE_DATE -> releaseDate
     }
