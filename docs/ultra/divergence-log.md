@@ -1388,3 +1388,19 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   no duration was lost, and the lock screen showed no lyric after the switch.
 - **Upstream files:** `service/Media3MusicService.kt`, `player/crossfade/MusicCrossfader.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 63. Search: a failed search shows its error, chips and Retry go by the submitted query (Duet polish), Dec 23
+
+- **Change:** `MusicSearchViewModel`: a failed or timed-out search or chip clears the old results (so the error
+  shows, not the previous query's results) and drops the old next-page token when a new one starts;
+  `MusicSearchUiState.submittedQuery` and `searchId` (memory only) let chips, Retry and the labels use the query
+  whose results are on screen; a suggestion answer for text since erased or changed is dropped.
+  `MusicSearchBody` asks the device, SoundCloud and Bandcamp once per submitted search (keyed on `searchId`, so a
+  search submitted while the last one loads updates them) and asks for the next page once per token.
+  `MusicSearchScreen` runs its opening search or keyboard once per screen, not again on coming back from an
+  album. `SearchViewModel`'s key carries a generation, so submitting the same video search again reloads it.
+- **Why:** a review of music and video search: a search that failed offline showed the earlier query's results
+  with no error, and coming back from an album re-ran a recognition search over the one typed since.
+- **Upstream files:** `ui/screens/music/MusicSearchViewModel.kt`, `MusicSearchBody.kt`, `MusicSearchScreen.kt`,
+  `ui/screens/search/SearchViewModel.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
