@@ -104,7 +104,10 @@ class RadioLanes
                     .music
                     .filter { it.hiddenReason(settings) == null }
             val flowFiles = FlowDownloadFiles(withTimeoutOrNull(DOWNLOADS_WAIT_MS) { downloads.downloadedTracks.first() }.orEmpty())
-            return FileRadio.around(seed, music, limit) { file -> flowFiles.downloadOf(file)?.track }
+            // Fork: the files lane leaves fan edits and long mixes out too, as every other lane does.
+            return FileRadio
+                .around(seed, music, limit) { file -> flowFiles.downloadOf(file)?.track }
+                .filter { RadioEdits.keeps(it.track.title, it.track.duration, seed) }
         }
 
         private suspend fun soundCloud(

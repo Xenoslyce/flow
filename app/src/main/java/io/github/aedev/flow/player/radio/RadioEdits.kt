@@ -27,7 +27,8 @@ internal object RadioEdits {
     private val SpeedEdits =
         Regex(
             """\b(?:sped\s*up|speed\s*up|slowed(?:\s+down)?|reverb(?:ed)?|nightcore)""" +
-                """(?:\s*(?:\+|and|&)\s*(?:sped\s*up|slowed(?:\s+down)?|reverb(?:ed)?))*\s+edit\b""",
+                // Fork: "(Sped Up) [Edit]", "(slowed) - edit" and "(Slowed + Reverb + Edit)" are speed edits too.
+                """(?:\s*(?:\+|and|&)\s*(?:sped\s*up|slowed(?:\s+down)?|reverb(?:ed)?))*[\s)\]\-+(\[]+edit\b""",
         )
     private val NonWord = Regex("""[^\p{L}\p{N}]+""")
 

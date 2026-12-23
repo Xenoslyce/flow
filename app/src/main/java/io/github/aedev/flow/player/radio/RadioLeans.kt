@@ -120,11 +120,15 @@ internal class RadioLeans(
             // One song per artist among the picks, and none by the song's own artist, so a lean never plays
             // one artist four times running (YouTube Music's page, the files and a same-artist search agree).
             val artists = hashSetOf(seed.primaryArtistKey())
-            val skip = { track: MusicTrack ->
-                MusicRadioPlanner.keyOf(track).let { it == songKey || it in queued || it in radio.served } ||
-                    !artists.add(track.primaryArtistKey())
-            }
-            RadioLeaning.marked(RadioBlend.mix(found, shares, RadioLeaning.PICKS, skip).picks, lean)
+            val skip = { track: MusicTrack -> MusicRadioPlanner.keyOf(track).let { it == songKey || it in queued || it in radio.served } }
+            // Fork: the artist cap runs on the mixed picks; inside skip, which the blend asks twice per pick, it dropped them all.
+            val picks =
+                RadioBlend
+                    .mix(found, shares, RadioLeaning.PICKS * 2, skip)
+                    .picks
+                    .filter { artists.add(it.track.primaryArtistKey()) }
+                    .take(RadioLeaning.PICKS)
+            RadioLeaning.marked(picks, lean)
         }
 
     private companion object {

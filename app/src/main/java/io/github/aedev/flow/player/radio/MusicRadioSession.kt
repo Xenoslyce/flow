@@ -207,7 +207,7 @@ internal class MusicRadioSession(
         clearBacklog()
         leans.reset()
         manager.currentTrack.value
-            ?.takeIf { it.videoId == currentId }
+            ?.takeIf { host.listenId(it.videoId) == currentId }
             ?.let { remember(listOf(it)) }
         resumeWhenAppended = false
         manager.setRadioStationActive(context.explicit)

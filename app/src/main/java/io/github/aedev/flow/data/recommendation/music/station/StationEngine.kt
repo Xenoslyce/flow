@@ -7,6 +7,7 @@ import io.github.aedev.flow.data.music.model.musicArtistKey
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
 import io.github.aedev.flow.data.recommendation.music.MusicBrainRanker
 import io.github.aedev.flow.data.recommendation.music.primaryArtistKey
+import io.github.aedev.flow.player.radio.RadioEdits
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -207,7 +208,9 @@ class StationEngine
          * file deleted or under the length limit since the reserve was saved (ULTRA-022). Kept as
          * saved when it holds no device file, or the device list reads empty (not loaded yet).
          */
-        private suspend fun visibleReserve(pending: List<StationTrack>): List<StationTrack> {
+        private suspend fun visibleReserve(reserve: List<StationTrack>): List<StationTrack> {
+            // Fork: fan edits ("with intro", "fixed", mashups) stay out of stations as they do out of radio; sped up stays.
+            val pending = reserve.filterNot { RadioEdits.isEdit(it.title, seedTitle = "") }
             if (pending.none { LocalMediaIds.isLocal(it.videoId) }) return pending
             val shown = runSuspendCatching { sources.localMusic() }.getOrNull()?.mapTo(HashSet()) { it.mediaId }
             if (shown.isNullOrEmpty()) return pending
