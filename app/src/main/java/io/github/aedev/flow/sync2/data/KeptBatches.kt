@@ -29,7 +29,10 @@ class KeptBatches(
         val id = dao.keep(KeptBatchRow(link = link, sender = sender, collection = batch.collection))
         withContext(Dispatchers.IO) {
             root.mkdirs()
-            file(id).writeBytes(batchContent(batch.collection, batch.head, batch.link, batch.lines))
+            // Fork: written aside and renamed, so a kill mid-write leaves no file (a dropped row), not a truncated one.
+            val partial = File(root, "$id.partial")
+            partial.writeBytes(batchContent(batch.collection, batch.head, batch.link, batch.lines))
+            if (!partial.renameTo(file(id))) partial.delete()
         }
     }
 
@@ -38,8 +41,14 @@ class KeptBatches(
         while (true) {
             val row = dao.firstKept(link) ?: return null
             val content = withContext(Dispatchers.IO) { file(row.id).takeIf { it.isFile }?.readBytes() }
-            if (content != null) return Kept(row.sender, parseBatch(content), row.id)
+            // Fork: a file cut short by an older build fails every sync of its profile; it is dropped like a missing one.
+            val parsed = content?.let { runCatching { parseBatch(it) }.getOrNull() }
+            if (parsed != null) return Kept(row.sender, parsed, row.id)
             dao.applied(row.id)
+            withContext(Dispatchers.IO) {
+                file(row.id).delete()
+                File(root, "${row.id}.partial").delete()
+            }
         }
     }
 

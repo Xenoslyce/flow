@@ -1812,3 +1812,18 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `data/profile/ProfileSwitcher.kt`, `AppProfileSwitchSteps.kt`, `ProfileWorkReconciler.kt`,
   `PostSwitchWork.kt`, `ProfileRepository.kt`, `ProfileSlices.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 88. Linked devices: no snapshot over unread batches, edits during recovery wait to be sent, the crash guard holds (Duet polish), Dec 23
+
+- **Change:** `LinkedSync`: an `Error` (out of memory) leaves the "sync unfinished" marker in place, so the start-up
+  guard against a sync crash loop (#2497) works for the crash it was made for. `push` returns before exporting while
+  recovery words are due, so collections aren't marked as sent when nothing was written. A snapshot for the active
+  link is written only when the link's own read has started and no collection taken back is still catching up, since
+  a snapshot lets the batches it covers be deleted. `KeptBatches`: a kept batch is written aside and renamed, and a
+  kept file that can't be parsed is dropped like a missing one instead of failing every sync of its profile.
+- **Why:** a review of linked sync. Left for a ticket: log writes outside the sync lock (Change login, Leave) can fork
+  this device's log; Leave or Forget during a running sync; Sync now dropping a later request (`ExistingWorkPolicy.KEEP`);
+  quick pushes skipping changes made during any sync; a sync that couldn't run reported as done; a stopped profile link
+  coming back after an offline rename; a taken-back collection marked caught up when its read never started.
+- **Upstream files:** `sync2/service/LinkedSync.kt`, `sync2/data/KeptBatches.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
