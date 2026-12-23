@@ -90,10 +90,14 @@ class SyncDataAccess
 
         suspend fun writeLikes(merged: List<CanonicalLike>) {
             likedVideos.restoreLikes(merged.filter { it.state == CanonicalLike.STATE_LIKED }.map(LikesMapper::toLikedInfo))
+            // Fork: an unlike never erases a dislike made here (dislikes aren't exported, so a like turned into a
+            // dislike reads as an unlike), nor a like the same id carries under the other kind (video and music).
+            val likedIds = merged.filter { it.state == CanonicalLike.STATE_LIKED }.mapTo(HashSet()) { it.id }
+            val dislikedHere = likedVideos.dislikedVideoIds()
             for (like in merged) {
                 when (like.state) {
                     CanonicalLike.STATE_DISLIKED -> likedVideos.dislikeVideo(like.id)
-                    CanonicalLike.STATE_NONE -> likedVideos.removeLikeState(like.id)
+                    CanonicalLike.STATE_NONE -> if (like.id !in likedIds && like.id !in dislikedHere) likedVideos.removeLikeState(like.id)
                 }
             }
         }
@@ -240,6 +244,7 @@ class SyncDataAccess
             val bySyncId = locals.associateBy { it.syncId ?: it.id }
             val byYoutubeId = locals.filter { !it.isUserCreated }.associateBy { it.id }
             val allRefs = playlistDao.getAllPlaylistVideoCrossRefs().groupBy { it.playlistId }
+            val localsById = locals.associateBy { it.id }
 
             for (cp in merged) {
                 val localId = resolveLocalId(cp, bySyncId, byYoutubeId)
@@ -252,10 +257,19 @@ class SyncDataAccess
                     continue
                 }
                 val targetId = localId ?: newLocalId(cp)
-                playlistDao.insertPlaylist(PlaylistMapper.toPlaylistEntity(cp, targetId))
+                // Fork: the private flag is this device's own (it isn't synced), and rewriting the row drops the
+                // playlist's songs, so each one keeps the date it was added here.
+                val entity = PlaylistMapper.toPlaylistEntity(cp, targetId)
+                playlistDao.insertPlaylist(localsById[targetId]?.let { entity.copy(isPrivate = it.isPrivate) } ?: entity)
                 videoDao.insertVideosOrIgnore(PlaylistMapper.toVideoEntities(cp))
 
-                val mergedRefs = PlaylistMapper.toCrossRefs(cp, targetId)
+                val addedHere = allRefs[targetId].orEmpty().groupBy { it.videoId }.mapValues { (_, refs) -> refs.minOf { it.addedAt } }
+                val addedThere = cp.items.associate { it.videoId to it.addedAtMs }
+                val mergedRefs =
+                    PlaylistMapper.toCrossRefs(cp, targetId).map { ref ->
+                        val added = addedHere[ref.videoId] ?: addedThere[ref.videoId]?.takeIf { it > 0L }
+                        if (added != null) ref.copy(addedAt = added) else ref
+                    }
                 val mergedVids = mergedRefs.map { it.videoId }.toSet()
                 // Remove refs no longer present, then upsert the merged set (positions updated).
                 for (ref in allRefs[targetId].orEmpty()) {

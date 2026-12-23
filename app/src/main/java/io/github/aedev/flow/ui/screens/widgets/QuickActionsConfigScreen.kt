@@ -16,6 +16,7 @@ import io.github.aedev.flow.ui.components.settings.SettingsPage
 import io.github.aedev.flow.ui.components.shared.FlowSwitchRow
 import io.github.aedev.flow.widget.quickactions.QuickActionsConfig
 import io.github.aedev.flow.widget.quickactions.QuickShortcut
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 
 /** Picks the shortcuts one Quick Actions widget shows; every change lands on the widget at once. */
@@ -36,7 +37,8 @@ internal fun QuickActionsConfigScreen(
     ) {
         val next = if (on) current + shortcut else current - shortcut
         chosen = next
-        scope.launch { QuickActionsConfig.save(context, glanceId, next) }
+        // Fork: Back right after a toggle finishes the activity; the save and the widget's redraw still complete.
+        scope.launch(NonCancellable) { QuickActionsConfig.save(context, glanceId, next) }
     }
 
     SettingsPage(title = stringResource(R.string.widget_quick_actions_label), onBack = onDone) {

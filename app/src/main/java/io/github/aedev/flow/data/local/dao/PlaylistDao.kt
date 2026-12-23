@@ -141,6 +141,34 @@ interface PlaylistDao {
         return taken
     }
 
+    /**
+     * Fork: removes rows as one change and returns their entries. A row names a song and which copy of it,
+     * counted from 1 in playlist order, so one copy of a song the playlist holds twice goes; no copy, every one.
+     */
+    @Transaction
+    suspend fun takePlaylistRows(
+        playlistId: String,
+        rows: List<Pair<String, Int?>>,
+    ): List<PlaylistVideoCrossRef> {
+        val copies = getCrossRefs(playlistId, rows.map { it.first }.distinct()).sortedBy { it.position }.groupBy { it.videoId }
+        val taken =
+            rows
+                .flatMap { (videoId, copy) ->
+                    copies[videoId].orEmpty().let {
+                        if (copy ==
+                            null
+                        ) {
+                            it
+                        } else {
+                            listOfNotNull(it.getOrNull(copy - 1))
+                        }
+                    }
+                }.distinct()
+        taken.forEach { removeVideoAtPosition(playlistId, it.position) }
+        updatePlaylistThumbnail(playlistId, getFirstVideoThumbnail(playlistId).orEmpty())
+        return taken
+    }
+
     /** Adds a whole playlist with its entries as one change, so it never appears half filled. */
     @Transaction
     suspend fun insertPlaylistWithVideos(
@@ -160,21 +188,32 @@ interface PlaylistDao {
         playlistId: String,
         videoIds: List<String>,
         fallbackThumbnail: String,
-    ) {
+    ): Int {
         val alreadyInPlaylist = getVideoIdsInPlaylist(playlistId).toHashSet()
-        var nextPosition = (getMaxPlaylistPosition(playlistId) ?: -1L) + 1L
+        val firstPosition = (getMaxPlaylistPosition(playlistId) ?: -1L) + 1L
+        var nextPosition = firstPosition
         videoIds.forEach { videoId ->
             if (alreadyInPlaylist.add(videoId)) {
                 insertPlaylistVideoCrossRef(PlaylistVideoCrossRef(playlistId = playlistId, videoId = videoId, position = nextPosition++))
             }
         }
         updatePlaylistThumbnail(playlistId, getFirstVideoThumbnail(playlistId) ?: fallbackThumbnail)
+        return (nextPosition - firstPosition).toInt() // Fork: how many were new, for the "Added N" message.
     }
 
-    /** Puts entries back where they were, with their original position and date added. */
+    /**
+     * Puts entries back where they were, with their original position and date added. Fork: a place
+     * another video took since (an add, a reorder) is never overwritten: the entry goes after the last one.
+     */
     @Transaction
     suspend fun restorePlaylistVideos(entries: List<PlaylistVideoCrossRef>) {
-        entries.forEach { insertPlaylistVideoCrossRef(it) }
+        entries.forEach { entry ->
+            when (videoIdAtPosition(entry.playlistId, entry.position)) {
+                null -> insertPlaylistVideoCrossRef(entry)
+                entry.videoId -> Unit
+                else -> insertPlaylistVideoCrossRef(entry.copy(position = (getMaxPlaylistPosition(entry.playlistId) ?: -1L) + 1L))
+            }
+        }
         entries.map { it.playlistId }.distinct().forEach { playlistId ->
             updatePlaylistThumbnail(playlistId, getFirstVideoThumbnail(playlistId).orEmpty())
         }
@@ -190,7 +229,16 @@ interface PlaylistDao {
         orderedVideoIds: List<String>,
     ) {
         val current = getPlaylistVideoPositions(playlistId)
-        applyPlaylistMoves(playlistId, changedPositions(current, orderedVideoIds))
+        val moves = changedPositions(current, orderedVideoIds)
+        // Fork: a stored row the order leaves out (Watch Later's music rows) that sits where a listed row goes
+        // steps past the end first, or the move would hit the (playlistId, position) key and crash.
+        val moving = moves.mapTo(HashSet()) { it.fromPosition }
+        val targets = moves.mapTo(HashSet()) { it.toPosition }
+        var end = maxOf(current.maxOfOrNull { it.position } ?: -1L, targets.maxOrNull() ?: -1L)
+        current
+            .filter { it.position in targets && it.position !in moving }
+            .forEach { updatePlaylistVideoPositionAt(playlistId, it.position, ++end) }
+        applyPlaylistMoves(playlistId, moves)
         if (current.firstOrNull()?.videoId != orderedVideoIds.firstOrNull()) {
             updatePlaylistThumbnail(playlistId, getFirstVideoThumbnail(playlistId).orEmpty())
         }
@@ -270,6 +318,12 @@ interface PlaylistDao {
 
     @Query("SELECT videoId FROM playlist_video_cross_ref WHERE playlistId = :playlistId")
     suspend fun getVideoIdsInPlaylist(playlistId: String): List<String>
+
+    @Query("SELECT videoId FROM playlist_video_cross_ref WHERE playlistId = :playlistId AND position = :position LIMIT 1")
+    suspend fun videoIdAtPosition(
+        playlistId: String,
+        position: Long,
+    ): String?
 
     /** Null when the playlist is empty. */
     @Query("SELECT MAX(position) FROM playlist_video_cross_ref WHERE playlistId = :playlistId")

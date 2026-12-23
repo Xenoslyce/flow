@@ -93,6 +93,8 @@ class SearchViewModel
             val query: String,
             val filter: SearchFilter,
             val exactQuery: Boolean = false,
+            // Fork: a search submitted again (Retry after going back online) still makes a fresh pager.
+            val generation: Int = 0,
         )
 
         private val _searchKey = MutableStateFlow<SearchKey?>(null)
@@ -151,7 +153,7 @@ class SearchViewModel
                 return
             }
             _uiState.value = SearchUiState(query = query, filters = filters)
-            _searchKey.value = SearchKey(query, filters)
+            _searchKey.value = SearchKey(query, filters, generation = (_searchKey.value?.generation ?: 0) + 1)
 
             // A typed search is the most explicit interest statement the user makes.
             val normalized = query.trim().lowercase()

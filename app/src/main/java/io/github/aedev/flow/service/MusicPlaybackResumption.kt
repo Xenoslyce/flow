@@ -16,7 +16,12 @@ import io.github.aedev.flow.player.musicMediaItem
 @OptIn(UnstableApi::class)
 internal fun musicResumptionItems(restored: RestoredMusicQueue): MediaSession.MediaItemsWithStartPosition {
     val items = restored.queue.map { track -> musicMediaItem(track, musicAudioUri(track.videoId)).asPlayableLeaf() }
-    val trackIndex = restored.track?.let { track -> restored.queue.indexOfFirst { it.videoId == track.videoId } } ?: -1
+    // Fork: the restored place first, so the copy that was playing of a song queued twice is the one that resumes.
+    val trackIndex =
+        restored.track?.let { track ->
+            restored.index.takeIf { restored.queue.getOrNull(it)?.videoId == track.videoId }
+                ?: restored.queue.indexOfFirst { it.videoId == track.videoId }
+        } ?: -1
     return MediaSession.MediaItemsWithStartPosition(
         items,
         if (trackIndex >= 0) trackIndex else restored.index,

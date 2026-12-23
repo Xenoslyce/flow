@@ -100,7 +100,8 @@ internal fun NotesScreen(
     val showingDetailAlone = !twoPane && navigator.currentDestination?.pane == ListDetailPaneScaffoldRole.Detail
     val openKey = navigator.currentDestination?.contentKey
     val openNote = state.all?.firstOrNull { it.key == openKey } ?: state.visible.firstOrNull()?.takeIf { twoPane }
-    val selectedNotes = state.all.orEmpty().filter { it.key in selectedKeys }
+    // Fork: only what the list shows counts as picked, so Delete and Share never reach notes a search hid.
+    val selectedNotes = state.visible.filter { it.key in selectedKeys }
 
     fun exitSelection() {
         selecting = false
@@ -155,12 +156,12 @@ internal fun NotesScreen(
 
                 selecting -> {
                     FlowTopBar(
-                        title = pluralStringResource(R.plurals.selected_count_template, selectedKeys.size, selectedKeys.size),
+                        title = pluralStringResource(R.plurals.selected_count_template, selectedNotes.size, selectedNotes.size),
                         onBack = ::exitSelection,
                         actions = {
                             IconButton(onClick = {
                                 val shown = state.visible.map { it.key }.toSet()
-                                selectedKeys = if (selectedKeys == shown) emptySet() else shown
+                                selectedKeys = if (selectedKeys.containsAll(shown)) selectedKeys - shown else selectedKeys + shown
                             }) {
                                 Icon(Icons.Default.SelectAll, contentDescription = stringResource(R.string.select_all))
                             }
@@ -257,8 +258,8 @@ internal fun NotesScreen(
                 )
             }
             FlowSelectionToolbar(
-                visible = selecting && selectedKeys.isNotEmpty(),
-                summary = pluralStringResource(R.plurals.selected_count_template, selectedKeys.size, selectedKeys.size),
+                visible = selecting && selectedNotes.isNotEmpty(),
+                summary = pluralStringResource(R.plurals.selected_count_template, selectedNotes.size, selectedNotes.size),
                 actions =
                     listOf(
                         FlowSelectionAction(Icons.Outlined.Delete, stringResource(R.string.action_delete)) { delete(selectedNotes) },

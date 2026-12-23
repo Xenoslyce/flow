@@ -183,6 +183,8 @@ class LinkedSync
         suspend fun syncNow(announce: Boolean = false): LastSync =
             running.withLock {
                 active.value = true
+                // Fork: an Error such as running out of memory keeps the marker, so the next start doesn't sync into it again.
+                var dying = false
                 // A cancelled sync is not a failed one: it stops, and the next run picks up where it left off.
                 val error =
                     try {
@@ -201,10 +203,13 @@ class LinkedSync
                             is StoreException.LoginRefused -> onLoginRefused()
                         }
                         e.linkedError()
+                    } catch (e: Error) {
+                        dying = true
+                        throw e
                     } finally {
                         active.value = false
                         indicator.hide()
-                        withContext(NonCancellable + Dispatchers.IO) { unfinished.delete() }
+                        if (!dying) withContext(NonCancellable + Dispatchers.IO) { unfinished.delete() }
                     }
                 error?.let { Log.w(TAG, "Linked-devices sync failed: $it") }
                 LastSync(System.currentTimeMillis(), error).also { last.value = it }
@@ -227,6 +232,8 @@ class LinkedSync
             link: String,
             leftOut: Set<String>,
         ): Int {
+            // Fork: nothing is written while recovery words are due, so nothing may count as exported either.
+            if (session.state.recoveryDue) return 0
             val lastSent = db.sent().lastSent(link).associate { it.collection to it.sentAt }
             val collections = collectionsToPush(sendable(leftOut), tables.unchanged(), lastSent, System.currentTimeMillis())
             val tracked = collections.filter { it in COLLECTION_TABLES }
@@ -331,8 +338,9 @@ class LinkedSync
                 }
             }
 
+            val behind = mutableSetOf<String>()
             for (row in links.filterNot { it.caughtUp }) {
-                if (session.startReading(row.link, ::route)) db.profiles().caughtUp(row.link)
+                if (session.startReading(row.link, ::route)) db.profiles().caughtUp(row.link) else behind += row.link
             }
             // A collection taken back is read from each link's newest snapshot, as when a profile links to it, and sent
             // again only once that read is done (spec/protocol.md, Leaving collections out).
@@ -374,7 +382,11 @@ class LinkedSync
             if (active == null) return
             db.snapshots().noteMerged(active, merged, now)
             // A snapshot must hold every collection of the link, so a device that leaves some out writes none.
-            if (leftOut.isEmpty() && db.snapshots().isDue(active, now) && holdsAll(active)) session.writeSnapshot(export(), active)
+            // Fork: nor one still reading the link or a collection taken back: the batches it covers would be deleted unread.
+            val readAll = active !in behind && catchingUp.isEmpty()
+            if (leftOut.isEmpty() && readAll && db.snapshots().isDue(active, now) && holdsAll(active)) {
+                session.writeSnapshot(export(), active)
+            }
         }
 
         /** The batches of [collections] only. */

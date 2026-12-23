@@ -26,6 +26,9 @@ data class LiveChannel(
  * ("Watch xqc live on Twitch! https://..."), so the first link in the text is the one read.
  */
 object LiveLinks {
+    private val QUERY = Regex("""^\?[^\s#]*""")
+    private val CLIP_QUERY = Regex("""[?&](clip|video)=""", RegexOption.IGNORE_CASE)
+
     private val LINK =
         Regex(
             // The look-behind keeps "clips.twitch.tv" and "notkick.com" from matching their tail.
@@ -94,7 +97,10 @@ object LiveLinks {
         )
 
     fun parse(text: String): LiveChannel? {
-        val match = LINK.find(text.trim()) ?: return null
+        val trimmed = text.trim()
+        val match = LINK.find(trimmed) ?: return null
+        // Fork: kick.com/name?clip=... is a clip shared from the channel page, not the live stream.
+        if (CLIP_QUERY.containsMatchIn(QUERY.find(trimmed.substring(match.range.last + 1))?.value.orEmpty())) return null
         val platform = if (match.groupValues[1].equals("twitch.tv", ignoreCase = true)) LivePlatform.TWITCH else LivePlatform.KICK
         val segments = match.groupValues[2].split('/').filter { it.isNotEmpty() }
         // A channel page is one segment. "/name/videos" or "/name/clip/..." is not a live stream.

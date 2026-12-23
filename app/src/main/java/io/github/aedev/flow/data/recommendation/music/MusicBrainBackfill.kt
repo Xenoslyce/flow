@@ -132,14 +132,17 @@ class MusicBrainBackfill
             }
 
             // Upgrade meta with the id key and a real thumbnail so On Repeat renders properly.
-            if (track.videoId in brain.trackPlays && track.title.isNotBlank()) {
+            if (brain.trackPlays[track.videoId]?.isNotEmpty() == true && track.title.isNotBlank()) {
+                val previous = brain.trackMeta[track.videoId]
                 brain.trackMeta[track.videoId] =
                     MusicTrackMeta(
                         title = track.title,
                         artist = (primary?.name ?: track.artist).ifBlank { key },
                         artistKey = key,
-                        thumbnail = track.thumbnailUrl,
-                        year = track.year ?: 0,
+                        thumbnail = track.thumbnailUrl.ifBlank { previous?.thumbnail.orEmpty() },
+                        album = track.album.ifBlank { previous?.album.orEmpty() },
+                        albumId = track.albumId.orEmpty().ifBlank { previous?.albumId.orEmpty() },
+                        year = track.year ?: previous?.year ?: 0,
                     )
             }
         }

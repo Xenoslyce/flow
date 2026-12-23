@@ -181,33 +181,42 @@ internal fun Modifier.queuePullUpGesture(
             val velocityTracker = VelocityTracker()
             var totalDy = 0f
             var claimed = false
-            while (true) {
-                val event = awaitPointerEvent()
-                val change =
-                    event.changes.firstOrNull { it.id == down.id }
-                        ?: event.changes.firstOrNull { it.pressed }
-                        ?: break
-                if (!change.pressed) {
-                    if (claimed) state.launchSettle(velocityTracker.calculateVelocity().y, totalDy)
-                    break
-                }
-                val dy = change.positionChange().y
-                totalDy += dy
-                if (!claimed) {
-                    if (change.isConsumed) break
-                    if (totalDy <= -viewConfiguration.touchSlop) {
-                        claimed = true
-                        state.claim()
-                        velocityTracker.resetTracking()
-                    } else if (totalDy >= viewConfiguration.touchSlop) {
-                        break
-                    } else {
-                        continue
+            var settled = false
+            // Fork: a gesture that ends any other way than a lift (cancelled, the pointer gone) still settles the sheet.
+            try {
+                gesture@ while (true) {
+                    val event = awaitPointerEvent()
+                    val change =
+                        event.changes.firstOrNull { it.id == down.id }
+                            ?: event.changes.firstOrNull { it.pressed }
+                            ?: break@gesture
+                    if (!change.pressed) {
+                        if (claimed) {
+                            settled = true
+                            state.launchSettle(velocityTracker.calculateVelocity().y, totalDy)
+                        }
+                        break@gesture
                     }
+                    val dy = change.positionChange().y
+                    totalDy += dy
+                    if (!claimed) {
+                        if (change.isConsumed) break
+                        if (totalDy <= -viewConfiguration.touchSlop) {
+                            claimed = true
+                            state.claim()
+                            velocityTracker.resetTracking()
+                        } else if (totalDy >= viewConfiguration.touchSlop) {
+                            break
+                        } else {
+                            continue
+                        }
+                    }
+                    change.consume()
+                    velocityTracker.addPointerInputChange(change)
+                    state.dragBy(dy)
                 }
-                change.consume()
-                velocityTracker.addPointerInputChange(change)
-                state.dragBy(dy)
+            } finally {
+                if (claimed && !settled) state.launchSettle(0f, totalDy)
             }
         }
     }

@@ -23,6 +23,11 @@ internal data class ImportTrackPayload(
     val artistDisplay: String,
     val thumbnail: String,
     val stamps: List<Long>,
+    val historyPlays: Int = 0,
+    val historyFirstPlayedMs: Long = 0L,
+    val historyLastPlayedMs: Long = 0L,
+    val historyBurstPlays: Int = 0,
+    val historyBurstStartMs: Long = 0L,
 )
 
 /**

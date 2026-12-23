@@ -25,6 +25,7 @@ import io.github.aedev.flow.ui.components.videoplayer.info.WatchAction
 import io.github.aedev.flow.ui.components.videoplayer.info.WatchActionOrder
 import io.github.aedev.flow.ui.screens.settings.SettingsViewModel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
@@ -48,6 +49,7 @@ class PlaybackSettingsViewModel
         @ApplicationContext private val context: Context,
         private val preferences: PlayerPreferences,
         private val lyricsHelper: io.github.aedev.flow.data.lyrics.LyricsHelper,
+        private val crossfadePause: io.github.aedev.flow.player.crossfade.CrossfadeSessionPause,
     ) : SettingsViewModel() {
         private val overlay = PlayerOverlayPreferences()
 
@@ -109,7 +111,7 @@ class PlaybackSettingsViewModel
 
         val audioLanguage = preferences.preferredAudioLanguage.asState(ORIGINAL_AUDIO)
         val subtitleLanguage = preferences.preferredSubtitleLanguage.asState(CaptionTrackResolver.NO_PREFERRED_LANGUAGE)
-        val autoCaptions = preferences.autoEnableSubtitles.asState(false)
+        val autoCaptions = preferences.autoEnableSubtitles.asState(true) // Fork: the preference's own default
 
         val relatedVideos = preferences.showRelatedVideos.asState(true)
         val relatedCollections = preferences.showRelatedCollections.asState(true)
@@ -161,7 +163,11 @@ class PlaybackSettingsViewModel
 
         fun setCrossfadeOnManualSkip(enabled: Boolean) = write { preferences.setMusicCrossfadeOnManualSkip(enabled) }
 
-        fun setCrossfadeEnabled(enabled: Boolean) = write { preferences.setMusicCrossfadeEnabled(enabled) }
+        fun setCrossfadeEnabled(enabled: Boolean) =
+            write {
+                crossfadePause.resume()
+                preferences.setMusicCrossfadeEnabled(enabled)
+            }
 
         fun setCrossfadeMs(ms: Long) = write { preferences.setMusicCrossfadeMs(ms.toInt()) }
 
@@ -394,7 +400,14 @@ class PlaybackSettingsViewModel
         fun setLyricsProviderOrder(names: List<String>) = write { preferences.setLyricsProviderOrder(LyricsProviderOrder.serialize(names)) }
 
         internal fun setWatchActionOrder(actions: List<WatchAction>) =
-            write { preferences.setWatchActionOrder(WatchActionOrder.serialize(actions)) }
+            write {
+                // Fork: an action the sheet hides (Report AI while reporting is off) keeps its saved place.
+                val merged = actions.toMutableList()
+                WatchActionOrder.ordered(preferences.watchActionOrder.first()).forEachIndexed { index, action ->
+                    if (action !in merged) merged.add(index.coerceAtMost(merged.size), action)
+                }
+                preferences.setWatchActionOrder(WatchActionOrder.serialize(merged))
+            }
 
         internal fun setWatchActionVisible(
             action: WatchAction,

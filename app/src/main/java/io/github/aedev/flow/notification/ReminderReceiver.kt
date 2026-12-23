@@ -41,5 +41,7 @@ class ReminderReceiver : BroadcastReceiver() {
             context.getString(R.string.reminder_bedtime_title),
             context.getString(R.string.reminder_bedtime_body),
         )
+        // Fork: the alarm is one-shot; tomorrow's is set here, not only when Flow's process next starts.
+        WellbeingAlarms.arm(context, settings)
     }
 }

@@ -18,10 +18,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,13 +38,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.ui.components.shared.FlowErrorState
 
 /** Official YouTube Music radio builder: pick seeds, tune the station, then play its RDAT id. */
 @Composable
 fun MusicRadioBuilderScreen(
     onBack: () -> Unit,
-    onCreated: (String) -> Unit,
+    onCreated: (String, List<MusicTrack>) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: MusicRadioBuilderViewModel = hiltViewModel(),
 ) {
@@ -52,11 +56,16 @@ fun MusicRadioBuilderScreen(
     val seedKind by viewModel.seedKind.collectAsState()
     val seedQuery by viewModel.seedQuery.collectAsState()
     var tuning by rememberSaveable { mutableStateOf(false) }
+    val starting by viewModel.starting.collectAsState()
+    val snackbar = remember { SnackbarHostState() }
+    val failedLabel = stringResource(R.string.music_radio_builder_error)
+    LaunchedEffect(viewModel) { viewModel.startFailed.collect { snackbar.showSnackbar(failedLabel) } }
     val builder = state.builder
     BackHandler(enabled = tuning) { tuning = false }
 
     Scaffold(
         modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = {
@@ -95,8 +104,8 @@ fun MusicRadioBuilderScreen(
                             )
                         }
                         Button(
-                            onClick = { viewModel.radioId()?.let(onCreated) },
-                            enabled = selectedSeeds.isNotEmpty(),
+                            onClick = { viewModel.startStation(onCreated) },
+                            enabled = selectedSeeds.isNotEmpty() && !starting,
                             modifier = Modifier.weight(1f),
                         ) {
                             Text(builder.doneLabel ?: stringResource(R.string.music_radio_builder_done))

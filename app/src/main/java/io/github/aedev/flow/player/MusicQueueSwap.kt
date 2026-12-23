@@ -22,9 +22,14 @@ internal fun <T> aroundCurrent(
 internal fun Player.replaceAround(
     before: List<MediaItem>,
     after: List<MediaItem>,
+    // Fork: an empty player (a restored queue not loaded yet) gets the current item too, between the two, and
+    // starts on it, so the song the app shows as playing is the one the player plays.
+    current: (() -> MediaItem)? = null,
 ) {
     if (mediaItemCount == 0) {
-        addMediaItems(before + after)
+        val item = current?.invoke()
+        addMediaItems(before + listOfNotNull(item) + after)
+        if (item != null) seekToDefaultPosition(before.size)
         return
     }
     val index = currentMediaItemIndex.coerceAtLeast(0)

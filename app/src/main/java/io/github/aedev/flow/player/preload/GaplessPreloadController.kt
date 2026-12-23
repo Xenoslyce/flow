@@ -13,6 +13,7 @@ import io.github.aedev.flow.player.stream.model.StreamType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -265,8 +266,10 @@ internal class GaplessPreloadController(
             shouldRetry = true
             Log.w(TAG, "Gapless preload failed", e)
         } finally {
-            job = null
-            if (!success && currentVideoId() == currentId && preloaded == null) {
+            // Fork: a cancelled attempt's cleanup runs late, and must not clear the newer attempt that replaced it.
+            val mine = job.let { it == null || it === currentCoroutineContext()[Job] || !it.isActive }
+            if (mine) job = null
+            if (mine && !success && currentVideoId() == currentId && preloaded == null) {
                 attemptVideoId = null
                 attemptNextVideoId = null
                 if (shouldRetry) scheduleRetry(currentId, nextVideo.id)

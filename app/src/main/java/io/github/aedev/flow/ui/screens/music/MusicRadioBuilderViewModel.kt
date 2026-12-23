@@ -5,20 +5,28 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.aedev.flow.data.localmedia.localMatchRank
 import io.github.aedev.flow.data.localmedia.normalizeLocalQuery
+import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.newmusic.InnertubeMusicService
+import io.github.aedev.flow.innertube.MusicRadioRequest
 import io.github.aedev.flow.innertube.YouTube
 import io.github.aedev.flow.innertube.models.RadioBuilder
 import io.github.aedev.flow.innertube.models.RadioChipGroup
 import io.github.aedev.flow.innertube.models.RadioSeed
 import io.github.aedev.flow.innertube.models.RadioSeedKind
 import io.github.aedev.flow.innertube.pages.RadioBuilderPage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 @HiltViewModel
@@ -42,6 +50,12 @@ class MusicRadioBuilderViewModel
 
         private val _seedKind = MutableStateFlow<RadioSeedKind?>(null)
         val seedKind: StateFlow<RadioSeedKind?> = _seedKind.asStateFlow()
+
+        // Fork: Done loads the station before the builder closes, so one that won't load keeps the picks here.
+        private val _starting = MutableStateFlow(false)
+        val starting: StateFlow<Boolean> = _starting.asStateFlow()
+        private val _startFailed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val startFailed: SharedFlow<Unit> = _startFailed.asSharedFlow()
 
         private val _seedQuery = MutableStateFlow("")
         val seedQuery: StateFlow<String> = _seedQuery.asStateFlow()
@@ -108,6 +122,27 @@ class MusicRadioBuilderViewModel
             }
         }
 
+        /** Loads the station the picks make and hands it to [onReady]; a failure leaves the builder open. */
+        fun startStation(onReady: (String, List<MusicTrack>) -> Unit) {
+            val id = radioId() ?: return
+            if (_starting.value) return
+            _starting.value = true
+            viewModelScope.launch {
+                val tracks =
+                    try {
+                        withTimeoutOrNull(STATION_TIMEOUT_MS) {
+                            InnertubeMusicService.fetchWatchPlaylist(id, MusicRadioRequest.playlist(id).params)
+                        }.orEmpty()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        emptyList()
+                    }
+                _starting.value = false
+                if (tracks.isEmpty()) _startFailed.tryEmit(Unit) else onReady(id, tracks)
+            }
+        }
+
         fun radioId(): String? {
             val builder = _uiState.value.builder ?: return null
             val chips = _selectedChips.value
@@ -162,3 +197,5 @@ internal fun visibleRadioSeeds(
     if (normalizeLocalQuery(query).isEmpty()) return ofKind
     return ofKind.filter { seed -> localMatchRank(query, listOfNotNull(seed.title, seed.subtitle)) != null }
 }
+
+private const val STATION_TIMEOUT_MS = 10_000L

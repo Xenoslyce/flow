@@ -3,6 +3,7 @@ package io.github.aedev.flow.player.live
 import io.github.aedev.flow.player.error.StreamDenialClassifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -39,15 +40,20 @@ class LiveSegmentUrls(
     private fun startRefresh() {
         if (!refreshing.compareAndSet(false, true)) return
         scope.launch {
+            var complete = false
             try {
                 val fresh = refresh().orEmpty().filterKeys(urls::containsKey)
                 if (fresh.isNotEmpty()) {
                     urls.putAll(fresh)
                     expiresAtMs = earliestExpiryMs(urls.values)
                 }
+                complete = fresh.size == urls.size
+                // Fork: a refresh that failed or missed an itag waits before the next; every segment load used to start one.
+                if (!complete) delay(RETRY_GAP_MS)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                delay(RETRY_GAP_MS)
             } finally {
                 refreshing.set(false)
             }
@@ -56,6 +62,7 @@ class LiveSegmentUrls(
 
     companion object {
         const val REFRESH_MARGIN_MS = 20 * 60_000L
+        private const val RETRY_GAP_MS = 30_000L
 
         private fun earliestExpiryMs(urls: Collection<String>): Long =
             urls.mapNotNull { StreamDenialClassifier.queryParam(it, "expire")?.toLongOrNull() }.minOrNull()?.times(1_000) ?: Long.MAX_VALUE

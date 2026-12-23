@@ -12,6 +12,8 @@ import kotlinx.coroutines.withContext
 class YouTubeLyricsProvider : LyricsProvider {
     override val name = NAME
 
+    override val answersById = true
+
     override suspend fun getLyrics(
         id: String,
         title: String,

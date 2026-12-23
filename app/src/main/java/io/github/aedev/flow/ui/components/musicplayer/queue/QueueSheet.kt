@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +33,8 @@ internal fun QueueSheet(
     queue: List<MusicTrack>,
     radioTracks: List<MusicTrack>,
     currentIndex: Int,
+    currentDurationMs: Long,
+    positionState: State<Long>,
     isPlaying: Boolean,
     isRadioLoading: Boolean,
     endlessRadioEnabled: Boolean,
@@ -76,7 +79,10 @@ internal fun QueueSheet(
                     )
                 }
                 QueueHeader(
-                    trackCount = queue.size,
+                    queue = queue,
+                    currentIndex = currentIndex,
+                    currentDurationMs = currentDurationMs,
+                    positionState = positionState,
                     shuffleEnabled = shuffleEnabled,
                     repeatMode = repeatMode,
                     namedQueues = actions.namedQueues,

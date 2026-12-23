@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import java.io.IOException
 
 private val AlbumArtBase: Uri = Uri.parse("content://media/external/audio/albumart")
 private const val ROTATED_90 = 90
@@ -163,7 +164,13 @@ internal class LocalMediaStore(
             listOf(MediaStore.MediaColumns.DATA)
         }
 
-    private fun <T> query(
+    /**
+     * Every row [read] keeps. A null cursor means MediaStore could not answer (its process died or the
+     * volume is not mounted yet), not that the device has no media: it throws, so the loader keeps
+     * the last good library and the kept tag reads instead of treating every file as deleted (ULTRA-028).
+     * Internal so a test can call it: MediaStore's collection URIs are null under unit tests.
+     */
+    internal fun <T> query(
         collection: Uri,
         columns: List<String>,
         selection: String?,
@@ -172,7 +179,7 @@ internal class LocalMediaStore(
         resolver
             .query(collection, columns.toTypedArray(), selection, null, "${MediaStore.MediaColumns.DATE_ADDED} DESC")
             ?.use { cursor -> generateSequence { if (cursor.moveToNext()) cursor else null }.mapNotNull(read).toList() }
-            .orEmpty()
+            ?: throw IOException("MediaStore returned no cursor for $collection")
 }
 
 private fun Cursor.long(column: String): Long = getColumnIndex(column).takeIf { it >= 0 }?.let(::getLong) ?: 0L

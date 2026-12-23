@@ -76,11 +76,13 @@ class MonthlyLedgerStore<M>(
         current: M?,
         closedKeys: Set<String>,
         knownKeys: Set<String>,
+        closedEdited: Boolean = false,
         closed: () -> Map<String, M>,
     ) = withContext(Dispatchers.IO) {
         runCatching {
             hot.updateData { StoredLedger(months = current?.let { mapOf(currentKey to it) }.orEmpty()) }
-            if (closedKeys != coldKeys || knownKeys != coldKnown) {
+            // Fork: [closedEdited] when a closed month's contents changed (cleared searches), which its keys don't show.
+            if (closedEdited || closedKeys != coldKeys || knownKeys != coldKnown) {
                 val months = closed()
                 cold.updateData { StoredLedger(months = months, knownKeys = knownKeys.sorted()) }
                 coldKeys = months.keys

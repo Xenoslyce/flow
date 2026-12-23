@@ -170,7 +170,10 @@ fun FlowNoteEditorDialog(
     onDismiss: () -> Unit,
     insertPositionMs: Long? = null,
 ) {
-    var value by remember(initialText) { mutableStateOf(TextFieldValue(initialText, TextRange(initialText.length))) }
+    // Fork: typing survives a rotation; the dialog reopening after one no longer comes back with the saved text.
+    var value by rememberSaveable(initialText, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(initialText, TextRange(initialText.length)))
+    }
     val fieldFocus = remember { FocusRequester() }
 
     FlowAlertDialog(

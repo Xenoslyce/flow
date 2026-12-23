@@ -27,6 +27,7 @@ import io.github.aedev.flow.data.update.InstallPhase
 import io.github.aedev.flow.data.update.UpdateDownload
 import io.github.aedev.flow.data.update.UpdateFailure
 import io.github.aedev.flow.data.update.on
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,7 +36,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
-import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -68,6 +68,8 @@ class AppUpdateInstaller
 
         fun download(release: AppRelease) {
             val apk = release.apk ?: return
+            // Fork: a failed install belongs to the file it tried; a fresh download starts from a clean slate.
+            _installPhase.update { if (it == InstallPhase.Failed) InstallPhase.Idle else it }
             UpdateFiles.clean(context, keepVersion = null)
             val request =
                 OneTimeWorkRequestBuilder<UpdateDownloadWorker>()
@@ -156,7 +158,10 @@ class AppUpdateInstaller
                             )
                         session.commit(callback.intentSender)
                     }
-                } catch (e: IOException) {
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Fork: any refusal from the installer (too many sessions, a session gone) fails the install, never the app.
                     Log.w(TAG, "Could not hand the update to the installer", e)
                     id?.let { runCatching { packageInstaller.abandonSession(it) } }
                     unwatch()

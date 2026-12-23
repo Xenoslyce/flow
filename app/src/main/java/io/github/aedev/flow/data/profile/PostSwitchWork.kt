@@ -19,6 +19,8 @@ class PostSwitchWork
         private val widgetContentSync: WidgetContentSync,
     ) {
         suspend fun runIfSwitched() {
+            // Fork: widgets drawn before a copied profile's data lands would show it empty.
+            PendingSlice.await()
             if (!ActiveProfile.registry(context).finishPostSwitch()) return
             widgetContentSync.redrawAfterSwitch()
             FlowWidgets.updateAll(context, except = widgetContentSync.widgets)

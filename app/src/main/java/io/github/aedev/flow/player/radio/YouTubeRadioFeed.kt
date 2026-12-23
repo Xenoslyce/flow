@@ -164,10 +164,20 @@ class YouTubeRadioFeed
                 if (from != null && token != null) {
                     YouTube.next(from, token).getOrNull()
                 } else {
-                    val anchorId = MusicRadioPlanner.nextAnchor(anchors, usedAnchors)?.also { usedAnchors = usedAnchors + it }
+                    // Fork: a tuned or playlist mix that ran out is read from its start once more (it may
+                    // hold songs not yet served), then hands over to the anchors: read again and again it
+                    // gave only served songs, and the YouTube Music lane went dry for good.
+                    val mix = tuneEndpoint ?: seedPlaylistId?.let(MusicRadioRequest::playlist)
+                    tuneEndpoint = null
+                    seedPlaylistId = null
+                    val anchorId =
+                        if (mix != null) {
+                            null
+                        } else {
+                            MusicRadioPlanner.nextAnchor(anchors, usedAnchors)?.also { usedAnchors = usedAnchors + it }
+                        }
                     val next =
-                        tuneEndpoint
-                            ?: seedPlaylistId?.let(MusicRadioRequest::playlist)
+                        mix
                             ?: anchorId?.let(MusicRadioRequest::song)
                             ?: streamingSeedId?.let(MusicRadioRequest::song)
                             ?: tail?.videoId?.takeUnless(MusicIds::isOffYouTube)?.let(MusicRadioRequest::song)
@@ -208,7 +218,8 @@ class YouTubeRadioFeed
         /**
          * A local file or a SoundCloud or Bandcamp song has no watch page, so its radio starts from
          * the YouTube Music copy of the same song: the one a downloaded file's tags name, the one the
-         * music graph already knows, else the best search match. Null when no close enough match exists.
+         * music graph already knows, else a search match that is credibly the same song
+         * ([credibleSeedCopy]). Null when no close enough match exists, never just the first hit.
          */
         private suspend fun streamingSeedFor(
             rawSeedId: String,
@@ -222,11 +233,33 @@ class YouTubeRadioFeed
             val title = track.displayTitle.ifBlank { return null }
             val artist = track.artist.takeUnless { it.isBlank() || it.equals("Unknown Artist", ignoreCase = true) }
             val candidates = YouTubeMusicService.searchMusic(listOfNotNull(artist, title).joinToString(" "), 8)
-            val wanted = title.normalizedSeedText()
-            return candidates.firstOrNull { SongIdentity.sameSong(it.title, it.artist, title, artist.orEmpty()) }?.videoId
-                ?: candidates.firstOrNull { it.title.normalizedSeedText() == wanted }?.videoId
-                ?: candidates.firstOrNull()?.videoId
+            return credibleSeedCopy(candidates, track, title, artist)?.videoId
         }
-
-        private fun String.normalizedSeedText(): String = lowercase().filter(Char::isLetterOrDigit)
     }
+
+/**
+ * The search hit that is credibly [track]'s own song, for seeding its radio (ULTRA-023). With an
+ * artist known, the hit must be the same song by [SongIdentity]; with none, its title must match
+ * exactly. Either way a known length must be close, so a live take or an extended mix does not stand
+ * in for the studio song. Null rather than the first hit: a radio seeded by an unrelated song plays
+ * an unrelated station.
+ */
+internal fun credibleSeedCopy(
+    candidates: List<MusicTrack>,
+    track: MusicTrack,
+    title: String,
+    artist: String?,
+): MusicTrack? {
+    val wanted = title.normalizedSeedText()
+    return candidates.firstOrNull { candidate ->
+        val sameSong =
+            if (artist != null) {
+                SongIdentity.sameSong(candidate.title, candidate.artist, title, artist)
+            } else {
+                wanted.isNotEmpty() && candidate.title.normalizedSeedText() == wanted
+            }
+        sameSong && SongShelf.closeInLength(track, candidate)
+    }
+}
+
+private fun String.normalizedSeedText(): String = lowercase().filter(Char::isLetterOrDigit)

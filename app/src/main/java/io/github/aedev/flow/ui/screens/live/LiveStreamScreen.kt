@@ -26,6 +26,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,37 +69,82 @@ fun LiveStreamScreen(
         viewModel.setInFront(true)
         onStopOrDispose { viewModel.setInFront(false) }
     }
+    // A film's fullscreen outlives its error view and Retry, so a hiccup doesn't drop it back upright.
+    val recipeFullscreen = rememberSaveable { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
         when (val state = load) {
             LiveLoad.Loading -> {
-                CircularProgressIndicator(Modifier.align(Alignment.Center))
+                val info = viewModel.recipe
+                if (info != null) {
+                    Column(
+                        Modifier.fillMaxSize().padding(24.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            info.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                        info.format.liveRecipeLabelRes()?.let {
+                            Text(
+                                stringResource(it),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        CircularProgressIndicator()
+                        Spacer(Modifier.height(16.dp))
+                        OutlinedButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+                    }
+                } else {
+                    CircularProgressIndicator(Modifier.align(Alignment.Center))
+                }
             }
 
             is LiveLoad.Failed -> {
-                LiveFailureView(viewModel.channel, state.reason, onRetry = viewModel::retry, onBack = onBack)
+                LiveFailureView(
+                    channel = viewModel.channel,
+                    recipe = viewModel.recipe,
+                    reason = state.reason,
+                    isRecipe = state.isRecipe,
+                    onRetry = viewModel::retry,
+                    onBack = onBack,
+                )
             }
 
             is LiveLoad.Ready -> {
                 val player = viewModel.player ?: return@Box
-                val video: @Composable (Modifier) -> Unit = { modifier ->
-                    LiveStreamVideo(
-                        player,
-                        qualities,
-                        quality,
-                        viewModel::selectQuality,
-                        viewModel::pauseByUser,
-                        viewModel::playByUser,
-                        onBack,
-                        modifier,
-                    )
-                }
+                val currentQualities by rememberUpdatedState(qualities)
+                val currentQuality by rememberUpdatedState(quality)
+                val currentChat by rememberUpdatedState(chat)
+                val currentBack by rememberUpdatedState(onBack)
+                // Fork: one picture and one chat moved between the upright and sideways layouts, so
+                // turning the phone keeps the video's surface, its controls and the chat's scroll (D1 V-D).
+                val video =
+                    remember(player, viewModel) {
+                        movableContentOf { modifier: Modifier ->
+                            LiveStreamVideo(
+                                player,
+                                currentQualities,
+                                currentQuality,
+                                viewModel::selectQuality,
+                                viewModel::pauseByUser,
+                                viewModel::playByUser,
+                                { currentBack() },
+                                modifier,
+                            )
+                        }
+                    }
+                val chatPane = remember { movableContentOf { modifier: Modifier -> LiveChatPane(currentChat, modifier) } }
                 if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
                     Row(Modifier.fillMaxSize()) {
                         video(Modifier.weight(1f).fillMaxHeight())
                         Column(Modifier.width(SIDE_CHAT_WIDTH.dp).fillMaxHeight()) {
                             ChannelHeader(state.stream)
                             HorizontalDivider()
-                            LiveChatPane(chat, Modifier.weight(1f))
+                            chatPane(Modifier.weight(1f))
                         }
                     }
                 } else {
@@ -102,9 +152,22 @@ fun LiveStreamScreen(
                         video(Modifier.fillMaxWidth().aspectRatio(VIDEO_ASPECT))
                         ChannelHeader(state.stream)
                         HorizontalDivider()
-                        LiveChatPane(chat, Modifier.weight(1f))
+                        chatPane(Modifier.weight(1f))
                     }
                 }
+            }
+
+            is LiveLoad.ReadyRecipe -> {
+                val player = viewModel.player ?: return@Box
+                LiveRecipeContent(
+                    player = player,
+                    info = state.recipe,
+                    qualities = qualities,
+                    quality = quality,
+                    viewModel = viewModel,
+                    onBack = onBack,
+                    fullscreenState = recipeFullscreen,
+                )
             }
         }
     }
@@ -138,7 +201,9 @@ private fun ChannelHeader(stream: LiveStream) {
 @Composable
 private fun LiveFailureView(
     channel: LiveChannel?,
+    recipe: LiveRecipeInfo?,
     reason: LiveFailure,
+    isRecipe: Boolean,
     onRetry: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -146,27 +211,112 @@ private fun LiveFailureView(
     val name = channel?.login.orEmpty()
     val platform = channel?.platform?.let { platformName(it) }.orEmpty()
     val message =
-        when (reason) {
-            LiveFailure.OFFLINE -> stringResource(R.string.live_stream_offline, name)
-            LiveFailure.NOT_FOUND -> stringResource(R.string.live_stream_not_found, name, platform)
-            LiveFailure.REFUSED -> stringResource(R.string.live_stream_refused, platform)
-            LiveFailure.NETWORK -> stringResource(R.string.live_stream_network)
+        if (isRecipe) {
+            recipeFailureMessage(recipe, reason)
+        } else {
+            when (reason) {
+                LiveFailure.OFFLINE -> stringResource(R.string.live_stream_offline, name)
+                LiveFailure.NOT_FOUND -> stringResource(R.string.live_stream_not_found, name, platform)
+                LiveFailure.REFUSED -> stringResource(R.string.live_stream_refused, platform)
+                LiveFailure.NETWORK -> stringResource(R.string.live_stream_network)
+                LiveFailure.UNAVAILABLE -> stringResource(R.string.live_stream_network)
+                LiveFailure.RIGHTS_REVIEW_REQUIRED -> stringResource(R.string.live_stream_recipe_rights_review)
+                LiveFailure.LOGIN_REQUIRED -> stringResource(R.string.live_stream_network)
+                LiveFailure.INVALID_RESPONSE -> stringResource(R.string.live_stream_network)
+                LiveFailure.PLAYBACK -> stringResource(R.string.live_stream_network)
+            }
         }
     Column(
         Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (isRecipe && recipe != null) {
+            Text(
+                recipe.title,
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+            )
+            recipe.format.liveRecipeLabelRes()?.let {
+                Text(
+                    stringResource(it),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
         Text(message, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
         Spacer(Modifier.height(16.dp))
         Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
-        if (channel != null) {
+        if (!isRecipe && channel != null) {
             OutlinedButton(onClick = {
                 // No browser or app that takes the link is not worth a crash.
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, LiveLinks.webUrl(channel).toUri())) }
             }) { Text(stringResource(R.string.live_stream_open_site, platform)) }
         }
         OutlinedButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+    }
+}
+
+@Composable
+private fun recipeFailureMessage(
+    recipe: LiveRecipeInfo?,
+    reason: LiveFailure,
+): String {
+    val provider = recipe?.channelName?.takeIf(String::isNotBlank)
+    return when (reason) {
+        LiveFailure.UNAVAILABLE -> {
+            stringResource(R.string.live_stream_recipe_unavailable)
+        }
+
+        LiveFailure.NOT_FOUND -> {
+            if (provider != null) {
+                stringResource(R.string.live_stream_recipe_not_found, provider)
+            } else {
+                stringResource(R.string.live_stream_recipe_unavailable)
+            }
+        }
+
+        LiveFailure.REFUSED -> {
+            if (provider != null) {
+                stringResource(R.string.live_stream_recipe_refused, provider)
+            } else {
+                stringResource(R.string.live_stream_recipe_invalid_generic)
+            }
+        }
+
+        LiveFailure.NETWORK -> {
+            stringResource(R.string.live_stream_network)
+        }
+
+        LiveFailure.INVALID_RESPONSE -> {
+            if (provider != null) {
+                stringResource(R.string.live_stream_recipe_invalid, provider)
+            } else {
+                stringResource(R.string.live_stream_recipe_invalid_generic)
+            }
+        }
+
+        LiveFailure.PLAYBACK -> {
+            stringResource(R.string.live_stream_recipe_playback)
+        }
+
+        LiveFailure.RIGHTS_REVIEW_REQUIRED -> {
+            stringResource(R.string.live_stream_recipe_rights_review)
+        }
+
+        LiveFailure.LOGIN_REQUIRED -> {
+            if (provider != null) {
+                stringResource(R.string.live_stream_recipe_login_required, provider)
+            } else {
+                stringResource(R.string.live_stream_recipe_login_required_generic)
+            }
+        }
+
+        LiveFailure.OFFLINE -> {
+            stringResource(R.string.live_stream_recipe_unavailable)
+        }
     }
 }
 

@@ -165,14 +165,28 @@ object ChannelRssParser {
     fun newEntriesSince(
         entries: List<ChannelRssEntry>,
         lastVideoId: String?,
+        // Fork: when the last announced video is gone from the feed, the newest is announced only if it came
+        // out after that one was seen, so deleting the latest upload doesn't re-announce the one before it.
+        lastSeenAtMillis: Long? = null,
     ): List<ChannelRssEntry> {
         if (entries.isEmpty() || lastVideoId == null) return emptyList()
 
         val knownIndex = entries.indexOfFirst { it.videoId == lastVideoId }
         return when {
-            knownIndex == 0 -> emptyList()
-            knownIndex > 0 -> entries.take(minOf(knownIndex, MAX_NEW_PER_CHANNEL))
-            else -> entries.take(1)
+            knownIndex == 0 -> {
+                emptyList()
+            }
+
+            knownIndex > 0 -> {
+                entries.take(minOf(knownIndex, MAX_NEW_PER_CHANNEL))
+            }
+
+            else -> {
+                entries.take(1).filter {
+                    lastSeenAtMillis == null || it.publishedAtMillis <= 0L ||
+                        it.publishedAtMillis > lastSeenAtMillis
+                }
+            }
         }
     }
 }

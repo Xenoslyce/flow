@@ -60,13 +60,19 @@ object SleepTimerManager {
     private var exitCallback: (() -> Unit)? = null
     private var currentPlayer: Player? = null
 
+    // Fork: every player attached since launch, so the timer pauses whichever one plays when it fires; the
+    // player it was set from stays its own while it runs, though another screen attaches meanwhile.
+    private val attached = java.util.WeakHashMap<Player, () -> Unit>()
+
     private val playerListener =
         object : Player.Listener {
             override fun onMediaItemTransition(
                 mediaItem: MediaItem?,
                 reason: Int,
             ) {
-                if (pauseAtEndOfMedia && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                // Fork: repeat-one ends the song too, by starting it over.
+                val ended = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+                if (pauseAtEndOfMedia && ended) {
                     firePause()
                 }
             }
@@ -91,6 +97,8 @@ object SleepTimerManager {
         player: Player?,
         pauseFn: () -> Unit,
     ) {
+        player?.let { attached[it] = pauseFn }
+        if (isActive && currentPlayer != null && currentPlayer !== player) return
         currentPlayer?.removeListener(playerListener)
         currentPlayer = player
         pauseCallback = pauseFn
@@ -101,6 +109,11 @@ object SleepTimerManager {
     fun detachPlayer() {
         currentPlayer?.removeListener(playerListener)
         currentPlayer = null
+    }
+
+    /** Fork: the crossfader moved on to the next song itself, which ends this one as surely as an automatic advance. */
+    fun songEnded() {
+        if (pauseAtEndOfMedia) firePause()
     }
 
     /** Register the callback invoked instead of pausing when [closeAppOnExpiry] is true; the app sets it once. */
@@ -152,7 +165,12 @@ object SleepTimerManager {
         val message = if (closeAppOnExpiry) "sleep timer closed the app" else "sleep timer paused playback"
         Log.w(TAG, message)
         PlayerDiagnostics.logWarning(TAG, message)
-        if (closeAppOnExpiry) exitCallback?.invoke() else pauseCallback?.invoke()
+        if (closeAppOnExpiry) {
+            exitCallback?.invoke()
+        } else {
+            // Each player once: the one the timer was set from is among the attached ones too.
+            (listOfNotNull(pauseCallback) + attached.values).distinct().forEach { it() }
+        }
         cancel()
     }
 

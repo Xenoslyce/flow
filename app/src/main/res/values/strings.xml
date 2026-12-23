@@ -329,6 +329,13 @@
         <item quantity="one">%1$d track</item>
         <item quantity="other">%1$d tracks</item>
     </plurals>
+    <string name="queue_time_left">~%1$s left</string>
+    <string name="queue_time_left_under_minute">&lt;1m left</string>
+    <string name="queue_time_length_unknown">length unknown</string>
+    <plurals name="queue_time_unknown_lengths">
+        <item quantity="one">%1$d unknown length</item>
+        <item quantity="other">%1$d unknown lengths</item>
+    </plurals>
     <string name="queue_save">Save queue</string>
     <string name="queue_no_saved">No saved queues</string>
     <string name="queue_saved_title">Saved queues</string>
@@ -2663,6 +2670,19 @@
     <string name="daily_mix_page_description">Built from artists you listen to together. Save it to keep today\'s mix.</string>
     <string name="section_rediscover">Rediscover</string>
     <string name="section_deep_cuts">Deep cuts</string>
+    <string name="section_forgotten_obsessions">Forgotten obsessions</string>
+    <string name="section_forgotten_obsessions_subtitle">Songs you used to play a lot and haven\'t played in a while</string>
+    <string name="surprise_me_title">Surprise me</string>
+    <string name="surprise_me_subtitle">An unexpected song from your taste and listening history</string>
+    <string name="surprise_me_empty">Nothing to surprise you with yet</string>
+    <string name="forgotten_obsession_reason">%1$s from your listening history</string>
+    <string name="forgotten_obsession_reason_date">%1$s · last played %2$s</string>
+    <string name="forgotten_obsession_reason_burst">%1$s · %2$d in one week</string>
+    <string name="forgotten_obsession_reason_burst_date">%1$s · %2$d in one week · last played %3$s</string>
+    <plurals name="forgotten_obsession_plays">
+        <item quantity="one">%d play</item>
+        <item quantity="other">%d plays</item>
+    </plurals>
     <string name="section_artists_for_you">Artists for you</string>
     <string name="section_from_artists_you_love">From artists you love</string>
     <string name="section_your_history">Your history</string>
@@ -6335,6 +6355,50 @@
         <item quantity="one">%1$,d watching</item>
         <item quantity="other">%1$,d watching</item>
     </plurals>
+    <string name="video_browse_open">Movies, TV, anime, live and sports</string>
+    <string name="video_browse_title">Media</string>
+    <string name="video_browse_search_placeholder">Search titles, channels and sources</string>
+    <string name="video_browse_search_all_categories">All</string>
+    <string name="video_browse_search_no_results_title">No matches in Media</string>
+    <string name="video_browse_search_no_results_subtitle">Try another title, channel or category.</string>
+    <string name="video_browse_category_movies">Movies</string>
+    <string name="video_browse_category_anime">Anime</string>
+    <string name="video_browse_category_tv_series">TV series</string>
+    <string name="video_browse_category_live_tv">Live TV</string>
+    <string name="video_browse_category_sports">Sports</string>
+    <string name="video_browse_source_status">Source: %1$s</string>
+    <string name="video_browse_source_youtube_search">YouTube Search</string>
+    <string name="video_browse_source_youtube_explore">YouTube Explore</string>
+    <string name="video_browse_source_anantplay_recipe">AnantPlay recipe</string>
+    <string name="video_browse_source_provider_catalogs">Provider catalogs</string>
+    <string name="video_browse_availability_playable">Playable</string>
+    <string name="video_browse_availability_live">Live now</string>
+    <string name="video_browse_availability_upcoming">Upcoming</string>
+    <string name="video_browse_availability_playlist">Playlist</string>
+    <string name="video_browse_availability_unavailable">Unavailable</string>
+    <string name="video_browse_empty_title">No titles here right now</string>
+    <string name="video_browse_empty_subtitle">This source returned no eligible titles for this category.</string>
+    <string name="video_browse_unavailable_title">This source is not available</string>
+    <string name="video_browse_unavailable_not_configured">No provider is connected for this catalog yet.</string>
+    <string name="video_browse_load_error">Could not load this category</string>
+    <string name="video_browse_generic_failure">Generic results unavailable: %1$s</string>
+    <string name="video_browse_partial_failure">Some recipe sources unavailable: %1$s</string>
+    <string name="video_browse_episode_season">S%1$d E%2$d</string>
+    <string name="video_browse_episode_number">Episode %1$d</string>
+    <string name="video_format_official_full_episode">Official full episode</string>
+    <string name="video_format_official_film">Official film</string>
+    <string name="video_format_official_replay">Official replay</string>
+    <string name="video_format_official_live">Official live stream</string>
+    <string name="video_format_original_vod">Provider VOD</string>
+    <string name="video_format_original_replay">Provider replay</string>
+    <string name="video_format_original_live">Provider live stream</string>
+    <string name="video_format_short_film">Short film</string>
+    <string name="video_format_short_clip">Short clip</string>
+    <string name="video_format_metadata_only">Metadata only</string>
+    <string name="video_origin_original_provider">Original provider</string>
+    <string name="video_origin_alternative_official">Official alternative</string>
+    <string name="video_note_campaign_limited">Limited-time campaign through Mar 31, 2027</string>
+    <string name="video_note_dynamic_live_id">Live video ID can change</string>
     <!-- Flow Ultra launcher icon names; the picker still shows the legacy names until it is rewired -->
     <string name="icon_name_astra_flow_red">Ultra Orbit</string>
     <string name="icon_name_astra_flow_light">Ultra Porcelain</string>
@@ -6353,4 +6417,22 @@
     <string name="icon_name_ultra_expressive_cookie">Cuscon Speed</string>
     <string name="icon_name_ultra_expressive_oval">Cuscon Red</string>
     <string name="icon_name_ultra_expressive_pill">Cuscon Mono</string>
+    <string name="live_stream_recipe_unavailable">This video isn\'t available right now.</string>
+    <string name="live_stream_recipe_not_found">Couldn\'t find this video on %1$s.</string>
+    <string name="live_stream_recipe_refused">%1$s didn\'t let Flow play this video. Try again later.</string>
+    <string name="live_stream_recipe_invalid">%1$s returned a stream Flow can\'t play.</string>
+    <string name="live_stream_recipe_invalid_generic">The provider returned a stream Flow can\'t play.</string>
+    <string name="live_stream_recipe_playback">Playback stopped before this video started. Try again.</string>
+    <string name="live_stream_recipe_rights_review">This provider stays metadata-only until its rights are reviewed.</string>
+    <string name="live_stream_recipe_login_required">%1$s needs a sign-in that Flow doesn\'t support.</string>
+    <string name="live_stream_recipe_login_required_generic">This provider needs a sign-in that Flow doesn\'t support.</string>
+    <!-- Watch later: pick a saved video -->
+    <string name="watch_later_pick_for_me">Pick for me</string>
+    <string name="watch_later_pick_none">No playable videos to pick in Watch later</string>
+    <!-- Browse picks playing in the live screen: film controls -->
+    <string name="live_recipe_skip_back">Back 10 seconds</string>
+    <string name="live_recipe_skip_forward">Forward 10 seconds</string>
+    <string name="live_recipe_fullscreen">Fullscreen</string>
+    <string name="live_recipe_exit_fullscreen">Exit fullscreen</string>
+    <string name="video_browse_search_loading_more">Searching more sources…</string>
 </resources>

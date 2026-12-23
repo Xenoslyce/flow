@@ -71,7 +71,10 @@ internal class HomeFeedLoader(
     private var visibleMetadataJob: Job? = null
     private var snapshotFeedJob: Job? = null
 
-    val isLoadRunning: Boolean get() = feedJob?.isActive == true
+    // Fork: the load counts as running only until its feed is on screen; its tail (saving, late merges) is no
+    // refresh, so a pull then starts one rather than waiting on a load that already cleared the spinner.
+    @Volatile private var feedLanded = false
+    val isLoadRunning: Boolean get() = feedJob?.isActive == true && !feedLanded
 
     fun hydratePersistentHomeFeed() {
         scope.launch(PerformanceDispatcher.networkIO) {
@@ -114,7 +117,13 @@ internal class HomeFeedLoader(
                 }
             }
             enricher.enrichVisibleChannelMetadata(hydratedCached)?.let {
-                persistentHomeFeedCache.saveLastFeed(it)
+                // Fork: only while these cards are still what Home shows; a feed built since saves itself.
+                val state = uiState.value
+                if (state.pendingFeed == null &&
+                    state.videos.map { video -> video.id } == shownIds
+                ) {
+                    persistentHomeFeedCache.saveLastFeed(it)
+                }
             }
         }
     }
@@ -127,6 +136,7 @@ internal class HomeFeedLoader(
         lateMerges.cancelStoreRefreshes()
         visibleMetadataJob?.cancel()
         session.feedGeneration++
+        feedLanded = false
         uiState.update { it.copy(isLoading = true, error = null) }
 
         feedJob =
@@ -413,6 +423,10 @@ internal class HomeFeedLoader(
                         cacheRelatedCandidates(lanes.bestRelated, lanes.relatedMetadata, renderedIds) +
                             cacheCandidates(FeedSource.DISCOVERY, lanes.bestDiscovery, renderedIds)
                     val holdBack = session.cachedOnScreenIds != null
+                    // Fork: a Not interested or a block made while this load ran holds when it lands.
+                    val fresh = session.feedExclusions()
+                    val landedFeed = visibleFeed.filterNot(fresh::hidesFromRecommendations)
+                    val landedShorts = rankedShorts?.filterNot(fresh::hidesFromRecommendations)
                     uiState.update { state ->
                         val settled =
                             state.copy(
@@ -424,11 +438,13 @@ internal class HomeFeedLoader(
                                 lastRefreshTime = now,
                             )
                         if (holdBack) {
-                            settled.copy(pendingFeed = HomePendingFeed(visibleFeed, rankedShorts ?: state.shorts, origins))
+                            settled.copy(pendingFeed = HomePendingFeed(landedFeed, landedShorts ?: state.shorts, origins))
                         } else {
-                            settled.copy(videos = visibleFeed, origins = origins)
+                            // Fork: a pull during the cold start lands its ranked shelf too.
+                            settled.copy(videos = landedFeed, shorts = landedShorts ?: state.shorts, origins = origins)
                         }
                     }
+                    feedLanded = true
                     // Shadow runs in the background on every settled load, independent of snapshot
                     // recording and of the trial toggle. Aggregate counters only; no impressions,
                     // learning, network or persistent recording.
@@ -443,7 +459,7 @@ internal class HomeFeedLoader(
                         HOME_LOG_TAG,
                         "Home shadow (background, read-only): ${HomeShadowComparison.summaryLine(shadow, coordinatorTrial)}",
                     )
-                    HomeFeedCache.update(visibleFeed, rankedShorts ?: uiState.value.shorts)
+                    HomeFeedCache.update(landedFeed, landedShorts ?: uiState.value.shorts)
                     persistentHomeFeedCache.saveLastFeed(spacedMix)
                     persistentHomeFeedCache.saveReserve(reserveCandidates)
                     if (trace != null) {
@@ -511,6 +527,7 @@ internal class HomeFeedLoader(
      */
     private fun settleWithoutFeed(error: String?) {
         session.cachedOnScreenIds = null
+        feedLanded = true
         var keptFeed = false
         uiState.update {
             keptFeed = it.isFlowFeed && it.videos.isNotEmpty()
@@ -526,6 +543,6 @@ internal class HomeFeedLoader(
                 )
             }
         }
-        if (keptFeed) onRefreshFailed()
+        if (keptFeed && error != null) onRefreshFailed() // Fork: an empty mix is no failure.
     }
 }

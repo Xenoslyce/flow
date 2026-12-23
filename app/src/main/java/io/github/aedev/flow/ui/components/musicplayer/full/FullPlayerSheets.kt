@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,9 +38,10 @@ internal fun FullPlayerSheets(
     currentTrack: MusicTrack?,
     isPlayerSheetExpanded: Boolean,
 ) {
+    // Fork: a sheet acts on the song it was opened for, even after the next song starts under it.
     if (state.save && currentTrack != null) {
         SaveSongSheet(
-            track = currentTrack,
+            track = remember { currentTrack },
             onDismiss = { state.save = false },
         )
     }
@@ -57,7 +59,7 @@ internal fun FullPlayerSheets(
         val crossfadePaused by crossfade.paused.collectAsStateWithLifecycle()
         val cast: MusicCastViewModel = hiltViewModel()
         MusicQuickActionsSheet(
-            track = currentTrack,
+            track = remember { currentTrack },
             onDismiss = { state.moreOptions = false },
             onAudioEffectsClick = { state.audioSettings = true },
             onSleepTimerClick = { state.sleepTimer = true },

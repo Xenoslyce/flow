@@ -58,6 +58,8 @@ internal class PlaybackRequestController(
         uiState.update { it.mirrorPlayerState(playerState) }
 
         // A video that prepares successfully is not unplayable, whatever a past failure said.
+        // Fork: once per prepare, so a later mark on the same video is cleared by its next good prepare too.
+        if (!playerState.isPrepared) clearedUnplayableVideoId = null
         playerState.currentVideoId
             ?.takeIf { playerState.isPrepared && it != clearedUnplayableVideoId }
             ?.let { preparedVideoId ->
@@ -207,6 +209,9 @@ internal class PlaybackRequestController(
         }
 
         EnhancedMusicPlayerManager.parkForVideo()
+        // Fork: the video loading before this playlist must not finish over it (a premiere countdown returns before load).
+        loads.cancel(invalidateToken = true)
+        recovery.onPlaybackRequested()
 
         playerManager.armStartPaused(null)
         presence.armFullscreenOpen(startVideo.id.takeIf { lifecyclePlayback.settings.openVideosFullscreen })
@@ -222,6 +227,7 @@ internal class PlaybackRequestController(
     }
 
     fun playNext() {
+        stopLoadingCurrent()
         val handledByPlayer = playerManager.playNext(loadStreamsInPlayer = false)
         if (!handledByPlayer) {
             uiState.value.relatedVideos.firstOrNull()?.let { nextVideo ->
@@ -232,14 +238,29 @@ internal class PlaybackRequestController(
     }
 
     fun playPrevious() {
+        stopLoadingCurrent()
         val handledByPlayer = playerManager.playPrevious(loadStreamsInPlayer = false)
-        if (!handledByPlayer) {
+        if (!handledByPlayer && playerManager.queueVideos.value.size > 1) {
+            // Fork: Previous on a playlist's first video starts it over instead of dropping the playlist for history.
+            playerManager.seekTo(0L)
+        } else if (!handledByPlayer) {
             loads.previousVideoId()?.let { prevId ->
                 val prevVideo = blankVideo(prevId, cached = null)
                 playVideo(prevVideo, userOpened = false, startPositionMs = null)
                 GlobalPlayerState.setCurrentVideo(prevVideo)
             }
         }
+    }
+
+    /**
+     * Fork: Next or Previous while the current video still loads: its load must not finish and play it under
+     * the queue's new video, and the screen must not stay "loading" so the player's move loads the new one.
+     */
+    private fun stopLoadingCurrent() {
+        if (!loads.isInFlight) return
+        loads.cancel(invalidateToken = true)
+        recovery.onPlaybackRequested()
+        uiState.update { it.copy(isLoading = false) }
     }
 
     /** A forced load on the current network, which picks the quality preference. */

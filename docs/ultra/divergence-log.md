@@ -899,3 +899,1216 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `data/catalog/WikidataCatalog.kt`; test/resources only otherwise.
 - **Upstream PR:** none. **Re-apply or drop:** keep parser normalization/LRU/query limit; drop
   restores first-binding parser and clear-on-cap cache.
+
+### 37. Music discovery from imported history: forgotten obsessions and Surprise me (ULTRA-071), Dec 18
+
+- **Change:** `MusicBrain` gains a device-local bounded `trackHistory` summary (play count, first/last
+  play, 7-day burst) persisted in `flow_music_brain_v1.json` with backward-compatible defaults;
+  import learning (`HistoryLearning.knownTracks`/`tracks`) carries summaries into
+  `MusicBrainImport.addTracks`, ledger `ImportTrackPayload` and `LedgerReplay` so replay/removal
+  rebuilds them, while existing imports without summaries fall back to the latest `trackPlays`
+  ring. Preserves Ultra `MusicTrackMeta.album/albumId/year` in import and backfill metadata. New
+  pure `MusicBrainDiscovery` (forgotten obsessions + weighted surprise pick), engine APIs, Music
+  home shelf/button, hidden-artist filtering, source labels, strings and tests. History-only or
+  undated entries keep truthful summaries without inventing ring timestamps; metadata is only kept
+  for tracks with a non-empty play ring (load, add, merge, prune and serialize all enforce this), so the
+  music-brain diagnostic `trackMeta ⊆ trackPlays` invariant holds after imports, replay, pruning
+  and missing dates. The Surprise me callback is optional so the original home-feed key test still
+  compiles and no dead button renders when a caller omits it. No Room schema, player or storage
+  changes.
+- **Why:** let imported listening history surface dormant heavily replayed tracks and an
+  unexpected resident song without reimporting existing Last.fm/Takeout data; removal and
+  replacement go through the existing ledger generation replay so stale history cannot survive.
+- **Gain:** correctness only; ranking paths and benchmarks are unchanged (no new ranking signal).
+- **Upstream files:** `data/recommendation/music/MusicBrainModels.kt`,
+  `MusicBrainStorage.kt`, `MusicBrainImport.kt`, `MusicBrainLearn.kt`, `MusicBrainEngine.kt`,
+  `MusicBrainBackfill.kt`, `MusicBrainDiscovery.kt`, `LedgerReplay.kt`,
+  `data/scrobble/history/HistoryLearning.kt`, `ImportLedgerPayload.kt`,
+  `ListeningHistoryImport.kt`, `sync/mapping/MusicBrainMapper.kt`,
+  `ui/components/music/section/{MusicHomeFeed,MusicHomeSections,MusicHomeShelf}.kt`,
+  `ui/screens/music/{EnhancedMusicScreen,MusicSourceLabel,MusicUiStateNormalization,MusicViewModel}.kt`,
+  `res/values/strings.xml`; tests only otherwise.
+- **Upstream PR:** none. **Re-apply or drop:** keep summaries, fallback, discovery selectors and UI;
+  drop removes the fields/payload columns and the two shelves while keeping the metadata fixes.
+
+### 38. Movies, Anime, TV series, Live TV and Sports browse prototype (ULTRA-075), Dec 18
+
+- **Change:** adds a Video browse route reachable from Home and Library top-bar actions with MD3
+  Flow Next category chips for all five categories. Movies uses the existing YouTube search
+  `MOVIES` filter; Anime and TV series use existing video search; Live TV and Sports reuse the
+  existing Explore LIVE and SPORTS shelves. A combined catalog provider prepends approved named
+  AnantPlay picks before generic YouTube results and keeps those picks visible with an explicit
+  generic-failure notice when search or Explore fails. Approved picks are served from a static
+  bounded recipe catalog (`AnantPlayVideoCatalogProvider`): original non-WebView provider picks
+  for VersusMedia's `David` short film, Ultimedia's public news clip, Red Bull TV programs and
+  BC One replay, and RetroStrange's public live channel, plus verified official YouTube full
+  episodes, films, live streams and sports replays as clearly labelled alternatives. Rows show
+  explicit source, origin, format, availability and campaign-limit/dynamic-live notes; unavailable
+  metadata-only rows expose no playback target. Direct-HLS recipe playback extends the existing
+  live owner (`LiveStreamViewModel` with `LiveStreamScreen`/`LiveStreamVideo`): Video Browse takes
+  an optional production `onRecipePlay` callback that navigates to a transient typed
+  `live/recipe/<recipeId>/<kind>/<category>/<targetId>` route carrying only catalog references.
+  Tapping resolves the approved recipe on demand through `VideoRecipeResolver`; playback uses
+  `strictRecipePlaybackDataSourceFactory` for every manifest, child playlist, key and segment and
+  never falls back to the generic HTTP data source or Twitch/Kick sources. Callers that omit the
+  callback keep legacy non-clickable recipe rows with their honest source status and a separate
+  visible unavailable cue. Recipe playback keeps manual pause intent, lifecycle foregrounding,
+  cancellation/revision isolation, audio focus, video dismissal and `onCleared` release, hides
+  chat for recipes, labels live/VOD/short film/short clip/replay honestly and shows unavailable or
+  failed states explicitly. No separate player, media-session owner or lab adoption is added.
+  Media search also wires the existing `RedBullCatalogDiscovery` lazily: a successful discovery
+  is cached and fetched at most once, only after an explicit non-blank query or category search
+  (never on Home or per keystroke); static recipe results stay intact on failure and only verified
+  playable discovered records merge without duplicates while preserving live/replay labels.
+  Only verified playable records matched by exact stable slug and provider content ID are exposed,
+  and tapping a discovered item carries a typed expected content ID through the transient route
+  so the existing live owner revalidates slug, content ID, playability and manifest identity on
+  tap before using the strict playback factory. Static Red Bull picks keep the existing static
+  route and resolver path. The approved recipe resolver remains in `data/video/browse/` together
+  with provider-specific strict request policy for public-page fetches and a Media3
+  `OkHttpDataSource` factory for the existing approved playback owner: exact HTTPS hosts and
+  port, no userinfo, no cross-provider hosts, redirects (including SSL redirects) disabled and
+  rejected, no cache, cookies, authenticators or logging of resolved URLs. Red Bull playback keeps
+  `play.redbull.com` host-only and adds only the observed provider-operated `cs.liiift.io`
+  `/v1/RBMN/pd/playout/` and `rbmn-live.akamaized.net` `/hls/live/` origins for nested HLS
+  playlists, init maps and media segments. Resolution validates the recipe ID, input
+  type/category and safe/fixed catalog ID before any fetch. Official YouTube video/playlist picks
+  still open through Flow's existing native player. New `data/video/browse/` holds typed
+  provider/recipe inputs, catalog mapping, YouTube, AnantPlay and combined providers, pure recipe
+  parsers, the resolver, transient typed playback request and request policy; new
+  `ui/screens/video/` holds browse UI/state only. No WebView, scripts, credential/token flows,
+  arbitrary hosts, player architecture changes, logging, persistence, schema or locale changes.
+  Ten additional recovered public native sources (`NativeVideoProviderRegistry`: UbuWeb, DVIDS,
+  NFAJ, Cinemata, ARTE, OK.ru, TokyVideo, B98.TV, Eastern European Movies and The Old Timey
+  Computer Show) are wired into the same search and live owner. `NativeProviderCatalogDiscovery`
+  fetches each provider catalog lazily and at most once per search/category session after an
+  explicit non-blank query, caches successful snapshots, keeps partial results with a retryable
+  failure notice, and never fetches per keystroke or from Home. Search merges only unseen catalog
+  keys over the static recipe catalog, preserves availability/format labels and exposes
+  rights-review providers (Eastern European Movies) as metadata-only/unavailable with no playback
+  target. Native items carry only typed layer/provider IDs in the transient route with a verified
+  expected content ID; taps revalidate the ID against a fresh provider catalog before
+  `NativeVideoProviderRegistry` re-derives the stream on demand. Every page and nested HLS/MP4/TS
+  subresource passes the provider-specific strict HTTPS host/path allowlist with no redirects,
+  cookies, proxy or ambient credentials; verified format selects `APPLICATION_M3U8` for HLS or
+  `VIDEO_MP4` for progressive MP4 through the existing Media3 playback owner. OK.ru anonymous
+  page fetches that hit a login redirect surface an explicit sign-in-unsupported failure, and
+  rights-review providers surface an explicit metadata-only failure without any network request.
+  Existing public recipe picks and Red Bull discovery keep their prior paths.
+- **Why:** turn the browse prototype into working typed non-WebView catalog picks while keeping
+  truthfulness about original providers versus official alternatives, bounded public inputs and
+  existing player ownership. Recipe playback now reuses the existing live owner with a strict
+  host-constrained data source and session-free typed route.
+- **Gain:** discoverable browse entry, named provider picks available even when generic search or
+  Explore fails, fully functional official native picks, and owner-approved typed recipe HLS
+  playback for the six catalog entries without keys, URLs in routes/logs/persistence or a new
+  player owner. No performance claim.
+- **Upstream files:** new `data/video/browse/` and `ui/screens/video/` sources/tests,
+  `di/VideoBrowseModule.kt`; touched `ui/FlowNavigation.kt`, `ui/screens/home/HomeScreen.kt`,
+  `ui/screens/library/LibraryScreen.kt`, `ui/screens/live/LiveStreamRoute.kt`,
+  `ui/screens/live/LiveStreamViewModel.kt`, `ui/screens/live/LiveStreamScreen.kt`,
+  `ui/screens/live/LiveStreamVideo.kt`, `ui/screens/live/LiveRecipeLabels.kt`,
+  `res/values/strings.xml`, `docs/ultra/divergence-log.md`.
+- **Upstream PR:** none. **Re-apply or drop:** keep provider boundary, recipe catalog, strict
+  resolver/request policy, browse UI and the transient live recipe path; drop removes the
+  route/actions, recipe route and packages without changing existing tabs, Explore policy or the
+  main player.
+
+### 39. Native failed-provider handling for OK.ru and B98 (ULTRA-075), Dec 19
+
+- **Change:** B98 playback policy now accepts the real bounded two-segment `www.b98.tv` MP4 paths
+  used by series folders (for example `/scooby-doo-where-are-you/mystery-mask-mix-up.mp4`),
+  keeping exact host, HTTPS, no query, `.mp4` suffix and the existing `/video/` page allowlist.
+  The OK.ru strict fetcher classifies a 3xx response whose `Location` resolves to a VK login host
+  as login-required without following it, headers or cookies, and maps that failure through the
+  existing refused/login-required path. Native recipe startup now has a 12 second coroutine
+  deadline, and the strict native page fetcher offers a cancellable enqueue-backed suspended
+  fetch used by the OK.ru and B98 adapters so cancellation and timeout release the waiting
+  request and stale results are discarded by the existing revision guard. OK.ru manifest
+  extraction scans bounded windows around `hlsManifestUrl` markers instead of unescaping and
+  regex-matching the entire page, so a large video page cannot block the cancellation deadline.
+  Recipe loading shows the cached title, format and Back action instead of only a spinner, and
+  recipe player errors only publish while a recipe is ready so a stale player callback cannot
+  overwrite a newer loading or failure state. Existing tests, rights gates, metadata-only EEM
+  behavior, hosts, credentials and redirect rules are unchanged; only new tests are added.
+- **Why:** tapping OK.ru could remain on a bare loading screen beyond the failover deadline, and
+  the real public B98 Mystery Mask Mix-Up route was rejected as an invalid response even though
+  it is a supported public MP4 on the already-approved host.
+- **Gain:** failed OK.ru starts reach an explicit login-required, network or playback failure
+  with the selected title, Retry and Back within the deadline, and supported B98 series-folder
+  MP4s resolve as provider VOD without opening the host allowlist. No performance claim.
+- **Upstream files:** `data/video/browse/{B98NativeAdapter,OkRuNativeAdapter,NativeProviderAdapterSupport,NativeProviderCatalogDiscovery,NativeProviderRequestPolicy,VideoRecipeRequestPolicy,VideoRecipeResolver}.kt`,
+  `ui/screens/live/{LiveStreamViewModel,LiveStreamScreen}.kt`, new tests only,
+  `docs/ultra/divergence-log.md`.
+- **Upstream PR:** none. **Re-apply or drop:** keep bounded B98 path shape, login-redirect
+  classification, cancelled native startup deadline and visible loading/failure actions; drop
+  restores the previous spinner-only loading and rejects real B98 series-folder MP4s.
+
+### 40. Watch Later "Pick for me" (Dec 17)
+
+- **Change:** new pure `WatchLaterPick.kt` chooses a random saved video that is playable
+  (catalog-only excluded), not upcoming/scheduled/members-only, and has playable length; it prefers
+  videos not marked watched by existing progress evidence and avoids the immediately previous pick
+  when another candidate exists. `PlaylistDetailScreen` adds a Watch Later-only tonal button under
+  Play all/Shuffle (`PlaylistDetailHeader.kt`, `PlaylistHeaderStateMapping.kt`), using the existing
+  `LocalVideoWatchProgress` evidence and opening the chosen video through the existing playlist play
+  route; in-memory previous id only. Adds English `watch_later_pick_for_me` and
+  `watch_later_pick_none` strings and `WatchLaterPickTest`. No network, tracking, database,
+  preference, player or default-feed changes.
+- **Why:** owner-requested small Watch Later feature to choose something saved to watch now.
+- **Gain:** UX only; O(n) local selection on tap, no background work or measured perf claim.
+- **Upstream files:** `ui/screens/playlists/PlaylistDetailScreen.kt`,
+  `ui/components/library/PlaylistDetailHeader.kt`, `res/values/strings.xml`; new
+  `ui/screens/playlists/WatchLaterPick.kt`; test only otherwise.
+- **Upstream PR:** none. **Re-apply or drop:** keep selector/button/action and tests; drop removes
+  `WatchLaterPick.kt`, header button, strings and test, restoring the screen/header unchanged.
+
+### 41. Film controls, fullscreen and sticky system pauses for browse picks (Duet polish), Dec 23
+
+- **Change:** recipes that are not live (films, replays, short films and clips from Video browse)
+  get a bottom seek row (elapsed, `MediaSeekBar` with buffered progress, length), back/forward
+  ten-second skips beside play/pause, a fullscreen button that locks landscape, and a landscape
+  layout that gives the picture the whole screen with the system bars hidden; Back leaves
+  fullscreen first. `LiveStreamViewModel` gains `skipBy`/`seekTo` (non-live, seekable only),
+  restarts an ended film on Play, keeps the last position of a failed film so Retry resumes there
+  (live still rejoins the edge), and treats a pause the player makes for unplugged headphones or
+  permanent focus loss as the viewer's pause, so returning to the screen no longer restarts sound
+  from the speaker (D1 finding F4; applies to Twitch/Kick too). The picture keeps the screen awake
+  only while it is meant to play, not while paused, failed or ended. Pure rules live in
+  `LivePlaybackPolicy` with `LivePlaybackPolicyTest`; the recipe layout moved from
+  `LiveStreamScreen` into `LiveRecipeContent`, controls into `LiveRecipeTransport`.
+- **Why:** Movies, TV and Anime picks played with no way to seek, a paused film kept the phone
+  awake, a network blip sent a feature film back to 0:00, and landscape wasted a third of the
+  screen on a header.
+- **Gain:** UX and battery only; the position ticker runs only while the seek row is shown and the
+  film plays. No player owner, data source, host, schema or preference changes.
+- **Upstream files:** `ui/screens/live/{LiveStreamViewModel,LiveStreamScreen,LiveStreamVideo}.kt`,
+  new `LivePlaybackPolicy.kt`, `LiveRecipeContent.kt`, `LiveRecipeTransport.kt`,
+  `res/values/strings.xml`; new test only otherwise.
+- **Upstream PR:** none. **Re-apply or drop:** keep the policy and controls; drop restores the
+  play/pause-only overlay, the unconditional `keepScreenOn` and the landscape side column.
+
+### 42. Video browse: searching state, fresh scroll per category, no silent taps (Duet polish), Dec 23
+
+- **Change:** `VideoBrowseUiState.searchLoadingMore` is true while Red Bull or native provider
+  catalogs are still being fetched for a search; the search body shows a thin progress bar over
+  the instant matches, and "Searching more sources…" instead of "No matches" while nothing has
+  matched yet. Each category gets its own list state, so switching from a scrolled Movies list to
+  Anime starts at the top. A tap on a pick whose verified record is gone (the browse screen's
+  `prepareRecipePlayback` returns null) now shows a snackbar instead of doing nothing.
+- **Why:** typing a title showed "No matches in Media" and then the title appeared seconds later;
+  categories opened halfway down; dead taps read as a frozen screen.
+- **Gain:** UX only. No new fetches, hosts, caching or schema.
+- **Upstream files:** `ui/screens/video/{VideoBrowseViewModel,VideoBrowseScreen,VideoBrowseSearch}.kt`,
+  `res/values/strings.xml`.
+- **Upstream PR:** none. **Re-apply or drop:** keep; drop restores the immediate empty state, the
+  shared scroll position and the silent no-op tap.
+
+### 43. Live chat retries and quiet automatic recovery (Duet polish, D1 rows 21 and 23, Q4 and Q5 picks), Dec 23
+
+- **Change:** `LiveChatReader` retries through a new `ChatRetry`: waits still grow 2 to 30 seconds
+  while failures run together, but start over at 2 seconds once a connection gets through (before,
+  the attempt count never reset, so every drop after an evening of healthy chat waited 30 seconds).
+  A Kick handshake Flow does not recognise (`ChatHandshakeUnknown`) is tried three times in a row,
+  then the pane says chat is unavailable instead of reconnecting forever; a Kick channel with no
+  chat room says so at once instead of sitting on "connecting". On a playlist error the live page's
+  automatic re-lookup keeps the picture and chat mounted (`start(keepScreen = true)`), and the chat
+  collector ignores a fresh lookup of the same channel, so lines and scroll survive the hiccup.
+- **Why:** D1 review rows 21 and 23 and acceptance cases C4, C7 and V14; owner questions Q4 and Q5
+  were open, and these are the reviewer's stated picks.
+- **Gain:** fewer 30 second chat gaps, no endless "reconnecting", no full-page spinner flash. No
+  hosts, sockets, preferences or schema change.
+- **Upstream files:** `data/live/LiveChatReader.kt`, `ui/screens/live/LiveStreamViewModel.kt`; new
+  test `ChatRetryTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep; drop restores the never-resetting backoff, the
+  endless Kick handshake retry and the spinner on every automatic retry.
+
+### 44. Library reads that fail keep the last good library, and equal re-reads still publish (ULTRA-027, ULTRA-028), Dec 23
+
+- **Change:** `LocalMediaStore.query` throws an `IOException` when MediaStore hands back no cursor,
+  instead of reading that as an empty device. When a later read fails, `LocalLibraryLoader` publishes
+  the last good read's files marked failed, so the screen still offers Retry (upstream's own test
+  expects the failure shown) while the radio, stations and search keep the device's songs. The loader also tracks the read it last published by identity
+  (`publish()`), because a `StateFlow` keeps its old object when the new one is equal, and a re-read
+  equal to the last one still has to hand its finished tag reads on.
+- **Why:** relay tickets ULTRA-028 (a busy MediaStore blanked the library and wiped the tag cache)
+  and ULTRA-027 (an equal re-read dropped its tags).
+- **Gain:** no empty device for radio and stations after a busy moment, tag reads kept. No schema,
+  preference or key change.
+- **Upstream files:** `data/localmedia/LocalMediaStore.kt`, `data/localmedia/LocalLibraryLoader.kt`;
+  new tests `LocalMediaStoreNoCursorTest`, `LocalLibraryKeepsGoodReadTest`, `LocalLibraryEqualReadTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep; drop brings back the blank library on a null cursor.
+
+### 45. SponsorBlock's anonymous id is made in one transaction (ULTRA-001), Dec 23
+
+- **Change:** `getOrCreateSbUserId` reads and writes the id inside one `playerPreferencesDataStore.edit`,
+  so two first reads at once can't each make their own id; the id itself comes from a new
+  `newSponsorBlockUserId()` in `data/local/SponsorBlockUserId.kt`.
+- **Why:** relay ticket ULTRA-001. Same preference key, same id format, so an existing id is kept.
+- **Gain:** one stable SponsorBlock id per install. `PlayerPreferences.kt` shrinks by four lines.
+- **Upstream files:** `data/local/PlayerPreferences.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep; drop brings back the read-then-write race.
+
+### 46. Library music search looks through the chosen source (ULTRA-020), Dec 23
+
+- **Change:** the music tab's search answers for the source the viewer picked. `LocalMediaViewModel.searchState`
+  is now a `LocalSourceSearch` built by `localSourceSearches` (new `LocalSourceSearch.kt`): Device
+  searches the device library as before, Downloads matches only Flow's downloads, and Mixed shows the
+  device's grouped results with the matching downloads after them under Downloads
+  (`LocalDownloadSearchRows.kt`), each row played and liked by the video id it was downloaded under.
+  A source switch mid-query searches again; results for another source never stay on screen.
+  `LocalMediaContent` passes the download play, long-press and like actions through.
+- **Why:** relay ticket ULTRA-020, contract ratified on the ticket Dec 13: before, every source
+  searched the device library, so a download listed under Downloads could not be found and device
+  songs turned up there instead.
+- **Gain:** search finds what the list shows. Typing still never rebuilds the whole state. No schema,
+  preference or key change; `data/localmedia/LocalMusicSearch.kt` is unchanged.
+- **Upstream files:** `ui/screens/library/LocalMediaViewModel.kt`, `ui/screens/library/LocalMediaContent.kt`;
+  fork files `LocalMusicLibraryContent.kt`, new `LocalSourceSearch.kt` and `LocalDownloadSearchRows.kt`;
+  new test `LocalSourceSearchTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep; drop makes every source search the device again.
+
+### 47. Surprise me never sticks after a failed pick (Duet polish), Dec 23
+
+- **Change:** the Music tab's Surprise me clears its busy flag in a `finally` and reads a failed pick
+  as nothing to surprise with (the usual snackbar), instead of leaving the button dead for the rest
+  of the screen's life or crashing on an uncaught exception.
+- **Why:** found while reviewing the music discovery branch.
+- **Gain:** the button always works again. No data change.
+- **Upstream files:** `ui/screens/music/EnhancedMusicScreen.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 48. YouTube live chat starts over after a run of failed polls (Duet polish, D1 C-D), Dec 23
+
+- **Change:** `LiveChatController`'s drip loop no longer ends for good after six failed polls in a row.
+  It waits (10, then 20, then 30 seconds), fetches a fresh chat position and goes on, showing only the
+  latest few messages it missed; after three fresh starts that still fail, or when YouTube has no chat
+  to give, it stops as before.
+- **Why:** D1 review, non-blocking row C-D: a short network drop froze YouTube chat for the rest of the
+  stream unless the viewer closed and reopened the panel.
+- **Gain:** chat comes back on its own after a hiccup. Polling still runs only while the panel shows.
+- **Upstream files:** `ui/screens/player/LiveChatController.kt`; new test `LiveChatReseedTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 49. YouTube live chat drops what moderators take down (Duet polish, D1 review), Dec 23
+
+- **Change:** `GetLiveChatResponse` reads YouTube's moderation actions (a message marked deleted or
+  removed, every message of a viewer timed out or banned) and each message's sender channel;
+  `LiveChatRepository.livePageOf` hands them on in `LiveChatPage.removedIds` and `removedAuthors`, and
+  `LiveChatController` takes those messages out of the chat, shown or still to drip in.
+- **Why:** D1 review, non-blocking row: Flow showed spam and slurs moderators had already removed.
+- **Gain:** the chat matches what YouTube shows. New fields all default, so older payloads parse as before.
+- **Upstream files:** `innertube/models/response/GetLiveChatResponse.kt`, `data/model/LiveChatMessage.kt`,
+  `data/repository/LiveChatRepository.kt`, `ui/screens/player/LiveChatController.kt`; new test
+  `LiveChatModerationTest`, case in `LiveChatReseedTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 50. Autoplay's frozen picture is fixed at 2 s instead of 3 s (Duet polish), Dec 23
+
+- **Change:** the missing-picture watch (entry 17) checks at 0.4, 1 and 2 seconds after an autoplayed
+  video starts playing, not 0.4, 1 and 3, so a video playing sound behind a frozen thumbnail gets its
+  resync or reload at 2 s. The Autoplay picture line in Stats for nerds names the window its decoder
+  counts cover (`Evidence.windowMs`), "first 2 s" now. A first try at 1.5 s sat too close to the
+  surface's own 1.2 s resync and a slow decoder's first frame, so a review moved it to 2 s. `EnhancedPlayerManager.kt` stays at 4,176 lines.
+- **Why:** the owner, Dec 12: the freeze "resolves in 3 seconds" with the watch, "but I wish we could make
+  it not freeze at all". A freeze that always ends at the recovery is a stuck picture, not a slow one, and
+  a re-attached surface already counts as stuck after 1.2 s.
+- **Gain:** a third off the frozen time. A first frame slower than 2 s now gets a resync it may not
+  have needed, which costs a short hitch.
+- **Upstream files:** `player/EnhancedPlayerManager.kt` (one constant, the evidence builder),
+  `player/stats/PlayerStatsSnapshot.kt`; new test `PlayerStatsAutoplayWindowTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep; drop restores the 3 s wait.
+
+### 51. Radio reasons stay put through the Song/Video switch; Up next drops its time left on repeat (Duet polish), Dec 23
+
+- **Change:** `EnhancedMusicPlayerManager.replaceQueueTrack` gained `keepReason` (default false), which the
+  Song/Video switch (`MusicVideoSwitch`) passes, so a radio song keeps its "why this is playing" line and its
+  copy-switch lane when it becomes its video and back. Up next's header (`QueueHeader`, `NowPlayingSlotContent`)
+  shows only the count while repeat is on, not a time left that never comes. Radio's pool edits moved onto
+  the main thread in `MusicRadioSession` (fork file), since the Afterwork reason store isn't thread-safe.
+  `EnhancedMusicPlayerManager.kt` stays at 2,110 lines.
+- **Why:** a review of the Afterwork queue work: Video mode wiped the reasons the old id-keyed map kept, and
+  radio refills wrote the reason store from a background thread while the queue edited it on the main one,
+  which can crash or pin reasons to the wrong song.
+- **Upstream files:** `player/EnhancedMusicPlayerManager.kt`, `player/musicvideo/MusicVideoSwitch.kt`,
+  `ui/components/musicplayer/queue/QueueHeader.kt`, `ui/components/musicplayer/full/NowPlayingSlotContent.kt`;
+  new test `RadioReasonVideoSwitchTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep while the Afterwork queue work is in.
+
+### 52. M4A repair writes carry over every tag Flow doesn't write; a carried failed read still gets its finished tags (Duet polish), Dec 23
+
+- **Change:** `IlstAtoms.build` and `Mp4TagWriter.write` gained a `kept` list (default empty) of whole
+  `ilst` children written back byte for byte. The tag repair (`PreservingTagWrite`, ULTRA-033, fork file)
+  fills it from the file: the picture as stored (any size, any format, every image in it) and each atom
+  the writer does not rebuild, such as a composer, sort names, ReplayGain and another app's `----` values;
+  it checks the staged copy holds them unchanged. A Flow download retagged in another app keeps that
+  app's shown values instead of Flow's marker. `LocalLibraryLoader` publishes a good read's finished tags
+  even while a failed read is carrying its files (entry 44), still marked failed.
+- **Why:** a review of the Duet fixes: the repair rebuilt `ilst` from Flow's fixed set, so a Picard-tagged
+  file lost its composer and ReplayGain for good, and a cover over 1 MB or not JPEG/PNG made the repair fail
+  on every pass.
+- **Upstream files:** `data/video/downloader/tags/IlstAtoms.kt`, `data/video/downloader/tags/Mp4TagWriter.kt`,
+  `data/localmedia/LocalLibraryLoader.kt`; new tests `PreservingTagWriteCarryTest`,
+  `LocalLibraryCarriedCompletionTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep while ULTRA-033's repair is in.
+
+### 53. A film opens once per tap (Duet polish), Dec 23
+
+- **Change:** the fork's recipe route in `FlowNavigation` navigates with `launchSingleTop`, so a double tap on
+  a film row opens one playback page, not two players stacked on the same film. Fork-only files in the same
+  commit: the live view model never re-prepares a stream behind the error screen or during an automatic
+  re-lookup, keeps the picked quality across a reload, and gives Retry fresh auto-retries; Video browse
+  says why a film can't play instead of a dead tap, starts new search results at the top and clears a
+  search on Back; a film keeps fullscreen through an error and Retry.
+- **Why:** a review of the live and Video browse screens.
+- **Upstream files:** `ui/FlowNavigation.kt` (one line).
+- **Upstream PR:** none. **Re-apply or drop:** keep while the media branch is in.
+
+### 54. A tap in a long list looks its downloads up a few at a time (Duet polish), Dec 23
+
+- **Change:** `MusicPlayStart.downloadedUris` reads up to 8 download records (a database read and a file
+  check each) at once instead of one by one, keeping the list's order.
+- **Why:** a review of the ULTRA-019 play-order fix: a tap in a list of about 1,500 songs waited on every
+  row's lookup before the first note, now also from a device file in a mixed list.
+- **Upstream files:** `ui/screens/music/MusicPlayStart.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep; drop restores the one-by-one wait.
+
+### 55. Device music: Like from any row, Music opens clean, a failed tag pass retries (Duet polish), Dec 23
+
+- **Change:** `LocalMediaUiState` gained `likedIds` and `searchDownloads` (in memory only). `LocalMediaViewModel.toggleLike`
+  finds a song the filtered list doesn't hold (a search hit in another folder, an album page) and
+  `LocalMediaScreen` reads liked marks from `likedIds`, so Like works and shows from every row. `showMusic`
+  clears a folder, page or search left open on the Videos tab. A Downloads or Mixed search looks through
+  every download, unfiltered, as the device half already did (fork `LocalSourceSearch`). `LocalLibraryLoader`
+  runs a tag pass that threw again on the next non-forced reload instead of waiting for a refresh.
+  `LocalMediaScreen.kt` stays at 422 lines.
+- **Why:** a review of the device music library and its search.
+- **Upstream files:** `ui/screens/library/LocalMediaViewModel.kt`, `ui/screens/library/LocalMediaScreen.kt`,
+  `data/localmedia/LocalLibraryLoader.kt`; new tests `LocalSearchFiltersTest`, `LocalLibraryTagRetryTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 56. A saved radio pool comes back without its fan edits (Duet polish), Dec 23
+
+- **Change:** `restoredMusicQueue` passes the saved radio pool through `RadioEdits.restoredPool` (fork), which
+  drops SoundCloud, Bandcamp and video uploads that are fan edits (added intros, "fixed", mashups and the
+  rest of the radio rules), whatever is playing. Songs' own audio always stays.
+- **Why:** the radio's waiting picks are saved with the queue, so a pool saved before the fan-edit rules
+  would have shown the same edits in Up next right after the update the owner installs.
+- **Upstream files:** `player/RestoredMusicQueue.kt`; new test `RestoredPoolEditsTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep while the radio rules are in.
+
+### 57. The song menu's copy switch acts on the song playing (Duet polish), Dec 23
+
+- **Change:** `EnhancedMusicPlayerManager.radioCopyOccurrence` passes the playing queue index to the fork's
+  `RadioReasonOccurrences.copyOccurrence`, which tries that entry first. Along with it, fork-only radio
+  fixes: YouTube Music's song leans drop fan edits as the main radio page does and keep one song per artist;
+  hyphenated spellings ("Sped-Up", "Mash-Up"), a label's club, VIP or original edit, a featured credit and
+  an uploader's "Artist - " prefix read as their plain forms; a tuned or playlist mix that ran out hands
+  over to the radio's anchors after one more read; a tune that fails keeps Up next and the earlier tune.
+- **Why:** a review of the radio: with one song queued twice, switching the playing one's copy swapped the
+  first entry instead; the rest let fan edits back in or let the YouTube Music lane run dry.
+- **Upstream files:** `player/EnhancedMusicPlayerManager.kt` (one line, stays at 2,110 lines); new tests
+  `RadioCopyPlayingTest`, `RadioEditsSpellingTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep while the radio's reasons are in.
+
+### 58. Watch Later's Pick for me follows the search and plays on shuffled (Duet polish), Dec 23
+
+- **Change:** `PlaylistDetailScreen`'s Pick for me picks from the list as shown (an open search narrows it) and
+  starts the queue shuffled from the pick, as the Shuffle button does, instead of in list order from it.
+  Along with it, fork-only fixes to the song credits lookup: the search sends a cleaned title and artist
+  (no "(Official Video)", "feat. X", " - Topic" or "VEVO"); each recording row shows its note, length,
+  first release and year; tapping the error row tries again; a credit MusicBrainz no longer lists is
+  withdrawn on the next lookup of that recording.
+- **Why:** a review of the week's new features: after a random pick, the next videos played in saved order,
+  and the credits lookup found nothing for most YouTube titles and showed lookalike rows.
+- **Upstream files:** `ui/screens/playlists/PlaylistDetailScreen.kt`; new tests `MusicBrainzWithdrawTest`,
+  `RecordingCandidateDetailTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 59. Lyrics: a switched-off source's answer, Refresh and hand picks settle cleanly (Duet polish), Dec 23
+
+- **Change:** `LyricsProviderRun` drops an answer `show` refuses and shows the next-ranked line-synced one (or
+  the plain one) instead of none; a refused answer still keeps the run from reading as a clean miss.
+  `LyricsHelper.fetchLyrics` re-checks the run's best answer against its source's switch and epoch before
+  returning it, and only clears the memory copy when nothing good is left. `forceRefresh` bumps the song's
+  epoch and deletes its copies before cancelling the run, then clears memory once more; `applyManualLyrics`
+  puts the pick in place before cancelling. `LyricsProvider.answersById` (YouTube, YouTube subtitles,
+  SimpMusic) keeps id-only sources out of a device file's lookup, so their instant miss no longer puts a
+  word-sync upgrade off for a week when the name-based sources time out.
+- **Why:** a review of ULTRA-034/048/048b: turning a source off mid-lookup could leave its lyrics on screen
+  or show nothing at all, and Refresh racing a lock-screen reload could show nothing or the old lyrics.
+- **Upstream files:** `data/lyrics/LyricsHelper.kt`, `LyricsProviderRun.kt`, `LyricsProvider.kt`,
+  `YouTubeLyricsProvider.kt`, `YouTubeSubtitleLyricsProvider.kt`, `SimpMusicLyricsProvider.kt`; new test
+  `LyricsRefusedFallbackTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 60. "YouTube is limiting" pauses: other downloads probe first, one probe after a late wake (Duet polish), Dec 23
+
+- **Change:** `DownloadWaits.limitTries` and `DownloadQueuePlan.of(limitTries)` start pending downloads that met
+  fewer limits in a row first, so after a pause a video YouTube keeps refusing no longer goes first every time.
+  The fork's `YouTubePace` holds one start at most after a pause until a download gets its streams, so a queue
+  that wakes late (Doze) sends one probe, not a burst. `DownloadTransfer` passes the bytes a transfer already
+  has (or its saved blocks) with a limit, so the row keeps its progress instead of dropping to 0 %.
+  `DownloadController` takes down the "Waiting" notification of a held download that is paused or cancelled
+  (`DownloadNotifier` is an optional last constructor parameter, so existing tests construct it unchanged).
+- **Why:** a review of the Dec 12 pacing: one refused video could hold a 200-song queue for a day, and a
+  cancelled waiting download kept its notification with buttons that did nothing.
+- **Upstream files:** `data/video/downloader/work/DownloadWaits.kt`, `DownloadQueue.kt`, `DownloadTransfer.kt`,
+  `DownloadController.kt`; new test `YouTubeLimitProbeTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep while the pace is in.
+
+### 61. Scrobbling keeps unsent listens through sign-outs and odd replies (Duet polish), Dec 23
+
+- **Change:** `ScrobbleStore.setAccount(keepQueue)`: a sign-out the service forces (lapsed session, key error)
+  drops the account but keeps its unsent listens and loves for the next sign-in; a sign-out the viewer taps
+  still clears them. A missing own Last.fm key is a retry, not a sign-out. `AudioscrobblerClient` retries on
+  error 13 (a mistyped own-key secret) and on an answer it can't read (an error that isn't a number, a proxy
+  page) instead of dropping the batch or crashing. `Scrobbler` logs a failed send instead of crashing the app,
+  sends now-playing one at a time and only for the newest song, and sends no love while Deep Flow keeps
+  scrobbles private. Fork-only: the normaliser's uploader split skips YouTube Music songs, whose artist is a
+  credit ("Roxy Music"), and a smiley ending a title (":)") stays.
+- **Why:** a review of scrobbling: one session error deleted a week of offline listens, and an own-key typo
+  silently dropped every batch.
+- **Upstream files:** `data/scrobble/Scrobbler.kt`, `ScrobbleStore.kt`, `AudioscrobblerClient.kt`; new test
+  `ScrobbleKeepsListensTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 62. Music service: replays count, the video version keeps its listen and lock-screen line (Duet polish), Dec 23
+
+- **Change:** `Media3MusicService` (stays at 2,192 lines): playing a song again after the queue ended starts a new
+  listen (fresh start time, now playing, occurrence) instead of patching the old one, which Last.fm dropped as a
+  duplicate; the player's duration is recorded for the video version of a song too (matched by listen id), so a
+  listen with no metadata duration still counts; the lock-screen lyrics load for the video version after the
+  Song/Video switch; volume coming back after a mute pause doesn't resume Flow over another app that is playing;
+  the idle stop waits while an error retry or a wait for the network is pending; the radio-race continue at the
+  queue's end respects the end-of-song sleep timer; an A-B loop's seeks no longer lean the radio. Also
+  `MusicCrossfader` drops a fade when a call or another app suppresses playback (598 lines, under 600), and the
+  fork's `AbLoopPlayer.looping` says whether a loop is set.
+- **Why:** a review of the playback service: replays after the end never scrobbled, a video-version listen with
+  no duration was lost, and the lock screen showed no lyric after the switch.
+- **Upstream files:** `service/Media3MusicService.kt`, `player/crossfade/MusicCrossfader.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 63. Search: a failed search shows its error, chips and Retry go by the submitted query (Duet polish), Dec 23
+
+- **Change:** `MusicSearchViewModel`: a failed or timed-out search or chip clears the old results (so the error
+  shows, not the previous query's results) and drops the old next-page token when a new one starts;
+  `MusicSearchUiState.submittedQuery` and `searchId` (memory only) let chips, Retry and the labels use the query
+  whose results are on screen; a suggestion answer for text since erased or changed is dropped.
+  `MusicSearchBody` asks the device, SoundCloud and Bandcamp once per submitted search (keyed on `searchId`, so a
+  search submitted while the last one loads updates them) and asks for the next page once per token.
+  `MusicSearchScreen` runs its opening search or keyboard once per screen, not again on coming back from an
+  album. `SearchViewModel`'s key carries a generation, so submitting the same video search again reloads it.
+- **Why:** a review of music and video search: a search that failed offline showed the earlier query's results
+  with no error, and coming back from an album re-ran a recognition search over the one typed since.
+- **Upstream files:** `ui/screens/music/MusicSearchViewModel.kt`, `MusicSearchBody.kt`, `MusicSearchScreen.kt`,
+  `ui/screens/search/SearchViewModel.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 64. Video player: Next while loading, outdated loads and Previous on a playlist's first video (Duet polish), Dec 23
+
+- **Change:** `PlaybackRequestController`: Next or Previous while the current video still loads cancels that
+  load and lets the player's move load the queue's new video (before, the old load finished and played the old
+  video under the new one); starting a playlist cancels the load before it; Previous on a playlist's first video
+  starts it over instead of dropping the playlist for the navigation history; a video's "unplayable" mark is
+  cleared on each good prepare, not only the first. `PlaybackLoadController`: a redundant load trigger is
+  dropped before it clears the screen, and a device file cancels a streamed video's load still running.
+  `PlaybackSessionApplier`: an outdated load re-checks after its position read and after marking a failure, and
+  backfilled SponsorBlock segments land only on the download they were fetched for.
+- **Why:** a review of the video player's queue and loading: quick skips could play the wrong video, and a
+  download's SponsorBlock reply could skip parts of a video opened since.
+- **Upstream files:** `ui/screens/player/PlaybackRequestController.kt`, `PlaybackLoadController.kt`,
+  `PlaybackSessionApplier.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 65. Playlists: Undo never deletes another video, Add all copies every page, unsave keeps the list (Duet polish), Dec 23
+
+- **Change:** `PlaylistDao.restorePlaylistVideos` puts a removed video back in its place only when that place is
+  free (new query `videoIdAtPosition`, no schema change); otherwise after the last one, instead of a REPLACE
+  that deleted whichever video had taken it. `reorderPlaylistVideos` steps a row the new order leaves out
+  (Watch Later's music rows) past the end before a listed row moves onto its position, which used to crash on
+  the (playlistId, position) key. `PlaylistRepository`: adding to Watch Later or Saved Shorts skips a video
+  already there; Watch Later's list carries each video's date added, so its "Date added" sorts are no longer
+  backwards. `PlaylistDetailViewModel` (600 lines, at its ceiling): Add all and Create and add copy every page
+  of a YouTube playlist, not only the loaded ones, and unsaving keeps the list on screen so Save stores it whole.
+- **Why:** a review of playlists: Undo after an add silently deleted the added video, and unsave then save
+  stored an empty playlist.
+- **Upstream files:** `data/local/dao/PlaylistDao.kt`, `data/local/PlaylistRepository.kt`,
+  `ui/screens/playlists/PlaylistDetailViewModel.kt`; new test `PlaylistKeepsVideosTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 66. Equalizer: band count changes glide, previews end with the edit (Duet polish), Dec 23
+
+- **Change:** `EqualizerAudioProcessor`: a change in how many bands filter (a graphic slider leaving or reaching
+  0 dB, a band toggled, a preset with another band count) glides like any other change. New sections start as
+  pass-through and the others keep their history; spare ones glide to pass-through and are dropped when the ramp
+  ends. Before, every section was rebuilt with no history and the gain jumped, an audible click.
+  `EqualizerRepository`: every edit and every imported backup ends a drag preview, even an edit that changes
+  nothing, so the players never keep a dragged curve the saved state doesn't have.
+- **Why:** a review of the equalizer: moving a slider off 0 dB clicked in normal use.
+- **Upstream files:** `player/audio/eq/EqualizerAudioProcessor.kt`, `data/audio/eq/EqualizerRepository.kt`; new
+  tests `EqualizerBandCountGlideTest`, `EqualizerPreviewEndsTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 67. Subscriptions: no repeat or stale alerts, nothing lost to a busy refresh or a re-import (Duet polish), Dec 23
+
+- **Change:** `SubscriptionNotifications.showSubscriptionUpdates` posts only the videos the inbox did not hold yet,
+  so the periodic and the immediate check finding the same upload ring once. `ChannelRssParser.newEntriesSince`
+  takes the time the last upload was seen: when that upload is gone from the feed (deleted, made private), the
+  newest is announced only if it came out after that sighting. `SubscriptionCheckWorker` saves each channel's
+  last seen upload only after the alerts and downloads went out, and drops channels unfollowed while it ran.
+  `SubscriptionFeedRepository`: a refresh asked while another runs follows it, then refreshes the channels it
+  left out, instead of quietly doing nothing; the notification seed and the Home top-up write no rows for a
+  channel unfollowed meanwhile; a scheduled stream keeps its live + upcoming flags when a refresh rewrites its row.
+  `SubscriptionRepository`: subscribing over an existing record (Takeout or backup re-import) keeps its bell, last
+  seen upload and fetch times; a record coming back (Undo) starts its feed time at 0 so its rows are fetched again.
+- **Why:** a review of subscriptions: re-imports turned every bell off, Undo left the channel's feed empty, a
+  deleted upload re-announced the one before it, and a pull to refresh during a startup pass did nothing.
+- **Upstream files:** `notification/SubscriptionNotifications.kt`, `notification/SubscriptionCheckWorker.kt`,
+  `data/subscriptions/ChannelRssParser.kt`, `data/subscriptions/SubscriptionFeedRepository.kt`,
+  `data/local/SubscriptionRepository.kt`; new tests `SubscriptionKeepsLocalStateTest`, `ChannelRssDeletedLatestTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 68. Music player screen: taps, likes and sheets stay on the right song (Duet polish), Dec 23
+
+- **Change:** `MusicPlayerViewModel.loadAndPlayTrack` cancels an earlier tap still loading before anything else,
+  so tapping the playing song (or a handed-off one) after another can't be overridden by it; the tapped-song
+  shortcut is taken only when playing here, so tapping the loaded song while driving another device sends it
+  there. A device-file queue drops the genre of an earlier queue. A radio suggestion plays the copy just
+  added, not an earlier one. The heart resets on a song change until the new song's state arrives, and a
+  failed like rolls back only while that song is still playing. A seek in flight no longer freezes the next
+  song's bar at 0 (`MusicSeekGuard.restart`). A device file clears the last song's related list. DJ order moved
+  to `MusicDjOrder.kt` and applies only to the queue and song it was worked out for. The save and quick action
+  sheets act on the song they were opened for (`FullPlayerSheets`, `MiniBarActions`). `SaveSongViewModel`
+  reads one song's playlists at a time, survives a failed read, writes taps in order, and the several-songs
+  sheet starts without the one-song sheet's marks.
+- **Why:** a review of the music player screen.
+- **Upstream files:** `ui/screens/music/MusicPlayerViewModel.kt` (shrinks 848 to 835), `MusicPlayerTrackActions.kt`,
+  `MusicSeekGuard.kt`, `SaveSongViewModel.kt`, `ui/components/music/sheet/SaveSongSheet.kt`,
+  `ui/components/musicplayer/full/FullPlayerSheets.kt`, `ui/components/musicplayer/mini/MiniBarActions.kt`; new
+  `MusicDjOrder.kt`, tests `SaveSongSheetFollowsSongTest`, `MusicSeekGuardRestartTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 69. Music collection pages: whole lists, one copy removed, honest counts (Duet polish), Dec 23
+
+- **Change:** `MusicCollectionViewModel`: saving to the library, exporting, sharing and Add all load every page with
+  `withEveryPage(whole = true)` (new, in `MusicCollectionUiState.kt`) and report a failure instead of saving part of
+  a long playlist; Create and add loads first, so a failed page leaves no empty playlist. A saved playlist shows
+  YouTube's first page followed by the saved songs it lacks until the other pages come in, never just the first
+  page, and an empty answer leaves the saved copy. A next page for a token a full load already used is dropped.
+  Download all counts each song once, stays quiet on a second tap while the first runs, and a saved album downloads
+  as an album. Removing a row of your playlist passes its row key, so one copy of a song held twice goes
+  (`PlaylistDao.takePlaylistRows`, `PlaylistRepository.takeVideosFromPlaylist` reads `id#n`). `appendPlaylistVideos`
+  and `addVideosToPlaylist` return how many were new, and "Added N" messages count those (`MusicCollectionMerge`,
+  `PlaylistDetailMerge`). Date sorts keep the collection order when no song has a date (undated songs still go last
+  when some have one, as `MusicCollectionSortingTest` pins). A replaced Add songs search never writes its old query back (`MusicSongSearch`).
+- **Why:** a review of the music collection page.
+- **Upstream files:** `ui/screens/music/collection/MusicCollectionViewModel.kt` (at 600), `MusicCollectionUiState.kt`,
+  `MusicCollectionScreen.kt`, `MusicCollectionList.kt`, `MusicCollectionSorting.kt`, `MusicCollectionMerge.kt`,
+  `MusicSongSearch.kt`, `ui/screens/playlists/PlaylistDetailMerge.kt`, `data/local/dao/PlaylistDao.kt`; fork file
+  `data/local/PlaylistRepository.kt`; new tests `PlaylistRowsTest`, `MusicCollectionDateSortTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 70. Video Home: hidden videos stay hidden, the shelf setting sticks, no stuck spinner (Duet polish), Dec 23
+
+- **Change:** `HomeColdStart.without` drops a video or a channel from the cards, the shelf and the held feed;
+  Not interested, Mark watched, a block and an unsubscribe use it, so the held feed can't bring them back.
+  `HomeFeedLoader`: a landing feed is filtered with the exclusions as they are when it lands, so a Not interested
+  or a block made during the load holds; a pull during the cold start lands the ranked shelf too; the load counts
+  as running only until its feed is on screen, so a pull just after it lands starts a refresh instead of leaving
+  the spinner on; launch hydration saves its enriched cards only while they are still what Home shows; an empty
+  mix no longer says the refresh failed. `HomeViewModel`: turning the Shorts shelf off empties the held feed's
+  shelf too, the first reading of that setting is not a change (a restored feed with no Shorts isn't reloaded on
+  open), and a feed held while the viewer already sits at the end of the cached cards joins after them at once.
+  `HomeLateMerges`: saved-interest picks skip what is on screen now and what is excluded now, and a reload cancels
+  them.
+- **Why:** a review of the video Home feed.
+- **Upstream files:** `ui/screens/home/HomeColdStart.kt`, `HomeFeedLoader.kt`, `HomeViewModel.kt`, `HomeLateMerges.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 71. Artist pages and music Home: the right artist, whole shuffles, menus and notices on their own item (Duet polish), Dec 23
+
+- **Change:** the artist fetch moved from `MusicViewModel` (1602 to 1550 lines) into `ArtistDetailsLoad.kt`: each
+  ask cancels the one before and `MusicUiState.artistRequestId` names the artist it was for; `ArtistRoute` shows the
+  spinner until the details are this page's, so a slower answer for an artist opened earlier, or the page before on
+  the way back, never shows (or gets played, followed or downloaded) on this one. `MusicCollectionActionsViewModel`:
+  the saved mark belongs to the collection whose menu is open, and Save or Remove reads that collection's own
+  state. `ArtistDownloadsViewModel`: a top-songs download is announced on the artist page that started it while
+  that page lives. `MusicHomeChipFeed`: a failed next page keeps its token, so the chip's feed carries on next time.
+  `MusicHomeLibraryViewModel`: another Last.fm account, or none, empties the discovery shelf. Fork files:
+  `ArtistPage.kt` shuffles the fallback list once and starts at its top, and any other play on the page cancels a
+  Shuffle or Radio list still loading; `ArtistSourcesViewModel.kt` reads the web shelves again after a failed search.
+- **Why:** a review of the artist page and music Home.
+- **Upstream files:** `ui/screens/music/MusicViewModel.kt`, `ArtistRoute.kt`, `ArtistDownloadsViewModel.kt`,
+  `MusicCollectionActionsViewModel.kt`, `MusicHomeChipFeed.kt`, `MusicHomeLibraryViewModel.kt`; new
+  `ArtistDetailsLoad.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 72. Sleep timer, restart resume, Android Auto: the right player, the right copy, the right song (Duet polish), Dec 23
+
+- **Change:** `SleepTimerManager`: the player a running timer was set from stays its own while another screen
+  attaches, and when it fires it pauses every player attached since launch, so a timer set in the music player
+  can't pause only a video; End of song also fires on a repeat-one loop and when the crossfader hands the song off
+  (`songEnded()`, called from `MusicCrossfader.handOff`, which stays at 600 lines). `restoredMusicQueue` keeps the
+  saved place when it holds the saved song, so a queue with the song twice resumes at the copy that was playing,
+  and `musicResumptionItems` starts there. `replaceAround` puts the current item between before and after on an
+  empty player (a restored queue not loaded yet) and starts on it (`EnhancedMusicPlayerManager` stays 2110).
+  `MusicResumeTracker` takes the measured length for a skipped item with none in its metadata.
+  `AutoLibraryBrowser`: the start of a multi-item play follows its song when unplayable items drop out, and a song
+  the car's list no longer holds leads that list instead of playing alone.
+- **Why:** a review of the sleep timer, restart resume, media buttons and Android Auto.
+- **Upstream files:** `player/SleepTimerManager.kt`, `player/crossfade/MusicCrossfader.kt`, `player/MusicQueueSwap.kt`,
+  `player/RestoredMusicQueue.kt`, `service/MusicPlaybackResumption.kt`, `player/MusicResumeTracker.kt`,
+  `service/auto/AutoLibraryBrowser.kt`, `player/EnhancedMusicPlayerManager.kt`; new tests `RestoredQueueCopyTest`,
+  `SleepTimerEndOfSongTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 73. Backups: a restore keeps newer playlist songs, a failed backup keeps the last good one (Duet polish), Dec 23
+
+- **Change:** restoring any backup no longer writes over a playlist that is still here: `restorePlaylists`
+  (new, `data/local/BackupFolderWrite.kt`) keeps its row and entries and puts back only the entries the backup had
+  besides, each in its old place when free. Before, `insertPlaylist`'s REPLACE cascaded every newer entry away,
+  Watch Later included. Folder backups (`writeToFolder`, now `writeBackupToFolder`, which moves 50 lines out of
+  `BackupRepository`) are written whole to a `.partial` file first and only then take the old file's place (by
+  rename, or a copy where the folder can't rename), so a failed automatic backup leaves the last good one intact.
+  `BackupRuns.lock` (in `BackupKinds.kt`) holds the coordinator's work and the scheduled backup, which retries
+  later rather than writing the same files at once. Automatic backups name the profiles they leave out instead of
+  a plain success (`BackupCoordinator.backUpNow`, `AutoBackupWorker`). A busy or failed export deletes only a file
+  that is empty, never a backup picked to be overwritten. An engine that can't be written fails the backup rather
+  than saving an empty engine entry. Fork file `BackupSeal.kt`: running out of memory deriving the key reads as a
+  failure instead of crashing the app.
+- **Why:** a review of backups and restores, ranked by data a user could lose.
+- **Upstream files:** `data/local/BackupRepository.kt` (1744 to 1703 lines), `data/backup/BackupCoordinator.kt`,
+  `data/backup/BackupKinds.kt`, `notification/AutoBackupWorker.kt`; new `data/local/BackupFolderWrite.kt`, test
+  `RestorePlaylistsMergeTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 74. Shorts: no sound after the reel empties, paused stays paused, the reel keeps loading (Duet polish), Dec 23
+
+- **Change:** `ShortsScreen` pauses the pool when the queue empties under the reel (the last Short removed, a new
+  source loading) and reuses one pool reference. `ShortsPagerEffects`: a quality or network change alone no longer
+  re-activates a reel already up, so a paused Short stays paused (the reload effect swaps its streams); a resolve
+  cancelled by a swipe is no longer treated as a failure that releases the new page's slot. `ShortsViewModel`: every
+  state write goes through `update`, so a write from one thread can't put back another's older state (a stuck
+  `isLoading` ended paging for good); a Short opened early whose first page failed asks for the feed again; a page
+  that failed or brought nothing new is asked again after 5 s, doubling to 60 s, while the reel wants more; a reel's
+  subscribe resolves a missing or handle-only channel first and never saves a blank one; the double-tap only ever
+  likes (`ShortsEngagementState.like`). `ShortsPipEffects`: pausing in the window shows Play, not Pause.
+- **Why:** a review of the Shorts reel.
+- **Upstream files:** `ui/screens/shorts/ShortsViewModel.kt`, `ShortsEngagementState.kt`, `ShortsScreen.kt`,
+  `ShortsPagerEffects.kt`, `ShortsPipEffects.kt`, `ui/components/shorts/ShortsReelPage.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 75. Downloads and History: deletes take what you picked, cleared history stays cleared (Duet polish), Dec 23
+
+- **Change:** `DownloadsViewModel.deleteDownloads` takes the tab (`music`), so a song cached under a downloaded video's
+  id is never deleted in the video's place; Cancel and Remove incomplete keep a download that finished while the
+  prompt showed (`cancelQueued`) instead of deleting it with no Undo; a delete that fails shows the download again.
+  `DownloadsDeletion`: a rotation or theme change no longer commits the deletes waiting on Undo, and the recreated
+  screen shows their Undo again (`undoWaiting`); a new delete no longer dismisses another screen's snackbar.
+  `DownloadsScreen`: Delete, the count and Select all go by what the list shows, so a search never hides part of the
+  selection. `HistoryViewModel`: filling in an entry's details updates only a row still there
+  (`WatchHistoryDao.fillInDetails`, a new query, no schema change), so cleared or removed history never comes back and
+  a newer saved place isn't rolled back; Clear all stays on while any rows remain (shorts hidden by the filter).
+  `HistoryScreen`: Clear all and Delete shorts take back any removal Undo still showing. `ViewHistory`: a restored
+  device-file entry stays local with its own cover.
+- **Why:** a review of Downloads and History.
+- **Upstream files:** `ui/screens/library/DownloadsViewModel.kt`, `DownloadsDeletion.kt`, `DownloadsScreen.kt`,
+  `ui/screens/history/HistoryViewModel.kt`, `HistoryScreen.kt`, `data/local/ViewHistory.kt`,
+  `data/local/dao/WatchHistoryDao.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 76. Channel page and inbox: tabs keep their place, Subscribe goes by what's stored, failed loads offer Retry (Duet polish), Dec 23
+
+- **Change:** `ChannelContent`: a tab with its own list remembers its own filter, so switching tabs and back no longer
+  jumps it to the top (tabs sharing one list still start at the top). `ChannelViewModel.toggleSubscription` takes taps
+  one at a time and decides from the stored subscription, not a state still loading; `SubscriptionRepository`'s
+  `keepingLocalState` also keeps the first follow date. `ChannelTabItems`: a failed first load shows an error with
+  Retry instead of "no videos"; `ChannelTabController`: a failed Home load is tried again on the next visit.
+  `ChannelCommunityController`/`ChannelCommunityPosts`: a failed load-more shows Retry, a page of repeats asks for the
+  next one, and two quick calls no longer fetch the same page. `NotificationViewModel`: uploads the inbox refresh
+  brings in while it's open are shown as New and read, so the badge doesn't count them afterwards.
+- **Why:** a review of the channel page and the inbox.
+- **Upstream files:** `ui/screens/channel/ChannelContent.kt`, `ChannelViewModel.kt`, `ChannelTabController.kt`,
+  `ChannelCommunityController.kt`, `ui/components/channel/ChannelTabItems.kt`, `ChannelCommunityPosts.kt`,
+  `ui/screens/notifications/NotificationViewModel.kt`, `data/local/SubscriptionRepository.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 77. In-app updater: long downloads finish, a failed check says so, Retry downloads again (Duet polish), Dec 23
+
+- **Change:** `UpdateDownloadWorker`: the download client drops the app's 60 s whole-call limit (the read timeout
+  stays), so an APK that takes over a minute no longer fails every time; a Cancel tapped while the file is checked
+  leaves nothing installable. `AppUpdateInstaller`: a new download clears an old failed install; any installer refusal
+  fails the install instead of crashing the app. `UpdateViewModel`/`UpdateScreen`: a check that fails with nothing
+  known shows the failure with Retry instead of "Flow is up to date"; Retry after Android refused an install downloads
+  the file again rather than offering the same file forever. `GitHubRelease`: the nightly offered is the highest run,
+  since CI uploads the new APK before deleting the old. `AppRelease`: `+build` metadata no longer hides the last number.
+- **Why:** a review of the in-app updater (the fork updates itself from its own nightlies).
+- **Upstream files:** `app/src/github/.../updater/UpdateDownloadWorker.kt`, `AppUpdateInstaller.kt`,
+  `data/update/GitHubRelease.kt`, `AppRelease.kt`, `ui/screens/update/UpdateViewModel.kt`, `UpdateScreen.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 78. Device sync: playlists keep their dates and private flag, dislikes survive, a cancelled merge rolls back (Duet polish), Dec 23
+
+- **Change:** `SyncDataAccess.writePlaylists`: rewriting a synced playlist's row drops its songs, so each song now keeps
+  the date it was added on this device (or the peer's, for a new one) instead of all becoming "added today"; the
+  private flag stays this device's own. `writeLikes`: an unlike never erases a dislike made here (dislikes aren't
+  exported, so a like turned dislike read as an unlike) nor a like carried under the other kind. `SyncApplier`: a
+  merge cancelled midway still rolls back (the restore runs non-cancellable and the cancel is rethrown as a cancel),
+  and the failure message says "rolled back" only when the restore worked. Local writes only: the merged records,
+  and so convergence with the desktop, are unchanged.
+- **Why:** a review of device sync. Left for a ticket: ranks in the playlist item hash, title-matched playlists not
+  keeping the adopted id, edit stamps taken at sync time, and the Room part committing before the other stores.
+- **Upstream files:** `sync/apply/SyncDataAccess.kt`, `sync/apply/SyncApplier.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 79. Recognition, notes and podcasts: matches stay put, edits survive rotation, refresh keeps episodes (Duet polish), Dec 23
+
+- **Change:** `RecognitionViewModel`: the link lookup for a match is dropped on a new run or Cancel and checks the
+  match is still on screen, so a late lookup can't bring back the previous song or its links; Try again clears old
+  links. New `RecognitionEffects.kt` (moved out of `RecognitionScreen`, which shrinks): an old result is cleared only
+  the first time the screen shows for a visit (`firstEntry`), so rotation and a return from Search or History keep the
+  match; the continuous retry turns the mic on only while the screen is in front. `RecognitionScreen`: the phone-audio
+  switch survives rotation. `FlowNote`: the note editor's typing survives rotation. `NotesScreen`: Delete, Share, the
+  count and Select all go by the notes shown. `NotesReorderList`: a details fill-in mid-drag no longer snaps the
+  order back. `PodcastsViewModel` (fork): a failed pull-to-refresh keeps the episodes already showing.
+- **Why:** a review of recognition, notes and podcasts.
+- **Upstream files:** `ui/screens/recognition/RecognitionViewModel.kt`, `RecognitionScreen.kt`,
+  `ui/components/shared/FlowNote.kt`, `ui/screens/notes/NotesScreen.kt`, `NotesReorderList.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 80. Play on, lock screen and widgets: commands go where meant, lyrics stay on wake, widget rows play their song (Duet polish), Dec 23
+
+- **Change:** `PlayOnViewModel`: tapping this phone while it plays and drives nothing no longer pulls another device's
+  session in; a pause, skip or volume change on another device's card controls it without making it the device every
+  later song plays on; transport commands go out each time instead of being dropped while an earlier one waits.
+  `PlayOnNowCard`: the volume let go at stays shown until the device reports it. `LockScreenLyrics`: waking the
+  screen keeps the song's lyric line while it looks again instead of blanking it. `WidgetPlaybackNavigation`: a
+  tapped widget row that left the playlist plays nothing instead of row one, and a music playlist with no rows flagged
+  music plays its rows instead of crashing.
+- **Why:** a review of Play on, the lock screen player and widgets. Left for a ticket: Play here pausing the source
+  before this device starts, a slow cast playing on both, and the driven device's bar outliving a dropped device.
+- **Upstream files:** `ui/screens/playon/PlayOnViewModel.kt`, `PlayOnNowCard.kt`,
+  `ui/screens/lockscreen/LockScreenLyrics.kt`, `ui/WidgetPlaybackNavigation.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 81. Radio builder, device copies, casting and crossfade: Done waits for the station, copies match the artist (Duet polish), Dec 23
+
+- **Change:** `MusicRadioBuilderViewModel.startStation` (fork) loads the station before the builder closes; a station
+  that won't load keeps the builder and its picks open with "Could not build the radio" (`MusicRadioBuilderScreen`).
+  `MusicNavigation` plays the loaded station, and `MusicPlayerViewModel.playRadioStation` (which failed silently
+  after the builder had closed) is gone, so that file shrinks. `DeviceCopiesRows` (fork): a streaming album with no
+  artist credit (yet) asks for no device copies instead of matching every same-titled album; `deviceCopies` takes off
+  stacked edition tags and dashed editions. `DlnaMusicDriver`: casting starts from the queue entry actually playing.
+  `CrossfadeSessionPause`/`PlaybackSettingsViewModel`: turning crossfade on or off in Settings ends a pause made from
+  the player's menu.
+- **Why:** a review of the radio builder, audio/video switching, crossfade pause, casting and device copies. Left
+  for a ticket: a chosen performance video keeping the studio song's length (the seek clamp), the video swaps not
+  surviving a restart, and paging on browse pages.
+- **Upstream files:** `ui/MusicNavigation.kt`, `ui/screens/music/MusicPlayerViewModel.kt`,
+  `player/dlna/DlnaMusicDriver.kt`, `player/crossfade/CrossfadeSessionPause.kt`,
+  `ui/screens/settings/playback/PlaybackSettingsViewModel.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 82. Recap, categories, Replay, browse rows and settings: lists stay right after quick taps (Duet polish), Dec 23
+
+- **Change:** `RecapViewModel`: the All time channel list is kept on its own, so a month viewed in between no longer
+  empties it, and a failed read is tried again; a quick period tap then source tap (or the reverse) builds on the
+  first instead of losing it. `CategoriesViewModel`: each grid gets a new pager (`GridKey.generation`), so a refresh
+  or region change on Gaming or a "See all" loads anew, and a new grid starts loading instead of showing the last
+  grid's videos; pull-to-refresh drops every cached page of the tab, not only the sub-tab's. `ReplayScreen` (fork):
+  an empty period keeps the period picker. `VideoBrowseGroupRow` (fork): a change to its text was reverted, since
+  `VideoBrowseRowTest` pins that a recipe stream shows what it is (Live now) even where it can't play here.
+  `CustomThemeEditorScreen`: unsaved colour changes survive a rotation.
+  `PlaybackSettingsViewModel`: Automatic captions starts at the preference's own default, so it no longer flips on
+  after opening.
+- **Why:** a review of the browse, categories, Recap, Replay and Settings screens.
+- **Upstream files:** `ui/screens/recap/RecapViewModel.kt`, `ui/screens/categories/CategoriesViewModel.kt`,
+  `ui/screens/settings/appearance/theme/CustomThemeEditorScreen.kt`,
+  `ui/screens/settings/playback/PlaybackSettingsViewModel.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 83. Queue sheet and player controls: the tapped copy plays, drags and menus keep their song (Duet polish), Dec 23
+
+- **Change:** `PlayerQueueActions`: tapping a song queued twice plays the copy tapped (`playQueuedEntry`) instead of
+  its first copy. `QueueList`: the playing row is found by key, so a drag past it no longer lends the now-playing look
+  to the row in its slot; a queue change during a drag is shown once the drag ends and that drop is dropped rather
+  than moving a different song; the row menu acts on its song where it is now (an Undo above it no longer shifts the
+  action to a neighbour). `PlayerProgressSlider`: the released seek spot holds until the player reports it (up to
+  1.5 s) instead of 200 ms, so the lock screen and mini bar seeks no longer jump back. `MusicSheetDragGestureHandler`:
+  a cancelled drag settles where it started instead of closing the bar. `QueuePullUpSheet`: a pull-up that ends
+  without a lift still settles.
+- **Why:** a review of the queue sheet, mini player, sliders and gestures. Left for a ticket: per-entry queue ids
+  (copies renumber after a removal), slider state recreated when the duration changes mid-drag, radio row keys.
+- **Upstream files:** `ui/components/musicplayer/full/PlayerQueueActions.kt`, `queue/QueueList.kt`,
+  `queue/QueuePullUpSheet.kt`, `controls/PlayerProgressSlider.kt`, `motion/MusicSheetDragGestureHandler.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 84. Video gestures and controls: brightness starts where it is, skips add up, likes stay on their video (Duet polish), Dec 23
+
+- **Change:** `PlayerDragGestures`: a brightness swipe starts from the window's own brightness (the shared level is
+  stale once fullscreen has cleared the override, so the first nudge jumped to about 50%), and brightness or volume
+  is the side the drag started on for the whole drag (the file shrinks by one line). `MiniPlayerSlot`: the mini
+  player's ±10 s seeks from the player's live position, so repeated taps add up. `VideoBackgroundBar`: an ended
+  video shows Play and starts over. `EnhancedPlayerManager.restartFromAutoplayCountdown`: a countdown card fading out
+  after it fired restarts nothing (same line count). `VideoInfoContent`: the Save state is per video, so the last
+  video's Saved never shows on the next. `PlayerEngagementController`: a like, dislike or removal that lands after the
+  next video loaded leaves that video's state alone. `PlayerScrubController`: a scrub hold the player never echoes
+  (a new video loaded first) lets go after 3 s.
+- **Why:** a review of the video player's gestures, controls, overlays and action row. Left for a ticket: a
+  press-and-hold inside the double-tap window, fine scrub across a video change, mini player seeks on live.
+- **Upstream files:** `ui/components/videoplayer/gesture/PlayerDragGestures.kt`, `VideoBackgroundBar.kt`,
+  `controls/PlayerScrubController.kt`, `ui/screens/player/stage/MiniPlayerSlot.kt`,
+  `ui/screens/player/content/VideoInfoContent.kt`, `ui/screens/player/PlayerEngagementController.kt`,
+  `player/EnhancedPlayerManager.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 85. Playback error recovery: network errors count, recovery keeps the spot, the last video's retry stays put (Duet polish), Dec 23
+
+- **Change:** `EnhancedPlayerManager` (shrinks by two lines): the error handler's stream-error count hook now counts
+  (`QualityManager.recordStreamError`, which skips a stream `markStreamFailed` already counted), so a weak connection
+  steps quality down instead of reloading every second forever; a manual-quality reload keeps the position (the
+  handler's 0 means "where it is"); a recovery downgrade loads from the current position, not 0:00; a new video
+  cancels the last video's pending retry. (A change that made the generic reload step down instead of taking the
+  tallest working stream was reverted: `EnhancedPlayerManagerStreamsTest` pins the tallest working stream in Auto.) `QualityManager` (shrinks by one line): a pinned quality whose own stream failed falls back to the
+  nearest working stream at or below the pin instead of reloading the same broken stream; the early "every stream
+  exhausted" check (which counted failed audio URLs too) is gone, the empty working list covers it.
+  `PlayerErrorHandler`: a 403 or 410 counts only as its own number in the message, not digits inside a host name.
+- **Why:** a review of playback error recovery and quality. Left for a ticket: data saver capping Auto, a picked
+  quality surviving a stream refresh, quality flapping after a buffering downgrade, statuses other than
+  403/404/410/429/5xx leaving playback stopped, 429/5xx without a cap, manual quality reloading on every network error.
+- **Upstream files:** `player/EnhancedPlayerManager.kt`, `player/quality/QualityManager.kt`,
+  `player/error/PlayerErrorHandler.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 86. Reminders and the daily limit: bedtime fires every night, no "live" alert for a premiere being watched (Duet polish), Dec 23
+
+- **Change:** `ReminderReceiver`: after the bedtime reminder posts, tomorrow's alarm is set (the alarm is one-shot and
+  was only set again when Flow's process next started, so a phone that kept Flow alive got one reminder).
+  `UpcomingVideoReminderWorker`: a premiere that already has a saved place in history (being watched) gets no "now
+  live" alert; the reminder is still cleared. `DailyLimitGuard`: watch time is booked at least every minute, so a
+  process killed mid-playback loses at most a minute instead of everything since the last check.
+- **Why:** a review of reminders, the daily limit and background work. Left for a ticket: exact-alarm permission
+  (late reminders on Android 12+), alarms after a time-zone change, rescheduled premieres, the limit while a car is
+  connected, one notification id shared by every reminder kind, dead download notification actions.
+- **Upstream files:** `notification/ReminderReceiver.kt`, `notification/UpcomingVideoReminderWorker.kt`,
+  `notification/DailyLimitGuard.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 87. Profiles: a failed switch gives the old profile its reminders back, one switch at a time (Duet polish), Dec 23
+
+- **Change:** `ProfileSwitcher` runs one switch at a time (a `Mutex`), and a switch that fails after it cancelled the
+  running profile's work queues that work again (`restoreProfileWork`, a no-op default on `ProfileSwitchSteps`; the
+  app's steps run `ProfileWorkReconciler`). Once the new profile is persisted, the restart runs uncancellable, and
+  `AppProfileSwitchSteps.restart` exits even if the relaunch can't start, so the registry and the running process never
+  disagree. `persistActive` fails the switch when the target was removed since the refusal check. `ProfileWorkReconciler`
+  and `PostSwitchWork` wait for a copied or restored profile's pending slice before re-arming reminders and redrawing
+  widgets. `ProfileRepository.create` removes a half-copied profile also when the copy is cancelled.
+  `ProfileSlices.writeSwitchSlice` deletes its partial file when the switch's timeout cancels the export.
+- **Why:** a review of profiles. Left for a ticket: a timed-out slice export leaves an older slice in the next master
+  backup without naming the profile; links held during a switch can overwrite each other; a master restore with an
+  unsafe id stops halfway; a restore replaces the look of profiles already on the device; deletes during a switch; work
+  stamped with a blank profile id when the registry can't be read.
+- **Upstream files:** `data/profile/ProfileSwitcher.kt`, `AppProfileSwitchSteps.kt`, `ProfileWorkReconciler.kt`,
+  `PostSwitchWork.kt`, `ProfileRepository.kt`, `ProfileSlices.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 88. Linked devices: no snapshot over unread batches, edits during recovery wait to be sent, the crash guard holds (Duet polish), Dec 23
+
+- **Change:** `LinkedSync`: an `Error` (out of memory) leaves the "sync unfinished" marker in place, so the start-up
+  guard against a sync crash loop (#2497) works for the crash it was made for. `push` returns before exporting while
+  recovery words are due, so collections aren't marked as sent when nothing was written. A snapshot for the active
+  link is written only when the link's own read has started and no collection taken back is still catching up, since
+  a snapshot lets the batches it covers be deleted. `KeptBatches`: a kept batch is written aside and renamed, and a
+  kept file that can't be parsed is dropped like a missing one instead of failing every sync of its profile.
+- **Why:** a review of linked sync. Left for a ticket: log writes outside the sync lock (Change login, Leave) can fork
+  this device's log; Leave or Forget during a running sync; Sync now dropping a later request (`ExistingWorkPolicy.KEEP`);
+  quick pushes skipping changes made during any sync; a sync that couldn't run reported as done; a stopped profile link
+  coming back after an offline rename; a taken-back collection marked caught up when its read never started.
+- **Upstream files:** `sync2/service/LinkedSync.kt`, `sync2/data/KeptBatches.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 89. Device music: MP3 years, label folders stay in, a failed tag read is tried again (Duet polish), Dec 23
+
+- **Change:** `LocalEmbeddedTags`: a tag read that throws isn't kept, so the next pass reads the file again instead
+  of keeping it untagged until the file changes; the year falls back to ID3v2.3 `TYER` (v2.2 `TYE`), which most MP3
+  taggers write, so MP3 albums get their year. `READ_VERSION` and `WAV_READ_VERSION` go to 3, so every file is read
+  again once to pick the year up. `LocalMediaVisibility`: app-audio fragments that end in "/" match a whole folder
+  name, so "XL Recordings/" or "Smoke Signal/" isn't hidden as app audio. `LocalLibraryBuild` (fork): an album is
+  listed under any of its tracks' album artist, not only the first track's, so a compilation whose first track lacks
+  the tag stays under Various Artists. `LocalLibraryLoader`: pull to refresh forgets which albums had no cover.
+- **Why:** a review of the device library. Left for a ticket: songs under 60 s hidden even when they're tagged album
+  tracks (upstream's default, the owner's call); a cover picked for a WAV album keyed by a different album name; old
+  covers kept in memory after retagging; folder art added after a `.none` marker; renamed folders on refresh; folder
+  names on Android 8 and 9; a second full read after a refresh; reader timeouts saved as untagged.
+- **Upstream files:** `data/localmedia/LocalEmbeddedTags.kt`, `LocalMediaVisibility.kt`, `LocalLibraryLoader.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 90. Recap, stats and the equalizer: January recaps settle, cleared searches stay cleared, an unreadable EQ is kept (Duet polish), Dec 23
+
+- **Change:** `RecapReadiness`: the stored value under the same key holds the last few periods shown (comma separated;
+  an older single value reads as one), so in January dismissing last year's recap and then December's doesn't bring
+  the year back each time the screen opens. `MonthlyLedgerStore.save` takes `closedEdited`, and `VideoStatsRecorder`
+  sets it after a FORGET entry, so clearing search history also rewrites closed months on disk instead of the old
+  searches coming back after a restart. `VideoStatsRecorder` runs entries one at a time in the order they were made,
+  so an undone dislike or a search cleared right away can't land before the entry it undoes. `EqStateStore`: a stored
+  equalizer state this build can't decode (a newer build's filter, synced in) stays stored instead of being replaced
+  by a flat one. `FileLoudness` (fork): stored levels are read at start, so a measured device file doesn't start at the
+  untagged level and jump mid-song after a restart.
+- **Why:** a review of audio levels, the equalizer and stats. Left for a ticket: a file changed in place keeps its old
+  level; a timeout marks a long mix unreadable for the session; output EQ presets after slow Bluetooth routing;
+  Replay's distinct counts and art; ReplayGain defaults before settings load; music ledger forgets the same way.
+- **Upstream files:** `data/stats/RecapReadiness.kt`, `MonthlyLedgerStore.kt`, `VideoStatsRecorder.kt`,
+  `data/audio/eq/EqStateStore.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 91. Library screens: selections end with their list, searches queue every match, pages keep their place (Duet polish), Dec 23
+
+- **Change:** `LocalMediaScreen`: a selection ends as soon as its list can't be selected from (another view, a detail
+  page, a music search), so Select all and the toolbar never act on rows that aren't shown (Select all during a music
+  search used to pick the whole library); Select all uses the ids shown; the resume check for access granted in
+  settings is keyed on the current access, so it no longer rescans on every return once access was granted here.
+  `LocalMediaContent`: each page drawn in the shared grid (folder list, a folder, a view, a detail) keeps its own place
+  (`LocalPagePlaces.kt`, fork), so a page opens at the top or where it was left and back returns to its row. Fork files:
+  the Unwatched chip (a Videos chip) no longer filters Music; a tapped song in music search queues every match;
+  a delete that needs no consent prompt ends the selection.
+- **Why:** a review of the Library screens. Left for a ticket: the empty state shown while the first scan after a
+  grant runs; access granted elsewhere (Downloads) not reloading the library; the videos route opening on Music after
+  the music route; two-pane folders and back.
+- **Upstream files:** `ui/screens/library/LocalMediaScreen.kt`, `LocalMediaContent.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 92. SponsorBlock rewinds into a skipped segment stay put; a cut-short video lookup ends the flip (Duet polish), Dec 23
+
+- **Change:** `SponsorBlockHandler.skipTargetForSeek` takes where the seek starts (`EnhancedPlayerManager.skipSegmentAt`
+  passes the player's position, same line count): a seek back into a segment already skipped plays it as asked, so a
+  10 s rewind just past a sponsor no longer bounces forward; a segment at the very start still lands on its end, and a
+  call without a start behaves as before. `MusicVideoSwitch`: a video lookup cancelled by a new song clears the
+  "just flipped" flag, so a later song without a video doesn't turn Video off with a warning.
+- **Why:** a review of captions, SponsorBlock and music video swaps. Left for a ticket: a chosen live performance takes
+  the song's length (the swap can seek past its end); swapping back from a longer video lands on the song's last
+  2 s (`MusicVideoPlannerTest` pins the clamp); auto-translated captions shown as rolling ASR lines; the TV CC
+  button ignoring the stored language; YouTube's pen colors painting over the user's caption colors; segments that
+  overlap an auto-skip marked handled; two same-language tracks without a vssId. Exactness outranking authorship in
+  caption choice is pinned by `SubtitleChoiceTest` and stays.
+- **Upstream files:** `player/sponsorblock/SponsorBlockHandler.kt`, `player/EnhancedPlayerManager.kt`,
+  `player/musicvideo/MusicVideoSwitch.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 93. Blocked topics match on word boundaries and in CJK; onboarding keeps a restored brain; the AI list refills (Duet polish), Dec 23
+
+- **Change:** `NeuroScoring.isBlockedByText` (same line count) asks `NeuroBlockText.kt` (fork) for phrase hits: a
+  blocked phrase matches on word boundaries ("car crash" no longer hides "Oscar Crashes"), and a blocked word in
+  Chinese, Japanese or Korean, whose titles have no spaces, matches anywhere in the text. `OnboardingViewModel`: a
+  Flow backup imported during onboarding keeps the interests it restored instead of the picks replacing them; the
+  channel search shows it's searching from the first key, so "No channels found" no longer flashes during the
+  debounce. `AiListRepository`: switching back to a list server whose list is on disk (304 or same version) refills
+  the emptied filter instead of leaving it empty until the next version.
+- **Why:** a review of the content filter and onboarding. Left for a ticket: the AI list matcher not ready for the
+  first feed after a cold start; a channel blocked from the player still in the next video's related lane;
+  subscribed channels on handle-only rows; quick double taps on onboarding Subscribe; failed channel searches read as
+  empty.
+- **Upstream files:** `data/recommendation/NeuroScoring.kt`, `ui/screens/onboarding/OnboardingViewModel.kt`,
+  `data/contentfilter/aislist/AiListRepository.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 94. Settings: Use keeps your style, Shorts options grey out with the Shorts player, Save keeps the cache size (Duet polish), Dec 23
+
+- **Change:** `CustomThemesViewModel.use` reads the stored style at the moment of the tap; a never-collected state held
+  its Dark placeholder, so Use on a custom theme switched Light and AMOLED users to Dark. `PlaybackSections`: the
+  Shorts playback mode, background play, PiP and continue-into-feed rows grey out with the Shorts player, like its
+  prompt row, and the autoplay countdown greys out with Loop all. `PlaybackSettingsViewModel.setWatchActionOrder`:
+  an action the sheet hides (Report AI while reporting is off) keeps its saved place in the order.
+  `DownloadSettingsScreen`: a picked folder is saved only when its provider kept a lasting write grant (otherwise the
+  old folder and its grant stay); the download sliders round instead of truncating. `DownloadCacheCustomSizeDialog`:
+  Save without an edit keeps the stored size instead of the rounded text's. `CustomThemeEditorScreen`: the unsaved
+  draft is keyed on the route's theme id, so it also survives process death.
+- **Why:** a review of the playback, downloads, wellbeing and appearance settings. Left for a ticket: pickers showing
+  no choice for a stored value outside their options (long-press speed, crossfade, audio language).
+- **Upstream files:** `ui/screens/settings/appearance/theme/CustomThemesViewModel.kt`, `CustomThemeEditorScreen.kt`,
+  `ui/screens/settings/playback/PlaybackSections.kt`, `PlaybackSettingsViewModel.kt`,
+  `ui/screens/settings/downloads/DownloadSettingsScreen.kt`, `DownloadCacheCustomSizeDialog.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 95. Streaming: read-ahead stops at once and stays on this video, live URL refreshes back off, swaps start over per open (Duet polish), Dec 23
+
+- **Change:** `DiskReadAhead`: cancelling cancels the cache write in progress (the job's completion handler only ran
+  after the whole 60 s step had downloaded, so the read-ahead kept taking bandwidth from a starving player); loads of
+  another window (the next video's preload) no longer replace this video's stream; a pass started on an unmetered
+  network stops at the next step once the network is metered, when "unmetered only" is on.
+  `GaplessPreloadController`: a cancelled attempt's late cleanup no longer clears the attempt that replaced it, so
+  the next video isn't extracted and preloaded twice. `StreamSwapTable.register`: a fresh extraction starts the
+  video's swap budget over, so expired-URL recovery keeps working for a video reopened later in a long-running
+  process. `LiveSegmentUrls`: a refresh that failed or missed an itag waits 30 s before the next, instead of every
+  segment load starting a full extraction.
+- **Why:** a review of the cache, preloading, data sources and live playback. Left for a ticket: preloading at once
+  when the duration isn't known yet; direct-URL refreshes for users on the Web client; a live encoder pause longer
+  than the segment retries; cache keys filed under the current video.
+- **Upstream files:** `player/cache/DiskReadAhead.kt`, `player/preload/GaplessPreloadController.kt`,
+  `player/datasource/StreamSwapTable.kt`, `player/live/LiveSegmentUrls.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 96. Widgets: Back keeps a new widget, a killed process's "playing" widget can't start music, switches redraw (Duet polish), Dec 23
+
+- **Change:** `WidgetConfigActivity`: once the widget id checks out the result is OK, since every choice saves as it is
+  made, so the Back gesture from the playlist picker no longer makes the launcher remove the widget just placed.
+  `FlowApplication` also runs `NowPlayingWidgetPublisher.repairStalePlayback` at start (not only `MainActivity`), so a
+  widget left "playing" by a killed process is redrawn paused when its own tap starts the process, and
+  `WidgetPlaybackReceiver` ignores Play/Pause on an idle player while the widget showed playing (that tap meant pause
+  and used to start the music). `WidgetContentSync.redrawAfterSwitch` asks every placed source to render again, as a
+  sync already running drew before the switched-to profile's data landed. `QuickActionsConfigScreen`: a toggle's save
+  and the widget redraw finish even when Back closes the screen at once.
+- **Why:** a review of the widgets. Left for a ticket: content widgets loading their data once per Glance session and
+  missing updates while it lives; the Week widget not rolling over at midnight; Now Playing position after a seek or
+  a speed change (the service is over its size ceiling); the progress ticker rendering widgets with no bar; a Playlist
+  refresh spinner left by a killed process; bitmap sizes after a live resize.
+- **Upstream files:** `widget/config/WidgetConfigActivity.kt`, `FlowApplication.kt`,
+  `widget/core/action/WidgetPlaybackReceiver.kt`, `widget/core/refresh/WidgetContentSync.kt`,
+  `ui/screens/widgets/QuickActionsConfigScreen.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 97. Shorts shelf and tab: the next unwatched reel shows, unsubscribed channels stay gone, no seed-list crash (Duet polish), Dec 23
+
+- **Change:** `SubscriptionFeedFilter`: watched reels and other groups drop out before each channel's newest reel is
+  picked, so watching a channel's newest Short shows its next unwatched one instead of taking the channel off the
+  shelf. `SubscriptionsViewModel` (at its 600-line ceiling): feed updates run one at a time, so a slow run that read
+  the old chip can't write last. `ShortsFeedPager`: the session seeds are guarded (the UI's dwell note and a page load
+  on the network thread could collide and throw), and an unsubscribed channel also leaves the channels still to
+  visit, so its reels don't return a page later.
+- **Why:** a review of Shorts data and the Subscriptions screen. Left for a ticket: the shelf's Shorts queue ignoring
+  the selected group; a group chip matching any collaborator rather than the one an upload came through (needs the
+  feed channel on `Video`); the seen gate off for thin pools after a cold open; collaboration uploaders ranked as
+  subscriptions in the deep tiers; Shorts filed as videos from a stale Shorts-tab read; sorted channel Shorts without
+  a byline; reserve writes out of order; chip saves out of order.
+- **Upstream files:** `ui/screens/subscriptions/SubscriptionFeedFilter.kt`, `SubscriptionsViewModel.kt`,
+  `data/shorts/feed/ShortsFeedPager.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 98. Music data: a fan edit is never a strong copy, shelves search this year, moved songs retry, versions keep their video (Duet polish), Dec 23
+
+- **Change:** `SongIdentity.equivalence` (fork) rates two titles with different fan-edit markers (`RadioEdits.markers`:
+  "Fixed", "with intro", "Bass Boosted" and the like) WEAK, so liking or remembering a fan edit no longer counts as
+  the original song; sped up and slowed versions aren't markers and keep their own rules. `YouTubeMusicService`: the
+  New releases shelf and the trending fallback search the current year instead of a hardcoded 2025.
+  `MovedSongs.find`: a lookup that failed (offline, a timeout) is asked again later instead of being taken as "never
+  moved" for the rest of the process. `MusicVideoMatching`: a live, remixed, sped up, slowed, acoustic, instrumental
+  or nightcore song isn't switched to the original's official video.
+- **Why:** a review of the music data folder and Bandit's Dec 23 complaint about fan edits. Left for a ticket:
+  SoundCloud "Artist - Song" titles under the same artist; "Song - X Remix" read as artist "Song"; Bandcamp album pages
+  crediting the label; motion artwork cache keys that ignore versions; offline track-detail lookups settled blank;
+  Canvas errors cached as misses for 3 days; SoundCloud sets missing a failed batch; favorites saved read-then-write.
+- **Upstream files:** `data/music/YouTubeMusicService.kt`, `data/music/moved/MovedSongs.kt`,
+  `data/music/video/MusicVideoMatching.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 99. Downloads: no retagging of files Flow didn't write, notifications go with the row, a stopped job unwinds first (Duet polish), Dec 23
+
+- **Change:** `RecoveredDownload.isRecovered` marks the rows the folder scan made ("Local" quality). `DownloadRetagger`
+  never retags one, and `DownloadRepairPlanner` (fork) retags one only when its file carries Flow's own tag, so a
+  yt-dlp file with a YouTube link in its comment keeps its tags and cover. `VideoDownloadManager.deleteDownload`
+  dismisses the download's notification, so a deleted paused, failed or queued download stops showing Resume or Retry.
+  `DownloadQueue` keeps a stopped job in a `stopping` map until it has unwound: a resume or a fresh download of the same
+  video waits for it instead of running beside it, and the old job's cleanup no longer removes the new job's entry.
+  `DownloadRunner` tells the list where a download stands when it starts and whenever it stops, so "Merging" and
+  "Waiting for network" don't stick. `CollectionPlan`: a member the collection queues again owns its file again, so
+  removing the collection with its files takes that song too.
+- **Why:** a review of the download engine on Dec 23. Left for a ticket: half-loaded music playlists read as complete;
+  a pause landing during a network hold restarting itself; a re-download with another format placing the old staged
+  file; enqueue racing a just-started run; SABR fallback failing for good on a network drop; legacy partial cleanup not
+  checking the download root; a download queued as the queue goes idle sitting at Queued until the next kick.
+- **Upstream files:** `data/video/RecoveredDownload.kt`, `data/video/VideoDownloadManager.kt`,
+  `data/video/downloader/work/DownloadRetagger.kt`, `DownloadQueue.kt`, `DownloadRunner.kt`,
+  `data/video/downloader/collection/CollectionPlan.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 100. Lyrics: Refresh doesn't blank the lock screen, word-synced copies get their recheck, lines past the end are refused, "[mm:ss]" stamps read (Duet polish), Dec 23
+
+- **Change:** `LyricsHelper.getLyrics`: a caller whose run a Refresh cancelled, with nothing left in memory, asks once more
+  instead of returning nothing, so lock screen and notification lyrics come back after Refresh. `fetchLyrics`: an
+  unverified word-synced copy no longer passes `alreadyShown = WORD` (which ended the run before any source was asked,
+  on every play); the run really looks, only a word-synced answer may replace the copy, and a look that finds none marks
+  it checked. A lookup with no song length doesn't remember "no lyrics" for a week. `LyricsChecks.hasReasonableTimestamps`
+  refuses lyrics whose last line starts more than 20 s after the end, such as studio timing on a sped up version.
+  `LyricsUtils`: LRC stamps without hundredths ("[01:23]", "[01:23.5]") are read instead of dropping their lines.
+- **Why:** a review of the lyrics folder on Dec 23 (the Refresh race came from this branch's own commit 96f42ff3a). Left
+  for a ticket: "[offset:]" in online LRC (the device-file path already applies it through the sync offset, so the fix
+  belongs there, not in the parser); BetterLyrics, LyricsPlus and Unison not checking versions; "Artist - Song" video
+  titles losing the song to the dash suffix; the shared run keyed by video only.
+- **Upstream files:** `data/lyrics/LyricsHelper.kt`, `LyricsChecks.kt`, `LyricsUtils.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 101. Comments: Shorts "Show more replies" works, a sort change drops the old order's late pages, a failed Oldest walk keeps what it read (Duet polish), Dec 23
+
+- **Change:** `ShortsViewModel.loadMoreCommentReplies`, wired in `ShortsScreen`, so "Show more replies" in a reel's
+  comments loads instead of spinning forever. `CommentsPager` keeps a load generation and the Load more job: a reset
+  (new sort, new video, clear) cancels a Load more in flight and drops its page, so Top's page 2 never lands under
+  Newest and reel A's comments never land in reel B's sheet; a cancelled first page that finishes late no longer
+  clears the next sort's spinner. A page that throws during the Oldest walk shows what was read, marked as cut short,
+  instead of an empty "no comments" sheet.
+- **Why:** a review of the comments folder on Dec 23. Left for a ticket: a failed Load more or replies request reads
+  as the end (the repository turns failures into an empty page), so the list stops and a replies button can vanish;
+  suggestions from an older query staying under newer text when a request fails.
+- **Upstream files:** `data/comments/CommentsPager.kt`, `ui/screens/shorts/ShortsViewModel.kt`, `ShortsScreen.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 102. Music service: a paused song stays paused when its retry lands, the idle stop only waits for a retry the listener still wants, a swipe during a track gap keeps playing (Duet polish), Dec 23
+
+- **Change:** `Media3MusicService.restartFailedItem` takes `resume` (default: the player's play-when-ready), so a song the
+  listener paused while it waited to retry, or for the network, is prepared but not started when the retry lands; the
+  audio renderer path, which pauses on purpose before its retry, passes `resume = true`. The background idle stop skips
+  `stopSelf` for a pending retry or network wait only while the listener still wants playback, so a paused, failed song
+  no longer keeps the service and its notification up for hours. `onTaskRemoved` counts a TrackGap pause between songs as
+  playing when "keep playing after swipe" is on. Same line count (2192): one KDoc reflowed to make room.
+- **Why:** a review of the service folder on Dec 23; the first two come from this branch's own idle-stop guard (commit
+  89be625c5). Left for a ticket: the idle stop's bare `stopSelf` letting the paused notification come back (#1025 pattern;
+  needs an `@OptIn` line the file can't take); headset Play after Close restoring the queue through a still-bound
+  service; `pausedForMute` never expiring, so connecting headphones can resume; the headphone-resume marker race; a
+  quality change possibly splitting a listen; resumed video-list items coming back as songs; splitting the file.
+- **Upstream files:** `service/Media3MusicService.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 103. Backups and hides: a failed export over an old backup doesn't leave half a file, a re-import keeps the music mark, an unblock shows the channel again (Duet polish), Dec 23
+
+- **Change:** `BackupCoordinator.exportTo` remembers the picked file's size and, when the export fails, deletes the file
+  if it was empty or the failed export already rewrote it, so a half-written zip never sits under the old backup's name
+  (a file the export never touched is still kept). `SubscriptionRepository.keepingLocalState` keeps a channel's
+  `isMusic` mark through a re-import, as it already kept the bell. `HiddenContentStore.channelUnblocked`, called from
+  `VideoFeedbackUseCase.unblockChannel` (snackbar Undo) and `TasteViewModel.unblockChannel`, takes the channel out of the
+  hidden set, so Search, Channel and History show it again without a restart.
+- **Why:** a review of the backup and engagement folders on Dec 23 (the export case came from this branch's commit
+  3640b100e). Left for a ticket: a wrong passphrase ending the encrypted restore instead of asking again; a sealed
+  backup's sign-ins lost when restored under another profile; NewPipe entries skipped or stored as "@handle" without a
+  word; blocking from a live card storing a handle; un-liking a song leaving it in favourites and loved on Last.fm;
+  device transfer leaving out blocked channels; the bus keeping only 8 events for a slow listener.
+- **Upstream files:** `data/backup/BackupCoordinator.kt`, `data/local/SubscriptionRepository.kt`,
+  `data/engagement/HiddenContentStore.kt`, `VideoFeedbackUseCase.kt`, `ui/screens/settings/taste/TasteViewModel.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 104. Transcripts and translation: no crash on lines that share a start, Lingva keeps blank lines (Duet polish), Dec 23
+
+- **Change:** `TranscriptItem.Line.key` adds a hash of the line's text to its start time, so two transcript lines that
+  start at the same moment no longer give the LazyColumn a repeated key, which crashed the transcript sheet.
+  `TranslationServer.lingvaChunks` keeps empty lines (`"".chunked(n)` is an empty list), so lyrics, descriptions and long
+  comments translated through a Lingva server keep their stanza and paragraph breaks.
+- **Why:** a review of the transcript and translation folders on Dec 23. Left for a ticket: Lingva cutting a long line
+  every 500 chars mid-word and rejoining with a newline; rolling VTT captions showing each line twice; json3 text losing
+  anything between a "<" and a ">"; one global lock in MusicArtistLookup; localized view counts parsed wrong.
+- **Upstream files:** `data/translation/TranslationServer.kt`, `ui/components/videoplayer/sheet/TranscriptItems.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 105. New-upload alerts ring again, once; one upload is stored once; auto backup says when it has no folder (Duet polish), Dec 23
+
+- **Change:** `SubscriptionNotifications.showSubscriptionUpdates` no longer posts only what `recordNew` found new: the
+  notification check seeds the feed, and the seed lists the upload in the inbox first, so entry 88's "ring once" filter
+  (commit cda9075f8) silenced nearly every belled upload. Each video now rings once per process through an in-memory set
+  of the last 500 posted, which still covers the periodic and immediate checks finding one upload. `NotificationRepository
+  .recordNew` holds a Mutex across its check and insert, so two callers at once can't both store one upload.
+  `AutoBackupWorker` posts the failure notification with "No folder selected" when a schedule has no folder, and each
+  outcome cancels the other's notification, so "Auto backup failed" doesn't sit beside a later success.
+- **Why:** a review of the notification workers on Dec 23; the silenced alerts were this branch's own regression. Left for
+  a ticket: a restored backup's old last-seen uploads ringing a flood; a bell turned back on ringing for old uploads;
+  `.partial` backup files whose provider adds an extension and are never cleaned; per-video notification ids overlapping
+  fixed ids.
+- **Upstream files:** `notification/SubscriptionNotifications.kt`, `notification/AutoBackupWorker.kt`,
+  `data/local/NotificationRepository.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

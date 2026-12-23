@@ -11,6 +11,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.PlayerMessage
+import io.github.aedev.flow.player.SleepTimerManager
 
 /**
  * Blends the end of a song into the next one (#1675). Media3 plays one item at a time, so the last
@@ -139,6 +140,7 @@ internal class MusicCrossfader(
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 runIncomingClock(isPlaying)
+                if (!isPlaying && stage != CrossfadeStage.IDLE && session.playbackSuppressionReason != 0) abort("a call") // ducked
                 if (isPlaying && (stage == CrossfadeStage.FADING || stage == CrossfadeStage.THROUGH_IN)) {
                     handler.removeCallbacks(fadeStep)
                     handler.post(fadeStep)
@@ -365,6 +367,7 @@ internal class MusicCrossfader(
         } finally {
             handingOff = false
         }
+        SleepTimerManager.songEnded() // Fork: End of song holds with crossfade on.
         stage = CrossfadeStage.FADING
         val now = SystemClock.elapsedRealtime()
         outBeganAtMs = now

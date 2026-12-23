@@ -24,6 +24,8 @@ internal fun musicSourceLabel(
             "rotation" -> context.getString(R.string.source_your_rotation)
             "rediscover" -> context.getString(R.string.section_rediscover)
             "deep_cuts" -> context.getString(R.string.section_deep_cuts)
+            "forgotten_obsessions" -> context.getString(R.string.section_forgotten_obsessions)
+            "surprise_me" -> context.getString(R.string.surprise_me_title)
             "daily_discover" -> context.getString(R.string.section_daily_discover)
             "quick_picks" -> context.getString(R.string.section_quick_picks)
             "speed_dial", "speed_dial_shuffle" -> context.getString(R.string.section_speed_dial)

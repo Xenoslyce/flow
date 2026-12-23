@@ -40,6 +40,20 @@ data class MusicTrackMeta(
     val year: Int = 0,
 )
 
+/**
+ * Imported listening history for one matched track beyond the latest [MusicBrainParams.TRACK_RING]
+ * timestamps: the whole count, its first and last dated plays, and the busiest burst of plays inside
+ * [MusicBrainParams.HISTORY_BURST_WINDOW_MS]. Device-local; timestamps are only kept when the import
+ * had them, so a missing date stays 0 instead of being invented.
+ */
+data class MusicTrackHistory(
+    val plays: Int = 0,
+    val firstPlayedMs: Long = 0L,
+    val lastPlayedMs: Long = 0L,
+    val burstPlays: Int = 0,
+    val burstStartMs: Long = 0L,
+)
+
 /** Hour-of-day × weekday/weekend bucket. Wire names must match the desktop sync format exactly. */
 enum class MusicTimeBucket(
     val wireName: String,
@@ -121,6 +135,9 @@ class MusicBrain {
     /** ACT-R base-level history: play timestamps (ms), oldest→newest, ring of [MusicBrainParams.TRACK_RING]. */
     val trackPlays: MutableMap<String, MutableList<Long>> = HashMap()
     val trackMeta: MutableMap<String, MusicTrackMeta> = HashMap()
+
+    /** Imported history summaries, kept for imported tracks even after their latest timestamps age out. */
+    val trackHistory: MutableMap<String, MusicTrackHistory> = HashMap()
 
     /** Medium-term "into it lately" overlay, decayed daily. */
     val recentRotation: MutableMap<String, Double> = HashMap()
@@ -289,6 +306,8 @@ object MusicBrainParams {
     const val TRACK_PLAYS_MAX = 400
     const val TRACK_PLAYS_KEEP = 350
     const val TRACK_RING = 8
+    const val TRACK_HISTORY_MAX = 1000
+    const val TRACK_HISTORY_KEEP = 800
     const val TRACK_COOC_MAX = 2000
     const val TRACK_COOC_KEEP = 1500
     const val TRACK_TRANSITIONS_MAX = 2000
@@ -374,6 +393,11 @@ object MusicBrainParams {
     const val REDISCOVER_MIN_PLAYS = 3
     const val REDISCOVER_MIN_SCORE = 0.25
     const val REDISCOVER_STALE_MS = 21L * 24 * 60 * 60 * 1000
+    const val HISTORY_BURST_WINDOW_MS = 7L * 24 * 60 * 60 * 1000
+    const val HISTORY_OBSESSION_MIN_PLAYS = 4
+    const val HISTORY_OBSESSION_STALE_MS = REDISCOVER_STALE_MS
+    const val SURPRISE_RECENT_MS = 2L * 24 * 60 * 60 * 1000
+    const val SURPRISE_POOL = 8
     const val TIME_BUCKET_MIN_PLAYS = 2
     const val DISLIKE_COOLDOWN_MS = 14L * 24 * 60 * 60 * 1000
     const val DISLIKE_COOLDOWN_MULTIPLIER = 0.1

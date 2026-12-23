@@ -48,7 +48,22 @@ data class GetLiveChatResponse(
     data class Action(
         val addChatItemAction: AddChatItemAction? = null,
         val replayChatItemAction: ReplayChatItemAction? = null,
+        // Fork: moderation. A message taken down, or every message of a viewer timed out or banned.
+        val markChatItemAsDeletedAction: TargetItem? = null,
+        val removeChatItemAction: TargetItem? = null,
+        val markChatItemsByAuthorAsDeletedAction: TargetAuthor? = null,
+        val removeChatItemByAuthorAction: TargetAuthor? = null,
     ) {
+        @Serializable
+        data class TargetItem(
+            val targetItemId: String? = null,
+        )
+
+        @Serializable
+        data class TargetAuthor(
+            val externalChannelId: String? = null,
+        )
+
         @Serializable
         data class ReplayChatItemAction(
             val actions: List<Action> = emptyList(),
@@ -75,6 +90,7 @@ data class GetLiveChatResponse(
         val message: Message? = null,
         val headerSubtext: Message? = null,
         val authorName: Text? = null,
+        val authorExternalChannelId: String? = null,
         val authorPhoto: ChatImage? = null,
         val timestampText: Text? = null,
         val authorBadges: List<AuthorBadge> = emptyList(),

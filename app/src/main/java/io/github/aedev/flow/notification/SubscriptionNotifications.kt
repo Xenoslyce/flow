@@ -39,15 +39,30 @@ object SubscriptionNotifications {
         context: Context,
         videos: List<NewVideoEntry>,
         inbox: NotificationRepository,
-    ) = deliver(
-        videos = videos,
-        record = { inbox.recordNew(it) },
-        mayNotify = {
-            NotificationHelper.hasNotificationPermission(context) &&
-                PlayerPreferences(context).notifNewVideosEnabled.first()
-        },
-        notify = { post(context, it) },
-    )
+    ) {
+        // Fork: the periodic and the immediate check can find the same upload, so each video rings once per
+        // process. The inbox can't decide that: the feed seed lists an upload there before this runs.
+        deliver(
+            videos = videos,
+            record = { entries -> inbox.recordNew(entries) },
+            mayNotify = {
+                NotificationHelper.hasNotificationPermission(context) &&
+                    PlayerPreferences(context).notifNewVideosEnabled.first()
+            },
+            notify = { all -> notYetPosted(all).takeIf { it.isNotEmpty() }?.let { post(context, it) } },
+        )
+    }
+
+    private val posted = LinkedHashSet<String>()
+
+    private fun notYetPosted(videos: List<NewVideoEntry>): List<NewVideoEntry> =
+        synchronized(posted) {
+            videos.filter { posted.add(it.videoId) }.also {
+                while (posted.size > POSTED_MEMORY) posted.remove(posted.first())
+            }
+        }
+
+    private const val POSTED_MEMORY = 500
 
     internal suspend fun deliver(
         videos: List<NewVideoEntry>,

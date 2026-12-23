@@ -21,6 +21,10 @@ class YouTubePace internal constructor(
     private var pausedUntilMs = 0L
     private var strikes = 0
 
+    // Fork: after a pause the bucket holds one start at most until a download gets its streams, so a
+    // queue that looks late (Doze) still sends one probe, not a burst.
+    private var probing = false
+
     /** How many downloads may start now: none while paused. */
     @Synchronized
     fun startBudget(): Int {
@@ -65,6 +69,7 @@ class YouTubePace internal constructor(
         // One token waiting at the end of the pause: exactly one download tries first.
         tokens = 1.0
         refilledAtMs = pausedUntilMs
+        probing = true
         return pausedUntilMs
     }
 
@@ -74,12 +79,15 @@ class YouTubePace internal constructor(
      */
     @Synchronized
     fun served() {
-        if (clock() >= pausedUntilMs) strikes = 0
+        if (clock() < pausedUntilMs) return
+        strikes = 0
+        probing = false
     }
 
     private fun refill(now: Long) {
         if (now <= refilledAtMs) return
-        tokens = (tokens + (now - refilledAtMs).toDouble() / INTERVAL_MS).coerceAtMost(BURST.toDouble())
+        val cap = if (probing) 1.0 else BURST.toDouble()
+        tokens = (tokens + (now - refilledAtMs).toDouble() / INTERVAL_MS).coerceAtMost(cap)
         refilledAtMs = now
     }
 

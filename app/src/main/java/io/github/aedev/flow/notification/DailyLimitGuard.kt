@@ -108,7 +108,10 @@ class DailyLimitGuard
                     }
                     if (DailyLimitPolicy.shouldWarn(limit.minutes, counted)) warn(counted)
                     val untilMidnight = millisUntilNextDay(ZonedDateTime.now())
-                    delay(minOf(DailyLimitPolicy.msUntilNextCheck(limit.minutes, counted), untilMidnight + MIDNIGHT_SLACK_MS))
+                    // Fork: booked at least every minute, so a process killed mid-playback loses a minute, not hours.
+                    delay(
+                        minOf(DailyLimitPolicy.msUntilNextCheck(limit.minutes, counted), untilMidnight + MIDNIGHT_SLACK_MS, CHECKPOINT_MS),
+                    )
                     since = addPlayed(since)
                 }
             } finally {
@@ -175,5 +178,6 @@ class DailyLimitGuard
         private companion object {
             /** Wakes just after midnight, so the new day has begun when the count rolls over. */
             const val MIDNIGHT_SLACK_MS = 1_000L
+            const val CHECKPOINT_MS = 60_000L
         }
     }

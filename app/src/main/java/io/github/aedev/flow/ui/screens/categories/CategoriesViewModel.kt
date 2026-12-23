@@ -3,6 +3,8 @@ package io.github.aedev.flow.ui.screens.categories
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.paging.LoadState
+import androidx.paging.LoadStates
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
@@ -39,6 +41,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -93,10 +96,14 @@ class CategoriesViewModel
         val trendingRegion: StateFlow<String> =
             preferences.trendingRegion.stateIn(viewModelScope, SharingStarted.WhileSubscribed(SUBSCRIPTION_GRACE_MS), "US")
 
+        // Fork: [generation] makes a refresh or region change build a new pager even for the same grid.
         private data class GridKey(
             val browseId: String,
             val params: String,
+            val generation: Int,
         )
+
+        private var gridGeneration = 0
 
         private data class CacheKey(
             val destination: ExploreDestination,
@@ -147,7 +154,7 @@ class CategoriesViewModel
                                 kind = ChannelTabKind.Videos,
                             )
                         },
-                    ).flow
+                    ).flow.onStart { emit(PagingData.empty(GridLoading)) } // Fork: never the last grid's videos
                 }.cachedIn(viewModelScope)
                 .combine(preferences.shortsContentEnabled) { items, shortsEnabled ->
                     if (shortsEnabled) items else items.filter { !it.isShort() }
@@ -218,7 +225,7 @@ class CategoriesViewModel
                     error = null,
                 )
             }
-            gridKey.value = GridKey(_uiState.value.selected.browseId, params)
+            gridKey.value = GridKey(_uiState.value.selected.browseId, params, ++gridGeneration)
         }
 
         /** Back out of a "see all" to the destination's shelves, which are still in state. */
@@ -241,7 +248,8 @@ class CategoriesViewModel
 
         fun refresh() {
             val state = _uiState.value
-            cache.remove(CacheKey(state.selected, state.subTabParams()))
+            // Fork: the page may be cached under the tab's own params as well as the sub-tab's; both go.
+            cache.keys.removeAll { it.destination == state.selected }
             load(state.selected, params = state.subTabParams())
         }
 
@@ -355,7 +363,7 @@ class CategoriesViewModel
             destination: ExploreDestination,
             params: String?,
         ) {
-            gridKey.value = params?.let { GridKey(destination.browseId, it) }
+            gridKey.value = params?.let { GridKey(destination.browseId, it, ++gridGeneration) }
             _uiState.update { it.copy(isLoading = false) }
         }
 
@@ -422,3 +430,6 @@ private const val SUBSCRIPTION_GRACE_MS = 5_000L
 private const val CACHE_TTL_MS = 5 * 60 * 1000L
 private const val CACHE_ENTRIES = 7
 private const val CACHE_LOAD_FACTOR = 0.75f
+
+private val GridLoading =
+    LoadStates(refresh = LoadState.Loading, prepend = LoadState.NotLoading(false), append = LoadState.NotLoading(false))

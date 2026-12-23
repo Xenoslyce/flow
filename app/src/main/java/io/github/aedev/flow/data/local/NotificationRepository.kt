@@ -3,6 +3,8 @@ package io.github.aedev.flow.data.local
 import io.github.aedev.flow.data.local.dao.NotificationDao
 import io.github.aedev.flow.data.local.entity.NotificationEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -15,8 +17,13 @@ class NotificationRepository
         val allNotifications: Flow<List<NotificationEntity>> = notificationDao.getAllNotifications()
         val unreadCount: Flow<Int> = notificationDao.getUnreadCount()
 
+        // Fork: the check and the write are one step, so two callers at once can't both store one upload.
+        private val recording = Mutex()
+
         /** Stores the entries whose video the inbox doesn't hold yet, and returns them. */
-        suspend fun recordNew(entries: List<NotificationEntity>): List<NotificationEntity> {
+        suspend fun recordNew(entries: List<NotificationEntity>): List<NotificationEntity> = recording.withLock { recordNewOnce(entries) }
+
+        private suspend fun recordNewOnce(entries: List<NotificationEntity>): List<NotificationEntity> {
             val unique = entries.distinctBy { it.videoId }
             if (unique.isEmpty()) return emptyList()
             val known =

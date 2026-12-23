@@ -14,6 +14,12 @@ internal class MusicSeekGuard(
     private var pendingPosition: Long? = null
     private var startedAtMs: Long = 0L
 
+    /** Fork: a new track starts at 0; a seek still in flight on the last one must not hold its bar there. */
+    fun restart(): Long {
+        pendingPosition = null
+        return 0L
+    }
+
     fun seekRequested(target: Long) {
         pendingPosition = target
         startedAtMs = now()

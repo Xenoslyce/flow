@@ -21,7 +21,8 @@ internal sealed interface TranscriptItem {
     data class Line(
         val cue: TranscriptCue,
     ) : TranscriptItem {
-        override val key: String get() = "l${cue.startMs}"
+        // Fork: two lines can start at the same moment, and a repeated key crashes the sheet.
+        override val key: String get() = "l${cue.startMs}|${cue.text.hashCode()}"
     }
 }
 

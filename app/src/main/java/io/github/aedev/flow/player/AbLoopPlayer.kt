@@ -117,6 +117,9 @@ internal class AbLoopPlayer(
 
     fun attach() = session.addListener(listener)
 
+    /** Whether a loop is set: its seeks back to A are the loop's own, not the listener playing the song again. */
+    val looping: Boolean get() = loop != null
+
     fun release() {
         set(null)
         session.removeListener(listener)

@@ -174,6 +174,12 @@ internal class PlaybackLoadController(
             return
         }
 
+        // Fork: checked before the screen is cleared, so a redundant trigger can't wipe what the running load already showed.
+        if (activeLoadJob?.isActive == true && loadingVideoId == videoId) {
+            Log.d(TAG, "loadVideoInfo: extraction already in flight for $videoId — ignoring redundant trigger")
+            return
+        }
+
         VideoStartupTrace.onRequested(videoId)
         refreshFeedExclusions()
         navigationHistory.push(videoId)
@@ -181,11 +187,6 @@ internal class PlaybackLoadController(
 
         uiState.value = uiState.value.beginLoadFor(videoId)
         collaborators.liveChat.stop()
-
-        if (activeLoadJob?.isActive == true && loadingVideoId == videoId) {
-            Log.d(TAG, "loadVideoInfo: extraction already in flight for $videoId — ignoring redundant trigger")
-            return
-        }
 
         cancel()
         val loadToken = nextToken()
@@ -241,6 +242,8 @@ internal class PlaybackLoadController(
         contentUri: String,
         startPositionMs: Long? = null,
     ) {
+        // Fork: a streamed video's load still running would otherwise block that video's next load as "in flight".
+        cancel()
         val loadToken = nextToken()
         uiState.value = uiState.value.startLocalPlaybackOf(video, contentUri)
         GlobalPlayerState.setCurrentVideo(video)

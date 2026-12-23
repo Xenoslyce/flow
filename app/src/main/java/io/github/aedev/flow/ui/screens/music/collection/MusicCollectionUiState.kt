@@ -2,6 +2,7 @@ package io.github.aedev.flow.ui.screens.music.collection
 
 import io.github.aedev.flow.data.local.entity.PlaylistEntity
 import io.github.aedev.flow.data.model.Video
+import io.github.aedev.flow.data.music.YouTubeMusicService
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.PlaylistDetails
 import io.github.aedev.flow.data.music.pages.SourceCollectionLabel
@@ -63,6 +64,25 @@ internal fun remoteKind(id: String): MusicCollectionKind =
     } else {
         MusicCollectionKind.PLAYLIST
     }
+
+/**
+ * Fork: this playlist with its other pages fetched, at most [maxPages] of them. A page that fails ends the
+ * list where it got to, or gives null when the caller needs the [whole] of it.
+ */
+internal suspend fun PlaylistDetails.withEveryPage(
+    whole: Boolean,
+    maxPages: Int,
+): PlaylistDetails? {
+    var details = this
+    var pages = 0
+    while (details.continuation != null && pages < maxPages) {
+        val (tracks, next) = YouTubeMusicService.fetchPlaylistContinuation(details.id, details.continuation.orEmpty())
+        if (tracks.isEmpty() && next == null) return details.takeUnless { whole }
+        details = details.appending(tracks, next)
+        pages++
+    }
+    return details
+}
 
 internal fun PlaylistDetails.appending(
     more: List<MusicTrack>,

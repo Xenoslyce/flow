@@ -37,6 +37,7 @@ class SponsorBlockHandler(
     companion object {
         private const val TAG = "SponsorBlockHandler"
         private const val VISIBLE_SEGMENTS_STOP_MS = 5_000L
+        private const val SEEK_BACK_FROM_SEC = 1f
     }
 
     private val sponsorBlockRepository = SponsorBlockRepository()
@@ -306,7 +307,17 @@ class SponsorBlockHandler(
      * automatically, or null to seek as asked. The tick's re-arm can't cover this: a segment at the very
      * start of a video has no position before it, and the tick would show a second of the segment first.
      */
-    fun skipTargetForSeek(targetMs: Long): Long? = autoSkipAt(targetMs)?.let(::skip)
+    fun skipTargetForSeek(
+        targetMs: Long,
+        fromMs: Long? = null,
+    ): Long? {
+        val hit = autoSkipAt(targetMs) ?: return null
+        // Fork: a seek back from [fromMs] into a segment already skipped is the viewer choosing to watch it, so a 10 s
+        // rewind just past a sponsor no longer bounces forward again; a segment at the very start still lands on its end.
+        val rewatch = fromMs != null && targetMs < fromMs && hit.segment.uuid in handledUuids
+        if (rewatch && hit.segment.startTime >= SEEK_BACK_FROM_SEC) return null
+        return skip(hit)
+    }
 
     /** Where [skipTargetForSeek] would land, without skipping anything. */
     fun seekLandingFor(targetMs: Long): Long? = autoSkipAt(targetMs)?.targetMs

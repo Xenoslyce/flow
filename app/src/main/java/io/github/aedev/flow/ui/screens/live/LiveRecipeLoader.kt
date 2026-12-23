@@ -1,0 +1,293 @@
+/*
+ * Copyright (C) 2025-2026 Flow | A-EDev
+ *
+ * This file is part of Flow (https://github.com/Flow-Tube/Flow).
+ */
+
+package io.github.aedev.flow.ui.screens.live
+
+import androidx.media3.common.MimeTypes
+import io.github.aedev.flow.data.video.browse.NativeCatalogRevalidation
+import io.github.aedev.flow.data.video.browse.NativePlaybackFailure
+import io.github.aedev.flow.data.video.browse.NativePlaybackResolution
+import io.github.aedev.flow.data.video.browse.NativeProviderCatalogDiscovery
+import io.github.aedev.flow.data.video.browse.NativeRevalidationFailure
+import io.github.aedev.flow.data.video.browse.NativeVideoProvider
+import io.github.aedev.flow.data.video.browse.NativeVideoProviderRegistry
+import io.github.aedev.flow.data.video.browse.ProviderCatalogRevalidation
+import io.github.aedev.flow.data.video.browse.ProviderRevalidationFailure
+import io.github.aedev.flow.data.video.browse.RedBullCatalogDiscovery
+import io.github.aedev.flow.data.video.browse.VideoRecipeFailure
+import io.github.aedev.flow.data.video.browse.VideoRecipeInput
+import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
+import io.github.aedev.flow.data.video.browse.VideoRecipeResolution
+import io.github.aedev.flow.data.video.browse.VideoRecipeResolver
+import io.github.aedev.flow.data.video.browse.isApprovedRecipePlaybackUrl
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
+
+internal class LiveRecipeLoader(
+    private val recipeResolver: VideoRecipeResolver,
+    private val catalogDiscovery: RedBullCatalogDiscovery?,
+    private val nativeDiscovery: NativeProviderCatalogDiscovery?,
+    private val currentRevision: () -> Int,
+    private val publishLoad: (LiveLoad) -> Unit,
+    private val publishRecipe: (LiveRecipeInfo) -> Unit,
+    private val playRecipe: (recipeId: String, playlistUrl: String, mimeType: String) -> Unit,
+) {
+    suspend fun loadResolvedRecipe(
+        request: VideoRecipePlaybackRequest,
+        info: LiveRecipeInfo?,
+        revision: Int,
+        isDiscovered: Boolean,
+    ) {
+        if (isDiscovered) {
+            startDiscoveredRecipe(request, revision)
+            return
+        }
+        val resolution =
+            try {
+                recipeResolver.resolve(request.recipeId, request.input)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                VideoRecipeResolution.Failed(VideoRecipeFailure.NETWORK)
+            }
+        if (revision != currentRevision()) return
+        when (resolution) {
+            is VideoRecipeResolution.Ready -> {
+                if (!isApprovedRecipePlaybackUrl(request.recipeId, resolution.playlistUrl)) {
+                    publishLoad(LiveLoad.Failed(LiveFailure.INVALID_RESPONSE, isRecipe = true))
+                    return
+                }
+                if (revision != currentRevision()) return
+                try {
+                    playRecipe(request.recipeId, resolution.playlistUrl, MimeTypes.APPLICATION_M3U8)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    publishLoad(LiveLoad.Failed(LiveFailure.PLAYBACK, isRecipe = true))
+                    return
+                }
+                if (revision == currentRevision()) publishLoad(LiveLoad.ReadyRecipe(requireNotNull(info)))
+            }
+
+            is VideoRecipeResolution.Failed -> {
+                publishLoad(LiveLoad.Failed(recipeFailure(resolution.reason), isRecipe = true))
+            }
+        }
+    }
+
+    suspend fun startNativeRecipe(
+        request: VideoRecipePlaybackRequest,
+        provider: NativeVideoProvider,
+        revision: Int,
+    ) {
+        val discovery = nativeDiscovery
+        val expected = request.expectedContentId
+        if (
+            discovery == null ||
+            expected == null ||
+            provider.rightsReviewRequired ||
+            !NativeVideoProviderRegistry.supports(provider, request.input)
+        ) {
+            if (revision == currentRevision()) {
+                val failure =
+                    if (provider.rightsReviewRequired) {
+                        LiveFailure.RIGHTS_REVIEW_REQUIRED
+                    } else {
+                        LiveFailure.UNAVAILABLE
+                    }
+                publishLoad(LiveLoad.Failed(failure, isRecipe = true))
+            }
+            return
+        }
+        val completed =
+            try {
+                withTimeout(NATIVE_RECIPE_START_TIMEOUT_MS) {
+                    resolveAndPlayNativeRecipe(request, provider, revision, discovery, expected)
+                }
+                true
+            } catch (error: TimeoutCancellationException) {
+                false
+            }
+        if (!completed && revision == currentRevision()) {
+            publishLoad(LiveLoad.Failed(LiveFailure.NETWORK, isRecipe = true))
+        }
+    }
+
+    private suspend fun resolveAndPlayNativeRecipe(
+        request: VideoRecipePlaybackRequest,
+        provider: NativeVideoProvider,
+        revision: Int,
+        discovery: NativeProviderCatalogDiscovery,
+        expected: String,
+    ) {
+        val revalidation =
+            try {
+                discovery.revalidate(
+                    recipeId = request.recipeId,
+                    input = request.input,
+                    expectedContentId = expected,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                NativeCatalogRevalidation.Failed(NativeRevalidationFailure.NETWORK)
+            }
+        if (revision != currentRevision()) return
+        when (revalidation) {
+            is NativeCatalogRevalidation.Failed -> {
+                publishLoad(
+                    LiveLoad.Failed(
+                        nativeFailure(provider, nativeRevalidationFailure(revalidation.reason)),
+                        isRecipe = true,
+                    ),
+                )
+            }
+
+            is NativeCatalogRevalidation.Verified -> {
+                val record = revalidation.record
+                if (
+                    record.recipeId != request.recipeId ||
+                    record.providerContentId != expected ||
+                    !record.isPlayable
+                ) {
+                    publishLoad(LiveLoad.Failed(LiveFailure.INVALID_RESPONSE, isRecipe = true))
+                    return
+                }
+                val resolution =
+                    try {
+                        discovery.resolvePlayback(
+                            provider = provider,
+                            input = request.input,
+                            rightsApproved = false,
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        NativePlaybackResolution.Failed(NativePlaybackFailure.NETWORK)
+                    }
+                if (revision != currentRevision()) return
+                when (resolution) {
+                    is NativePlaybackResolution.Failed -> {
+                        publishLoad(
+                            LiveLoad.Failed(
+                                nativeFailure(provider, nativePlaybackFailure(resolution.reason)),
+                                isRecipe = true,
+                            ),
+                        )
+                    }
+
+                    is NativePlaybackResolution.Ready -> {
+                        if (
+                            resolution.provider != provider ||
+                            resolution.input != request.input ||
+                            resolution.format !in provider.formats ||
+                            !isApprovedRecipePlaybackUrl(request.recipeId, resolution.mediaUrl)
+                        ) {
+                            publishLoad(LiveLoad.Failed(LiveFailure.INVALID_RESPONSE, isRecipe = true))
+                            return
+                        }
+                        if (revision != currentRevision()) return
+                        val info =
+                            LiveRecipeInfo(
+                                title = record.title,
+                                channelName = record.channelName,
+                                format = record.format,
+                                availability = record.availability,
+                            )
+                        publishRecipe(info)
+                        try {
+                            playRecipe(
+                                request.recipeId,
+                                resolution.mediaUrl,
+                                nativePlaybackMimeType(resolution.format),
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            publishLoad(LiveLoad.Failed(LiveFailure.PLAYBACK, isRecipe = true))
+                            return
+                        }
+                        if (revision == currentRevision()) publishLoad(LiveLoad.ReadyRecipe(info))
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun startDiscoveredRecipe(
+        request: VideoRecipePlaybackRequest,
+        revision: Int,
+    ) {
+        val discovery = catalogDiscovery
+        val expected = request.expectedContentId
+        val input = request.input as? VideoRecipeInput.Title
+        if (discovery == null || expected == null || input == null) {
+            if (revision == currentRevision()) {
+                publishLoad(LiveLoad.Failed(LiveFailure.UNAVAILABLE, isRecipe = true))
+            }
+            return
+        }
+        val revalidation =
+            try {
+                discovery.revalidate(
+                    recipeId = request.recipeId,
+                    category = input.category,
+                    stableId = input.titleId,
+                    expectedContentId = expected,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                ProviderCatalogRevalidation.Failed(ProviderRevalidationFailure.NETWORK)
+            }
+        if (revision != currentRevision()) return
+        when (revalidation) {
+            is ProviderCatalogRevalidation.Failed -> {
+                publishLoad(LiveLoad.Failed(discoveryFailure(revalidation.reason), isRecipe = true))
+            }
+
+            is ProviderCatalogRevalidation.Verified -> {
+                val record = revalidation.record
+                if (
+                    !record.isVerifiedPlayableRedBullRecord() ||
+                    record.recipeId != request.recipeId ||
+                    record.stableId != input.titleId ||
+                    record.providerContentId != expected
+                ) {
+                    publishLoad(LiveLoad.Failed(LiveFailure.INVALID_RESPONSE, isRecipe = true))
+                    return
+                }
+                if (!isApprovedRecipePlaybackUrl(request.recipeId, revalidation.manifestUrl)) {
+                    publishLoad(LiveLoad.Failed(LiveFailure.INVALID_RESPONSE, isRecipe = true))
+                    return
+                }
+                if (revision != currentRevision()) return
+                val discoveredInfo =
+                    LiveRecipeInfo(
+                        title = record.title,
+                        channelName = record.channelName,
+                        format = record.format,
+                        availability = record.availability,
+                    )
+                publishRecipe(discoveredInfo)
+                try {
+                    playRecipe(request.recipeId, revalidation.manifestUrl, MimeTypes.APPLICATION_M3U8)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    publishLoad(LiveLoad.Failed(LiveFailure.PLAYBACK, isRecipe = true))
+                    return
+                }
+                if (revision == currentRevision()) publishLoad(LiveLoad.ReadyRecipe(discoveredInfo))
+            }
+        }
+    }
+
+    private companion object {
+        const val NATIVE_RECIPE_START_TIMEOUT_MS = 12_000L
+    }
+}

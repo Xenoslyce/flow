@@ -184,6 +184,7 @@ class PlaylistDetailViewModel
                     repository.saveExternalVideoPlaylist(playlistId, state.playlistName, state.description, thumbnailUrl)
                 }
                 repository.addVideosToPlaylist(playlistId, state.videos)
+                unsaved = false
                 _uiState.update { it.copy(isLocalPlaylist = true, isSaved = true, isInMusicLibrary = state.isFromMusic) }
                 val saved = if (state.isFromMusic) R.string.toast_saved_playlist_to_music_library else R.string.ui_playlist_saved_to_library
                 _messages.send(PlaylistUiMessage(stringRes = saved))
@@ -202,8 +203,12 @@ class PlaylistDetailViewModel
             }
         }
 
+        // Fork: unsaved from this page; the list stays on screen so Save puts it all back.
+        private var unsaved = false
+
         fun unsaveFromLibrary() {
             viewModelScope.launch {
+                unsaved = true
                 repository.unsaveExternalPlaylist(playlistId)
                 _uiState.update { it.copy(isLocalPlaylist = false, isSaved = false, isInMusicLibrary = null) }
                 _messages.send(PlaylistUiMessage(stringRes = R.string.ui_playlist_removed_from_library))
@@ -271,7 +276,7 @@ class PlaylistDetailViewModel
 
         fun mergeIntoPlaylist(targetPlaylistId: String) {
             viewModelScope.launch {
-                _messages.send(mergeVideosIntoPlaylist(repository, _uiState.value.videos, targetPlaylistId))
+                _messages.send(mergeVideosIntoPlaylist(repository, loadedState().videos, targetPlaylistId))
             }
         }
 
@@ -281,7 +286,7 @@ class PlaylistDetailViewModel
             description: String,
         ) {
             viewModelScope.launch {
-                _messages.send(createVideoPlaylistAndMerge(repository, _uiState.value.videos, name, description))
+                _messages.send(createVideoPlaylistAndMerge(repository, loadedState().videos, name, description))
             }
         }
 
@@ -463,6 +468,7 @@ class PlaylistDetailViewModel
                 refreshSavedPlaylist()
             }
             repository.getPlaylistVideosWithAddedAtFlow(playlistId).collect { videos ->
+                if (unsaved && videos.isEmpty()) return@collect
                 _uiState.update { it.copy(videos = videos) }
                 enrichStubs(videos)
             }

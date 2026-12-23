@@ -28,6 +28,7 @@ internal class ImportedTrack(
     val artistDisplay: String,
     val thumbnail: String,
     val stamps: List<Long>,
+    val history: MusicTrackHistory? = null,
 )
 
 internal data class MusicImportMerge(
@@ -98,21 +99,65 @@ internal object MusicBrainImport {
         tracks: List<ImportedTrack>,
     ) {
         for (track in tracks) {
-            if (track.trackId.isEmpty() || track.stamps.isEmpty()) continue
-            val ring = brain.trackPlays.getOrPut(track.trackId) { ArrayList(MusicBrainParams.TRACK_RING) }
-            val merged = (ring + track.stamps).distinct().sorted().takeLast(MusicBrainParams.TRACK_RING)
-            ring.clear()
-            ring.addAll(merged)
-            if (track.title.isNotBlank()) {
+            if (track.trackId.isEmpty() || (track.stamps.isEmpty() && track.history == null)) continue
+            if (track.stamps.isNotEmpty()) {
+                val ring = brain.trackPlays.getOrPut(track.trackId) { ArrayList(MusicBrainParams.TRACK_RING) }
+                val merged = (ring + track.stamps).distinct().sorted().takeLast(MusicBrainParams.TRACK_RING)
+                if (merged.isNotEmpty()) {
+                    ring.clear()
+                    ring.addAll(merged)
+                }
+            }
+            track.history?.takeIf { it.plays > 0 }?.let { history ->
+                mergeTrackHistory(brain.trackHistory[track.trackId], history)?.let {
+                    brain.trackHistory[track.trackId] = it
+                }
+            }
+            if (track.title.isNotBlank() && brain.trackPlays[track.trackId]?.isNotEmpty() == true) {
+                val previous = brain.trackMeta[track.trackId]
                 brain.trackMeta[track.trackId] =
                     MusicTrackMeta(
                         title = track.title,
                         artist = track.artistDisplay.ifBlank { track.artistKey },
                         artistKey = track.artistKey,
-                        thumbnail = track.thumbnail,
+                        thumbnail = track.thumbnail.ifBlank { previous?.thumbnail.orEmpty() },
+                        album = previous?.album.orEmpty(),
+                        albumId = previous?.albumId.orEmpty(),
+                        year = previous?.year ?: 0,
                     )
             }
         }
+    }
+
+    /** Adds two disjoint imported summaries; timestamps and bursts only ever widen, never get invented. */
+    fun mergeTrackHistory(
+        old: MusicTrackHistory?,
+        new: MusicTrackHistory?,
+    ): MusicTrackHistory? {
+        if (old == null || old.plays <= 0) return new?.takeIf { it.plays > 0 }
+        if (new == null || new.plays <= 0) return old
+        val first =
+            listOf(old.firstPlayedMs, new.firstPlayedMs)
+                .filter { it > 0L }
+                .minOrNull() ?: 0L
+        val last = maxOf(old.lastPlayedMs, new.lastPlayedMs)
+        val newBurstWins =
+            new.burstPlays > old.burstPlays ||
+                (new.burstPlays == old.burstPlays && new.burstStartMs in 1 until old.burstStartMs)
+        val burstPlays = if (newBurstWins) new.burstPlays else old.burstPlays
+        val burstStartMs =
+            when {
+                newBurstWins -> new.burstStartMs
+                old.burstStartMs > 0L -> old.burstStartMs
+                else -> new.burstStartMs
+            }
+        return MusicTrackHistory(
+            plays = old.plays + new.plays,
+            firstPlayedMs = first,
+            lastPlayedMs = last,
+            burstPlays = burstPlays,
+            burstStartMs = burstStartMs,
+        )
     }
 
     /** A loved song's artist starts where a liked song would put them, as the engine does for a like. */
@@ -233,22 +278,34 @@ internal object MusicBrainImport {
         }
 
         val newTracks =
-            imported.trackPlays.keys
-                .filterNot { it in live.trackPlays }
+            (imported.trackPlays.keys + imported.trackHistory.keys)
+                .filterNot { it in live.trackPlays || it in live.trackHistory }
                 .toSet()
         for ((trackId, stamps) in imported.trackPlays) {
-            val ring = live.trackPlays.getOrPut(trackId) { ArrayList(MusicBrainParams.TRACK_RING) }
-            val merged = (ring + stamps).distinct().sorted().takeLast(MusicBrainParams.TRACK_RING)
+            if (trackId.isEmpty() || stamps.isEmpty()) continue
+            val existing = live.trackPlays[trackId]
+            val merged = (existing.orEmpty() + stamps).distinct().sorted().takeLast(MusicBrainParams.TRACK_RING)
+            if (merged.isEmpty()) continue
+            val ring = existing ?: ArrayList<Long>(MusicBrainParams.TRACK_RING).also { live.trackPlays[trackId] = it }
             ring.clear()
             ring.addAll(merged)
         }
-        imported.trackMeta.forEach { (trackId, meta) -> live.trackMeta.putIfAbsent(trackId, meta) }
+        imported.trackMeta.forEach { (trackId, meta) ->
+            if (live.trackPlays[trackId]?.isNotEmpty() == true) live.trackMeta.putIfAbsent(trackId, meta)
+        }
+        imported.trackHistory.forEach { (trackId, history) ->
+            mergeTrackHistory(live.trackHistory[trackId], history)?.let { live.trackHistory[trackId] = it }
+        }
         imported.recentRotation.forEach { (key, value) -> live.recentRotation[key] = maxOf(live.recentRotation[key] ?: 0.0, value) }
         imported.artistCooc.forEach { (key, value) -> live.artistCooc[key] = (live.artistCooc[key] ?: 0.0) + value }
         live.seenArtists.addAll(imported.seenArtists)
         live.totalPlays += imported.totalPlays
         MusicBrainLearn.prune(live)
-        return MusicImportMerge(newArtists = newArtists, plays = imported.totalPlays, tracks = newTracks.count { it in live.trackPlays })
+        return MusicImportMerge(
+            newArtists = newArtists,
+            plays = imported.totalPlays,
+            tracks = newTracks.count { it in live.trackPlays || it in live.trackHistory },
+        )
     }
 
     /**

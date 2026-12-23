@@ -112,7 +112,8 @@ internal class MusicHomeChipFeed(
                         throw e
                     } catch (e: Exception) {
                         Log.w(TAG, "Loading more of ${current.chip.title} failed", e)
-                        emptyList<MusicSection>() to null
+                        // Fork: the token stays, so the next time the end comes into view it asks again.
+                        emptyList<MusicSection>() to continuation
                     }
                 publish(current.chip) {
                     it.copy(sections = it.sections + loaded, continuation = next, isMoreLoading = false)

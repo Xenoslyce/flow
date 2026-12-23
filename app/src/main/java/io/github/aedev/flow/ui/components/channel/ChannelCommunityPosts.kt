@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -29,6 +31,7 @@ internal fun ChannelCommunityPosts(
     posts: List<CommunityPost>,
     isLoading: Boolean,
     isLoadingMore: Boolean,
+    loadMoreFailed: Boolean,
     hasMore: Boolean,
     errorLog: String?,
     listState: LazyListState,
@@ -102,10 +105,21 @@ internal fun ChannelCommunityPosts(
                 if (hasMore) {
                     item(key = "posts_load_more") {
                         LaunchedEffect(posts.size) { onLoadMore() }
-                        if (isLoadingMore) {
-                            FlowFeedProgress()
-                        } else {
-                            Spacer(Modifier.height(16.dp))
+                        when {
+                            isLoadingMore -> {
+                                FlowFeedProgress()
+                            }
+
+                            // Fork: a failed page offers Retry; nothing else would ask again.
+                            loadMoreFailed -> {
+                                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                    TextButton(onClick = onLoadMore) { Text(stringResource(R.string.retry)) }
+                                }
+                            }
+
+                            else -> {
+                                Spacer(Modifier.height(16.dp))
+                            }
                         }
                     }
                 }

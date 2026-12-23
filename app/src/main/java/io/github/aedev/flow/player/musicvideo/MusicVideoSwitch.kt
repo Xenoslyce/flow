@@ -49,7 +49,7 @@ private object PlayerManagerQueue : MusicVideoQueue {
         expectedId: String,
         track: MusicTrack,
         showsVideo: Boolean,
-    ) = EnhancedMusicPlayerManager.replaceQueueTrack(index, expectedId, track, showsVideo)
+    ) = EnhancedMusicPlayerManager.replaceQueueTrack(index, expectedId, track, showsVideo, keepReason = true)
 }
 
 /**
@@ -175,6 +175,8 @@ class MusicVideoSwitch internal constructor(
             try {
                 versions.videoFor(song)?.takeIf { prepareVideo(it.videoId) }
             } catch (e: CancellationException) {
+                // Fork: a lookup cut short by a new song ends the flip too, or a later song without a video turns Video off.
+                if (isCurrent) askedForVideo = false
                 throw e
             } catch (_: Exception) {
                 if (isCurrent) refuse(R.string.music_video_failed)

@@ -62,6 +62,8 @@ internal fun rememberLocalFileDelete(
                 quickActions.announce(
                     context.resources.getQuantityString(R.plurals.local_files_deleted, outcome.count, outcome.count),
                 )
+                // Fork: a delete with no consent prompt (Android 9 and earlier) ends the selection too.
+                onDeleted()
             }
 
             LocalDeleteOutcome.Failed -> {

@@ -273,7 +273,10 @@ class AiListRepository
                 update.outcome == AiListOutcome.SNAPSHOT ||
                     update.outcome == AiListOutcome.DELTAS ||
                     update.outcome == AiListOutcome.FALLBACK_SNAPSHOT
-            if (committed && source.first() == current) {
+            // Fork: switching back to a server whose list is on disk gets a 304; that list fills the emptied filter.
+            val unchanged = update.outcome == AiListOutcome.NOT_MODIFIED || update.outcome == AiListOutcome.UP_TO_DATE
+            val refills = unchanged && data.getValue(kind).value == null && (update.list?.source ?: AiListSource.DEFAULT.id) == current.id
+            if ((committed || refills) && source.first() == current) {
                 update.list?.let { list -> data.getValue(kind).value = withContext(Dispatchers.Default) { list.toData() } }
             }
             return update.outcome

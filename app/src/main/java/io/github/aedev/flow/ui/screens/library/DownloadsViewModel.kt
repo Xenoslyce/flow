@@ -207,13 +207,19 @@ class DownloadsViewModel
          * Takes [ids] off the lists at once; their files go when [commitDeletes] runs, unless
          * [undoDelete] comes first. A delete still waiting on Undo is committed before this one.
          */
-        fun deleteDownloads(ids: Set<String>) {
+        fun deleteDownloads(
+            ids: Set<String>,
+            music: Boolean,
+        ) {
             if (ids.isEmpty()) return
             commitDeletes()
-            val musicIds = allTracks.value.mapTo(HashSet()) { it.track.videoId }
-            awaitingUndo.value = ids.associateWith { it in musicIds }
+            // Fork: the tab says which file goes; a song cached under a downloaded video's id is a different file.
+            awaitingUndo.value = ids.associateWith { music }
             _deleted.tryEmit(ids.size)
         }
+
+        /** Fork: how many downloads still wait on Undo, for a screen recreated while its snackbar showed. */
+        fun undoWaiting(): Int = awaitingUndo.value.size
 
         fun undoDelete() {
             awaitingUndo.value = emptyMap()
@@ -231,7 +237,18 @@ class DownloadsViewModel
         /** Cancels downloads still in the queue, with no Undo: the transfer stops at once. */
         fun cancelDownloads(ids: Set<String>) {
             pendingDeleteIds.update { it + ids }
-            ids.forEach(::deleteVideoDownload)
+            ids.forEach(::cancelQueued)
+        }
+
+        /** Fork: a download that finished while the Cancel prompt showed is kept, never deleted with no Undo. */
+        private fun cancelQueued(videoId: String) {
+            applicationScope.launch {
+                if (videoDownloadManager.getDownloadWithItems(videoId)?.overallStatus == DownloadItemStatus.COMPLETED) {
+                    pendingDeleteIds.update { it - videoId }
+                } else {
+                    downloadController.cancel(videoId)
+                }
+            }
         }
 
         override fun onCleared() {
@@ -243,7 +260,8 @@ class DownloadsViewModel
             applicationScope.launch {
                 val download = videoDownloadManager.getDownloadWithItems(videoId)
                 if (download?.overallStatus == DownloadItemStatus.COMPLETED) {
-                    videoDownloadManager.deleteDownload(videoId)
+                    // Fork: a delete that failed shows the download again rather than hiding a file still on disk.
+                    if (!videoDownloadManager.deleteDownload(videoId)) pendingDeleteIds.update { it - videoId }
                 } else {
                     downloadController.cancel(videoId)
                 }
@@ -272,7 +290,7 @@ class DownloadsViewModel
             val ids = (if (audioOnly) state.incompleteMusicDownloads else state.incompleteVideoDownloads).map { it.download.videoId }
             if (ids.isEmpty()) return
             pendingDeleteIds.update { it + ids }
-            ids.forEach { videoId -> downloadController.cancel(videoId) }
+            ids.forEach(::cancelQueued)
         }
 
         fun removeCollection(

@@ -27,12 +27,12 @@ import io.github.aedev.flow.data.music.model.isAudioMusicCandidate
 import io.github.aedev.flow.data.newmusic.InnertubeMusicService
 import io.github.aedev.flow.data.recommendation.MusicRecommendationAlgorithm
 import io.github.aedev.flow.data.recommendation.MusicSection
+import io.github.aedev.flow.data.recommendation.music.ForgottenObsessionTrack
 import io.github.aedev.flow.data.recommendation.music.MusicArtistInsights
 import io.github.aedev.flow.data.recommendation.music.MusicQuickPicks
 import io.github.aedev.flow.data.recommendation.music.MusicTimeBucket
 import io.github.aedev.flow.data.recommendation.music.graph.MusicGraphStore
 import io.github.aedev.flow.data.recommendation.music.graph.MusicRelatedGraph
-import io.github.aedev.flow.data.recommendation.music.musicArtistKey
 import io.github.aedev.flow.data.recommendation.music.onRepeatShelf
 import io.github.aedev.flow.data.recommendation.music.primaryArtistKey
 import io.github.aedev.flow.innertube.YouTube
@@ -100,9 +100,14 @@ class MusicViewModel
             private const val DEEP_CUT_ALBUM_FETCHES = 2
             private const val DEEP_CUT_ALBUM_POOL = 20
             private const val DEEP_CUT_LIMIT = 12
+            private const val FORGOTTEN_OBSESSION_LIMIT = 12
+            private const val SURPRISE_AVOID_LIMIT = 8
             private const val ARTISTS_FOR_YOU_LIMIT = 10
             private const val ARTISTS_FOR_YOU_SEEDS = 12
         }
+
+        private val recentSurpriseIds = ArrayDeque<String>()
+        private val surpriseLock = Any()
 
         private val _uiState = MutableStateFlow(MusicUiState())
 
@@ -556,6 +561,11 @@ class MusicViewModel
                         .deepCuts(deepCutAlbumIds(history), history, DEEP_CUT_LIMIT)
                         .audioMusicOnly()
                         .filterNot { it.videoId in onRepeatIds }
+                val forgotten =
+                    musicBrain
+                        .forgottenObsessionTracks(FORGOTTEN_OBSESSION_LIMIT)
+                        .filter { it.track.isAudioMusicCandidate() && it.track.videoId !in onRepeatIds }
+                        .distinctBy { it.track.videoId }
                 val playedArtistKeys = HashSet<String>()
                 history.forEach { track ->
                     playedArtistKeys.add(track.primaryArtistKey())
@@ -577,6 +587,7 @@ class MusicViewModel
                         rotationBucket = MusicTimeBucket.fromTimestamp(System.currentTimeMillis()),
                         rediscoverTracks = if (rediscover.size >= 3) rediscover else emptyList(),
                         deepCutTracks = if (deepCuts.size >= 3) deepCuts else emptyList(),
+                        forgottenObsessionTracks = forgotten,
                         artistsForYou = if (artistsForYou.size >= 3) artistsForYou else emptyList(),
                     )
                 }
@@ -1313,6 +1324,18 @@ class MusicViewModel
             }
         }
 
+        /** One history-driven surprise pick, rotating away from the last few surprises. */
+        suspend fun pickSurpriseTrack(): MusicTrack? {
+            val avoid = synchronized(surpriseLock) { recentSurpriseIds.toSet() }
+            val track = musicBrain.surpriseTrack(avoid) ?: return null
+            synchronized(surpriseLock) {
+                recentSurpriseIds.remove(track.videoId)
+                recentSurpriseIds.addLast(track.videoId)
+                while (recentSurpriseIds.size > SURPRISE_AVOID_LIMIT) recentSurpriseIds.removeFirst()
+            }
+            return track
+        }
+
         fun setHomeChip(chip: HomePage.Chip?) = homeChipFeed.select(chip)
 
         fun retryHomeChip() = homeChipFeed.retry()
@@ -1342,63 +1365,11 @@ class MusicViewModel
             if (progress.isFailed) refreshFailureEvents.trySend(Unit)
         }
 
-        /**
-         *  PERFORMANCE OPTIMIZED: Fetch artist details with timeout
-         */
-        fun fetchArtistDetails(channelId: String) {
-            _uiState.update {
-                it.copy(
-                    isArtistLoading = true,
-                    artistLoadFailed = false,
-                    artistDetails = null,
-                    artistInsights = null,
-                    knownRelatedArtistIds = emptySet(),
-                )
-            }
-            viewModelScope.launch(PerformanceDispatcher.networkIO) {
-                supervisorScope {
-                    val detailsDeferred =
-                        async(PerformanceDispatcher.networkIO) {
-                            withTimeoutOrNull(10_000L) {
-                                YouTubeMusicService.fetchArtistDetails(channelId)
-                            }
-                        }
+        // Fork: each ask replaces the one before, so a slower answer for an artist opened earlier never lands.
+        private val artistDetailsLoad by lazy { ArtistDetailsLoad(viewModelScope, _uiState, subscriptionRepository, musicBrain) }
 
-                    val subscriptionDeferred =
-                        async(PerformanceDispatcher.diskIO) {
-                            subscriptionRepository.isSubscribed(channelId).firstOrNull() ?: false
-                        }
-
-                    val details = detailsDeferred.await()
-                    val isSubscribed = subscriptionDeferred.await()
-
-                    // The brain's history with this artist plus which of the
-                    // "fans also like" row the user already listens to — local reads.
-                    val insights = details?.let { musicBrain.artistInsights(channelId, it.name) }
-                    val knownRelated =
-                        details
-                            ?.relatedArtists
-                            ?.takeIf { it.isNotEmpty() }
-                            ?.let { related ->
-                                val known = musicBrain.listenedArtistKeys()
-                                related
-                                    .filter { artist ->
-                                        val key = musicArtistKey(artist.channelId.takeIf { it.isNotBlank() }, artist.name)
-                                        key in known || artist.name.trim().lowercase() in known
-                                    }.mapTo(HashSet()) { it.channelId }
-                            }.orEmpty()
-
-                    _uiState.value =
-                        _uiState.value.copy(
-                            isArtistLoading = false,
-                            artistLoadFailed = details == null,
-                            artistDetails = details?.copy(isSubscribed = isSubscribed),
-                            artistInsights = insights,
-                            knownRelatedArtistIds = knownRelated,
-                        )
-                }
-            }
-        }
+        /** An artist page's details, with a timeout; see [ArtistDetailsLoad]. */
+        fun fetchArtistDetails(channelId: String) = artistDetailsLoad.fetch(channelId)
 
         fun toggleFollowArtist(artist: ArtistDetails) {
             viewModelScope.launch(PerformanceDispatcher.diskIO) {
@@ -1526,6 +1497,7 @@ data class MusicUiState(
     val onRepeatTracks: List<MusicTrack> = emptyList(), // On Repeat (local music brain)
     val rediscoverTracks: List<MusicTrack> = emptyList(), // Loved-but-quiet artists (local music brain)
     val deepCutTracks: List<MusicTrack> = emptyList(),
+    val forgottenObsessionTracks: List<ForgottenObsessionTrack> = emptyList(),
     val artistsForYou: List<ArtistDetails> = emptyList(),
     val rotationTracks: List<MusicTrack> = emptyList(), // Time-of-day rotation (local music brain)
     val rotationBucket: MusicTimeBucket? = null,
@@ -1562,6 +1534,7 @@ data class MusicUiState(
     val error: String? = null,
     val downloadedTrackIds: Set<String> = emptySet(),
     val artistDetails: ArtistDetails? = null,
+    val artistRequestId: String? = null, // Fork: the artist the details were asked for; see ArtistDetailsLoad.
     val artistInsights: MusicArtistInsights? = null,
     val knownRelatedArtistIds: Set<String> = emptySet(),
     val isArtistLoading: Boolean = false,

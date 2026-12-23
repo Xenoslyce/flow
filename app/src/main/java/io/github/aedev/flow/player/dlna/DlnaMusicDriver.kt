@@ -91,7 +91,11 @@ class DlnaMusicDriver
         fun start(renderer: DlnaDevice) {
             val track = EnhancedMusicPlayerManager.currentTrack.value ?: return
             val list = EnhancedMusicPlayerManager.queue.value.ifEmpty { listOf(track) }
-            val at = list.indexOfFirst { it.videoId == track.videoId }.coerceAtLeast(0)
+            // Fork: the queue entry playing, so a song queued twice casts from the copy actually playing.
+            val playing = EnhancedMusicPlayerManager.currentQueueIndex.value
+            val at =
+                playing.takeIf { list.getOrNull(it)?.videoId == track.videoId }
+                    ?: list.indexOfFirst { it.videoId == track.videoId }.coerceAtLeast(0)
             val position = EnhancedMusicPlayerManager.playerState.value.position
             PlaybackTarget.here { EnhancedMusicPlayerManager.pause() }
             PlaybackTarget.remote?.takeIf { it !== this }?.release()

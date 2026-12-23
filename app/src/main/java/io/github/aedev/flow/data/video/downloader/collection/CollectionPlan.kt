@@ -60,7 +60,7 @@ internal data class CollectionPlan(
                         }
 
                         previous.state == CollectionItemState.REMOVED_UPSTREAM -> {
-                            previous.copy(position = position, state = choice ?: CollectionItemState.WANTED)
+                            ownedIfQueued(previous.copy(position = position, state = choice ?: CollectionItemState.WANTED), isDownloaded)
                         }
 
                         previous.state == CollectionItemState.EXCLUDED && choice == CollectionItemState.WANTED -> {
@@ -72,7 +72,7 @@ internal data class CollectionPlan(
                         }
 
                         else -> {
-                            previous.copy(position = position, state = choice ?: previous.state)
+                            ownedIfQueued(previous.copy(position = position, state = choice ?: previous.state), isDownloaded)
                         }
                     }
                 }
@@ -90,5 +90,16 @@ internal data class CollectionPlan(
                     .map { it.videoId }
             return CollectionPlan(members + gone, toQueue)
         }
+
+        /** Fork: a member this plan queues again brings its file back, so removing the collection takes that file too. */
+        private fun ownedIfQueued(
+            member: DownloadCollectionItemEntity,
+            isDownloaded: (String) -> Boolean,
+        ): DownloadCollectionItemEntity =
+            if (member.state == CollectionItemState.WANTED && !member.ownsDownload && !isDownloaded(member.videoId)) {
+                member.copy(ownsDownload = true)
+            } else {
+                member
+            }
     }
 }

@@ -8,9 +8,11 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import io.github.aedev.flow.data.profile.ProfileSwitchGate
+import io.github.aedev.flow.widget.core.state.nowPlayingSnapshotFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** A transport command a widget button sends to the music session. */
@@ -58,7 +60,13 @@ class WidgetPlaybackReceiver : BroadcastReceiver() {
         val pending = goAsync()
         scope.launch {
             try {
-                withMusicController(context) { command.run(it) }
+                // Fork: a widget a killed process left "playing" shows Pause; on the cold player that tap meant pause,
+                // so nothing starts (the app's start redraws the widget paused).
+                val shownPlaying =
+                    command == WidgetPlaybackCommand.PLAY_PAUSE && context.nowPlayingSnapshotFlow { true }.first()?.isPlaying == true
+                withMusicController(context) { player ->
+                    if (!(shownPlaying && player.playbackState == Player.STATE_IDLE)) command.run(player)
+                }
             } finally {
                 pending.finish()
             }

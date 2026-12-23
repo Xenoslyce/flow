@@ -70,8 +70,9 @@ internal class PlayerEngagementController(
                     viewCount = 0,
                     uploadDate = "",
                 )
+            // Fork: a like that lands after the next video loaded leaves that video's heart alone.
             engagement.like(video = liked, signalVideo = richVideoFor(videoId) ?: liked) {
-                state.value = state.value.copy(likeState = "LIKED")
+                if (this@PlayerEngagementController.videoId == videoId) state.value = state.value.copy(likeState = "LIKED")
             }
         }
     }
@@ -79,7 +80,7 @@ internal class PlayerEngagementController(
     fun dislike(videoId: String) {
         scope.launch {
             engagement.dislike(videoId, signalVideo = richVideoFor(videoId)) {
-                state.value = state.value.copy(likeState = "DISLIKED")
+                if (this@PlayerEngagementController.videoId == videoId) state.value = state.value.copy(likeState = "DISLIKED")
             }
         }
     }
@@ -87,7 +88,7 @@ internal class PlayerEngagementController(
     fun removeLike(videoId: String) {
         scope.launch {
             engagement.removeLike(videoId)
-            state.value = state.value.copy(likeState = null)
+            if (this@PlayerEngagementController.videoId == videoId) state.value = state.value.copy(likeState = null)
         }
     }
 

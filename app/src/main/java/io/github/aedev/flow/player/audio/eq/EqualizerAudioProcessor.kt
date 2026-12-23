@@ -46,6 +46,9 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
     private var gainStep = 0.0
     private var rampFramesLeft = 0
     private var idleAfterRamp = false
+
+    // Fork: sections past this count glide to pass-through and are dropped once the ramp ends; -1 when none.
+    private var trimAfterRamp = -1
     private var processing = false
     private var spatial: SpatialStage? = null
     private var frame = DoubleArray(0)
@@ -140,10 +143,17 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
                 idleAfterRamp = true
             }
 
+            // Fork: a band count change (a slider leaving or reaching 0 dB) glides too. New sections start as
+            // pass-through and keep the others' history; spare ones glide to pass-through and go after. A ramp
+            // between two stable biquads stays stable, since their stable region is convex.
+            bands.size > sections.size -> {
+                sections += Array(bands.size - sections.size) { BiquadSection(channelCount) }
+                rampTo(design, newGain)
+            }
+
             else -> {
-                install(design)
-                gain = newGain
-                processing = true
+                rampTo(design + identity(sections.size - bands.size), newGain)
+                trimAfterRamp = bands.size
             }
         }
         val stage = spatial?.takeIf { specChanged } ?: return
@@ -162,6 +172,7 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
         targetGain = gain
         rampFramesLeft = 0
         idleAfterRamp = false
+        trimAfterRamp = -1
     }
 
     /**
@@ -178,6 +189,7 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
         gainStep = (newGain - gain) / frames
         rampFramesLeft = frames
         idleAfterRamp = false
+        trimAfterRamp = -1
         processing = true
     }
 
@@ -191,6 +203,10 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
         if (rampFramesLeft == 0) {
             sections.forEach { it.finishRamp() }
             gain = targetGain
+            if (trimAfterRamp >= 0) {
+                sections = sections.copyOfRange(0, trimAfterRamp)
+                trimAfterRamp = -1
+            }
             if (idleAfterRamp) {
                 idleAfterRamp = false
                 sections = emptyArray()

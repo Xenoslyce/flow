@@ -60,12 +60,22 @@ internal class MusicBrainStorage(
     )
 
     @Serializable
+    data class SerializableTrackHistory(
+        val plays: Int = 0,
+        val firstPlayedMs: Long = 0L,
+        val lastPlayedMs: Long = 0L,
+        val burstPlays: Int = 0,
+        val burstStartMs: Long = 0L,
+    )
+
+    @Serializable
     data class SerializableMusicBrain(
         val schemaVersion: Int = MusicBrainParams.SCHEMA_VERSION,
         val artistAffinity: Map<String, SerializableAffinity> = emptyMap(),
         val genreAffinity: Map<String, Double> = emptyMap(),
         val trackPlays: Map<String, List<Long>> = emptyMap(),
         val trackMeta: Map<String, SerializableTrackMeta> = emptyMap(),
+        val trackHistory: Map<String, SerializableTrackHistory> = emptyMap(),
         val recentRotation: Map<String, Double> = emptyMap(),
         val artistCooc: Map<String, Double> = emptyMap(),
         val artistRelated: Map<String, List<String>> = emptyMap(),
@@ -167,6 +177,7 @@ private fun MusicBrainStorage.SerializableMusicBrain.hasAnyState(): Boolean =
     totalPlays > 0 ||
         artistAffinity.isNotEmpty() ||
         trackPlays.isNotEmpty() ||
+        trackHistory.isNotEmpty() ||
         seenArtists.isNotEmpty() ||
         blockedArtists.isNotEmpty() ||
         restedTracks.isNotEmpty() ||
@@ -178,25 +189,38 @@ private fun MusicBrainStorage.SerializableMusicBrain.hasAnyState(): Boolean =
         blendDiscovery >= 0.0 ||
         backfilled
 
-internal fun MusicBrain.toSerializable(): MusicBrainStorage.SerializableMusicBrain =
-    MusicBrainStorage.SerializableMusicBrain(
+internal fun MusicBrain.toSerializable(): MusicBrainStorage.SerializableMusicBrain {
+    val rings = trackPlays.filterValues { it.isNotEmpty() }
+    return MusicBrainStorage.SerializableMusicBrain(
         schemaVersion = schemaVersion,
         artistAffinity =
             artistAffinity.mapValues { (_, a) ->
                 MusicBrainStorage.SerializableAffinity(a.plays, a.score, a.lastPlayed, a.liked, a.display)
             },
         genreAffinity = genreAffinity.toMap(),
-        trackPlays = trackPlays.mapValues { it.value.toList() },
+        trackPlays = rings.mapValues { it.value.toList() },
         trackMeta =
-            trackMeta.mapValues { (_, m) ->
-                MusicBrainStorage.SerializableTrackMeta(
-                    title = m.title,
-                    artist = m.artist,
-                    artistKey = m.artistKey,
-                    thumbnail = m.thumbnail,
-                    album = m.album,
-                    albumId = m.albumId,
-                    year = m.year,
+            trackMeta
+                .filterKeys { it in rings }
+                .mapValues { (_, m) ->
+                    MusicBrainStorage.SerializableTrackMeta(
+                        title = m.title,
+                        artist = m.artist,
+                        artistKey = m.artistKey,
+                        thumbnail = m.thumbnail,
+                        album = m.album,
+                        albumId = m.albumId,
+                        year = m.year,
+                    )
+                },
+        trackHistory =
+            trackHistory.mapValues { (_, history) ->
+                MusicBrainStorage.SerializableTrackHistory(
+                    plays = history.plays,
+                    firstPlayedMs = history.firstPlayedMs,
+                    lastPlayedMs = history.lastPlayedMs,
+                    burstPlays = history.burstPlays,
+                    burstStartMs = history.burstStartMs,
                 )
             },
         recentRotation = recentRotation.toMap(),
@@ -219,6 +243,7 @@ internal fun MusicBrain.toSerializable(): MusicBrainStorage.SerializableMusicBra
         lastRotationDecay = lastRotationDecay,
         backfilled = backfilled,
     )
+}
 
 internal fun MusicBrainStorage.SerializableMusicBrain.toMusicBrain(): MusicBrain {
     val brain = MusicBrain()
@@ -227,17 +252,31 @@ internal fun MusicBrainStorage.SerializableMusicBrain.toMusicBrain(): MusicBrain
         brain.artistAffinity[k] = MusicAffinity(a.plays, a.score, a.lastPlayed, a.liked, a.display)
     }
     brain.genreAffinity.putAll(genreAffinity)
-    trackPlays.forEach { (k, v) -> brain.trackPlays[k] = v.toMutableList() }
+    trackPlays.forEach { (k, v) ->
+        if (v.isNotEmpty()) brain.trackPlays[k] = v.toMutableList()
+    }
     trackMeta.forEach { (k, m) ->
-        brain.trackMeta[k] =
-            MusicTrackMeta(
-                title = m.title,
-                artist = m.artist,
-                artistKey = m.artistKey,
-                thumbnail = m.thumbnail,
-                album = m.album,
-                albumId = m.albumId,
-                year = m.year,
+        if (k in brain.trackPlays) {
+            brain.trackMeta[k] =
+                MusicTrackMeta(
+                    title = m.title,
+                    artist = m.artist,
+                    artistKey = m.artistKey,
+                    thumbnail = m.thumbnail,
+                    album = m.album,
+                    albumId = m.albumId,
+                    year = m.year,
+                )
+        }
+    }
+    trackHistory.forEach { (k, history) ->
+        brain.trackHistory[k] =
+            MusicTrackHistory(
+                plays = history.plays,
+                firstPlayedMs = history.firstPlayedMs,
+                lastPlayedMs = history.lastPlayedMs,
+                burstPlays = history.burstPlays,
+                burstStartMs = history.burstStartMs,
             )
     }
     brain.recentRotation.putAll(recentRotation)

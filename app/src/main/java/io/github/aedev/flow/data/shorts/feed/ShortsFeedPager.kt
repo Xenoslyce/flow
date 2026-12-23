@@ -114,7 +114,7 @@ internal class ShortsFeedPager(
     suspend fun open(startVideoId: String?): List<ShortVideo> =
         lock.withLock {
             profile = context.profile()
-            val seedInputs = context.seedInputs() + sessionSeeds.values
+            val seedInputs = context.seedInputs() + seeds()
             requestCounter.set(0)
             val scope = roundScope ?: CoroutineScope(currentCoroutineContext().minusKey(Job) + SupervisorJob())
             val round =
@@ -158,7 +158,9 @@ internal class ShortsFeedPager(
     suspend fun chainFrom(short: ShortVideo): List<ShortVideo> =
         lock.withLock {
             openingRound?.join()
-            sessionSeeds[short.id] = ShortsSeedInput(short.id, short.channelId, ShortsSeedSource.WANT_MORE, nowMillis())
+            synchronized(sessionSeeds) {
+                sessionSeeds[short.id] = ShortsSeedInput(short.id, short.channelId, ShortsSeedSource.WANT_MORE, nowMillis())
+            }
             val chain = SeedChain(short.id)
             chains.addFirst(chain)
             val batch = advance(chain) ?: return@withLock emptyList()
@@ -173,10 +175,15 @@ internal class ShortsFeedPager(
 
     /** A reel the user dwelt on: a weak seed for later chains this session. */
     fun noteDwell(short: ShortVideo) {
-        if (short.id.isBlank() || sessionSeeds.containsKey(short.id)) return
-        sessionSeeds[short.id] = ShortsSeedInput(short.id, short.channelId, ShortsSeedSource.FEED, nowMillis())
-        while (sessionSeeds.size > SESSION_SEEDS_MAX) sessionSeeds.remove(sessionSeeds.keys.first())
+        // Fork: called from the UI while a page load reads the seeds on the network thread; unguarded, that could throw.
+        synchronized(sessionSeeds) {
+            if (short.id.isBlank() || sessionSeeds.containsKey(short.id)) return
+            sessionSeeds[short.id] = ShortsSeedInput(short.id, short.channelId, ShortsSeedSource.FEED, nowMillis())
+            while (sessionSeeds.size > SESSION_SEEDS_MAX) sessionSeeds.remove(sessionSeeds.keys.first())
+        }
     }
+
+    private fun seeds(): List<ShortsSeedInput> = synchronized(sessionSeeds) { sessionSeeds.values.toList() }
 
     /** The unserved lane heads, for a persistent reserve that opens the next session instantly. */
     fun reserveTail(max: Int): List<ShortsLaneItem> =
@@ -197,6 +204,11 @@ internal class ShortsFeedPager(
     fun evictChannel(channelId: String) {
         if (channelId.isBlank()) return
         synchronized(poolLock) { pools.values.forEach { pool -> pool.removeAll { it.short.channelId == channelId } } }
+        // Fork: an unsubscribed channel also leaves the channels still to visit, or its next reels came back a page later.
+        synchronized(parkedChannels) {
+            pendingChannels.remove(channelId)
+            parkedChannels.remove(channelId)
+        }
     }
 
     private fun poolsEmpty(): Boolean = synchronized(poolLock) { pools.values.all { it.isEmpty() } }
@@ -278,7 +290,7 @@ internal class ShortsFeedPager(
     private suspend fun refillRelated() {
         chains.removeAll { !it.hasMore }
         if (chains.isEmpty()) {
-            val seedInputs = context.seedInputs() + sessionSeeds.values
+            val seedInputs = context.seedInputs() + seeds()
             engine.selectSeeds(seedInputs, 1).forEach { chains.addLast(SeedChain(it)) }
         }
         val chain = chains.firstOrNull() ?: return
@@ -343,11 +355,14 @@ internal class ShortsFeedPager(
         if (!subscriptionsOpened) {
             subscriptionsOpened = true
             offer(ShortsFeedLane.SUBSCRIPTIONS, rankTitled(sources.subscriptionReels()))
-            pendingChannels.addAll(sources.subscribedChannels())
+            val channels = sources.subscribedChannels()
+            synchronized(parkedChannels) { pendingChannels.addAll(channels) }
         }
         val visit = mutableListOf<String>()
-        repeat(channelsToVisit) {
-            (pendingChannels.removeFirstOrNull() ?: parkedChannels.removeFirstOrNull())?.let(visit::add)
+        synchronized(parkedChannels) {
+            repeat(channelsToVisit) {
+                (pendingChannels.removeFirstOrNull() ?: parkedChannels.removeFirstOrNull())?.let(visit::add)
+            }
         }
         if (visit.isEmpty()) return
         val reels =

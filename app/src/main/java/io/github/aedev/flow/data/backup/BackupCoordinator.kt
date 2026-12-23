@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import javax.inject.Inject
@@ -215,7 +216,15 @@ class BackupCoordinator
                 }
             if (result.isSuccess) {
                 localDataManager.setAutoBackupLastRun(System.currentTimeMillis())
-                BackupOperation.Succeeded(context.getString(R.string.auto_backup_success))
+                // Fork: profiles the file leaves out are named, as a manual export names them.
+                val missing = (result.getOrNull() as? List<*>).orEmpty().filterIsInstance<String>()
+                BackupOperation.Succeeded(
+                    if (missing.isEmpty()) {
+                        context.getString(R.string.auto_backup_success)
+                    } else {
+                        context.getString(R.string.master_backup_export_missing, missing.joinToString())
+                    },
+                )
             } else if (result.exceptionOrNull() is BackupKeyLostException) {
                 BackupOperation.Failed(context.getString(R.string.encrypt_backups_key_lost))
             } else {
@@ -426,6 +435,7 @@ class BackupCoordinator
         ): Boolean {
             val started =
                 run(context.getString(R.string.settings_backup_exporting), notify = false) {
+                    val sizeBefore = withContext(Dispatchers.IO) { sizeOf(uri) }
                     val result =
                         try {
                             export()
@@ -437,14 +447,21 @@ class BackupCoordinator
                     result.fold(
                         onSuccess = { BackupOperation.Succeeded(it) },
                         onFailure = {
-                            withContext(Dispatchers.IO) { discard(uri) }
+                            // Fork: a file the failed export already rewrote is half a backup under the old one's name.
+                            withContext(Dispatchers.IO) { if ((sizeBefore ?: 0L) <= 0L || sizeOf(uri) != sizeBefore) discard(uri) }
                             BackupOperation.Failed(context.getString(failureRes))
                         },
                     )
                 }
-            if (!started) scope.launch(Dispatchers.IO) { discard(uri) }
+            if (!started) scope.launch(Dispatchers.IO) { if (isEmpty(uri)) discard(uri) }
             return started
         }
+
+        /** Fork: false only for a file known to hold something, so a backup picked to be overwritten is never deleted. */
+        private fun isEmpty(uri: Uri): Boolean = (sizeOf(uri) ?: 0L) <= 0L
+
+        private fun sizeOf(uri: Uri): Long? =
+            runCatching { context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull()
 
         /** A profile without a slice yet has never been left since this build, so its data isn't in the file. */
         private fun masterMessage(missing: List<String>): String =
@@ -469,7 +486,7 @@ class BackupCoordinator
             scope.launch {
                 val outcome =
                     try {
-                        work()
+                        BackupRuns.lock.withLock { work() }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

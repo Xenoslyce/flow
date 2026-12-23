@@ -10,12 +10,13 @@ internal suspend fun mergeVideosIntoPlaylist(
     targetPlaylistId: String,
 ): PlaylistUiMessage =
     try {
-        repository.addVideosToPlaylist(targetPlaylistId, videos)
+        // Fork: the count is the videos the playlist did not hold yet, not every video sent.
+        val added = repository.addVideosToPlaylist(targetPlaylistId, videos)
         val targetInfo = repository.getPlaylistInfo(targetPlaylistId)
         PlaylistUiMessage(
             pluralRes = R.plurals.merge_playlist_success,
-            count = videos.size,
-            args = listOf(videos.size, targetInfo?.name ?: ""),
+            count = added,
+            args = listOf(added, targetInfo?.name ?: ""),
         )
     } catch (_: Exception) {
         PlaylistUiMessage(stringRes = R.string.toast_failed_to_merge_playlist)

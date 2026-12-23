@@ -154,7 +154,8 @@ class DownloadTagWriteStore
                     .filter { it.field in picked }
                     .mapNotNull { field -> field.resolved.value?.let { field.field to it } }
                     .toMap()
-            val outcome = repairer.write(candidate, values)
+            // The viewer picked these values, so they go in even over a field filled since the plan (ULTRA-033).
+            val outcome = repairer.write(candidate, values, overridePopulated = true)
             if (outcome == TagWriteOutcome.TAGGED) {
                 keeper.keep(
                     details.videoId,

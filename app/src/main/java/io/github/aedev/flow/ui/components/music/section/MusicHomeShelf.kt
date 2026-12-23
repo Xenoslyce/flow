@@ -19,6 +19,7 @@ enum class MusicHomeShelf(
     SPEED_DIAL(R.string.section_speed_dial),
     REDISCOVER(R.string.section_rediscover),
     DEEP_CUTS(R.string.section_deep_cuts),
+    FORGOTTEN_OBSESSIONS(R.string.section_forgotten_obsessions),
     ARTISTS_FOR_YOU(R.string.section_artists_for_you),
     DAILY_DISCOVER(R.string.section_daily_discover),
     QUICK_PICKS(R.string.section_quick_picks),

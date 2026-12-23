@@ -108,6 +108,8 @@ class DownloadTransfer
             var wanted: Format? = null
             var resolves = 0
             var refreshes = 0
+            var doneBytes = 0L
+            var allBytes = 0L
             while (resolves < MAX_RESOLVES) {
                 trace.onResolve()
                 resolves++
@@ -126,7 +128,9 @@ class DownloadTransfer
                         }
 
                         ResolveOutcome.YouTubeLimited -> {
-                            return FetchOutcome.Failed(FetchFailure.YOUTUBE_LIMIT)
+                            // Fork: the row keeps the bytes it already has while it waits, not 0 %.
+                            val (done, all) = if (allBytes > 0L) doneBytes to allBytes else savedBytes(staging)
+                            return FetchOutcome.Failed(FetchFailure.YOUTUBE_LIMIT, null, done, all)
                         }
 
                         ResolveOutcome.AudioTrackMissing -> {
@@ -184,6 +188,8 @@ class DownloadTransfer
                     } finally {
                         saveState(staging, job)
                     }
+                doneBytes = job.downloadedBytes
+                allBytes = job.totalBytes
                 when (result) {
                     TransferResult.Completed -> {
                         return FetchOutcome.Fetched(
@@ -357,6 +363,17 @@ class DownloadTransfer
                     ticker.cancel()
                 }
             }
+
+        /** What the saved blocks of an interrupted transfer hold, and its size: (0, 0) when none were saved. */
+        private fun savedBytes(staging: DownloadStaging): Pair<Long, Long> {
+            val streams = runCatching { TransferState.read(staging.state)?.streams }.getOrNull().orEmpty()
+            val done =
+                streams.sumOf { stream ->
+                    (stream.completedBlocks.size.toLong() * RangeDownloader.BLOCK_SIZE + stream.partialBlockBytes.values.sum())
+                        .coerceAtMost(stream.totalBytes)
+                }
+            return done to streams.sumOf { it.totalBytes }
+        }
 
         private fun saveState(
             staging: DownloadStaging,

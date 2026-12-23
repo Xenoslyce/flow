@@ -1,5 +1,6 @@
 package io.github.aedev.flow.data.music.identity
 
+import io.github.aedev.flow.player.radio.RadioEdits
 import io.github.aedev.flow.utils.foldForSearch
 import kotlin.math.abs
 
@@ -108,6 +109,8 @@ object SongIdentity {
         bDurationSec: Int,
     ): Equivalence {
         if (!sameSong(aTitle, aArtist, bTitle, bArtist)) return Equivalence.WEAK
+        // Fork: a fan edit ("Fixed", "with intro", "Bass Boosted") isn't the song it edits, however close its length.
+        if (RadioEdits.markers(aTitle) != RadioEdits.markers(bTitle)) return Equivalence.WEAK
         if (aDurationSec <= 0 || bDurationSec <= 0) return Equivalence.MEDIUM
         val slack = maxOf(LENGTH_SLACK_SECONDS, maxOf(aDurationSec, bDurationSec) / LENGTH_SLACK_SHARE)
         return if (abs(aDurationSec - bDurationSec) <= slack) Equivalence.STRONG else Equivalence.WEAK

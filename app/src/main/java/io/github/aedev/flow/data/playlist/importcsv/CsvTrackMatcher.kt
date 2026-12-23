@@ -1,5 +1,6 @@
 package io.github.aedev.flow.data.playlist.importcsv
 
+import io.github.aedev.flow.data.lyrics.LyricsMatching
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.music.model.MusicItemType
 import io.github.aedev.flow.data.music.model.MusicTrack
@@ -33,6 +34,8 @@ internal object CsvTrackMatcher {
         val wanted = key(track.title)
         val got = key(candidate.title)
         if (wanted.isEmpty() || got.isEmpty() || !(got.contains(wanted) || wanted.contains(got))) return null
+        // Fork: "Creep" never takes "Creep (Live)" or a sped up copy, and a live row never takes the studio cut.
+        if (!LyricsMatching.sameVersion(track.title, candidate.title)) return null
         val artist =
             key(
                 track.artist

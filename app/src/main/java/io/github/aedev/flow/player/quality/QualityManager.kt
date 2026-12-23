@@ -128,11 +128,13 @@ class QualityManager(
         Log.w(TAG, "Stream marked as failed: $url - Error count: $streamErrorCount")
     }
 
-    /**
-     * Reset stream error count.
-     */
     fun resetStreamErrors() {
         streamErrorCount = 0
+    }
+
+    /** Fork: an error on a stream [markStreamFailed] hasn't already counted (a plain network error). */
+    fun recordStreamError() {
+        if (currentVideoStream?.let { it in getWorkingStreams() } != false) streamErrorCount++
     }
 
     /**
@@ -522,19 +524,16 @@ class QualityManager(
      */
     fun attemptQualityDowngrade(): VideoStream? {
         if (!isAdaptiveQualityEnabled) {
-            Log.w(TAG, "Manual quality selected - skipping automatic downgrade")
-            return currentVideoStream
+            // Fork: the pin stays unless its own stream failed; then the nearest working stream at or below it.
+            val working = getWorkingStreams()
+            val pin = manualQualityHeight ?: Int.MAX_VALUE
+            return currentVideoStream?.takeIf { it in working } ?: working.filter { qualityHeight(it) <= pin }.maxByOrNull(::qualityHeight)
         }
 
         val workingStreams = getWorkingStreams()
 
         if (workingStreams.isEmpty()) {
             Log.e(TAG, "No working streams available - all streams failed")
-            return null
-        }
-
-        if (failedStreamUrls.size >= availableVideoStreams.size) {
-            Log.e(TAG, "All available streams exhausted - stopping playback")
             return null
         }
 

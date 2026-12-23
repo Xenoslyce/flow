@@ -8,6 +8,7 @@ import android.content.Context
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.local.PlayerPreferences
+import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.lyrics.LyricsChecks.hasReasonableTimestamps
 import io.github.aedev.flow.data.lyrics.LyricsChecks.hasWordSync
 import io.github.aedev.flow.data.lyrics.LyricsChecks.normalizeEntries
@@ -103,7 +104,8 @@ class LyricsHelper
             videoId: String,
             ctx: Context? = null,
         ) {
-            inFlight.cancelAndJoin(videoId)
+            // Fork: the old copies go before the run is cancelled, so a lookup that starts in between
+            // (lock screen, service) neither reads them nor joins a run whose answers will all be refused.
             invalidation.invalidateVideo(videoId)
             runAnswers.update { it - videoId }
             cache.remove(videoId)
@@ -114,6 +116,9 @@ class LyricsHelper
             } catch (e: Exception) {
                 Log.w(TAG, "Disk cache evict failed: ${e.message}")
             }
+            inFlight.cancelAndJoin(videoId)
+            runAnswers.update { it - videoId }
+            cache.remove(videoId)
             providerCooldowns.clear()
             Log.d(TAG, "Force refresh requested for $videoId — caches and cooldowns cleared")
         }
@@ -142,15 +147,28 @@ class LyricsHelper
                                 .collect { deliver(it.entries to it.source) }
                         }
                     }
+                val fetch = suspend { fetchLyrics(videoId, title, artist, duration, album, ctx) }
                 try {
-                    inFlight.join(videoId) { fetchLyrics(videoId, title, artist, duration, album, ctx) }
+                    inFlight.join(videoId, fetch)
                 } catch (e: CancellationException) {
                     // A hand pick or Refresh ended the run under this caller, which itself lives on.
                     currentCoroutineContext().ensureActive()
-                    cache[videoId]?.let { it to MEMORY_CACHE_NAME }
+                    // Fork: after a Refresh nothing is kept, so this caller (the lock screen, say) asks once more.
+                    cache[videoId]?.let { it to MEMORY_CACHE_NAME } ?: askAgain(videoId, fetch)
                 } finally {
                     watcher?.cancel()
                 }
+            }
+
+        private suspend fun askAgain(
+            videoId: String,
+            fetch: suspend () -> Pair<List<LyricsEntry>, String>?,
+        ): Pair<List<LyricsEntry>, String>? =
+            try {
+                inFlight.join(videoId, fetch)
+            } catch (e: CancellationException) {
+                currentCoroutineContext().ensureActive()
+                cache[videoId]?.let { it to MEMORY_CACHE_NAME }
             }
 
         private suspend fun fetchLyrics(
@@ -239,7 +257,9 @@ class LyricsHelper
 
             val orderString = playerPreferences.lyricsProviderOrder.first()
             val now = System.currentTimeMillis()
-            val registered = registry.getOrderedProviders(orderString)
+            val deviceFile = LocalMediaIds.isLocal(videoId)
+            // Fork: an id-only source's instant miss for a device file would count as a reply and put the upgrade off.
+            val registered = registry.getOrderedProviders(orderString).filterNot { deviceFile && it.answersById }
             val providers =
                 registered
                     .filter { enabledStates[it.name] != false && (providerCooldowns[it.name] ?: 0L) <= now }
@@ -248,38 +268,51 @@ class LyricsHelper
             val providerEpochs = invalidation.currentProviderEpochs(providers.keys + listOfNotNull(savedProvider))
 
             savedCopy?.let { copy -> runAnswers.update { it + (videoId to copy) } }
+            // Fork: an unverified word-synced copy is really looked at again (shown as WORD, the run ended at once),
+            // and only a word-synced answer may replace it.
+            val recheckingWords = savedCopy?.kind == LyricsKind.WORD
             try {
                 val result =
                     LyricsProviderRun(
                         sources = providers.keys.toList(),
                         preferred = providers.keys.firstOrNull().orEmpty(),
-                        alreadyShown = savedCopy?.kind,
+                        alreadyShown = savedCopy?.kind?.takeUnless { recheckingWords },
                         ask = { name ->
                             askProvider(providers.getValue(name), videoId, cleanedTitle, artist, duration, album)
                         },
-                        show = { keepAnswer(targetContext, videoId, it, videoEpoch, providerEpochs) },
+                        show = {
+                            (!recheckingWords || it.kind == LyricsKind.WORD) &&
+                                keepAnswer(targetContext, videoId, it, videoEpoch, providerEpochs)
+                        },
                     ).run()
                 if (!invalidation.videoStillCurrent(videoId, videoEpoch)) {
                     Log.d(TAG, "Lyrics lookup for $videoId was invalidated while searching; dropping result")
                     return null
                 }
+                val enabledNow = playerPreferences.allLyricsProviderEnabledStates().first()
+                // Fork: a source switched off while the run showed its answer is dropped here too.
+                val found =
+                    result.best?.takeIf {
+                        invalidation.acceptsAnswer(videoId, it.source, videoEpoch, providerEpochs, enabledNow[it.source] != false)
+                    }
                 if (savedCopy != null) {
-                    val enabledNow = playerPreferences.allLyricsProviderEnabledStates().first()
                     val savedEnabled = savedProvider?.let { enabledNow[it] } != false
                     if (!invalidation.acceptsSaved(videoId, savedProvider, videoEpoch, providerEpochs, savedEnabled)) {
                         savedCopy = null
-                        cache.remove(videoId)
+                        if (found == null) cache.remove(videoId)
                     }
                 }
+                if (result.best != null && found == null) cache.remove(videoId)
                 if (invalidation.providersStillCurrent(providerEpochs)) {
                     if (savedCopy != null && result.best == null && result.someSourceReplied) {
                         LyricsCacheManager.markUpgradeLookDone(targetContext, videoId)
                     }
-                    if (savedCopy == null && result.everySourceMissed && providers.size == registered.size) {
+                    // Fork: a lookup without the song's length can't match a fuzzy title, so its misses aren't remembered for a week.
+                    if (savedCopy == null && result.everySourceMissed && providers.size == registered.size && duration > 0) {
                         LyricsCacheManager.rememberNoLyrics(targetContext, videoId)
                     }
                 }
-                val best = result.best ?: savedCopy
+                val best = found ?: savedCopy
                 if (best == null) Log.w(TAG, "No lyrics found for $videoId")
                 return best?.let { it.entries to it.source }
             } finally {
@@ -491,6 +524,10 @@ class LyricsHelper
             ctx: Context? = null,
         ) {
             if (entries.isEmpty()) return
+            // Fork: the pick is in place before the run ends, so a caller the cancel resumes reads it, not the old copy.
+            invalidation.invalidateVideo(videoId)
+            cache[videoId] = entries
+            runAnswers.update { it - videoId }
             inFlight.cancelAndJoin(videoId)
             cache[videoId] = entries
             try {

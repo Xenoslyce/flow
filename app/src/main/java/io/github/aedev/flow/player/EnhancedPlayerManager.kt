@@ -771,7 +771,7 @@ class EnhancedPlayerManager private constructor() {
             PlayerErrorHandler(
                 appContext = context.applicationContext,
                 stateFlow = _playerState,
-                onReloadStream = { position, reason -> reloadCurrentStream(position, reason) },
+                onReloadStream = { position, reason -> reloadCurrentStream(position.takeIf { it > 0L }, reason) }, // Fork: 0 = where it is
                 onQualityDowngrade = { attemptQualityDowngrade() },
                 onPlaybackShutdown = { onPlaybackShutdown() },
                 isPlayingDeviceFile = { currentLocalFilePath != null },
@@ -788,7 +788,7 @@ class EnhancedPlayerManager private constructor() {
                     } ?: emptySet()
                 },
                 markStreamFailed = { url -> qualityManager?.markStreamFailed(url) },
-                incrementStreamErrors = { qualityManager?.let { it.streamErrorCount } },
+                incrementStreamErrors = { qualityManager?.recordStreamError() }, // Fork: was a read that counted nothing
                 getStreamErrorCount = { qualityManager?.streamErrorCount ?: 0 },
                 isAdaptiveQualityEnabled = { qualityManager?.isAdaptiveQualityEnabled ?: true },
                 getManualQualityHeight = { qualityManager?.manualQualityHeight },
@@ -1481,6 +1481,7 @@ class EnhancedPlayerManager private constructor() {
 
     private fun resetPlaybackStateForNewVideo(videoId: String) {
         if (startPausedVideoId != videoId) startPausedVideoId = null
+        pendingReloadJob?.cancel() // Fork: the last video's retry never reloads this one
         clearAutoplayCountdownInternal()
         currentVideoId = videoId
         liveQualityHeights = emptyList()
@@ -2244,7 +2245,7 @@ class EnhancedPlayerManager private constructor() {
     }
 
     fun restartFromAutoplayCountdown() {
-        autoplayCountdownController.stop()
+        if (!autoplayCountdownController.stop()) return // Fork: a card fading out after it fired restarts nothing
         releaseAdvanceWakeLock()
         player?.seekTo(0)
         player?.play()
@@ -2848,7 +2849,7 @@ class EnhancedPlayerManager private constructor() {
     }
 
     private fun skipSegmentAt(position: Long): Boolean {
-        val segmentEnd = sponsorBlockHandler?.skipTargetForSeek(position) ?: return false
+        val segmentEnd = sponsorBlockHandler?.skipTargetForSeek(position, fromMs = player?.currentPosition) ?: return false
         skipToSegmentEnd(segmentEnd)
         return true
     }
@@ -3619,12 +3620,12 @@ class EnhancedPlayerManager private constructor() {
     ): AutoplayPictureTrace.Evidence? {
         val p = player ?: return null
         val (counters, counts) = videoFrameCounts()
-        val mark = _firstFrameVideoId.value
         return AutoplayPictureTrace.Evidence(
             counts = counts.since(baseline.second.takeIf { counters === baseline.first }),
             videoSelected = p.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO),
             surfaceValid = surfaceManager?.isSurfaceValid() == true,
-            markOnAnotherVideo = mark != null && mark != videoId,
+            markOnAnotherVideo = _firstFrameVideoId.value.let { mark -> mark != null && mark != videoId },
+            windowMs = MISSING_PICTURE_CHECKS_MS.last(),
         )
     }
 
@@ -4082,10 +4083,7 @@ class EnhancedPlayerManager private constructor() {
 
                     currentVideoStream?.let { stream ->
                         if (qualityManager?.hasStreamFailed(stream.content) == true) {
-                            val working =
-                                qualityManager?.getWorkingStreams()?.maxByOrNull {
-                                    VideoCodecUtils.qualityHeightFromStream(it)
-                                }
+                            val working = qualityManager?.getWorkingStreams()?.maxByOrNull { VideoCodecUtils.qualityHeightFromStream(it) }
                             if (working != null) {
                                 currentVideoStream = working
                                 qualityManager?.resetStreamErrors()
@@ -4110,7 +4108,7 @@ class EnhancedPlayerManager private constructor() {
         val newStream = qualityManager?.attemptQualityDowngrade()
         if (newStream != null) {
             currentVideoStream = newStream
-            loadMediaInternal(newStream, currentAudioStream)
+            loadMediaInternal(newStream, currentAudioStream, player?.currentPosition) // Fork: from where it was, not 0:00
         } else {
             _playerState.value =
                 _playerState.value.copy(
@@ -4164,10 +4162,10 @@ private const val SURFACE_FIRST_FRAME_TIMEOUT_MS = 1_200L
  * When a playing video's picture is checked, from the moment it started playing. Once the player is
  * ready a frame lands within a frame time or two, so frames being drawn by the first check with no
  * first-frame mark mean the picture is up under the thumbnail. The last check is how long it may go
- * with nothing drawn before it counts as sound without picture: far past a slow device and well
- * short of the viewer giving up and reopening the video.
+ * with nothing drawn before it counts as sound without picture: clear of the surface's own 1.2 s resync
+ * and a slow decoder's first frame, and a third shorter than the 3 s stuck picture the owner saw.
  */
-private val MISSING_PICTURE_CHECKS_MS = longArrayOf(400L, 1_000L, 3_000L)
+private val MISSING_PICTURE_CHECKS_MS = longArrayOf(400L, 1_000L, 2_000L)
 
 /** How long a recovered video's picture is waited for, to time it for Stats for nerds. */
 private const val MISSING_PICTURE_AFTER_RECOVERY_MS = 10_000L

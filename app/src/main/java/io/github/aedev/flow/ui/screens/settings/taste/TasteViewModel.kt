@@ -8,6 +8,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.backup.BackupCoordinator
 import io.github.aedev.flow.data.contentfilter.aislist.AiListRepository
+import io.github.aedev.flow.data.engagement.HiddenContentStore
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.dao.WatchHistoryDao
 import io.github.aedev.flow.data.recommendation.BlockedChannelNames
@@ -150,6 +151,7 @@ class TasteViewModel
         private val preferences: PlayerPreferences,
         private val blockedNames: BlockedChannelNames,
         private val aiList: AiListRepository,
+        private val hiddenContent: HiddenContentStore,
     ) : SettingsViewModel() {
         private val _state = MutableStateFlow(TasteState())
         private var resolveJob: Job? = null
@@ -207,6 +209,7 @@ class TasteViewModel
             act {
                 FlowNeuroEngine.unblockChannel(context, channelId)
                 blockedNames.forget(channelId)
+                hiddenContent.channelUnblocked(channelId)
             }
 
         /**

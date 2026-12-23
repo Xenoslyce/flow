@@ -5,6 +5,11 @@ data class RawScrobble(
     val artist: String,
     val title: String,
     val album: String = "",
+    /**
+     * Fork: the artist is a catalogue's credit (a YouTube Music song), not an uploader's channel name,
+     * so a name ending in "Music" or "Records" ("Roxy Music") is never read as an uploader.
+     */
+    val credited: Boolean = false,
 )
 
 /**
@@ -21,6 +26,7 @@ object ScrobbleNormalizer {
     private val LEADING_DASH = Regex("""^\s*[-–—]\s+""")
     private val SPACED_DASH = Regex("""\s+[-–—]\s+""")
     private val TIGHT_DASH = Regex("""(?<=\S)[-–—](?=\S)""")
+    private val SMILEY_END = Regex("""[:;=]['^-]?[)\]]+$""")
     private val UPLOADER_SUFFIX = Regex("""(?i)(?:^|\s)(?:vevo|official|music|tv|records|channel|archive|leaks|lyrics)\s*$""")
     private val VERSION_SUFFIX =
         Regex("""(?i)^(?:intro|outro|live|acoustic|instrumental|remix|radio\s+edit|extended|twin\s+ver\.?|version|demo|cover|edit)$""")
@@ -56,7 +62,8 @@ object ScrobbleNormalizer {
         title: String,
         album: String = "",
         lists: ScrobbleLists = ScrobbleLists.EMPTY,
-    ): NormalizedTrack = normalize(RawScrobble(artist, title, album), lists)
+        credited: Boolean = false,
+    ): NormalizedTrack = normalize(RawScrobble(artist, title, album, credited), lists)
 
     fun normalize(
         raw: RawScrobble,
@@ -107,7 +114,7 @@ object ScrobbleNormalizer {
         cleanedTitle = stripTags(cleanedTitle, reasons)
         stripLeadingDash(cleanedTitle, reasons)?.let { cleanedTitle = it }
         bracketVersionSuffix(cleanedTitle, reasons)?.let { cleanedTitle = it }
-        splitArtistFromTitle(cleanedArtist, cleanedTitle, cleanedAlbum, lists, reasons)?.let { (artist, title) ->
+        splitArtistFromTitle(cleanedArtist, cleanedTitle, cleanedAlbum, lists, reasons, raw.credited)?.let { (artist, title) ->
             cleanedArtist = artist
             cleanedTitle = title
         }
@@ -227,8 +234,9 @@ object ScrobbleNormalizer {
         album: String,
         lists: ScrobbleLists,
         reasons: MutableList<NormalizationReason>,
+        credited: Boolean = false,
     ): Pair<String, String>? {
-        val uploader = UPLOADER_SUFFIX.containsMatchIn(artist)
+        val uploader = !credited && UPLOADER_SUFFIX.containsMatchIn(artist)
         for (dash in listOf(SPACED_DASH, TIGHT_DASH)) {
             val match = dash.find(title) ?: continue
             val left = title.substring(0, match.range.first).trim()
@@ -293,6 +301,8 @@ object ScrobbleNormalizer {
                             (last == ']' && result.count { it == ']' } > result.count { it == '[' })
                     )
             if (last !in ",;:-|" && !unmatchedClose) break
+            // Fork: a smiley ("Hi :-)", ":)") is the title's own, not stray punctuation.
+            if (unmatchedClose && SMILEY_END.containsMatchIn(result)) break
             removed += last
             result = result.dropLast(1).trimEnd()
         }

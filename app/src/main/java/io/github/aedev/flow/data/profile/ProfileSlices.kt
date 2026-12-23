@@ -86,12 +86,14 @@ class ProfileSlices
             val target = sliceFile(ActiveProfile.get(context))
             val partial = File(target.parentFile, "$SLICE_NAME.partial")
             target.parentFile?.mkdirs()
-            export(partial)
-                .onSuccess { if (!partial.renameTo(target)) partial.delete() }
-                .onFailure {
-                    partial.delete()
-                    Log.e(TAG, "Could not keep this profile's slice for the master backup", it)
-                }
+            try {
+                export(partial)
+                    .onSuccess { if (!partial.renameTo(target)) partial.delete() }
+                    .onFailure { Log.e(TAG, "Could not keep this profile's slice for the master backup", it) }
+            } finally {
+                // Fork: a switch's timeout cancels the export, which otherwise left the partial file on disk.
+                partial.delete()
+            }
         }
 
         private suspend fun withMaster(save: suspend ((OutputStream) -> Unit) -> Result<Unit>): Result<List<String>> =

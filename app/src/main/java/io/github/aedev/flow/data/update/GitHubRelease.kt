@@ -57,9 +57,11 @@ internal fun GitHubRelease.toAppReleaseIfNewer(
  */
 internal fun GitHubRelease.toNightlyReleaseIfNewer(currentRun: Int): AppRelease? {
     if (currentRun <= 0) return null
+    // Fork: the highest run, since CI uploads the new APK before it deletes the old one.
     val (apk, run) =
         assets
-            .firstNotNullOfOrNull { asset -> NightlyApk.matchEntire(asset.name)?.let { asset to it.groupValues[1].toInt() } }
+            .mapNotNull { asset -> NightlyApk.matchEntire(asset.name)?.let { asset to it.groupValues[1].toInt() } }
+            .maxByOrNull { it.second }
             ?: return null
     if (run <= currentRun) return null
     return AppRelease(

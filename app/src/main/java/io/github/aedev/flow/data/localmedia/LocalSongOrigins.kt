@@ -68,9 +68,12 @@ class LocalSongOrigins
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
-                        LocalSongOrigin.UNKNOWN
+                        null
                     }
                 }
+            // A read that failed (a file mid-copy, a storage hiccup) is not kept, so the next radio
+            // or station from this song reads it again instead of treating it as untagged all run.
+            origin ?: return LocalSongOrigin.UNKNOWN
             known[mediaStoreId] = origin
             return origin
         }

@@ -130,7 +130,11 @@ internal object LedgerReplay {
                 if (crossed.isEmpty()) {
                     previous
                 } else {
-                    val previousSession = previous?.takeIf { event.atMs - it.atMs < MusicBrainParams.SESSION_GAP_MS }
+                    val previousSession =
+                        previous?.takeIf {
+                            val delta = event.atMs - it.atMs
+                            delta >= 0 && delta < MusicBrainParams.SESSION_GAP_MS
+                        }
                     val counted =
                         MusicBrainLearn.applyMusicSignal(
                             brain,
@@ -184,5 +188,17 @@ internal object LedgerReplay {
             artistDisplay = payload.artistDisplay,
             thumbnail = payload.thumbnail,
             stamps = payload.stamps,
+            history =
+                if (payload.historyPlays > 0) {
+                    MusicTrackHistory(
+                        plays = payload.historyPlays,
+                        firstPlayedMs = payload.historyFirstPlayedMs,
+                        lastPlayedMs = payload.historyLastPlayedMs,
+                        burstPlays = payload.historyBurstPlays,
+                        burstStartMs = payload.historyBurstStartMs,
+                    )
+                } else {
+                    null
+                },
         )
 }

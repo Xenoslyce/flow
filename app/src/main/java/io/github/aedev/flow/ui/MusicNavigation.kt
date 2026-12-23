@@ -382,9 +382,9 @@ internal fun NavGraphBuilder.musicRoutes(
         val musicPlayerViewModel = sharedMusicPlayerViewModel()
         MusicRadioBuilderScreen(
             onBack = { navController.popBackStack() },
-            onCreated = { playlistId ->
+            onCreated = { playlistId, tracks ->
                 navController.popBackStack()
-                musicPlayerViewModel.playRadioStation(playlistId)
+                musicPlayerViewModel.loadAndPlayTrack(tracks.first(), tracks, asRadio = true, radioPlaylistId = playlistId)
                 onMusicStarted()
             },
         )

@@ -34,6 +34,9 @@ internal object RecoveredDownload {
     val AUDIO_EXTENSIONS = setOf("m4a", "mp3", "aac", "opus", "ogg")
     const val LOCAL_FILE_ARTIST = "Local File"
 
+    /** Fork: a row the folder scan made for a file it found, which may not be a file Flow wrote. */
+    fun isRecovered(item: DownloadItemEntity): Boolean = item.quality == LOCAL_QUALITY
+
     fun isMedia(fileName: String): Boolean =
         fileName.substringAfterLast('.', "").lowercase().let {
             it in VIDEO_EXTENSIONS ||

@@ -61,6 +61,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,12 +91,10 @@ import io.github.aedev.flow.ui.components.shared.FlowSpinner
 import io.github.aedev.flow.ui.components.shared.FlowStateIcon
 import io.github.aedev.flow.ui.components.shared.flowActionShape
 import io.github.aedev.flow.ui.components.shared.flowHeroArtworkSize
-import kotlinx.coroutines.delay
 
 private val MicButtonSize = 200.dp
 private val MicIconSize = 72.dp
 private const val SUBTITLE_ALPHA = 0.8f
-private const val CONTINUOUS_COOLDOWN_MS = 8_000L
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -115,7 +114,7 @@ fun RecognitionScreen(
     val projectionManager =
         remember { context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager }
     var hasPermission by remember { mutableStateOf(viewModel.hasRecordPermission()) }
-    var useDeviceAudio by remember { mutableStateOf(false) }
+    var useDeviceAudio by rememberSaveable { mutableStateOf(false) }
     val permissionLauncher =
         rememberLauncherForActivityResult(
             ActivityResultContracts.RequestPermission(),
@@ -149,18 +148,7 @@ fun RecognitionScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
-        viewModel.clearResultOnEnter()
-        if (autoStart && status is RecognitionStatus.Ready) start()
-    }
-
-    LaunchedEffect(status, continuous) {
-        // Each phone-audio run needs a fresh consent prompt, so only the mic retries on its own.
-        if (continuous && !useDeviceAudio && status is RecognitionStatus.NoMatch) {
-            delay(CONTINUOUS_COOLDOWN_MS)
-            start()
-        }
-    }
+    RecognitionEntryEffects(viewModel, autoStart, status, retries = continuous && !useDeviceAudio, start = ::start)
 
     val motion = MaterialTheme.motionScheme
 

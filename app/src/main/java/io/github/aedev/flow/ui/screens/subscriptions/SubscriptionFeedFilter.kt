@@ -49,11 +49,6 @@ internal fun subscriptionFeedSections(
 ): SubscriptionFeedSections {
     val visible = videos.filter(filters::admits).withStableUploadSortKeys(now)
     val (shorts, regular) = visible.partition { it.isShort }
-    val latestShortPerChannel =
-        shorts
-            .groupBy { it.channelId }
-            .flatMap { (_, channelShorts) -> channelShorts.withStableUploadSortKeys(now).take(1) }
-            .withStableUploadSortKeys(now)
 
     // A collaboration someone else uploaded belongs to the group of the collaborator it came through.
     fun Video.inSelectedGroup() =
@@ -61,14 +56,20 @@ internal fun subscriptionFeedSections(
             channelId in filters.allowedChannelIds ||
             collaborators.any { it.channelId in filters.allowedChannelIds }
 
+    // Fork: watched reels and other groups drop out before each channel's newest is picked, so watching a channel's
+    // newest Short shows its next unwatched one instead of taking the channel off the shelf.
+    val latestShortPerChannel =
+        shorts
+            .filter { it.id !in filters.watchedShortIds && it.inSelectedGroup() }
+            .groupBy { it.channelId }
+            .flatMap { (_, channelShorts) -> channelShorts.withStableUploadSortKeys(now).take(1) }
+            .withStableUploadSortKeys(now)
+
     return SubscriptionFeedSections(
         recentVideos =
             regular
                 .filter { it.id !in filters.watchedVideoIds && it.inSelectedGroup() }
                 .withRelativeUploadDates(now),
-        shorts =
-            latestShortPerChannel
-                .filter { it.id !in filters.watchedShortIds && it.inSelectedGroup() }
-                .withRelativeUploadDates(now),
+        shorts = latestShortPerChannel.withRelativeUploadDates(now),
     )
 }

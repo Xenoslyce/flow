@@ -1,22 +1,28 @@
 package io.github.aedev.flow.ui.components.musicplayer.full
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import io.github.aedev.flow.data.local.MusicPlayerTitleAlign
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.sources.MusicIds
+import io.github.aedev.flow.player.RepeatMode
 import io.github.aedev.flow.ui.components.layout.navigation.LocalMediaNavigator
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueueActions
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueueList
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueuePullUpSheet
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueuePullUpState
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueueSheet
+import io.github.aedev.flow.ui.components.musicplayer.queue.QueueSummary
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueueSwipes
 import io.github.aedev.flow.ui.components.shared.SkipDirection
 import io.github.aedev.flow.ui.screens.music.MusicPlayerUiState
@@ -131,6 +137,7 @@ internal fun NowPlayingSidePane(
     uiState: MusicPlayerUiState,
     viewModel: MusicPlayerViewModel,
     positionState: State<Long>,
+    currentDurationMs: Long,
     isPlayerSheetExpanded: Boolean,
     showLyricsSheet: Boolean,
     queueSwipes: QueueSwipes,
@@ -145,21 +152,35 @@ internal fun NowPlayingSidePane(
         onOpenFullLyrics = onOpenFullLyrics,
         lyricsBackdrop = lyricsBackdrop,
         upNext = {
-            QueueList(
-                queue = uiState.queue,
-                radioTracks = uiState.autoplaySuggestions,
-                radioReasons = uiState.radioReasons,
-                currentIndex = uiState.currentQueueIndex,
-                // The warm tree stays composed while collapsed; the row waveform must not animate there.
-                isPlaying = uiState.isPlaying && isPlayerSheetExpanded,
-                isRadioLoading = uiState.isRadioLoading,
-                endlessRadioEnabled = uiState.endlessRadioEnabled,
-                downloadedTrackIds = uiState.downloadedTrackIds,
-                swipes = queueSwipes,
-                actions = queueActions,
-                clearNavigationBar = false,
-                selectEntry = true,
-            )
+            Column(modifier = Modifier.fillMaxSize()) {
+                QueueSummary(
+                    queue = uiState.queue,
+                    currentIndex = uiState.currentQueueIndex,
+                    currentDurationMs = currentDurationMs,
+                    positionState = positionState,
+                    repeats = uiState.repeatMode != RepeatMode.OFF,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 4.dp),
+                )
+                QueueList(
+                    queue = uiState.queue,
+                    radioTracks = uiState.autoplaySuggestions,
+                    radioReasons = uiState.radioReasons,
+                    currentIndex = uiState.currentQueueIndex,
+                    // The warm tree stays composed while collapsed; the row waveform must not animate there.
+                    isPlaying = uiState.isPlaying && isPlayerSheetExpanded,
+                    isRadioLoading = uiState.isRadioLoading,
+                    endlessRadioEnabled = uiState.endlessRadioEnabled,
+                    downloadedTrackIds = uiState.downloadedTrackIds,
+                    swipes = queueSwipes,
+                    actions = queueActions,
+                    modifier = Modifier.weight(1f),
+                    clearNavigationBar = false,
+                    selectEntry = true,
+                )
+            }
         },
         lyrics = {
             NowPlayingLyricsPane(
@@ -180,6 +201,8 @@ internal fun NowPlayingSidePane(
 internal fun NowPlayingQueueSheet(
     state: QueuePullUpState,
     uiState: MusicPlayerUiState,
+    currentDurationMs: Long,
+    positionState: State<Long>,
     queueSwipes: QueueSwipes,
     queueActions: QueueActions,
     modifier: Modifier = Modifier,
@@ -191,6 +214,8 @@ internal fun NowPlayingQueueSheet(
             radioTracks = uiState.autoplaySuggestions,
             radioReasons = uiState.radioReasons,
             currentIndex = uiState.currentQueueIndex,
+            currentDurationMs = currentDurationMs,
+            positionState = positionState,
             isPlaying = uiState.isPlaying,
             isRadioLoading = uiState.isRadioLoading,
             endlessRadioEnabled = uiState.endlessRadioEnabled,

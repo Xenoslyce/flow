@@ -16,9 +16,7 @@ import io.github.aedev.flow.data.localmedia.LocalMediaPreferences
 import io.github.aedev.flow.data.localmedia.LocalMediaRepository
 import io.github.aedev.flow.data.localmedia.LocalMediaSettings
 import io.github.aedev.flow.data.localmedia.LocalMusicLibrary
-import io.github.aedev.flow.data.localmedia.LocalSearchState
 import io.github.aedev.flow.data.localmedia.hiddenReason
-import io.github.aedev.flow.data.localmedia.localSearchStates
 import io.github.aedev.flow.data.music.DownloadManager
 import io.github.aedev.flow.data.music.PlaylistRepository
 import io.github.aedev.flow.data.music.sources.MusicIds
@@ -90,6 +88,10 @@ data class LocalMediaUiState(
     val items: List<LocalMediaItem> = emptyList(),
     /** The music tab's rows, already merged and filtered for the chosen source. */
     val musicEntries: List<LocalMusicEntry> = emptyList(),
+    /** Every Flow download as a row, unfiltered, for a search on Downloads or Mixed; empty elsewhere. */
+    val searchDownloads: List<LocalMusicEntry> = emptyList(),
+    /** The liked songs' ids, for a row the filtered list doesn't hold (a search hit, an album page). */
+    val likedIds: Set<String> = emptySet(),
     val totalCount: Int = 0,
     val folders: List<LocalFolder> = emptyList(),
     val openFolder: LocalFolder? = null,
@@ -169,14 +171,17 @@ class LocalMediaViewModel
             if (count > 0) viewModelScope.launch { preferences.dismissRepairBanner(count) }
         }
 
-        /** The music search: settled, cancelled per keystroke and matched off the main thread. */
-        val searchState: StateFlow<LocalSearchState> =
-            localSearchStates(
-                libraries = uiState.map { it.musicLibrary },
+        /**
+         * The music search over the chosen source's songs (ULTRA-020): settled, cancelled per
+         * keystroke or source switch and matched off the main thread.
+         */
+        val searchState: StateFlow<LocalSourceSearch> =
+            localSourceSearches(
+                corpora = uiState.map { it.searchCorpus() },
                 queries = selection.map { if (it.kind == MediaKind.Music) it.filters.query else "" },
                 debounceMs = SUGGESTION_DEBOUNCE_MS,
             ).flowOn(Dispatchers.Default)
-                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SHARING_TIMEOUT_MS), LocalSearchState())
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SHARING_TIMEOUT_MS), LocalSourceSearch())
 
         /**
          * What the viewer has chosen, as typed. The music query is left out of [uiState], which the
@@ -189,10 +194,22 @@ class LocalMediaViewModel
 
         fun refresh() = repository.refresh()
 
-        /** The Music tab opens this page on its own list, not on the videos it would list first. */
+        /**
+         * The Music tab opens this page on its own list, not on the videos it would list first; a video folder,
+         * page or search left open on the Videos tab doesn't follow into music.
+         */
         fun showMusic() =
             selection.update {
-                it.copy(kind = MediaKind.Music, musicSource = LocalMusicSource.DEVICE, view = LocalView.ALL)
+                it.copy(
+                    kind = MediaKind.Music,
+                    musicSource = LocalMusicSource.DEVICE,
+                    view = LocalView.ALL,
+                    openFolderId = null,
+                    openArtistKey = null,
+                    openAlbumKey = null,
+                    openGenreKey = null,
+                    filters = it.filters.copy(query = ""),
+                )
             }
 
         fun selectKind(kind: MediaKind) =
@@ -253,7 +270,15 @@ class LocalMediaViewModel
 
         /** Likes a device file under its local id, or a Flow download under its video id, and unlikes it again. */
         fun toggleLike(entryId: String) {
-            val entry = uiState.value.musicEntries.firstOrNull { it.id == entryId } ?: return
+            // A search hit or an album page's song may be one the open folder or a filter keeps off the list.
+            val state = uiState.value
+            val entry =
+                state.musicEntries.firstOrNull { it.id == entryId }
+                    ?: state.searchDownloads.firstOrNull { it.id == entryId }
+                    ?: state.musicLibrary.songs
+                        .firstOrNull { it.item.mediaId == entryId }
+                        ?.let { deviceRow(it.item, it) }
+                    ?: return
             viewModelScope.launch(PerformanceDispatcher.diskIO) {
                 val nowLiked =
                     try {
@@ -357,6 +382,13 @@ internal fun buildState(
         settings = settings,
         items = source.applyLocalFilters(filters, playback, nowMs),
         musicEntries = musicEntries,
+        likedIds = likedIds,
+        searchDownloads =
+            if (selection.kind == MediaKind.Music && selection.musicSource != LocalMusicSource.DEVICE) {
+                searchableDownloads(downloads, likedIds, filters.sort, playback)
+            } else {
+                emptyList()
+            },
         totalCount = if (selection.kind == MediaKind.Music) musicTotal else shown.size,
         folders = folders,
         openFolder = openFolder,

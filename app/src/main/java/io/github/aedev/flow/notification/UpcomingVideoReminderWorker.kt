@@ -7,6 +7,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import io.github.aedev.flow.data.local.AppDatabase
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.profile.ActiveProfile
 import io.github.aedev.flow.data.profile.ProfileWork
@@ -27,13 +28,22 @@ class UpcomingVideoReminderWorker(
             return Result.failure()
         }
 
-        NotificationHelper.showUpcomingVideoLiveNotification(
-            context = applicationContext,
-            videoId = videoId,
-            title = title,
-            channelName = channelName,
-            thumbnailUrl = thumbnailUrl,
-        )
+        // Fork: a premiere already being watched (it has a saved place) needs no "now live" alert.
+        val watching =
+            AppDatabase
+                .profile(applicationContext)
+                .watchHistoryDao()
+                .getPosition(videoId)
+                ?.let { it > 0L } == true
+        if (!watching) {
+            NotificationHelper.showUpcomingVideoLiveNotification(
+                context = applicationContext,
+                videoId = videoId,
+                title = title,
+                channelName = channelName,
+                thumbnailUrl = thumbnailUrl,
+            )
+        }
         PlayerPreferences(applicationContext).setUpcomingVideoReminder(videoId, enabled = false)
         return Result.success()
     }

@@ -178,10 +178,12 @@ class PodcastsViewModel
                     }
                 if (view.value.selectedFeedUrl == feedUrl) {
                     view.update {
+                        // Fork: a failed pull-to-refresh keeps the episodes already showing.
+                        val kept = it.feed.takeIf { shown -> feed == null && force && shown != PodcastFeed.EMPTY }
                         it.copy(
-                            feed = feed ?: PodcastFeed.EMPTY,
+                            feed = feed ?: kept ?: PodcastFeed.EMPTY,
                             loadingFeed = false,
-                            feedFailed = feed == null,
+                            feedFailed = feed == null && kept == null,
                         )
                     }
                 }

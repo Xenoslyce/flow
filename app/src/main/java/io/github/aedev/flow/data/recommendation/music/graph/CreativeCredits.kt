@@ -1,6 +1,7 @@
 package io.github.aedev.flow.data.recommendation.music.graph
 
 import io.github.aedev.flow.data.local.dao.CreativeAssertionDetail
+import io.github.aedev.flow.data.lyrics.LyricsMatching
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
@@ -8,6 +9,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -17,6 +19,8 @@ data class RecordingCandidate(
     val title: String,
     val artist: String,
     val score: Int,
+    /** Fork: what tells one recording of a song from another: its note, length and first release (" · "). */
+    val detail: String = "",
 )
 
 enum class CreativeDirection { SAMPLES, SAMPLED_BY }
@@ -64,12 +68,34 @@ object MusicBrainzRecordingSearchParser {
                     ?.trim()
                     .orEmpty()
             val score = recording["score"]?.let { runCatching { it.jsonPrimitive.intOrNull }.getOrNull() } ?: 0
-            out += RecordingCandidate(id, title, artist, score)
+            out += RecordingCandidate(id, title, artist, score, detail(recording))
         }
         return out
             .sortedWith(compareByDescending<RecordingCandidate> { it.score }.thenBy { it.title.lowercase() }.thenBy { it.mbid })
             .distinctBy { it.mbid }
             .take(MAX_RESULTS)
+    }
+
+    /** A song has many recordings (album, single, live, remaster) that read alike by title and artist alone. */
+    private fun detail(recording: kotlinx.serialization.json.JsonObject): String {
+        val note = recording.string("disambiguation")?.trim()?.takeIf { it.isNotEmpty() }
+        val length =
+            recording["length"]?.let { runCatching { it.jsonPrimitive.intOrNull }.getOrNull() }?.takeIf { it > 0 }?.let { ms ->
+                val seconds = ms / 1_000
+                "%d:%02d".format(Locale.ROOT, seconds / 60, seconds % 60)
+            }
+        val release =
+            recording["releases"]
+                ?.let { runCatching { it.jsonArray }.getOrNull() }
+                ?.firstNotNullOfOrNull {
+                    runCatching { it.jsonObject }
+                        .getOrNull()
+                        ?.string("title")
+                        ?.trim()
+                        ?.takeIf(String::isNotEmpty)
+                }
+        val year = recording.string("first-release-date")?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }
+        return listOfNotNull(note, length, release, year).joinToString(" · ")
     }
 
     private fun kotlinx.serialization.json.JsonObject.string(key: String): String? =
@@ -91,7 +117,15 @@ class CreativeCreditsRepository
         ): Result<List<RecordingCandidate>> =
             resultOf {
                 require(artist.isNotBlank() && title.isNotBlank()) { "artist and title are required" }
-                MusicBrainzRecordingSearchParser.parse(client.searchRecordings(artist, title))
+                // Fork: a YouTube upload's "(Official Video)", "feat. X", " - Topic" or "VEVO" would match no recording.
+                val song = LyricsMatching.cleanTitle(title)
+                val credit =
+                    LyricsMatching
+                        .cleanArtist(artist)
+                        .removeSuffix("VEVO")
+                        .trim()
+                        .ifBlank { artist.trim() }
+                MusicBrainzRecordingSearchParser.parse(client.searchRecordings(credit, song))
             }
 
         suspend fun claimsFor(recordingMbid: String): CreativeCreditsResult = store.creditClaims(recordingMbid)

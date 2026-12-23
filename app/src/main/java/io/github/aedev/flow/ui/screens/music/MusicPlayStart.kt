@@ -11,7 +11,11 @@ import io.github.aedev.flow.data.podcasts.PodcastAudio
 import io.github.aedev.flow.player.MusicResumePolicy
 import io.github.aedev.flow.player.MusicSkipPolicy
 import io.github.aedev.flow.utils.PerformanceDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -23,6 +27,8 @@ internal class MusicPlayStart(
     private val playlistRepository: PlaylistRepository,
 ) {
     companion object {
+        private const val DOWNLOAD_LOOKUPS_AT_ONCE = 8
+
         /** Podcast episodes from a feed carry their audio file's own address, which plays as is. */
         fun directAudioUris(queue: List<MusicTrack>): Map<String, Uri> =
             queue
@@ -33,12 +39,21 @@ internal class MusicPlayStart(
     /** Offline copies of [queue], so they play from the device instead of the network. */
     suspend fun downloadedUris(queue: List<MusicTrack>): Map<String, Uri> =
         withContext(PerformanceDispatcher.diskIO) {
+            // Fork: a few lookups at once (a record read and a file check each), so a tap in a list of a
+            // thousand songs starts in a fraction of the time one-by-one took; the order is kept.
+            val lookups = Semaphore(DOWNLOAD_LOOKUPS_AT_ONCE)
             queue
-                .mapNotNull { track ->
-                    val path = downloadManager.getDownloadedTrackPath(track.videoId) ?: return@mapNotNull null
-                    val uri = if (path.startsWith("content://")) Uri.parse(path) else Uri.fromFile(File(path))
-                    track.videoId to uri
-                }.toMap()
+                .map { track ->
+                    async {
+                        lookups.withPermit {
+                            val path = downloadManager.getDownloadedTrackPath(track.videoId) ?: return@withPermit null
+                            val uri = if (path.startsWith("content://")) Uri.parse(path) else Uri.fromFile(File(path))
+                            track.videoId to uri
+                        }
+                    }
+                }.awaitAll()
+                .filterNotNull()
+                .toMap()
         }
 
     /** Where [track] should start: its saved place when it is long and resuming is on, else 0. */

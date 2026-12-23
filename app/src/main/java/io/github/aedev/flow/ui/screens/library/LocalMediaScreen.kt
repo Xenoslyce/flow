@@ -108,7 +108,7 @@ fun LocalMediaScreen(
     val askForAccess = { permissionLauncher.launch(localMediaPermissions()) }
     LaunchedEffect(Unit) { if (videoAccess == MediaAccess.NONE && musicAccess == MediaAccess.NONE && !askedOnce) askForAccess() }
     // Access granted in app settings arrives while this screen is paused; look again on return.
-    LifecycleResumeEffect(Unit) {
+    LifecycleResumeEffect(videoAccess, musicAccess) {
         val before = context.videoAccess() to context.musicAccess()
         if (before != (videoAccess to musicAccess)) {
             accessCheck++
@@ -130,7 +130,7 @@ fun LocalMediaScreen(
     val fileActions =
         LocalFileActions(
             onToggleLike = { viewModel.toggleLike(it.mediaId) },
-            isLiked = { state.musicEntries.firstOrNull { entry -> entry.localItem?.mediaId == it.mediaId }?.liked == true },
+            isLiked = { it.mediaId in state.likedIds },
             onPlayNext = { if (it.isVideo) quickActions.playVideoNext(it.toVideo()) else musicPlayer.playNext(it.toMusicTrack()) },
             onAddToQueue = { if (it.isVideo) quickActions.addVideoToQueue(it.toVideo()) else musicPlayer.addToQueue(it.toMusicTrack()) },
             onStartRadio = { if (!it.isVideo) musicPlayer.startRadio(it.toMusicTrack()) },
@@ -174,6 +174,8 @@ fun LocalMediaScreen(
     val wideWindow = flowGridColumns(compact = 1, medium = 2, expanded = 2) > 1
     val asGrid = isVideos && (state.settings.videosAsGrid ?: wideWindow)
     val currentIds = if (isVideos) state.items.map { it.mediaId } else state.musicEntries.map { it.id }
+    // Fork: a selection ends with its list (another view, a music search), so it never acts on rows not shown.
+    val selectable = canEnterSelection(state, hasAccess = access != MediaAccess.NONE).also { EndSelectionWhenHidden(it, exitSelection) }
     val effectiveSelectedIds = prunedSelection(selectedIds, currentIds)
     val effectiveCount = effectiveSelectedIds.size
     val selectedMusic = selectedMusicEntries(state.musicEntries, effectiveSelectedIds)
@@ -243,17 +245,12 @@ fun LocalMediaScreen(
                         else -> onBackClick
                     },
                 selectionMode = selectionMode,
-                canSelect = canEnterSelection(state, hasAccess = access != MediaAccess.NONE),
+                canSelect = selectable,
                 showGridToggle = isVideos && access != MediaAccess.NONE,
                 asGrid = asGrid,
                 onSelect = { selectionMode = true },
                 onSelectAll = {
-                    val shown =
-                        if (isVideos) {
-                            state.items.mapTo(HashSet()) { it.mediaId }
-                        } else {
-                            state.musicEntries.mapTo(HashSet()) { it.id }
-                        }
+                    val shown = currentIds.toSet()
                     selectedIds = if (selectedIds.containsAll(shown)) emptySet() else shown
                 },
                 onToggleGrid = { viewModel.setVideosAsGrid(!asGrid) },

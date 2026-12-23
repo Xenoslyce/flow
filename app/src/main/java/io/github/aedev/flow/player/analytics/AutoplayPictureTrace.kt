@@ -39,6 +39,8 @@ internal object AutoplayPictureTrace {
         val surfaceValid: Boolean,
         /** Whether a first frame was marked for another video at the check; false when none was marked at all. */
         val markOnAnotherVideo: Boolean,
+        /** How long after the video started playing the counts were read: the watch's last check. */
+        val windowMs: Long = 3_000L,
     )
 
     data class Report(

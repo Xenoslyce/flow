@@ -139,13 +139,13 @@ fun DownloadsScreen(
         if (confirmDelete) {
             pendingDeletion = deletion
         } else {
-            viewModel.deleteDownloads(deletion.ids)
+            viewModel.deleteDownloads(deletion.ids, music = selectedKind == MediaKind.Music)
             exitSelection()
         }
     }
     val swipeDelete = { id: String ->
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-        viewModel.deleteDownloads(setOf(id))
+        viewModel.deleteDownloads(setOf(id), music = selectedKind == MediaKind.Music)
     }
     val shownIds =
         if (selectedKind ==
@@ -155,6 +155,9 @@ fun DownloadsScreen(
         } else {
             uiState.downloadedMusic.map { it.track.videoId }
         }
+
+    // Fork: only what the list shows counts as picked, so a search never hides part of what Delete removes.
+    val picked = selectedIds.intersect(shownIds.toSet())
 
     BackHandler(enabled = selectionMode) { exitSelection() }
 
@@ -203,14 +206,17 @@ fun DownloadsScreen(
             FlowTopBar(
                 title =
                     if (selectionMode) {
-                        pluralStringResource(R.plurals.selected_count_template, selectedIds.size, selectedIds.size)
+                        pluralStringResource(R.plurals.selected_count_template, picked.size, picked.size)
                     } else {
                         stringResource(R.string.downloads_title)
                     },
                 onBack = if (selectionMode) exitSelection else onBackClick,
                 actions = {
                     if (selectionMode) {
-                        IconButton(onClick = { selectedIds = if (selectedIds.size == shownIds.size) emptySet() else shownIds.toSet() }) {
+                        IconButton(onClick = {
+                            selectedIds =
+                                if (picked.size == shownIds.size) selectedIds - picked else selectedIds + shownIds
+                        }) {
                             Icon(Icons.Default.SelectAll, contentDescription = stringResource(R.string.select_all))
                         }
                     } else if (shownIds.isNotEmpty()) {
@@ -316,12 +322,12 @@ fun DownloadsScreen(
                 }
             }
             FlowSelectionToolbar(
-                visible = selectionMode && selectedIds.isNotEmpty(),
-                summary = pluralStringResource(R.plurals.selected_count_template, selectedIds.size, selectedIds.size),
+                visible = selectionMode && picked.isNotEmpty(),
+                summary = pluralStringResource(R.plurals.selected_count_template, picked.size, picked.size),
                 actions =
                     listOf(
                         FlowSelectionAction(Icons.Outlined.Delete, stringResource(R.string.action_delete)) {
-                            delete(PendingDeletion(selectedIds, title = null))
+                            delete(PendingDeletion(picked, title = null))
                         },
                     ),
                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -335,7 +341,11 @@ fun DownloadsScreen(
             onDismiss = { pendingDeletion = null },
             onConfirm = {
                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                if (deletion.undoable) viewModel.deleteDownloads(deletion.ids) else viewModel.cancelDownloads(deletion.ids)
+                if (deletion.undoable) {
+                    viewModel.deleteDownloads(deletion.ids, music = selectedKind == MediaKind.Music)
+                } else {
+                    viewModel.cancelDownloads(deletion.ids)
+                }
                 pendingDeletion = null
                 exitSelection()
             },

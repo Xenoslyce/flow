@@ -71,13 +71,20 @@ internal fun NavGraphBuilder.widgetPlaybackRoutes(
         val playlists: WidgetPlaybackViewModel = hiltViewModel()
         LaunchedEffect(playlistId, shuffle, startVideoId) {
             val (playlist, videos) = playlists.playlist(playlistId)
-            if (playlist != null && videos.isNotEmpty()) {
-                val start = videos.indexOfFirst { it.id == startVideoId }.coerceAtLeast(0)
+            val found = videos.indexOfFirst { it.id == startVideoId }
+            // Fork: a tapped row gone from the playlist since the widget drew it plays nothing rather than row one.
+            if (playlist != null && videos.isNotEmpty() && (startVideoId == null || found >= 0)) {
+                val start = found.coerceAtLeast(0)
                 // A tapped row decides the player, as on the playlist page: Watch later mixes songs and videos.
                 val music = if (startVideoId != null) videos[start].isMusic else playlist.isMusic
                 if (music) {
                     if (playerViewModel.uiState.value.cachedVideo != null) GlobalPlayerState.requestDismiss()
-                    val tracks = videos.filter { it.isMusic }.map { it.toMusicTrack() }.let { if (shuffle) it.shuffled() else it }
+                    val tracks =
+                        videos
+                            .filter { it.isMusic }
+                            .ifEmpty { videos }
+                            .map { it.toMusicTrack() }
+                            .let { if (shuffle) it.shuffled() else it }
                     val first = if (startVideoId != null) videos[start].toMusicTrack() else tracks.first()
                     musicPlayerViewModel.loadAndPlayTrack(first, tracks, playlist.name)
                     onMusicStarted()

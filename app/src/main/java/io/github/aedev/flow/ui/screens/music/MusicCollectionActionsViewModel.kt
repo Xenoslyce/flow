@@ -12,6 +12,7 @@ import io.github.aedev.flow.data.music.pages.SourcePage
 import io.github.aedev.flow.data.music.pages.SourcePageRepository
 import io.github.aedev.flow.ui.components.music.sheet.MusicCollectionActionItem
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,10 +41,21 @@ class MusicCollectionActionsViewModel
         private val _isSaved = MutableStateFlow(false)
         val isSaved: StateFlow<Boolean> = _isSaved.asStateFlow()
 
+        // Fork: one host screen shares this view model across its menus, so the saved mark belongs to the
+        // collection whose menu is open, and a read or a save for another one never lands on it.
+        private var shownId: String? = null
+        private var loadJob: Job? = null
+
         fun loadSaved(collectionId: String) {
+            shownId = collectionId
+            loadJob?.cancel()
             _isSaved.value = false
             if (SourcePage.isSourcePage(collectionId)) return
-            viewModelScope.launch { _isSaved.value = playlistRepository.isExternalPlaylistSaved(collectionId) }
+            loadJob =
+                viewModelScope.launch {
+                    val saved = playlistRepository.isExternalPlaylistSaved(collectionId)
+                    if (shownId == collectionId) _isSaved.value = saved
+                }
         }
 
         /** Saves the collection with its tracks, or takes it out of the library; [announce] confirms either way. */
@@ -51,15 +63,16 @@ class MusicCollectionActionsViewModel
             item: MusicCollectionActionItem,
             announce: (Int) -> Unit,
         ) {
-            val save = !_isSaved.value
             viewModelScope.launch {
                 runAction(announce) {
+                    // Fork: saved or not is the collection's own state, not the mark the menu showed when tapped.
+                    val save = !playlistRepository.isExternalPlaylistSaved(item.id)
                     if (save) {
                         playlistRepository.saveMusicCollection(fetch(item) ?: error("No tracks for ${item.id}"))
                     } else {
                         playlistRepository.unsaveExternalPlaylist(item.id)
                     }
-                    _isSaved.value = save
+                    if (shownId == item.id) _isSaved.value = save
                     announce(if (save) R.string.toast_saved_playlist_to_music_library else R.string.toast_removed_playlist_from_library)
                 }
             }

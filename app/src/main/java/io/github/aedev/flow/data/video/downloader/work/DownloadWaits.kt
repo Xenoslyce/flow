@@ -80,6 +80,16 @@ class DownloadWaits internal constructor(
         waits.remove(videoId)
     }
 
+    /** Whether [videoId] is waiting out a failure (its wait may already have run out). */
+    fun isWaiting(videoId: String): Boolean = waits.containsKey(videoId)
+
+    /**
+     * Fork: how many limits in a row each download waiting on YouTube has met, so after a pause the
+     * queue tries the others first and one video YouTube keeps refusing can't hold up the rest.
+     */
+    fun limitTries(): Map<String, Int> =
+        waits.filterValues { it.reason == DownloadWaitReason.YOUTUBE_LIMIT }.mapValues { (_, wait) -> wait.attempt }
+
     /** The downloads whose wait has not run out yet. */
     fun held(): Set<String> {
         val now = clock()

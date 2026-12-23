@@ -141,16 +141,19 @@ class MusicCollectionViewModel
         fun download(songs: List<MusicTrack>? = null) {
             viewModelScope.launch(PerformanceDispatcher.networkIO) {
                 val details = if (songs == null) loadAll() else null
-                val asked = songs ?: details?.tracks.orEmpty()
+                val asked = (songs ?: details?.tracks.orEmpty()).distinctBy { it.videoId }
                 if (asked.isEmpty()) return@launch
                 // Device files and SoundCloud or Bandcamp songs are left out; the finished message counts them.
-                val count = asked.count { !MusicIds.isOffYouTube(it.videoId) }
+                // Fork: each song counts once, and a page already downloading turns a second Download all away quietly.
+                val count =
+                    asked.count { !MusicIds.isOffYouTube(it.videoId) }.takeIf { songs != null || downloads.progress.value == null } ?: 0
                 if (count >
                     0
                 ) {
                     _messages.send(CollectionMessage(pluralRes = R.plurals.songs_downloading, count = count, args = listOf(count)))
                 }
-                if (songs != null) downloads.downloadSongs(songs) else details?.let { downloads.downloadAll(_state.value.kind, it) }
+                val kind = _state.value.kind.let { if (it == MusicCollectionKind.SAVED) remoteKind(collectionId) else it }
+                if (songs != null) downloads.downloadSongs(songs) else details?.let { downloads.downloadAll(kind, it) }
             }
         }
 
@@ -169,7 +172,8 @@ class MusicCollectionViewModel
                     _state.update { it.copy(isLoadingMore = true, moreFailed = false) }
                     val (tracks, next) = YouTubeMusicService.fetchPlaylistContinuation(details.id, token)
                     _state.update { state ->
-                        val current = state.details ?: return@update state
+                        // Fork: a full load that already used this token keeps its complete list.
+                        val current = state.details?.takeIf { it.continuation == token } ?: return@update state.copy(isLoadingMore = false)
                         if (tracks.isEmpty() && next == null) {
                             state.copy(isLoadingMore = false, moreFailed = true)
                         } else {
@@ -179,17 +183,17 @@ class MusicCollectionViewModel
                 }
         }
 
-        /** Every page of a YouTube playlist, for saving, downloading or queueing the whole of it. */
-        suspend fun loadAll(): PlaylistDetails? {
+        /**
+         * Every page of a YouTube playlist, for saving, downloading or queueing the whole of it. Fork: with
+         * [whole], a page that fails gives null rather than part of the list, so saving, exporting or adding
+         * never reports a part as the whole. [from] starts from pages not shown, as a saved copy's refresh does.
+         */
+        suspend fun loadAll(
+            whole: Boolean = false,
+            from: PlaylistDetails? = null,
+        ): PlaylistDetails? {
             moreJob?.join()
-            var details = _state.value.details ?: return null
-            var pages = 0
-            while (details.continuation != null && pages < MAX_PAGES) {
-                val (tracks, next) = YouTubeMusicService.fetchPlaylistContinuation(details.id, details.continuation.orEmpty())
-                if (tracks.isEmpty() && next == null) break
-                details = details.appending(tracks, next)
-                pages++
-            }
+            val details = (from ?: _state.value.details ?: return null).withEveryPage(whole, MAX_PAGES) ?: return null
             _state.update { it.copy(details = details) }
             return details
         }
@@ -206,7 +210,7 @@ class MusicCollectionViewModel
                         _state.update { it.copy(isSaved = false, kind = remoteKind(collectionId)) }
                         R.string.toast_removed_playlist_from_library
                     } else {
-                        val complete = loadAll() ?: return@launch
+                        val complete = loadAll(whole = true) ?: return@runCatching R.string.toast_failed_to_save_playlist
                         playlists.saveMusicCollection(complete)
                         _state.update { it.copy(isSaved = true, kind = MusicCollectionKind.SAVED) }
                         R.string.toast_saved_playlist_to_music_library
@@ -226,14 +230,16 @@ class MusicCollectionViewModel
         }
 
         /** Takes songs out of your playlist, or unlikes them from Liked music, with an Undo. */
-        fun removeTracks(videoIds: Set<String>) {
-            if (videoIds.isEmpty()) return
+        fun removeTracks(rows: Set<String>) {
+            if (rows.isEmpty()) return
             val kind = _state.value.kind
+            // Fork: a row key ("id#2") takes out that copy of a song your playlist holds twice; a bare id takes every copy.
+            val videoIds = rows.mapTo(HashSet()) { it.substringBefore('#') }
             viewModelScope.launch(PerformanceDispatcher.diskIO) {
                 val message =
                     when (kind) {
                         MusicCollectionKind.OWN -> {
-                            val removed = playlists.takeVideosFromPlaylist(collectionId, videoIds)
+                            val removed = playlists.takeVideosFromPlaylist(collectionId, rows)
                             if (removed.isEmpty()) return@launch
                             CollectionMessage(
                                 pluralRes = R.plurals.songs_removed_from_playlist,
@@ -319,7 +325,7 @@ class MusicCollectionViewModel
         /** Saves every song, all pages of them, as a music playlist file in [target]. */
         fun exportTo(target: Uri) {
             viewModelScope.launch(PerformanceDispatcher.networkIO) {
-                val details = loadAll()
+                val details = loadAll(whole = true)
                 val saved =
                     details != null &&
                         transfer.writeTo(target, details.title, details.description.orEmpty(), fileVideos(details), isMusic = true)
@@ -329,7 +335,7 @@ class MusicCollectionViewModel
 
         /** This collection as a file another app can read, or null when it could not be written. */
         suspend fun shareableFile(): Uri? {
-            val details = loadAll() ?: return null
+            val details = loadAll(whole = true) ?: return null
             return transfer.shareableCopy(details.title, details.description.orEmpty(), fileVideos(details), isMusic = true)
         }
 
@@ -359,7 +365,8 @@ class MusicCollectionViewModel
             songs: List<MusicTrack>? = null,
         ) {
             viewModelScope.launch(PerformanceDispatcher.networkIO) {
-                val tracks = songs ?: loadAll()?.tracks.orEmpty()
+                val tracks = songs ?: loadAll(whole = true)?.tracks
+                if (tracks == null) return@launch _messages.send(CollectionMessage(stringRes = R.string.toast_failed_to_merge_playlist))
                 copyTracksToPlaylist(playlists, target, tracks)?.let { _messages.send(it) }
             }
         }
@@ -371,12 +378,13 @@ class MusicCollectionViewModel
             songs: List<MusicTrack>? = null,
         ) {
             viewModelScope.launch(PerformanceDispatcher.networkIO) {
-                val target = createMusicPlaylist(playlists, name, description)
-                if (target == null) {
+                // Fork: every page first, so a failed page leaves no empty playlist behind.
+                val tracks = songs ?: loadAll(whole = true)?.tracks
+                val target = tracks?.let { createMusicPlaylist(playlists, name, description) }
+                if (tracks == null || target == null) {
                     _messages.send(CollectionMessage(stringRes = R.string.toast_failed_to_merge_playlist))
                     return@launch
                 }
-                val tracks = songs ?: loadAll()?.tracks.orEmpty()
                 copyTracksToPlaylist(playlists, target, tracks)?.let { _messages.send(it) }
             }
         }
@@ -495,13 +503,16 @@ class MusicCollectionViewModel
                 )
             }
             val remote = fetchRemote() ?: return
-            _state.update { it.copy(details = remote) }
             recordInGraph(remote)
             val savedIds = videos.map { it.id }
+            // Fork: YouTube's first page alone would cut a long playlist short, so the saved songs it lacks follow
+            // it until the other pages come in; an empty answer leaves the saved copy as it is.
+            if (remote.tracks.isEmpty() && savedIds.isNotEmpty()) return
+            _state.update { it.copy(details = remote.continuation?.let { more -> remote.appending(saved.details.tracks, more) } ?: remote) }
             val complete =
                 when {
                     remote.continuation == null -> remote
-                    needsFullRefresh(savedIds, remote, lastSyncedAt(), System.currentTimeMillis()) -> loadAll()
+                    needsFullRefresh(savedIds, remote, lastSyncedAt(), System.currentTimeMillis()) -> loadAll(whole = true, from = remote)
                     else -> null
                 }
             if (complete == null || complete.continuation != null) return

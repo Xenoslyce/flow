@@ -43,6 +43,7 @@ class AppProfileSwitchSteps
         private val backups: dagger.Lazy<BackupCoordinator>,
         private val discord: DiscordPresenceController,
         private val slices: dagger.Lazy<ProfileSlices>,
+        private val reconciler: dagger.Lazy<ProfileWorkReconciler>,
     ) : ProfileSwitchSteps {
         private val registry: ProfileRegistry get() = ActiveProfile.registry(context)
 
@@ -105,6 +106,8 @@ class AppProfileSwitchSteps
             withTimeoutOrNull(DISCORD_TIMEOUT_MS) { discord.endForSwitch() }
         }
 
+        override suspend fun restoreProfileWork() = reconciler.get().reconcile()
+
         override suspend fun clearCaches() {
             // The share folders, exports.
             listOf("recap", "lyrics", "playlists").forEach { File(context.cacheDir, it).deleteRecursively() }
@@ -112,7 +115,8 @@ class AppProfileSwitchSteps
         }
 
         override suspend fun persistActive(target: String) {
-            registry.setActive(target)
+            // Fork: a profile removed since refusal() must fail the switch, not restart into the same profile.
+            check(registry.setActive(target)) { "Profile $target can no longer be switched to" }
         }
 
         override suspend fun restart() {
@@ -126,7 +130,8 @@ class AppProfileSwitchSteps
                 } else {
                     null
                 }
-            context.startActivity(relaunch, options)
+            // Fork: the new profile is already persisted; the restart goes ahead even if the relaunch can't start.
+            runCatching { context.startActivity(relaunch, options) }
             Runtime.getRuntime().exit(0)
         }
     }

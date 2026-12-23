@@ -50,6 +50,7 @@ internal class HomeLateMerges(
     fun cancelStoreRefreshes() {
         subsTopUpJob?.cancel()
         channelMemoryJob?.cancel()
+        savedInterestJob?.cancel() // Fork: an old feed's saved-interest picks never land on the next feed.
     }
 
     fun cancelSavedInterest() {
@@ -124,7 +125,13 @@ internal class HomeLateMerges(
             added = updated.size - state.videos.size
             merged = updated
             HomeFeedCache.update(updated, state.shorts)
-            state.copy(videos = updated, origins = state.origins + late.associate { it.id to HomeCardOrigin.subscription })
+            val admittedOrigins =
+                newlyAdmittedOrigins(
+                    previous = state.videos,
+                    updated = updated,
+                    origin = HomeCardOrigin.subscription,
+                )
+            state.copy(videos = updated, origins = state.origins + admittedOrigins)
         }
         merged?.let {
             persistentHomeFeedCache.saveLastFeed(it)
@@ -180,10 +187,30 @@ internal class HomeLateMerges(
                     added = updated.size - state.videos.size
                     if (added == 0) return@update state
                     HomeFeedCache.update(updated, state.shorts)
-                    state.copy(videos = updated, origins = state.origins + late.associate { it.id to HomeCardOrigin.channelMemory })
+                    val admittedOrigins =
+                        newlyAdmittedOrigins(
+                            previous = state.videos,
+                            updated = updated,
+                            origin = HomeCardOrigin.channelMemory,
+                        )
+                    state.copy(videos = updated, origins = state.origins + admittedOrigins)
                 }
                 if (added > 0) Log.d(HOME_LOG_TAG, "Channel memory added $added uploads below the viewport")
             }
+    }
+
+    private fun newlyAdmittedOrigins(
+        previous: List<Video>,
+        updated: List<Video>,
+        origin: HomeCardOrigin,
+    ): Map<String, HomeCardOrigin> {
+        if (updated.size <= previous.size) return emptyMap()
+        val previousIds = previous.mapTo(HashSet()) { it.id }
+        return updated
+            .asSequence()
+            .map { it.id }
+            .filter { it !in previousIds }
+            .associateWith { origin }
     }
 
     /**
@@ -278,10 +305,14 @@ internal class HomeLateMerges(
                     if (enriched.isEmpty()) return@launch
                     enriched.mapTo(session.relatedPickIds) { it.id }
 
+                    val fresh = session.feedExclusions()
                     uiState.update { state ->
                         val recentChannels = state.videos.takeLast(RECENT_CHANNEL_WINDOW).mapTo(HashSet()) { it.channelId }
+                        // Fork: against the feed as it is now, and the exclusions as they are now.
+                        val onScreen = state.videos.mapTo(HashSet()) { it.id }
                         val visibleEnriched =
                             enriched
+                                .filterNot { it.id in onScreen || fresh.hidesFromRecommendations(it) }
                                 .filterWatched(session.watchedVideoIds.value)
                                 .filter { it.channelId.isBlank() || it.channelId !in recentChannels }
                                 .distinctBy { it.channelId.ifBlank { it.id } }

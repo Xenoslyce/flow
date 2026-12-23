@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import javax.inject.Inject
@@ -52,6 +53,8 @@ class DownloadQueue
             downloadDao.requeueInterrupted()
             coroutineScope {
                 val running = mutableMapOf<String, Job>()
+                // Fork: a stopped job stays here until it has unwound, so a resume never runs the same video twice.
+                val stopping = mutableMapOf<String, Job>()
                 val finished = MutableStateFlow(0)
                 var wake: Job? = null
                 val limit = MutableStateFlow(preferences.concurrentDownloads.first().coerceIn(MIN_PARALLEL, MAX_PARALLEL))
@@ -62,7 +65,7 @@ class DownloadQueue
                         .first { (rows, max) ->
                             synchronized(running) {
                                 val held = waits.held()
-                                reconcile(rows, max, running, held, waits.pace) { videoId ->
+                                reconcile(rows, max, running, stopping, held, waits.pace) { videoId ->
                                     launch {
                                         try {
                                             runner.run(videoId)
@@ -72,17 +75,26 @@ class DownloadQueue
                                             Log.e(TAG, "Download $videoId crashed", e)
                                             runner.markCrashed(videoId)
                                         } finally {
-                                            synchronized(running) { running.remove(videoId) }
+                                            val self = coroutineContext.job
+                                            synchronized(running) {
+                                                running.remove(videoId, self)
+                                                stopping.remove(videoId, self)
+                                            }
                                             finished.update { it + 1 }
                                         }
                                     }
                                 }
                                 active.value = running.size
                                 val waiting =
-                                    rows.any { it.status == DownloadItemStatus.PENDING && it.videoId !in held && it.videoId !in running }
+                                    rows.any {
+                                        it.status == DownloadItemStatus.PENDING &&
+                                            it.videoId !in held &&
+                                            it.videoId !in running &&
+                                            it.videoId !in stopping
+                                    }
                                 // Downloads left waiting beside a free slot wait for the pace to let the next one start.
                                 val paced = if (waiting && running.size < max) waits.pace.nextStartInMs() ?: 0L else null
-                                val idle = running.isEmpty() && (!waiting || paced != null)
+                                val idle = running.isEmpty() && stopping.isEmpty() && (!waiting || paced != null)
                                 // A short wait is sat out here; a long one ends the work, which the worker re-schedules.
                                 val soonest = listOfNotNull(waits.nextRetryInMs(), paced).minOrNull()
                                 val next = soonest?.takeIf { !idle || it <= IN_PROCESS_WAIT_MS }
@@ -109,12 +121,13 @@ class DownloadQueue
             rows: List<QueuedDownload>,
             limit: Int,
             running: MutableMap<String, Job>,
+            stopping: MutableMap<String, Job>,
             held: Set<String>,
             pace: YouTubePace,
             start: (String) -> Job,
         ) {
-            val plan = DownloadQueuePlan.of(rows, running.keys, limit, held, pace.startBudget())
-            plan.toStop.forEach { videoId -> running.remove(videoId)?.cancel() }
+            val plan = DownloadQueuePlan.of(rows, running.keys + stopping.keys, limit, held, pace.startBudget(), waits.limitTries())
+            plan.toStop.forEach { videoId -> running.remove(videoId)?.let { job -> stopping[videoId] = job.also(Job::cancel) } }
             plan.toStart.forEach { videoId -> running[videoId] = start(videoId) }
             pace.took(plan.toStart.size)
         }
@@ -145,6 +158,7 @@ internal data class DownloadQueuePlan(
             limit: Int,
             held: Set<String> = emptySet(),
             startBudget: Int = Int.MAX_VALUE,
+            limitTries: Map<String, Int> = emptyMap(),
         ): DownloadQueuePlan {
             val statuses = rows.associate { it.videoId to it.status }
             val toStop = running.filter { statuses[it] == null || statuses[it] in STOP_REQUESTS }
@@ -153,6 +167,7 @@ internal data class DownloadQueuePlan(
                 rows
                     .asSequence()
                     .filter { it.status == DownloadItemStatus.PENDING && it.videoId !in running && it.videoId !in held }
+                    .sortedBy { limitTries[it.videoId] ?: 0 }
                     .map { it.videoId }
                     .take((limit - stillRunning).coerceAtMost(startBudget).coerceAtLeast(0))
                     .toList()

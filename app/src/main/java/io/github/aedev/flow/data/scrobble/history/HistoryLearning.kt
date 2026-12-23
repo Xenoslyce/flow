@@ -4,6 +4,7 @@ import io.github.aedev.flow.data.recommendation.music.ImportedPlay
 import io.github.aedev.flow.data.recommendation.music.ImportedTrack
 import io.github.aedev.flow.data.recommendation.music.MusicBrain
 import io.github.aedev.flow.data.recommendation.music.MusicBrainParams
+import io.github.aedev.flow.data.recommendation.music.MusicTrackHistory
 import io.github.aedev.flow.data.recommendation.music.OwnTrackPlays
 import io.github.aedev.flow.data.recommendation.music.isIdKeyedArtist
 import io.github.aedev.flow.data.recommendation.music.musicArtistKey
@@ -23,6 +24,7 @@ internal class SongCandidate(
     val title: String,
     val plays: Int,
     val stamps: List<Long>,
+    val history: MusicTrackHistory? = null,
 )
 
 /** Turns deduplicated history into what [io.github.aedev.flow.data.recommendation.music.MusicBrainImport] takes. */
@@ -86,7 +88,30 @@ internal object HistoryLearning {
                 .take(LOVED_SONGS)
                 .map { (key, like) -> tallies[key] ?: Tally(like.artist, like.title) }
                 .toList()
-        return (top.map { it.value } + loved).map { SongCandidate(it.artist, it.title, it.plays, it.stamps.toList()) }
+        return (top.map { it.value } + loved).map {
+            SongCandidate(it.artist, it.title, it.plays, it.stamps.toList(), it.history())
+        }
+    }
+
+    /** Takeout plays that already name their YouTube video id, with full summaries and latest times. */
+    fun knownTracks(history: DedupedHistory): List<ImportedTrack> {
+        val tallies = LinkedHashMap<String, Tally>()
+        history.listens.forEach { listen ->
+            val videoId = listen.videoId ?: return@forEach
+            if (videoId.isBlank()) return@forEach
+            tallies.getOrPut(videoId) { Tally(listen.artist, listen.title, listen.artistId) }.add(listen.atMs)
+        }
+        return tallies.map { (videoId, tally) ->
+            ImportedTrack(
+                trackId = videoId,
+                title = tally.title,
+                artistKey = engineArtistKey(tally.artist, tally.artistId),
+                artistDisplay = HistoryKeys.displayArtist(tally.artist),
+                thumbnail = "",
+                stamps = tally.stamps.toList(),
+                history = tally.history(),
+            )
+        }
     }
 
     /** What the searches found, as songs with their play times; a song found under another title is left out. */
@@ -103,6 +128,7 @@ internal object HistoryLearning {
                 artistDisplay = song.artistName,
                 thumbnail = song.thumbnail,
                 stamps = candidate.stamps,
+                history = candidate.history,
             )
         }
 
@@ -122,14 +148,43 @@ internal object HistoryLearning {
     private class Tally(
         val artist: String,
         val title: String,
+        val artistId: String? = null,
     ) {
         var plays = 0
+        private var firstPlayedMs = Long.MAX_VALUE
+        private var lastPlayedMs = 0L
+        private var burstPlays = 0
+        private var burstStartMs = 0L
         val stamps = ArrayDeque<Long>(MusicBrainParams.TRACK_RING)
+        private val burstWindow = ArrayDeque<Long>()
 
         fun add(atMs: Long) {
             plays++
+            if (atMs < firstPlayedMs) firstPlayedMs = atMs
+            if (atMs > lastPlayedMs) lastPlayedMs = atMs
             stamps.addLast(atMs)
             if (stamps.size > MusicBrainParams.TRACK_RING) stamps.removeFirst()
+            burstWindow.addLast(atMs)
+            while (burstWindow.isNotEmpty() && atMs - burstWindow.first() > MusicBrainParams.HISTORY_BURST_WINDOW_MS) {
+                burstWindow.removeFirst()
+            }
+            if (burstWindow.size > burstPlays) {
+                burstPlays = burstWindow.size
+                burstStartMs = burstWindow.first()
+            }
         }
+
+        fun history(): MusicTrackHistory? =
+            if (plays <= 0) {
+                null
+            } else {
+                MusicTrackHistory(
+                    plays = plays,
+                    firstPlayedMs = firstPlayedMs.takeIf { it != Long.MAX_VALUE } ?: 0L,
+                    lastPlayedMs = lastPlayedMs,
+                    burstPlays = burstPlays,
+                    burstStartMs = burstStartMs,
+                )
+            }
     }
 }

@@ -1,5 +1,7 @@
 package io.github.aedev.flow.ui.screens.library
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import io.github.aedev.flow.data.localmedia.LocalMediaItem
 import io.github.aedev.flow.ui.components.shared.MediaKind
 
@@ -36,6 +38,15 @@ internal fun selectedVideoFiles(
     items: List<LocalMediaItem>,
     selected: Set<String>,
 ): List<LocalMediaItem> = items.filter { it.mediaId in selected }
+
+/** Ends a selection once its list can't be selected from (a view, a detail page or a music search took its place). */
+@Composable
+internal fun EndSelectionWhenHidden(
+    selectable: Boolean,
+    exit: () -> Unit,
+) {
+    LaunchedEffect(selectable) { if (!selectable) exit() }
+}
 
 /**
  * Selection may only be entered where the rows honour it: the ALL list with no artist,

@@ -132,8 +132,8 @@ fun ShortsScreen(
     // Release the pool on the way out — unless a later Shorts screen has claimed it in the meantime.
     // An external /shorts/ link arriving while the Shorts tab is open pushes a second destination,
     // and the outgoing screen's dispose runs after the incoming one has already prepared its players.
+    val playerPool = remember { ShortsPlayerPool.getInstance() }
     DisposableEffect(Unit) {
-        val playerPool = ShortsPlayerPool.getInstance()
         val hostToken = playerPool.acquireHost()
         viewModel.onScreenVisible()
         onDispose {
@@ -141,6 +141,9 @@ fun ShortsScreen(
             playerPool.releaseIfHost(hostToken)
         }
     }
+
+    // Fork: a queue emptied under the reel (the last Short removed, a new source loading) takes its sound with it.
+    LaunchedEffect(uiState.shorts.isEmpty()) { if (uiState.shorts.isEmpty()) playerPool.pauseAll() }
 
     val sheetInsets = rememberShortsSheetInsetState()
     val density = LocalDensity.current
@@ -284,6 +287,7 @@ fun ShortsScreen(
                         ?.let(viewModel::loadMoreComments)
                 },
                 onLoadReplies = { viewModel.loadCommentReplies(it) },
+                onLoadMoreReplies = { viewModel.loadMoreCommentReplies(it) },
                 onAuthorClick = { authorChannelRef ->
                     showCommentsSheet = false
                     onChannelClick(authorChannelRef)
@@ -317,7 +321,7 @@ fun ShortsScreen(
                 short = settingsShort,
                 settings = reelSettings,
                 state = settingsSheet,
-                playerPool = ShortsPlayerPool.getInstance(),
+                playerPool = playerPool,
                 viewModel = viewModel,
                 playerPreferences = playerPreferences,
                 onWantMore = { viewModel.wantMoreLikeThis(settingsShort) },

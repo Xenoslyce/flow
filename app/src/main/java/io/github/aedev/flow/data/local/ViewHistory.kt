@@ -254,17 +254,21 @@ class ViewHistory private constructor(
         if (entries.isEmpty()) return
         val entities =
             entries.map { entry ->
+                // Fork: a device file's entry stays one (Undo on History, a restore), with its own cover.
+                val local = entry.isLocal || LocalMediaIds.isLocal(entry.videoId)
                 WatchHistoryEntity(
                     videoId = entry.videoId,
                     position = entry.position,
                     duration = entry.duration,
                     timestamp = entry.timestamp,
                     title = entry.title,
-                    thumbnailUrl = ThumbnailUrlResolver.normalizeVideoThumbnail(entry.videoId, entry.thumbnailUrl),
+                    thumbnailUrl =
+                        if (local) entry.thumbnailUrl else ThumbnailUrlResolver.normalizeVideoThumbnail(entry.videoId, entry.thumbnailUrl),
                     channelName = entry.channelName,
                     channelId = entry.channelId,
                     isMusic = entry.isMusic,
                     isShort = entry.isShort,
+                    isLocal = local,
                 )
             }
         dao.insertAll(entities)

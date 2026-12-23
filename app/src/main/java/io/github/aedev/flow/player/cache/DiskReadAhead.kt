@@ -64,6 +64,9 @@ internal class DiskReadAhead(
 
     @Volatile private var retryAfterPositionMs = 0L
 
+    /** Fork: the write in progress, cancelled at once: a job's completion handler only ran after the whole step. */
+    @Volatile private var activeWriter: CacheWriter? = null
+
     override fun onLoadStarted(
         eventTime: AnalyticsListener.EventTime,
         loadEventInfo: LoadEventInfo,
@@ -71,6 +74,8 @@ internal class DiskReadAhead(
         retryCount: Int,
     ) {
         if (mediaLoadData.dataType != C.DATA_TYPE_MEDIA) return
+        // Fork: the next video's preload is not this video's stream; taking it read the wrong file at this one's offsets.
+        if (eventTime.windowIndex != player.currentMediaItemIndex) return
         val trackType = mediaLoadData.trackType
         if (trackType != C.TRACK_TYPE_VIDEO && trackType != C.TRACK_TYPE_AUDIO) return
         val spec = loadEventInfo.dataSpec
@@ -114,6 +119,7 @@ internal class DiskReadAhead(
 
     private fun cancel() {
         job?.cancel()
+        activeWriter?.cancel()
         job = null
     }
 
@@ -134,7 +140,7 @@ internal class DiskReadAhead(
                 }
                 val window = DiskReadAheadPolicy.plan(minutes, positionMs, bufferedMs, durationMs) ?: return@launch
                 Log.d(TAG, "Read-ahead from ${window.first / 1000}s to ${(window.last + 1) / 1000}s")
-                write(targets, window, positionMs)
+                write(targets, window, positionMs, unmeteredOnly = preferences.diskReadAheadUnmeteredOnly.first())
             }
     }
 
@@ -142,12 +148,15 @@ internal class DiskReadAhead(
         targets: List<Stream>,
         window: LongRange,
         positionMs: Long,
+        unmeteredOnly: Boolean,
     ) {
         val budget = DiskReadAheadPolicy.budgetBytes(PlayerCacheManager.configuredLimits(context).videoBytes)
         val source = cacheManager.createWritingDataSource() ?: return
         var stepStart = window.first
         try {
             while (stepStart <= window.last) {
+                // Fork: a long pass started on Wi-Fi stops when the phone moves to mobile data.
+                if (unmeteredOnly && isMetered()) return
                 val stepEnd = minOf(stepStart + DiskReadAheadPolicy.STEP_MS, window.last + 1)
                 for (stream in targets) {
                     val range = DiskReadAheadPolicy.byteRange(stepStart, stepEnd, stream.bitrate, stream.contentLength) ?: continue
@@ -168,11 +177,12 @@ internal class DiskReadAhead(
                             null,
                             null,
                         )
-                    val handle = currentCoroutineContext()[Job]?.invokeOnCompletion { writer.cancel() }
+                    activeWriter = writer
                     try {
+                        currentCoroutineContext().ensureActive()
                         writer.cache()
                     } finally {
-                        handle?.dispose()
+                        activeWriter = null
                     }
                     writtenBytes += length
                 }

@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -284,12 +285,7 @@ class HomeViewModel
                             viewModelScope.launch(PerformanceDispatcher.networkIO) {
                                 persistentHomeFeedCache.deleteVideo(event.videoId)
                             }
-                            _uiState.update { state ->
-                                state.copy(
-                                    videos = state.videos.filter { it.id != event.videoId },
-                                    shorts = state.shorts.filter { it.id != event.videoId },
-                                )
-                            }
+                            _uiState.update { it.without(event.videoId) }
                             // Full clear — topic signals changed, discovery queries will differ
                             shortsRepository.clearCaches()
                         }
@@ -299,12 +295,7 @@ class HomeViewModel
                             viewModelScope.launch(PerformanceDispatcher.networkIO) {
                                 persistentHomeFeedCache.deleteVideo(event.videoId)
                             }
-                            _uiState.update { state ->
-                                state.copy(
-                                    videos = state.videos.filter { it.id != event.videoId },
-                                    shorts = state.shorts.filter { it.id != event.videoId },
-                                )
-                            }
+                            _uiState.update { it.without(event.videoId) }
                         }
                     }
                 }
@@ -318,12 +309,24 @@ class HomeViewModel
             }
 
             viewModelScope.launch {
+                // Fork: switching the shelf off empties the held feed's shelf too, and the first reading is not a
+                // change, so a restored feed with no Shorts isn't thrown away on open.
+                var first = true
                 playerPreferences.effectiveHomeShortsShelfEnabled.distinctUntilChanged().collect { enabled ->
                     if (!enabled) {
-                        _uiState.update { it.copy(shorts = emptyList()) }
-                    } else if (_uiState.value.shorts.isEmpty() && !_uiState.value.isLoading) {
+                        _uiState.update { it.copy(shorts = emptyList(), pendingFeed = it.pendingFeed?.copy(shorts = emptyList())) }
+                    } else if (!first && _uiState.value.shorts.isEmpty() && !_uiState.value.isLoading) {
                         reloadFeed()
                     }
+                    first = false
+                }
+            }
+
+            viewModelScope.launch {
+                // Fork: a feed held while the viewer already sits at the end of the cached cards (a wide grid or a
+                // TV shows them all) joins at once, after them; no scroll would ever ask for it.
+                _uiState.map { it.pendingFeed != null }.distinctUntilChanged().filter { it }.collect {
+                    if (nearsEndOfFeed(session.lastVisibleVideoIndex, _uiState.value.videos.size)) settlePendingFeed(append = true)
                 }
             }
         }
@@ -370,12 +373,7 @@ class HomeViewModel
                 persistentHomeFeedCache.deleteChannel(channelId)
                 videoId?.let { persistentHomeFeedCache.deleteVideo(it) }
             }
-            _uiState.update { state ->
-                state.copy(
-                    videos = state.videos.filter { it.id != videoId && it.channelId != channelId },
-                    shorts = state.shorts.filter { it.id != videoId && it.channelId != channelId },
-                )
-            }
+            _uiState.update { it.without(videoId, channelId) }
             // Targeted eviction — preserves other channel caches in discovery engine
             shortsRepository.evictChannel(channelId)
         }
@@ -412,15 +410,15 @@ class HomeViewModel
             val cachedIds = session.cachedOnScreenIds.orEmpty()
             var settled: List<Video>? = null
             _uiState.update { state ->
-                val pending = state.pendingFeed ?: return@update state
-                val videos =
-                    if (append) {
-                        feedWithPendingAppended(state.videos, pending.videos)
-                    } else {
-                        feedWithPendingApplied(state.videos, cachedIds, pending.videos)
-                    }.filterWatched(session.watchedVideoIds.value)
-                settled = videos
-                state.copy(videos = videos, shorts = pending.shorts, origins = state.origins + pending.origins, pendingFeed = null)
+                val updated =
+                    state.withSettledPendingFeed(
+                        cachedIds = cachedIds,
+                        watchedIds = session.watchedVideoIds.value,
+                        append = append,
+                    )
+                if (updated === state) return@update state
+                settled = updated.videos
+                updated
             }
             session.cachedOnScreenIds = null
             val videos = settled ?: return

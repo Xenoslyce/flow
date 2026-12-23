@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +37,7 @@ import io.github.aedev.flow.ui.components.musicplayer.controls.expressiveSliderS
 import io.github.aedev.flow.ui.components.shared.FlowEmptyState
 import io.github.aedev.flow.ui.components.shared.MediaPlaybackControls
 import io.github.aedev.flow.ui.components.shared.deviceKindIcon
+import kotlinx.coroutines.delay
 
 private val CardPadding = 16.dp
 private val ArtHeight = 72.dp
@@ -133,6 +135,15 @@ private fun VolumeBar(
 ) {
     var dragging by remember(did) { mutableStateOf(false) }
     var dragged by remember(did) { mutableFloatStateOf(volume / 100f) }
+    // Fork: the level let go at stays shown until the device reports it (or a few seconds pass), not snapping back.
+    var sent by remember(did) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(sent, volume) {
+        if (sent == volume) sent = null
+        if (sent != null) {
+            delay(VOLUME_ECHO_MS)
+            sent = null
+        }
+    }
     val slider = expressiveSliderSpec(SliderStyle.THICK)
     val description = stringResource(R.string.play_on_volume)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -143,13 +154,14 @@ private fun VolumeBar(
             modifier = Modifier.size(20.dp),
         )
         ExpressivePlayerSlider(
-            value = if (dragging) dragged else volume / 100f,
+            value = if (dragging) dragged else (sent ?: volume) / 100f,
             onValueChange = {
                 dragging = true
                 dragged = it
             },
             onValueChangeFinished = {
                 dragging = false
+                sent = (dragged * 100).toInt()
                 onChange((dragged * 100).toInt())
             },
             valueRange = 0f..1f,
@@ -195,3 +207,5 @@ internal fun deviceName(device: PlayOnDevice): String {
         },
     )
 }
+
+private const val VOLUME_ECHO_MS = 3_000L

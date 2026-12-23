@@ -77,8 +77,9 @@ internal class MusicPlayerTrackActions(
                     throw e
                 } catch (e: Exception) {
                     android.util.Log.e("MusicLikeToggle", "Like toggle failed", e)
+                    // Fork: rolled back only while the song is still the one playing, never onto the next song's heart.
                     if (isCurrent) {
-                        uiState.update { it.copy(isLiked = wasLiked) }
+                        uiState.update { if (it.currentTrack?.videoId == trackToToggle.videoId) it.copy(isLiked = wasLiked) else it }
                     }
                     announceToggleLikeFailed()
                     return@launch
@@ -159,15 +160,13 @@ internal class MusicPlayerTrackActions(
     }
 
     fun playNext(track: MusicTrack) {
-        EnhancedMusicPlayerManager.playNext(track)
-        EnhancedMusicPlayerManager.removeAutomixItem(track.videoId)
+        EnhancedMusicPlayerManager.playNextAutomixTrack(track)
         EnhancedMusicPlayerManager.leanRadio(track, RadioLeanKind.ADDED)
         Toast.makeText(context, context.getString(R.string.play_next_toast), Toast.LENGTH_SHORT).show()
     }
 
     fun addToQueue(track: MusicTrack) {
-        EnhancedMusicPlayerManager.addToQueue(track)
-        EnhancedMusicPlayerManager.removeAutomixItem(track.videoId)
+        EnhancedMusicPlayerManager.addAutomixTrackToQueue(track)
         EnhancedMusicPlayerManager.leanRadio(track, RadioLeanKind.ADDED)
         Toast.makeText(context, context.getString(R.string.added_to_queue_toast), Toast.LENGTH_SHORT).show()
     }
@@ -176,8 +175,7 @@ internal class MusicPlayerTrackActions(
     fun playNext(tracks: List<MusicTrack>) {
         if (tracks.isEmpty()) return
         tracks.asReversed().forEach { track ->
-            EnhancedMusicPlayerManager.playNext(track)
-            EnhancedMusicPlayerManager.removeAutomixItem(track.videoId)
+            EnhancedMusicPlayerManager.playNextAutomixTrack(track)
         }
         // The radio carries on after the last of them.
         EnhancedMusicPlayerManager.leanRadio(tracks.last(), RadioLeanKind.ADDED)
@@ -187,8 +185,7 @@ internal class MusicPlayerTrackActions(
     fun addToQueue(tracks: List<MusicTrack>) {
         if (tracks.isEmpty()) return
         tracks.forEach { track ->
-            EnhancedMusicPlayerManager.addToQueue(track)
-            EnhancedMusicPlayerManager.removeAutomixItem(track.videoId)
+            EnhancedMusicPlayerManager.addAutomixTrackToQueue(track)
         }
         EnhancedMusicPlayerManager.leanRadio(tracks.last(), RadioLeanKind.ADDED)
         Toast.makeText(context, context.getString(R.string.added_to_queue_toast), Toast.LENGTH_SHORT).show()

@@ -109,6 +109,7 @@ internal object MusicBrainMapper {
                         year = previous?.year ?: 0,
                     )
                 },
+            trackHistory = local.trackHistory,
             recentRotation = merged.recentRotation,
             artistCooc = merged.artistCooc,
             artistRelated = local.artistRelated,

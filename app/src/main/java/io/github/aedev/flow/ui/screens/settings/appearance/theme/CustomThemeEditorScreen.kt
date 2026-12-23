@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.local.CustomThemeCodec
 import io.github.aedev.flow.ui.components.settings.SettingsPage
 import io.github.aedev.flow.ui.components.settings.nav
 import io.github.aedev.flow.ui.components.settings.toggleGroup
@@ -87,7 +89,8 @@ internal fun CustomThemeEditorScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var editing by rememberSaveable { mutableStateOf(ThemeVariant.DARK) }
-    var draft by remember(saved?.id) { mutableStateOf(saved) }
+    // Fork: unsaved colour changes survive a rotation and process death (keyed on the route's id, known at once).
+    var draft by rememberSaveable(themeId, stateSaver = DraftSaver) { mutableStateOf(saved) }
     var pickingRole by remember { mutableStateOf<ThemeRole?>(null) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     val current = draft ?: saved
@@ -275,3 +278,9 @@ private fun Modifier.transparencyChecker(cell: Color): Modifier =
             row++
         }
     }
+
+private val DraftSaver =
+    Saver<CustomTheme?, String>(
+        save = { theme -> theme?.let(CustomThemeCodec::encodeOne) },
+        restore = { raw -> CustomThemeCodec.decode(raw).firstOrNull() },
+    )

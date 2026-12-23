@@ -11,12 +11,12 @@ import io.github.aedev.flow.ui.screens.settings.SettingsViewModel
 import io.github.aedev.flow.ui.theme.CustomTheme
 import io.github.aedev.flow.ui.theme.FlowPalettes
 import io.github.aedev.flow.ui.theme.ThemeMode
-import io.github.aedev.flow.ui.theme.ThemeVariant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import javax.inject.Inject
@@ -51,8 +51,6 @@ class CustomThemesViewModel
             combine(dataManager.themeMode, dataManager.activeCustomTheme) { mode, active ->
                 active?.id?.takeIf { mode == ThemeMode.CUSTOM }
             }.asState(null)
-
-        private val currentVariant = dataManager.themeVariant.asState(ThemeVariant.DARK)
 
         private val _message = MutableStateFlow<CustomThemeMessage?>(null)
         val message: StateFlow<CustomThemeMessage?> = _message.asStateFlow()
@@ -97,7 +95,8 @@ class CustomThemesViewModel
 
         fun delete(id: String) = write { dataManager.deleteCustomTheme(id) }
 
-        fun use(id: String) = write { dataManager.useCustomTheme(id, currentVariant.value) }
+        // Fork: the stored style, read now; a never-collected state held its Dark placeholder and switched Light users to Dark.
+        fun use(id: String) = write { dataManager.useCustomTheme(id, dataManager.themeVariant.first()) }
 
         fun import(uri: Uri) =
             write {

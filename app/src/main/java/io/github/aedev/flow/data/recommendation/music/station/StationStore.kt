@@ -5,6 +5,8 @@ import io.github.aedev.flow.data.local.dao.MusicStationDao
 import io.github.aedev.flow.data.local.entity.MusicStationEntity
 import io.github.aedev.flow.data.local.entity.MusicStationFeedbackEntity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -52,27 +54,39 @@ class StationStore
                     Log.w(TAG, "Station row was not read: ${e.message}")
                     return StationState()
                 }
+            // A caller cancelled while the row was read does not get to cache it (ULTRA-002).
+            currentCoroutineContext().ensureActive()
             cached = read
             return read
         }
 
+        /**
+         * Applies [transform] to the station, caches it and writes it. A caller cancelled before the
+         * cache is set changes nothing; one cancelled during or right after the write stops there, so
+         * it never goes on to a second mutation (ULTRA-002). What the cache holds after a write that
+         * failed or was cut short is ULTRA-003's to settle.
+         */
         suspend fun update(transform: (StationState) -> StationState): StationState {
             val next = transform(current())
+            currentCoroutineContext().ensureActive()
             cached = next
             try {
                 dao.upsertStation(next.toEntity())
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Station row was not saved: ${e.message}")
             }
+            currentCoroutineContext().ensureActive()
             return next
         }
 
         /** Song keys banned from every station. */
-        suspend fun bannedKeys(): Set<String> = runCatching { dao.bannedKeys().toHashSet() }.getOrDefault(emptySet())
+        suspend fun bannedKeys(): Set<String> = runSuspendCatching { dao.bannedKeys().toHashSet() }.getOrDefault(emptySet())
 
         /** The feedback rows for [keys], by song key. */
         suspend fun feedback(keys: Collection<String>): Map<String, MusicStationFeedbackEntity> =
-            runCatching { dao.feedback(keys).associateBy { it.songKey } }.getOrDefault(emptyMap())
+            runSuspendCatching { dao.feedback(keys).associateBy { it.songKey } }.getOrDefault(emptyMap())
 
         suspend fun record(
             songKey: String,
@@ -81,11 +95,16 @@ class StationStore
             like: Int = 0,
             ban: Boolean = false,
         ) {
+            currentCoroutineContext().ensureActive()
             try {
                 dao.record(songKey, videoId, skip, like, ban, System.currentTimeMillis())
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Station feedback was not saved: ${e.message}")
             }
+            // A cancelled ban stops after its first write instead of going on to the next one.
+            currentCoroutineContext().ensureActive()
         }
 
         private companion object {

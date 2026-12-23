@@ -34,7 +34,9 @@ import javax.inject.Singleton
  *
  * When SoundCloud or Bandcamp has no copy of the song, a search for its artist stands in. Their
  * finds play the same song from your files or YouTube Music where either has it ([RadioCopies]). A
- * lane that fails or takes too long gives nothing, and the others carry the radio.
+ * lane that fails or takes too long gives nothing, and the others carry the radio. Fork: every
+ * lane here leaves out fan edits of songs and, from a song, mixes and full albums ([RadioEdits]), your
+ * listening included, so one radio once queued doesn't come back.
  * YouTube Music's own radio is [YouTubeRadioFeed].
  */
 @Singleton
@@ -80,7 +82,7 @@ class RadioLanes
             val id = seed.videoId.takeUnless(MusicIds::isOffYouTube) ?: youTubeSeedId ?: return emptyList()
             return youTube
                 .getRelatedCandidates(id)
-                .filter { MusicHeuristics.looksLikeMusicVideo(it) }
+                .filter { MusicHeuristics.looksLikeMusicVideo(it) && RadioEdits.keeps(it.title, it.duration, seed) }
                 .take(limit)
                 .map { video ->
                     // A label's "Artist - Song" upload is credited to the artist it names.
@@ -102,7 +104,10 @@ class RadioLanes
                     .music
                     .filter { it.hiddenReason(settings) == null }
             val flowFiles = FlowDownloadFiles(withTimeoutOrNull(DOWNLOADS_WAIT_MS) { downloads.downloadedTracks.first() }.orEmpty())
-            return FileRadio.around(seed, music, limit) { file -> flowFiles.downloadOf(file)?.track }
+            // Fork: the files lane leaves fan edits and long mixes out too, as every other lane does.
+            return FileRadio
+                .around(seed, music, limit) { file -> flowFiles.downloadOf(file)?.track }
+                .filter { RadioEdits.keeps(it.track.title, it.track.duration, seed) }
         }
 
         private suspend fun soundCloud(
@@ -113,7 +118,11 @@ class RadioLanes
                 ExternalMusicIds.soundCloudTrackId(seed.videoId)
                     ?: twin(seed, soundCloud.search(query(seed), TWIN_SEARCH))?.let { ExternalMusicIds.soundCloudTrackId(it.id) }
             if (trackId != null) {
-                val related = soundCloud.related(trackId, limit).filterNot { it.id == seed.videoId }
+                val related =
+                    soundCloud
+                        .related(trackId, limit + EDIT_SLACK)
+                        .filter { it.id != seed.videoId && RadioEdits.keeps(it.title, it.durationSeconds, seed) }
+                        .take(limit)
                 if (related.isNotEmpty()) return related.map { it.pick(RadioLane.SOUNDCLOUD, RadioSignal.RELATED, seed.title) }
             }
             return byArtist(seed, soundCloud.search(seed.artist, limit + TWIN_SEARCH), RadioLane.SOUNDCLOUD, limit)
@@ -128,7 +137,11 @@ class RadioLanes
                 seed.sourceUrl.takeIf { ExternalMusicIds.kindOf(seed.videoId) != null && it.contains("bandcamp.com") }
                     ?: twin(seed, bandcamp.search(query(seed), detailed = 0))?.pageUrl
             if (!page.isNullOrBlank()) {
-                val recommended = bandcamp.recommended(page, limit).filterNot { it.id == seed.videoId }
+                // Each recommendation is a page read, so none are asked for beyond the limit.
+                val recommended =
+                    bandcamp.recommended(page, limit).filter {
+                        it.id != seed.videoId && RadioEdits.keeps(it.title, it.durationSeconds, seed)
+                    }
                 if (recommended.isNotEmpty()) return recommended.map { it.pick(RadioLane.BANDCAMP, RadioSignal.RECOMMENDED, seed.title) }
             }
             // The artist's songs the radio keeps get their length and cover; search gives neither.
@@ -143,7 +156,9 @@ class RadioLanes
             val pool = brain.wildPool(seed, WILD_POOL) ?: return emptyList()
             val colours = covers.of(listOf(pool.seed) + pool.songs)
             val song = { track: MusicTrack -> WildSong(track, colours[track.videoId]) }
-            return WildRadio.picks(song(pool.seed), pool.songs.map(song), WildLinks(pool.after, pool.with, pool.thisHour), limit)
+            // Fork: a fan edit radio once queued doesn't come back through your plays.
+            val songs = pool.songs.filter { RadioEdits.keeps(it.title, it.duration, seed) }
+            return WildRadio.picks(song(pool.seed), songs.map(song), WildLinks(pool.after, pool.with, pool.thisHour), limit)
         }
 
         /** The search hit that is the seed's own song, if the source has it. */
@@ -168,7 +183,8 @@ class RadioLanes
             hits
                 .filter {
                     SongIdentity.sameArtist(it.artist, seed.artist) &&
-                        !SongIdentity.sameSong(seed.title, seed.artist, it.title, it.artist)
+                        !SongIdentity.sameSong(seed.title, seed.artist, it.title, it.artist) &&
+                        RadioEdits.keeps(it.title, it.durationSeconds, seed)
                 }.take(limit)
 
         private fun query(seed: MusicTrack): String = "${seed.artist} ${seed.title}".trim()
@@ -196,6 +212,9 @@ class RadioLanes
             const val TAG = "RadioLanes"
             const val LANE_TIMEOUT_MS = 12_000L
             const val TWIN_SEARCH = 10
+
+            /** Fork: how many more a list is asked for than radio keeps, so the fan edits left out ([RadioEdits]) leave it full. */
+            const val EDIT_SLACK = 10
             const val DOWNLOADS_WAIT_MS = 3_000L
 
             /** How many remembered songs your listening chooses from. */

@@ -4,8 +4,11 @@ import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.recommendation.FeedExclusions
 import io.github.aedev.flow.di.ApplicationScope
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
@@ -61,8 +64,17 @@ class HiddenContentStore
     constructor(
         @ApplicationScope scope: CoroutineScope,
     ) {
+        // Fork: an unblock (Undo, Taste settings) shows the channel again; the bus only ever adds.
+        private val unblocked = MutableSharedFlow<String>(extraBufferCapacity = 8)
+
         val hidden: StateFlow<HiddenContent> =
-            FeedInvalidationBus.events
-                .scan(HiddenContent(), HiddenContent::after)
+            merge(
+                FeedInvalidationBus.events.map { event -> { content: HiddenContent -> content.after(event) } },
+                unblocked.map { channelId -> { content: HiddenContent -> content.copy(channelIds = content.channelIds - channelId) } },
+            ).scan(HiddenContent()) { content, change -> change(content) }
                 .stateIn(scope, SharingStarted.Eagerly, HiddenContent())
+
+        fun channelUnblocked(channelId: String) {
+            unblocked.tryEmit(channelId)
+        }
     }

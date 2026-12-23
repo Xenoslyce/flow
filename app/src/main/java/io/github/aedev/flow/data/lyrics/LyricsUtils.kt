@@ -5,8 +5,9 @@ package io.github.aedev.flow.data.lyrics
  * Supports standard LRC, rich sync (word-by-word), and plain text.
  */
 object LyricsUtils {
-    private val LINE_REGEX = "((\\[\\d{1,2}:\\d{2}[.:]\\d{2,3}\\] ?)+)(.*)".toRegex()
-    private val TIME_REGEX = "\\[(\\d{1,2}):(\\d{2})[.:](\\d{2,3})\\]".toRegex()
+    // Fork: "[01:23]" and "[01:23.5]" are stamps too; they used to drop their lines.
+    private val LINE_REGEX = "((\\[\\d{1,2}:\\d{2}(?:[.:]\\d{1,3})?\\] ?)+)(.*)".toRegex()
+    private val TIME_REGEX = "\\[(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?\\]".toRegex()
 
     private val RICH_SYNC_LINE_REGEX = "\\[(\\d{1,2}):(\\d{2})\\.(\\d{2,3})\\](.*)".toRegex()
     private val RICH_SYNC_WORD_REGEX = "<(\\d{1,2}):(\\d{2})\\.(\\d{2,3})>\\s*([^<]+)".toRegex()
@@ -398,7 +399,13 @@ object LyricsUtils {
         val min = match.groupValues[1].toLong()
         val sec = match.groupValues[2].toLong()
         val msStr = match.groupValues[3]
-        val ms = if (msStr.length == 2) msStr.toLong() * 10 else msStr.toLong()
+        val ms =
+            when (msStr.length) {
+                0 -> 0L
+                1 -> msStr.toLong() * 100
+                2 -> msStr.toLong() * 10
+                else -> msStr.toLong()
+            }
         return min * 60000 + sec * 1000 + ms
     }
 

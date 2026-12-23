@@ -114,6 +114,8 @@ class MusicSearchViewModel
         private suspend fun fetchSuggestions(q: String) {
             val result = withTimeoutOrNull(SUGGESTION_TIMEOUT_MS) { YouTube.searchSuggestions(q) }
             currentCoroutineContext().ensureActive()
+            // Fork: the box was cleared or changed while this was out; its answer must not land under it.
+            if (_query.value.trim() != q.trim()) return
             result
                 ?.onSuccess { suggestions ->
                     _uiState.update {
@@ -145,7 +147,19 @@ class MusicSearchViewModel
                     searchHistory.saveSearchQuery(q.trim(), type, SearchHistoryScope.MUSIC)
                 }
             }
-            _uiState.update { it.copy(isLoading = true, isSearching = true, activeFilter = null, error = null, isMoreLoading = false) }
+            // Fork: the submitted query is what chips, Retry and the labels go by, and the old next page is gone.
+            _uiState.update {
+                it.copy(
+                    isLoading = true,
+                    isSearching = true,
+                    activeFilter = null,
+                    error = null,
+                    isMoreLoading = false,
+                    continuation = null,
+                    submittedQuery = q.trim(),
+                    searchId = it.searchId + 1,
+                )
+            }
             resultsJob?.cancel()
             resultsJob = viewModelScope.launch(PerformanceDispatcher.networkIO) { loadSummary(q) }
         }
@@ -168,9 +182,14 @@ class MusicSearchViewModel
                     }
                 }?.onFailure { throwable ->
                     android.util.Log.w("MusicSearchViewModel", "Search failed", throwable)
-                    _uiState.update { state -> state.copy(isLoading = false, error = context.getString(R.string.search_failed)) }
+                    _uiState.update { state ->
+                        state.copy(isLoading = false, searchSummary = null, error = context.getString(R.string.search_failed))
+                    }
                 } ?: run {
-                _uiState.update { state -> state.copy(isLoading = false, error = context.getString(R.string.error_search_timed_out)) }
+                // Fork: a failed search shows its error, not the previous query's results.
+                _uiState.update { state ->
+                    state.copy(isLoading = false, searchSummary = null, error = context.getString(R.string.error_search_timed_out))
+                }
             }
         }
 
@@ -178,7 +197,8 @@ class MusicSearchViewModel
          *  PERFORMANCE OPTIMIZED: Apply filter with timeout protection
          */
         fun applyFilter(filter: SearchFilter?) {
-            val q = _query.value
+            // Fork: a chip filters the results on screen, not half-typed text in the box.
+            val q = _uiState.value.submittedQuery.ifBlank { _query.value }
             if (q.isBlank()) return
 
             if (filter == null) {
@@ -186,7 +206,14 @@ class MusicSearchViewModel
                 return
             }
             _uiState.update { state ->
-                state.copy(isLoading = true, isSearching = true, activeFilter = filter, error = null, isMoreLoading = false)
+                state.copy(
+                    isLoading = true,
+                    isSearching = true,
+                    activeFilter = filter,
+                    error = null,
+                    isMoreLoading = false,
+                    continuation = null,
+                )
             }
             resultsJob?.cancel()
             resultsJob = viewModelScope.launch(PerformanceDispatcher.networkIO) { loadFiltered(q, filter) }
@@ -212,10 +239,16 @@ class MusicSearchViewModel
                     }
                 }?.onFailure { throwable ->
                     android.util.Log.w("MusicSearchViewModel", "Filtered search failed", throwable)
-                    _uiState.update { state -> state.copy(isLoading = false, error = context.getString(R.string.search_failed)) }
+                    _uiState.update { state ->
+                        state.copy(isLoading = false, filteredResults = emptyList(), error = context.getString(R.string.search_failed))
+                    }
                 } ?: run {
                 _uiState.update { state ->
-                    state.copy(isLoading = false, error = context.getString(R.string.error_filter_search_timed_out))
+                    state.copy(
+                        isLoading = false,
+                        filteredResults = emptyList(),
+                        error = context.getString(R.string.error_filter_search_timed_out),
+                    )
                 }
             }
         }
@@ -333,4 +366,8 @@ data class MusicSearchUiState(
     val continuation: String? = null,
     val isMoreLoading: Boolean = false,
     val downloadedTrackIds: Set<String> = emptySet(),
+    /** Fork: the query whose results are on screen, which the box may have moved on from. */
+    val submittedQuery: String = "",
+    /** Fork: bumped by each submitted search, so the other sources search once per search. */
+    val searchId: Int = 0,
 )

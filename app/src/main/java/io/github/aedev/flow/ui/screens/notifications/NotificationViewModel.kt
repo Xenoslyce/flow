@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -55,14 +56,7 @@ class NotificationViewModel
         fun openInbox() {
             if (inboxOpened) return
             inboxOpened = true
-            viewModelScope.launch {
-                _newIds.value =
-                    repository.allNotifications
-                        .first()
-                        .filterNot { it.isRead }
-                        .mapTo(HashSet()) { it.id }
-                repository.markAllAsRead()
-            }
+            viewModelScope.launch { takeUnreadAsNew() }
             viewModelScope.launch {
                 try {
                     val feed = feed.get()
@@ -72,7 +66,21 @@ class NotificationViewModel
                 } catch (e: Exception) {
                     Log.w(TAG, "Inbox feed refresh failed", e)
                 }
+                // Fork: uploads the refresh brought in while the inbox was open are new to this visit too, and
+                // are read now that they show, so the badge doesn't count them after leaving.
+                takeUnreadAsNew()
             }
+        }
+
+        private suspend fun takeUnreadAsNew() {
+            val fresh =
+                repository.allNotifications
+                    .first()
+                    .filter { !it.isRead && it.id !in _newIds.value }
+                    .map { it.id }
+            if (fresh.isEmpty()) return
+            _newIds.update { it + fresh }
+            repository.markAllAsRead()
         }
 
         /**

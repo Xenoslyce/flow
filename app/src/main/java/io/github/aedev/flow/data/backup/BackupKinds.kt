@@ -121,3 +121,11 @@ enum class ImportKind(
         METROLIST -> coordinator.importMetrolist(uri)
     }
 }
+
+/**
+ * Fork: one backup or restore at a time across the app. The coordinator's own guard covers its screens only; the
+ * scheduled backup shares cache files and the folder file with them, so it waits its turn here too.
+ */
+internal object BackupRuns {
+    val lock = kotlinx.coroutines.sync.Mutex()
+}

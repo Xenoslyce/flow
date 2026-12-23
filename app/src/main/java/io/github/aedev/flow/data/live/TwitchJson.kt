@@ -60,6 +60,9 @@ internal object TwitchJson {
             putJsonObject("variables") { put("login", login) }
         }.toString()
 
+    /** Whether a GraphQL answer carries errors, as a partial failure does. */
+    fun hasErrors(body: String): Boolean = ((parse(body) as? JsonObject)?.get("errors") as? JsonArray)?.isNotEmpty() == true
+
     /** The signature and token pair from a playback token answer; null when the channel has no live stream. */
     fun playbackToken(body: String): Pair<String, String>? {
         val root = parse(body) as? JsonObject ?: return null

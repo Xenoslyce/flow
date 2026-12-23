@@ -7,17 +7,22 @@ import io.github.aedev.flow.BuildConfig
 import io.github.aedev.flow.data.local.PrivacyGate
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.podcasts.PodcastAudio
 import io.github.aedev.flow.data.scrobble.normalize.NormalizationConfidence
 import io.github.aedev.flow.data.scrobble.normalize.NormalizedTrack
 import io.github.aedev.flow.data.scrobble.normalize.ScrobbleListsStore
 import io.github.aedev.flow.data.scrobble.normalize.ScrobbleNormalizer
 import io.github.aedev.flow.network.ProxyAwareClient
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -36,7 +41,14 @@ class Scrobbler
         private val listsStore: ScrobbleListsStore,
     ) {
         private val work = SupervisorJob()
-        private val scope = CoroutineScope(work + Dispatchers.IO)
+
+        // Fork: one failed send (an odd reply, a store read error) is logged, never a crash mid-playback.
+        private val scope =
+            CoroutineScope(work + Dispatchers.IO + CoroutineExceptionHandler { _, e -> Log.w(TAG, "Scrobble work failed", e) })
+
+        // Fork: now-playing goes out one at a time, newest only, so a quick skip can't leave the old song showing.
+        private val nowPlayingLock = Mutex()
+        private val nowPlayingSeq = AtomicLong()
         private val http = ProxyAwareClient()
 
         /** Waits for listens and loves still being queued, before a profile switch restarts the process. */
@@ -68,6 +80,7 @@ class Scrobbler
                     title = title,
                     album = track.album,
                     lists = listsStore.lists.value,
+                    credited = track.isCatalogueSong(),
                 )
             return result.takeIf { it.confidence != NormalizationConfidence.NONE }
         }
@@ -76,22 +89,33 @@ class Scrobbler
             track: MusicTrack,
             durationMs: Long,
         ) {
+            val seq = nowPlayingSeq.incrementAndGet()
             scope.launch {
-                val settings = store.current()
-                if (!settings.nowPlaying || !settings.accepts(track) || !privacyGate.allowsScrobbling()) return@launch
-                val normalized = normalized(track) ?: return@launch
-                val entry = ScrobbleRules.entryFor(track, durationMs, System.currentTimeMillis(), normalized) ?: return@launch
-                settings.accounts.forEach { (service, account) ->
-                    val outcome =
-                        when (service) {
-                            ScrobbleService.LASTFM -> lastFmKeys(settings)?.let { lastFm.nowPlaying(entry, account, it) }
-                            ScrobbleService.LIBREFM -> libreFm.nowPlaying(entry, account, AudioscrobblerClient.LibreFmKeys)
-                            ScrobbleService.LISTENBRAINZ -> listenBrainz.nowPlaying(entry, account)
-                        }
-                    if (outcome == SendOutcome.SignedOut) store.setAccount(service, null)
-                }
-                settings.webhooks.forEach { webhookClient.nowPlaying(it.url, entry, System.currentTimeMillis()) }
+                nowPlayingLock.withLock { sendNowPlaying(track, durationMs, seq) }
             }
+        }
+
+        private suspend fun sendNowPlaying(
+            track: MusicTrack,
+            durationMs: Long,
+            seq: Long,
+        ) {
+            if (seq != nowPlayingSeq.get()) return
+            val settings = store.current()
+            if (!settings.nowPlaying || !settings.accepts(track) || !privacyGate.allowsScrobbling()) return
+            val normalized = normalized(track) ?: return
+            val entry = ScrobbleRules.entryFor(track, durationMs, System.currentTimeMillis(), normalized) ?: return
+            settings.accounts.forEach { (service, account) ->
+                if (seq != nowPlayingSeq.get()) return
+                val outcome =
+                    when (service) {
+                        ScrobbleService.LASTFM -> lastFmKeys(settings)?.let { lastFm.nowPlaying(entry, account, it) }
+                        ScrobbleService.LIBREFM -> libreFm.nowPlaying(entry, account, AudioscrobblerClient.LibreFmKeys)
+                        ScrobbleService.LISTENBRAINZ -> listenBrainz.nowPlaying(entry, account)
+                    }
+                if (outcome == SendOutcome.SignedOut) store.setAccount(service, null, keepQueue = true)
+            }
+            settings.webhooks.forEach { webhookClient.nowPlaying(it.url, entry, System.currentTimeMillis()) }
         }
 
         fun onListened(
@@ -119,7 +143,7 @@ class Scrobbler
         ) {
             scope.launch {
                 val settings = store.current()
-                if (!settings.sendLikes || !settings.accepts(track)) return@launch
+                if (!settings.sendLikes || !settings.accepts(track) || !privacyGate.allowsScrobbling()) return@launch
                 val normalized = normalized(track) ?: return@launch
                 val love = ScrobbleRules.loveFor(track, liked, normalized) ?: return@launch
                 val targets = settings.targets.filter { it != ScrobbleTarget.Service(ScrobbleService.LISTENBRAINZ) }
@@ -151,7 +175,7 @@ class Scrobbler
 
                         SendOutcome.SignedOut -> {
                             Log.w(TAG, "$service signed the account out")
-                            store.setAccount(service, null)
+                            store.setAccount(service, null, keepQueue = true)
                             break
                         }
                     }
@@ -185,7 +209,8 @@ class Scrobbler
             val keys = if (service == ScrobbleService.LIBREFM) AudioscrobblerClient.LibreFmKeys else lastFmKeys(settings)
             val target = ScrobbleTarget.Service(service)
             for (love in store.pendingLoves(target)) {
-                when (keys?.let { client.setLoved(love, account, it) } ?: SendOutcome.SignedOut) {
+                // Fork: a missing own key is a settings problem, not a sign-out: the loves wait for it.
+                when (keys?.let { client.setLoved(love, account, it) } ?: SendOutcome.Retry) {
                     SendOutcome.Sent -> store.dropLove(target, love)
                     SendOutcome.Retry -> return false
                     SendOutcome.SignedOut -> return true
@@ -261,10 +286,14 @@ class Scrobbler
             settings: ScrobbleSettings,
         ): SendOutcome =
             when (service) {
-                ScrobbleService.LASTFM -> lastFmKeys(settings)?.let { lastFm.scrobble(batch, account, it) } ?: SendOutcome.SignedOut
+                ScrobbleService.LASTFM -> lastFmKeys(settings)?.let { lastFm.scrobble(batch, account, it) } ?: SendOutcome.Retry
                 ScrobbleService.LIBREFM -> libreFm.scrobble(batch, account, AudioscrobblerClient.LibreFmKeys)
                 ScrobbleService.LISTENBRAINZ -> listenBrainz.scrobble(batch, account)
             }
+
+        // A YouTube Music song's artist is a credit; a video's, an upload's or a file's may be a channel name.
+        private fun MusicTrack.isCatalogueSong() =
+            !isVideoSong && artists.isNotEmpty() && !MusicIds.isOffYouTube(videoId) && !LocalMediaIds.isLocal(videoId)
 
         private fun batchSize(service: ScrobbleService) =
             if (service == ScrobbleService.LISTENBRAINZ) ListenBrainzClient.MAX_BATCH else AudioscrobblerClient.MAX_BATCH

@@ -98,7 +98,8 @@ private fun YouTubeArtistRoute(
         musicViewModel.fetchArtistDetails(channelId)
     }
 
-    if (uiState.isArtistLoading) {
+    // Fork: details asked for another artist (the page before, on the way back) are not this page's.
+    if (uiState.isArtistLoading || uiState.artistRequestId != channelId) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }

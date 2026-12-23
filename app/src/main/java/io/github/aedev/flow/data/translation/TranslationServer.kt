@@ -161,7 +161,8 @@ data class TranslationServer(
             val chunks = mutableListOf<String>()
             val current = StringBuilder()
             var bytes = 0
-            text.lines().flatMap { it.chunked(LONG_LINE_CHARS) }.forEach { line ->
+            // Fork: a blank line stays a line ("".chunked is empty), so lyrics keep their stanzas and descriptions their paragraphs.
+            text.lines().flatMap { if (it.isEmpty()) listOf("") else it.chunked(LONG_LINE_CHARS) }.forEach { line ->
                 val size = line.toByteArray().size
                 if (current.isNotEmpty() && bytes + 1 + size > LINGVA_CHUNK_BYTES) {
                     chunks += current.toString()

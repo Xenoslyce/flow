@@ -71,6 +71,17 @@ object MusicBrainzRelationsParser {
         return claims.distinctBy { Triple(it.relationId, it.fromMbid, it.toMbid) }
     }
 
+    /** Whether [responseJson] is [recordingMbid]'s own answer with its relationship list, so a missing claim means removed. */
+    fun answered(
+        recordingMbid: String,
+        responseJson: String,
+    ): Boolean {
+        val root = runCatching { Json.parseToJsonElement(responseJson).jsonObject }.getOrNull() ?: return false
+        val id = root.string("id")
+        return (id == null || id.equals(recordingMbid, ignoreCase = true)) &&
+            root["relations"]?.let { runCatching { it.jsonArray }.isSuccess } == true
+    }
+
     private fun JsonObject.string(key: String): String? = this[key]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
 }
 
@@ -199,6 +210,26 @@ class CreativeGraphIngest internal constructor(
                     observedAtMs = now,
                 )
             }
+            if (MusicBrainzRelationsParser.answered(recordingMbid, json)) withdrawUnseen("musicbrainz:$recordingMbid", now)
             CreativeIngestSummary(claims.size)
         }
+
+    /**
+     * Fork: a MusicBrainz credit on [root] that this fresh answer no longer carries was removed or
+     * corrected there (a flipped direction comes back as a new edge), so it stops showing.
+     */
+    private suspend fun withdrawUnseen(
+        root: String,
+        now: Long,
+    ) {
+        for (reverse in listOf(false, true)) {
+            for (row in store.neighbors(root, reverse).rows) {
+                store
+                    .activeAssertions(row.edgeId)
+                    .filter { it.provider == "musicbrainz" && it.observedAtMs < now }
+                    .distinctBy { it.assertionId }
+                    .forEach { store.withdraw(it.assertionId, now) }
+            }
+        }
+    }
 }

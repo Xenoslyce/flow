@@ -207,7 +207,7 @@ internal class MusicRadioSession(
         clearBacklog()
         leans.reset()
         manager.currentTrack.value
-            ?.takeIf { it.videoId == currentId }
+            ?.takeIf { host.listenId(it.videoId) == currentId }
             ?.let { remember(listOf(it)) }
         resumeWhenAppended = false
         manager.setRadioStationActive(context.explicit)
@@ -327,10 +327,9 @@ internal class MusicRadioSession(
         params: String?,
         title: String? = null,
     ) {
-        // Invalidate any in-flight refill's generation, so its late publish cannot append
-        // pre-tune picks into the tuned pool (ULTRA-041; cancellation alone misses blocking fetches).
+        // A late refill must not append pre-tune picks into the tuned pool (ULTRA-041; cancellation alone misses blocking fetches).
         runs.invalidate()
-        tuning = RadioTune.of(title)
+        val before = tuning.also { tuning = RadioTune.of(title) }
         runs.launch(
             RadioRunKind.TUNE,
             Dispatchers.IO,
@@ -349,7 +348,7 @@ internal class MusicRadioSession(
                         filters = page?.filters.orEmpty()
                         youTubeMusic(page?.tracks.orEmpty())
                     }
-                if (!answered && mixed.picks.isEmpty()) return@launch
+                if (!answered) return@launch run { if (mixed.generation == runs.generation()) tuning = before } // Up next stays
                 val picks = spread(mixed.picks, current)
                 manager.setRadioFilters(
                     filters
@@ -358,10 +357,11 @@ internal class MusicRadioSession(
                 )
                 manager.setRadioStationActive(true)
                 if (picks.isNotEmpty()) {
-                    manager.updateAutomixItems(picks.map { it.track })
-                    manager.addRadioReasons(brain.radioReasons(picks, current))
+                    val reasons = brain.radioReasons(picks, current)
                     remember(picks.map { it.track })
                     withContext(Dispatchers.Main) {
+                        manager.updateAutomixItems(picks.map { it.track })
+                        manager.addRadioReasons(reasons)
                         applyTunedPool()
                         maybeExtend()
                     }
@@ -378,8 +378,7 @@ internal class MusicRadioSession(
     private fun append(batch: List<MusicTrack>): Int {
         if (batch.isEmpty()) return 0
         batch.forEach { track ->
-            manager.addToQueue(track)
-            manager.removeAutomixItem(track.videoId)
+            manager.addAutomixTrackToQueue(track, radioOwned = true)
             addedIds.add(track.videoId)
         }
         remember(batch)
@@ -390,18 +389,10 @@ internal class MusicRadioSession(
 
     /** The tuned order in front of the listener at once: the radio's unplayed picks leave, a first tuned batch goes in. */
     private fun applyTunedPool() {
-        val queue = manager.queue.value
         val currentIndex = manager.currentQueueIndex.value
-        // FIFO occurrence match (ULTRA-024): the earliest queued copy of each radio-appended id
-        // is the radio's; a manual duplicate appended later keeps its place.
-        val owned = addedIds.toMutableList()
-        val toRemove =
-            queue.indices.filter { index ->
-                index > currentIndex && owned.remove(queue[index].videoId)
-            }
+        val remaining = manager.removeQueuedRadioPicks(addedIds, currentIndex)
         addedIds.clear()
-        addedIds.addAll(owned)
-        toRemove.asReversed().forEach { manager.removeFromQueue(it) }
+        addedIds.addAll(remaining)
         val batch = MusicRadioPlanner.nextBatch(manager.automixItems.value, manager.queue.value, APPEND_BATCH)
         if (append(batch) > 0) Log.d(TAG, "Tune chip queued ${batch.size} tracks")
     }
@@ -589,9 +580,9 @@ internal class MusicRadioSession(
     private suspend fun taste(picks: List<RadioPick>): RadioTaste =
         RadioTaste(brain.trackSignals(picks.map { it.track }).plays, brain.listenedArtistKeys())
 
-    /** A YouTube Music radio page in Flow's taste order. */
-    private suspend fun youTubeMusic(tracks: List<MusicTrack>): List<RadioPick> =
-        tasteOrder(tracks.map { RadioPick(it, RadioWhy(RadioLane.YOUTUBE_MUSIC, RadioSignal.RADIO, seedTitle)) })
+    /** A YouTube Music radio page in Flow's taste order, less fan-edit uploads ([RadioEdits.page]). */
+    private suspend fun youTubeMusic(page: List<MusicTrack>): List<RadioPick> =
+        tasteOrder(RadioEdits.page(page, seedTitle).map { RadioPick(it, RadioWhy(RadioLane.YOUTUBE_MUSIC, RadioSignal.RADIO, seedTitle)) })
 
     private suspend fun stationPicks(count: Int): List<RadioPick> =
         stations.refill(count).map { RadioPick(it, RadioWhy(RadioLane.YOUTUBE_MUSIC, RadioSignal.STATION, seedTitle)) }
@@ -627,20 +618,20 @@ internal class MusicRadioSession(
         generation: Long,
     ) {
         if (picks.isEmpty()) return
-        // Rechecked at the mutation point (ULTRA-041): a tune or reseed that landed while this
-        // batch gathered owns the pool now, and its picks must not append into the new radio.
-        val stale = runs.generation() != generation
-        if (stale) {
-            Log.d(TAG, "publish dropped: stale radio generation")
-            return
-        }
         val tracks = picks.map { it.track }
-        if (replace) manager.updateAutomixItems(tracks, artistCap) else manager.appendAutomixItems(tracks, artistCap)
-        // Pooled picks are served from here on, so a later refill cannot re-mix them (ULTRA-041).
-        remember(tracks)
-        manager.addRadioReasons(brain.radioReasons(picks, manager.currentTrack.value))
-        // The queue may already be short, or ended, by the time the songs arrive.
-        withContext(Dispatchers.Main) { maybeExtend() }
+        val reasons = brain.radioReasons(picks, manager.currentTrack.value)
+        // On the main thread, where the queue's own edits run: the pool's reason store is not thread-safe.
+        withContext(Dispatchers.Main) {
+            // Rechecked at the mutation point (ULTRA-041): a tune or reseed that landed meanwhile owns the pool now.
+            if (runs.generation() != generation) {
+                Log.d(TAG, "publish dropped: stale radio generation")
+                return@withContext
+            }
+            if (replace) manager.updateAutomixItems(tracks, artistCap) else manager.appendAutomixItems(tracks, artistCap)
+            remember(tracks) // Served from here on, so a later refill cannot re-mix them (ULTRA-041).
+            manager.addRadioReasons(reasons)
+            maybeExtend() // The queue may already be short, or ended, by the time the songs arrive.
+        }
     }
 
     /**
@@ -743,12 +734,14 @@ internal class MusicRadioSession(
             val ids = queue.map { it.videoId }
             val current = manager.currentQueueIndex.value
             // The radio's waiting picks after the song come out of the queue and go back into the pool behind the new ones.
-            val waiting = RadioLeaning.waiting(ids, addedIds, after = maxOf(current, RadioLeaning.anchor(ids, current, anchorId)))
-            waiting.asReversed().forEach { index ->
-                addedIds.remove(ids[index])
-                manager.removeFromQueue(index)
-            }
-            manager.leadAutomixItems(tracks + waiting.map(queue::get))
+            val (remaining, detached) =
+                manager.detachQueuedRadioPicks(
+                    addedIds,
+                    afterIndex = maxOf(current, RadioLeaning.anchor(ids, current, anchorId)),
+                )
+            addedIds.clear()
+            addedIds.addAll(remaining)
+            manager.leadAutomixItems(tracks + detached.map { it.track }, detached)
             // The radio's own edit must not read as a new queue on the next skip.
             lastQueueIds = manager.queue.value.map { host.listenId(it.videoId) }
             maybeExtend()

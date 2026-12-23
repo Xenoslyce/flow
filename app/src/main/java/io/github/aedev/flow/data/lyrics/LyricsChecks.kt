@@ -53,8 +53,12 @@ internal object LyricsChecks {
         val lastMs = timed.last().time
         if (lastMs - firstMs < 10_000L) return false
         if (durationSec > 0 && firstMs > durationSec * 1000L + 10_000L) return false
+        // Fork: lines that run well past the end are another cut's timing, like the studio lyrics on a sped up version.
+        if (durationSec > 0 && lastMs > durationSec * 1000L + LAST_LINE_SLACK_MS) return false
         return true
     }
+
+    private const val LAST_LINE_SLACK_MS = 20_000L
 
     fun isAuthFailure(message: String?): Boolean {
         if (message.isNullOrBlank()) return false

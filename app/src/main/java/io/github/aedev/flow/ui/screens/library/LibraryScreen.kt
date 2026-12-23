@@ -14,7 +14,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -69,6 +72,7 @@ fun LibraryScreen(
     onDownloadedVideoClick: (List<DownloadedVideo>, Int) -> Unit,
     onDownloadedMusicClick: (List<DownloadedTrack>, Int) -> Unit,
     onSavedShortClick: (Video) -> Unit,
+    onOpenVideoBrowse: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
@@ -103,7 +107,21 @@ fun LibraryScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0.dp),
-        topBar = { FlowTopBar(title = stringResource(R.string.library)) },
+        topBar = {
+            FlowTopBar(
+                title = stringResource(R.string.library),
+                actions = {
+                    if (onOpenVideoBrowse != null) {
+                        IconButton(onClick = onOpenVideoBrowse) {
+                            Icon(
+                                imageVector = Icons.Outlined.LiveTv,
+                                contentDescription = stringResource(R.string.video_browse_open),
+                            )
+                        }
+                    }
+                },
+            )
+        },
     ) { padding ->
         LazyColumn(
             state = listState,

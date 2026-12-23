@@ -120,8 +120,13 @@ internal class MusicSheetDragGestureHandler(
         accumulatedDragY = 0f
     }
 
+    /** Fork: a drag taken away (the back gesture, another handler) settles where it started; it never closes the bar. */
     fun onDragCancel() {
-        onDragEnd()
+        dragSnapJob?.cancel()
+        dragSnapJob = null
+        onDraggingChange(false)
+        accumulatedDragY = 0f
+        onSettle(isExpandedProvider(), 0f, Spring.DampingRatioNoBouncy, 1f)
     }
 }
 

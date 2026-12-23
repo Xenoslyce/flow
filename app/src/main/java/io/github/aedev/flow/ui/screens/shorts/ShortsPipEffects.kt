@@ -75,7 +75,9 @@ internal fun ShortsPipActionEffect(
     LaunchedEffect(pagerState.settledPage, navigation, isInPip, shortsPipEnabled, reelPlaying) {
         PictureInPictureHelper.setShortsNavigation(navigation)
         when {
-            inPip -> restateWindow(isPlaying = true)
+            inPip -> restateWindow(isPlaying = reelPlaying)
+
+            // Fork: a pause in the window shows Play, not Pause.
             shortsPipEnabled || armed -> restateWindow(isPlaying = reelPlaying)
         }
     }

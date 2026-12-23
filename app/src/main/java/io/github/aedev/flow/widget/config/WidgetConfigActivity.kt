@@ -46,6 +46,8 @@ class WidgetConfigActivity : ComponentActivity() {
             finish()
             return
         }
+        // Fork: every choice saves as it is made, so leaving by the Back gesture keeps the widget too.
+        setResult(RESULT_OK, result())
         val glanceId = GlanceAppWidgetManager(this).getGlanceIdBy(appWidgetId)
         val theme = LocalDataManager(applicationContext).themeSettings(appFontPreferences)
         setContent {

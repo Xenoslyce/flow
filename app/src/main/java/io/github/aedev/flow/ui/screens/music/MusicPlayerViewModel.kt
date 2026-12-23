@@ -1,7 +1,6 @@
 package io.github.aedev.flow.ui.screens.music
 
 import android.content.Context
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
@@ -42,7 +41,6 @@ import io.github.aedev.flow.data.scrobble.Scrobbler
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.player.PlaybackTarget
 import io.github.aedev.flow.player.musicvideo.MusicVideoSwitch
-import io.github.aedev.flow.player.orderForBlend
 import io.github.aedev.flow.player.radio.RadioCopySwitch
 import io.github.aedev.flow.ui.components.music.sheet.resolveTrackArtists
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueueSwipes
@@ -223,11 +221,11 @@ class MusicPlayerViewModel
                             currentTrack = track,
                             lyrics = null,
                             syncedLyrics = emptyList(),
-                            // Fix: Reset duration and position to prevent showing previous track's info
+                            isLiked = it.isLiked && it.currentTrack?.videoId == track?.videoId,
                             duration = if (track != null) track.duration * 1000L else 0L,
                         )
                     }
-                    _currentPositionMs.value = 0L
+                    _currentPositionMs.value = seekGuard.restart()
                     track?.let {
                         checkIfFavorite(it.videoId)
                         lyrics.onSongChanged(it)
@@ -315,15 +313,15 @@ class MusicPlayerViewModel
         fun playLocalMusic(
             track: MusicTrack,
             queue: List<MusicTrack>,
-            localUris: Map<String, Uri>,
             asRadio: Boolean = false,
             sourceName: String? = null,
+            startPositionMs: Long? = null,
         ) {
             loadTrackJob?.cancel()
             val label = sourceName?.trim()?.takeIf { it.isNotEmpty() } ?: context.getString(R.string.local_media_title)
             loadTrackJob =
                 viewModelScope.launch {
-                    val activeQueue = if (queue.isNotEmpty()) queue else listOf(track)
+                    val activeQueue = startQueue(track, queue)
                     _uiState.update {
                         it.copy(
                             currentTrack = track,
@@ -332,16 +330,16 @@ class MusicPlayerViewModel
                             playingFrom = label,
                         )
                     }
-                    val startPositionMs = playStart.resumePosition(track)
+                    val call = localPlayCall(playStart, track, activeQueue, startPositionMs)
                     EnhancedMusicPlayerManager.pendingRadioSeedId = track.videoId.takeIf { asRadio }
                     withContext(kotlinx.coroutines.Dispatchers.Main) {
                         EnhancedMusicPlayerManager.playTrack(
                             track = track,
-                            audioUrl = localUris[track.videoId]?.toString() ?: "",
-                            queue = activeQueue,
-                            startPositionMs = startPositionMs,
+                            audioUrl = call.audioUrl,
+                            queue = call.queue,
+                            startPositionMs = call.startPositionMs,
                             sourceName = label,
-                            localUriOverrides = localUris,
+                            localUriOverrides = call.localUriOverrides,
                         )
                     }
                     launch(PerformanceDispatcher.diskIO) { playStart.recordStart(track) }
@@ -369,9 +367,10 @@ class MusicPlayerViewModel
             // file included, under the name it has, so the radio's Up next stays where it was.
             fromQueue: Boolean = false,
         ) {
+            loadTrackJob?.cancel() // Fork: an earlier tap still loading never overrides this one.
             // Tapping the song that is already loaded, from any list, keeps it going instead of
             // fetching and restarting it; a paused one resumes. The queue is left as it is.
-            if (!asRadio && isLoadedInPlayer(track.videoId)) {
+            if (!asRadio && PlaybackTarget.current == null && isLoadedInPlayer(track.videoId)) {
                 EnhancedMusicPlayerManager.play()
                 return
             }
@@ -379,20 +378,19 @@ class MusicPlayerViewModel
                 // A file on this device plays here, which ends driving another device.
                 EnhancedMusicPlayerManager.pendingRadioPlaylistId = null
                 PlaybackTarget.current?.release()
-                val localUris = (queue + track).mapNotNull { t -> LocalMediaIds.audioUri(t.videoId)?.let { t.videoId to it } }.toMap()
-                // A saved queue or a station keeps its online songs around the device files, and its name.
-                val startQueue = if (keepMixedQueue || fromQueue) queue else queue.filter { isLocalMediaId(it.videoId) }
+                // Fork (ULTRA-019): the list as shown is the queue, downloads and streamed songs included.
+                // A saved queue or a station also keeps its name.
                 val label = if (fromQueue) EnhancedMusicPlayerManager.playingFrom.value else sourceName.takeIf { keepMixedQueue }
-                playLocalMusic(track, startQueue, localUris, asRadio = asRadio, sourceName = label)
+                if (!fromQueue) EnhancedMusicPlayerManager.playContextGenre = null
+                playLocalMusic(track, queue, asRadio = asRadio, sourceName = label, startPositionMs = startPositionMs)
                 return
             }
             // A SoundCloud or Bandcamp song plays here: another device would look its id up on YouTube.
             val external = ExternalMusicIds.isExternal(track.videoId)
-            PlaybackTarget.current?.takeUnless { external }?.let { remote ->
-                val ids = queue.ifEmpty { listOf(track) }.map { it.videoId }
-                return remote.play(ids, ids.indexOf(track.videoId).coerceAtLeast(0), music = true)
-            }
-            loadTrackJob?.cancel()
+            // Fork (ULTRA-019): a sender-local id cannot cross the handoff, where the receiver would
+            // read it as one of its own files. A list holding this device's files plays here whole
+            // instead and the driven device is released; rows are never dropped for the send.
+            if (handoffToTarget(track, queue, external)) return
             // Genre-scoped surfaces tag their source; the genre becomes listen
             // context for this queue and is stripped from the display label.
             // Any non-tagged queue start clears the previous context.
@@ -413,10 +411,9 @@ class MusicPlayerViewModel
             loadTrackJob =
                 viewModelScope.launch {
                     val finalSourceName = queueName ?: musicSourceLabel(context, displaySourceName, track)
-                    val activeQueue = if (queue.isNotEmpty()) queue else listOf(track)
-                    // A download wins over a feed episode's own address.
-                    val localUriOverrides = MusicPlayStart.directAudioUris(activeQueue) + playStart.downloadedUris(activeQueue)
-                    val startAtMs = startPositionMs?.takeIf { it > 0L } ?: playStart.resumePosition(track)
+                    val activeQueue = startQueue(track, queue)
+                    // Fork (ULTRA-019): every row plays from its own copy, see MusicPlayRows.
+                    val call = streamPlayCall(playStart, track, activeQueue, startPositionMs)
 
                     // ─── PHASE 1: Instant start ───────────────────────────────────────────
                     _uiState.update {
@@ -437,11 +434,11 @@ class MusicPlayerViewModel
                     withContext(kotlinx.coroutines.Dispatchers.Main) {
                         EnhancedMusicPlayerManager.playTrack(
                             track = track,
-                            audioUrl = "music://${track.videoId}",
-                            queue = activeQueue,
-                            startPositionMs = startAtMs,
+                            audioUrl = call.audioUrl,
+                            queue = call.queue,
+                            startPositionMs = call.startPositionMs,
                             sourceName = finalSourceName,
-                            localUriOverrides = localUriOverrides,
+                            localUriOverrides = call.localUriOverrides,
                         )
                     }
 
@@ -451,7 +448,7 @@ class MusicPlayerViewModel
                     // ─── PHASE 2: Background — does NOT block audio ───────────────────────
                     supervisorScope {
                         launch(PerformanceDispatcher.networkIO) {
-                            if (!external && !localUriOverrides.containsKey(track.videoId) &&
+                            if (!external && !call.localUriOverrides.containsKey(track.videoId) &&
                                 !downloadManager.isCachedForOffline(track.videoId)
                             ) {
                                 EnhancedMusicPlayerManager.resolveStreamUrl(track.videoId)
@@ -491,25 +488,6 @@ class MusicPlayerViewModel
             val tracks = withTimeoutOrNull(10_000L) { InnertubeMusicService.fetchWatchPlaylist(playlistId, params) }.orEmpty()
             loadAndPlayTrack(tracks.firstOrNull() ?: return false, tracks)
             return true
-        }
-
-        /** Opens a radio builder id (`RDAT…`) as an endless station. */
-        fun playRadioStation(playlistId: String) {
-            viewModelScope.launch {
-                val endpoint =
-                    io.github.aedev.flow.innertube.MusicRadioRequest
-                        .playlist(playlistId)
-                val tracks =
-                    withTimeoutOrNull(10_000L) {
-                        InnertubeMusicService.fetchWatchPlaylist(playlistId, endpoint.params)
-                    }.orEmpty()
-                loadAndPlayTrack(
-                    tracks.firstOrNull() ?: return@launch,
-                    tracks,
-                    asRadio = true,
-                    radioPlaylistId = playlistId,
-                )
-            }
         }
 
         /** Plays the On Repeat shelf in a shuffled order, as the widget's Shuffle asks. */
@@ -649,13 +627,11 @@ class MusicPlayerViewModel
         }
 
         fun playNextFromRadio(track: MusicTrack) {
-            EnhancedMusicPlayerManager.playNext(track)
-            EnhancedMusicPlayerManager.removeAutomixItem(track.videoId)
+            EnhancedMusicPlayerManager.playNextAutomixTrack(track)
         }
 
         fun addRadioTrackToQueue(track: MusicTrack) {
-            EnhancedMusicPlayerManager.addToQueue(track)
-            EnhancedMusicPlayerManager.removeAutomixItem(track.videoId)
+            EnhancedMusicPlayerManager.addAutomixTrackToQueue(track)
         }
 
         /**
@@ -665,7 +641,7 @@ class MusicPlayerViewModel
          */
         fun playRadioTrack(track: MusicTrack) {
             addRadioTrackToQueue(track)
-            val index = EnhancedMusicPlayerManager.queue.value.indexOfFirst { it.videoId == track.videoId }
+            val index = EnhancedMusicPlayerManager.queue.value.indexOfLast { it.videoId == track.videoId }
             if (index >= 0) EnhancedMusicPlayerManager.playQueuedEntry(index) else loadAndPlayTrack(track)
         }
 
@@ -707,8 +683,9 @@ class MusicPlayerViewModel
 
         fun fetchRelatedContent(videoId: String) {
             val key = videoSwitch.listenId(videoId)
-            if (key.isBlank() || isLocalMediaId(key)) return
             if (relatedKey.getAndSet(key) == key) return
+            val noRelated = key.isBlank() || isLocalMediaId(key) // Fork: a device file clears the last song's list.
+            if (noRelated) return _uiState.update { it.copy(relatedContent = emptyList(), isRelatedLoading = false) }
             viewModelScope.launch(PerformanceDispatcher.networkIO) {
                 _uiState.update { it.copy(isRelatedLoading = true) }
                 try {
@@ -736,21 +713,7 @@ class MusicPlayerViewModel
         }
 
         fun applyDjOrder() {
-            viewModelScope.launch {
-                val state = _uiState.value
-                // Only what is still to come is reordered; the songs already played keep their places.
-                val split = (state.currentQueueIndex + 1).coerceIn(0, state.queue.size)
-                val upcoming = state.queue.drop(split)
-                if (upcoming.size <= 1) return@launch
-                val snapshot = musicBrain.blendSnapshot()
-                val ordered =
-                    withContext(Dispatchers.Default) {
-                        orderForBlend(upcoming, state.currentTrack, snapshot)
-                    }
-                withContext(Dispatchers.Main.immediate) {
-                    EnhancedMusicPlayerManager.replaceQueue(state.queue.take(split) + ordered)
-                }
-            }
+            viewModelScope.launch { orderUpcomingForDj(_uiState::value, musicBrain) }
         }
 
         fun toggleShuffle() {

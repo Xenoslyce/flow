@@ -20,6 +20,7 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.backup.BackupKeyLostException
+import io.github.aedev.flow.data.backup.BackupRuns
 import io.github.aedev.flow.data.backup.SealedBackups
 import io.github.aedev.flow.data.local.BackupRepository
 import io.github.aedev.flow.data.local.LocalDataManager
@@ -133,7 +134,10 @@ class AutoBackupWorker(
 
             val folderUriStr =
                 playerPrefs.autoBackupFolderUri.first()
-                    ?: return@withContext Result.failure()
+                    // Fork: a schedule with no folder says so instead of failing without a word every period.
+                    ?: return@withContext Result.failure().also {
+                        showNotification(appContext, success = false, text = appContext.getString(R.string.auto_backup_no_folder))
+                    }
 
             val folderUri = Uri.parse(folderUriStr)
             val profileCount =
@@ -146,27 +150,42 @@ class AutoBackupWorker(
             val dependencies = EntryPointAccessors.fromApplication(appContext, AutoBackupEntryPoint::class.java)
             val backupRepo = dependencies.backupRepository()
 
+            // Fork: a backup or restore already running from the app holds the same files; this run tries again later.
+            if (!BackupRuns.lock.tryLock()) return@withContext Result.retry()
             FlowCrashHandler.recordPhase("backup", "auto $type start")
             // While Encrypt backups is on, the backup is a sealed full one whatever the type (Flow Ultra).
             val result =
-                dependencies.sealedBackups().exportToFolderIfOn(folderUri) ?: when (type) {
-                    LocalDataManager.AutoBackupType.APP_DATA -> {
-                        backupRepo.exportDataToFolder(folderUri)
-                    }
+                try {
+                    dependencies.sealedBackups().exportToFolderIfOn(folderUri) ?: when (type) {
+                        LocalDataManager.AutoBackupType.APP_DATA -> {
+                            backupRepo.exportDataToFolder(folderUri)
+                        }
 
-                    LocalDataManager.AutoBackupType.BRAIN -> {
-                        backupRepo.exportBrainToFolder(folderUri)
-                    }
+                        LocalDataManager.AutoBackupType.BRAIN -> {
+                            backupRepo.exportBrainToFolder(folderUri)
+                        }
 
-                    LocalDataManager.AutoBackupType.MASTER -> {
-                        dependencies.profileSlices().exportMasterToFolder(folderUri)
+                        LocalDataManager.AutoBackupType.MASTER -> {
+                            dependencies.profileSlices().exportMasterToFolder(folderUri)
+                        }
                     }
+                } finally {
+                    BackupRuns.lock.unlock()
                 }
+            // Fork: a profile the file leaves out is named, never a plain success.
+            val missing = (result.getOrNull() as? List<*>).orEmpty().filterIsInstance<String>()
 
             FlowCrashHandler.recordPhase("backup", "auto $type ${if (result.isSuccess) "done" else "failed"}")
             return@withContext if (result.isSuccess) {
                 ldm.setAutoBackupLastRun(System.currentTimeMillis())
-                showNotification(appContext, success = true)
+                val note =
+                    missing.takeIf { it.isNotEmpty() }?.let {
+                        appContext.getString(
+                            R.string.master_backup_export_missing,
+                            it.joinToString(),
+                        )
+                    }
+                showNotification(appContext, success = true, text = note)
                 Result.success()
             } else if (result.exceptionOrNull() is BackupKeyLostException) {
                 // Retrying can't bring the key back, and nothing is written plain instead; the next period tries again.
@@ -207,6 +226,8 @@ class AutoBackupWorker(
                 .build()
 
         val notifId = if (success) NOTIFICATION_ID_SUCCESS else NOTIFICATION_ID_FAILURE
+        // Fork: the newest outcome is the only one showing, so a failure doesn't sit beside the later success.
+        nm.cancel(if (success) NOTIFICATION_ID_FAILURE else NOTIFICATION_ID_SUCCESS)
         nm.notify(notifId, notification)
     }
 }

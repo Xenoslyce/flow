@@ -4,7 +4,6 @@ import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.sources.ExternalMusicIds
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Fork: the song menu's switch between the copy a radio song plays and the other one its reason
@@ -13,22 +12,16 @@ import java.util.concurrent.ConcurrentHashMap
  * where it stands, the playing one keeping its place in the song, and the reason moves with it.
  */
 internal object RadioCopySwitch {
-    /** The copy a switched song replaced, by its id, and where that copy played from, to name it again on the way back. */
-    private val copyLanes = ConcurrentHashMap<String, RadioLane>()
-
     /** Plays the other copy of [videoId]; false when it has none or left the queue and the pool. Main thread only. */
     fun switch(videoId: String): Boolean {
         val manager = EnhancedMusicPlayerManager
-        val why = manager.radioReasons.value[videoId] ?: return false
+        // The song playing first, when it is this one: the menu row is keyed by song, not by queue entry.
+        val occurrence = manager.radioCopyOccurrence(videoId) ?: return false
+        val why = occurrence.why
         val other = why.original ?: return false
-        val playing =
-            manager.queue.value.firstOrNull { it.videoId == videoId }
-                ?: manager.automixItems.value.firstOrNull { it.videoId == videoId }
-                ?: return false
-        if (!replace(videoId, other)) return false
-        why.playedFrom?.let { copyLanes[videoId] = it }
-        manager.addRadioReasons(mapOf(other.videoId to switched(why, playing, copyLanes.remove(other.videoId))))
-        return true
+        val playing = occurrence.track
+        val switched = switched(why, playing, occurrence.rememberedLane)
+        return manager.replaceRadioCopy(occurrence.occurrenceId, videoId, other, switched, why.playedFrom)
     }
 
     /**
@@ -52,18 +45,4 @@ internal object RadioCopySwitch {
             track.isVideoSong -> RadioLane.YOUTUBE_VIDEO
             else -> RadioLane.YOUTUBE_MUSIC
         }
-
-    /** The playing entry first, then any queue entry, then the pool. */
-    private fun replace(
-        videoId: String,
-        other: MusicTrack,
-    ): Boolean {
-        val manager = EnhancedMusicPlayerManager
-        val queue = manager.queue.value
-        val index =
-            manager.currentQueueIndex.value.takeIf { queue.getOrNull(it)?.videoId == videoId }
-                ?: queue.indexOfFirst { it.videoId == videoId }
-        if (index >= 0) return manager.replaceQueueTrack(index, videoId, other, showsVideo = false)
-        return manager.replaceAutomixItem(videoId, other)
-    }
 }

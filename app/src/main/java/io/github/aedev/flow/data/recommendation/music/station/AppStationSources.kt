@@ -6,8 +6,10 @@ import io.github.aedev.flow.data.local.LikedVideosRepository
 import io.github.aedev.flow.data.localmedia.FlowDownloadFiles
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.localmedia.LocalMediaItem
+import io.github.aedev.flow.data.localmedia.LocalMediaPreferences
 import io.github.aedev.flow.data.localmedia.LocalMediaRepository
 import io.github.aedev.flow.data.localmedia.LocalSongOrigins
+import io.github.aedev.flow.data.localmedia.hiddenReason
 import io.github.aedev.flow.data.localmedia.toMusicTrack
 import io.github.aedev.flow.data.model.toMusicTrack
 import io.github.aedev.flow.data.music.DownloadManager
@@ -43,10 +45,19 @@ class AppStationSources
         private val relatedGraph: MusicRelatedGraph,
         private val origins: LocalSongOrigins,
         private val downloads: DownloadManager,
+        private val localPreferences: LocalMediaPreferences,
     ) : StationSources {
-        /** The device's songs without Flow's own downloads, which the station knows as the YouTube songs they are. */
+        /**
+         * The device's songs the library shows, without Flow's own downloads, which the station knows
+         * as the YouTube songs they are. Hidden folders, voice notes and clips under the length limit
+         * stay out, as they do in the library and the radio's file lane (ULTRA-022).
+         */
         override suspend fun localMusic(): List<LocalMediaItem> {
-            val files = withTimeoutOrNull(LOCAL_WAIT_MS) { localMedia.library.first().music }.orEmpty()
+            val settings = localPreferences.settings.first()
+            val files =
+                withTimeoutOrNull(LOCAL_WAIT_MS) { localMedia.library.first().music }
+                    .orEmpty()
+                    .filter { it.hiddenReason(settings) == null }
             val flowFiles = withTimeoutOrNull(LOCAL_WAIT_MS) { downloads.downloadedTracks.first() }.orEmpty()
             return FlowDownloadFiles(flowFiles).viewersOwn(files)
         }

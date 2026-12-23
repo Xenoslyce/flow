@@ -132,10 +132,11 @@ class OnboardingViewModel
                 _state.update { it.copy(results = emptyList(), searching = false) }
                 return
             }
+            // Fork: searching from the first key, so "No channels found" doesn't flash during the debounce.
+            _state.update { it.copy(results = emptyList(), searching = true) }
             searchJob =
                 viewModelScope.launch {
                     delay(SEARCH_DEBOUNCE_MS)
-                    _state.update { it.copy(searching = true) }
                     val results = channelSearch.search(query)
                     _state.update { it.copy(results = results, searching = false) }
                 }
@@ -211,7 +212,9 @@ class OnboardingViewModel
             if (completion != null) return
             completion =
                 viewModelScope.launch {
-                    completer.complete(_state.value.topics)
+                    // Fork: a Flow backup restored here keeps the interests it brought; picks would replace them.
+                    val keepRestored = ImportSource.FLOW in _state.value.importedSources
+                    completer.complete(if (keepRestored) emptySet() else _state.value.topics)
                     _state.update { it.copy(completed = true) }
                 }
         }

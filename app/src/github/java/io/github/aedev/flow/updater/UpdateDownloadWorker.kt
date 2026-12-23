@@ -27,6 +27,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 
 private const val PROGRESS_NOTIFICATION_ID = 9998
 private const val READY_NOTIFICATION_ID = 9999
@@ -63,7 +64,11 @@ class UpdateDownloadWorker(
                     return@withContext fail(UpdateFailure.CHECKSUM, part)
                 }
                 if (!isFlowPackage(part)) return@withContext fail(UpdateFailure.PACKAGE, part)
-                if (!part.renameTo(UpdateFiles.apkFile(applicationContext, version))) return@withContext fail(UpdateFailure.STORAGE, part)
+                // Fork: a Cancel tapped while the file was checked never leaves an installable update behind.
+                if (isStopped) return@withContext fail(UpdateFailure.NETWORK, part)
+                val apk = UpdateFiles.apkFile(applicationContext, version)
+                if (!part.renameTo(apk)) return@withContext fail(UpdateFailure.STORAGE, part)
+                if (isStopped) return@withContext fail(UpdateFailure.NETWORK, apk)
                 notifyReady()
                 Result.success()
             } catch (e: IOException) {
@@ -81,6 +86,9 @@ class UpdateDownloadWorker(
                 .okHttpClient()
                 .newBuilder()
                 .cache(null)
+                // Fork: the app's whole-call limit would cut off any download longer than a minute; the read
+                // timeout still catches a stalled connection.
+                .callTimeout(0, TimeUnit.SECONDS)
                 .build()
         val digest = MessageDigest.getInstance("SHA-256")
         ForkUpdateAuth.from(applicationContext).execute(client, ForkUpdates.downloadRequest(url)).use { response ->

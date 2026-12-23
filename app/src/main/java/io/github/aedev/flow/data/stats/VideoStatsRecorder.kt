@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -45,6 +46,17 @@ class VideoStatsRecorder
             )
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val mutex = Mutex()
+
+        // Fork: entries run one at a time in the order they were made (a dislike, then its undo), and what a
+        // FORGET entry removed from a closed month reaches the cold file at the next save.
+        private val entries = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+
+        @Volatile private var closedEdited = false
+
+        init {
+            scope.launch { for (entry in entries) entry() }
+        }
+
         private var ledger = VideoStatsLedger()
         private var initialized = false
         private var pendingSave: Job? = null
@@ -121,11 +133,12 @@ class VideoStatsRecorder
             entry: RecapEntry,
             block: suspend () -> Unit,
         ) {
-            scope.launch {
+            entries.trySend {
                 runCatching {
-                    if (!entry.allowed(privacyGate)) return@launch
+                    if (!entry.allowed(privacyGate)) return@runCatching
                     ensureInitialized()
                     block()
+                    if (entry == RecapEntry.FORGET) closedEdited = true
                     scheduleSave()
                 }.onFailure { Log.w(TAG, "Recap ledger update failed", it) }
             }
@@ -176,6 +189,7 @@ class VideoStatsRecorder
                     current = ledger.months[currentKey]?.toRecord(),
                     closedKeys = ledger.months.keys - currentKey,
                     knownKeys = ledger.seedChannels,
+                    closedEdited = closedEdited.also { closedEdited = false },
                 ) { ledger.months.filterKeys { it != currentKey }.mapValues { it.value.toRecord() } }
             }
             saved.tryEmit(Unit)

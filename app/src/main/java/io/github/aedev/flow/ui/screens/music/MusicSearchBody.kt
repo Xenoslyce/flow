@@ -70,11 +70,11 @@ internal fun MusicSearchBody(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val sources by sourcesViewModel.results.collectAsStateWithLifecycle()
     // Fork: each submitted search also asks the device, SoundCloud and Bandcamp; leaving the results clears them.
-    LaunchedEffect(uiState.isSearching, uiState.isLoading) {
+    LaunchedEffect(uiState.isSearching, uiState.searchId) {
         if (!uiState.isSearching) {
             sourcesViewModel.search("")
-        } else if (uiState.isLoading) {
-            sourcesViewModel.search(query)
+        } else {
+            sourcesViewModel.search(uiState.submittedQuery.ifBlank { query })
         }
     }
     val history by viewModel.matchingHistory.collectAsStateWithLifecycle()
@@ -201,7 +201,8 @@ internal fun MusicSearchBody(
             onFilterClick = viewModel::applyFilter,
         )
 
-        val searchSource = stringResource(R.string.search_source_template).format(query)
+        val shownQuery = uiState.submittedQuery.ifBlank { query }
+        val searchSource = stringResource(R.string.search_source_template).format(shownQuery)
         val artistSourceTemplate = stringResource(R.string.artist_source_template)
 
         val summaries = uiState.searchSummary?.summaries
@@ -221,12 +222,12 @@ internal fun MusicSearchBody(
                 error = error,
                 onRetry = {
                     val filter = uiState.activeFilter
-                    if (filter == null) viewModel.performSearch(query) else viewModel.applyFilter(filter)
+                    if (filter == null) viewModel.performSearch(shownQuery) else viewModel.applyFilter(filter)
                 },
             )
         } else if (!hasResults && !sourcesShown) {
             FlowEmptyState(
-                title = stringResource(R.string.music_search_no_results, query),
+                title = stringResource(R.string.music_search_no_results, shownQuery),
                 icon = Icons.Rounded.SearchOff,
             )
         } else {
@@ -298,7 +299,8 @@ internal fun MusicSearchBody(
 
                 if (uiState.continuation != null) {
                     item(key = "continuation") {
-                        LaunchedEffect(Unit) {
+                        // Fork: once per next-page token, so a page that adds nothing new still asks for the one after.
+                        LaunchedEffect(uiState.continuation) {
                             viewModel.loadMore()
                         }
                         if (uiState.isMoreLoading) {

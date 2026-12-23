@@ -1,0 +1,6 @@
+{"tombstoneId":"del:identity:doc:reset","targetDomain":"video.identity","targetId":"video:yt:doc","deletedAtMs":1717200000000,"deletionRevision":1,"scope":"profile","resetWatermark":1717200000000,"origin":"userReset"}
+{"tombstoneId":"del:identity:concert:2024","targetDomain":"video.identity","targetId":"video:yt:concert","deletedAtMs":1717200000000,"deletionRevision":4,"scope":"profile","origin":"userDelete"}
+{"tombstoneId":"del:progress:concert:2024","targetDomain":"video.progress","targetId":"video:yt:concert","deletedAtMs":1717200000000,"deletionRevision":2,"scope":"profile","origin":"userDelete"}
+{"tombstoneId":"del:history:2023:watch:1","targetDomain":"video.history","targetId":"evt:2023:watch:1","deletedAtMs":1704067200000,"deletionRevision":1,"scope":"profile","origin":"userDelete"}
+{"tombstoneId":"del:history:2024:watch:2","targetDomain":"video.history","targetId":"evt:2024:watch:2","deletedAtMs":1717300000000,"deletionRevision":2,"scope":"profile","origin":"userDelete"}
+{"tombstoneId":"del:intervals:lecture:2023","targetDomain":"video.intervals","targetId":"video:yt:lecture","deletedAtMs":1682899200000,"deletionRevision":1,"scope":"profile","origin":"userDelete"}

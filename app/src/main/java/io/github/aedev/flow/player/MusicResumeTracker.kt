@@ -54,7 +54,8 @@ class MusicResumeTracker
                     ) {
                         val left = oldPosition.mediaItem ?: return
                         if (left.mediaId == newPosition.mediaItem?.mediaId) return
-                        val durationMs = left.mediaMetadata.durationMs ?: return
+                        // Fork: an item with no length in its metadata takes the one the player measured.
+                        val durationMs = left.mediaMetadata.durationMs ?: player.windowDurationMs(oldPosition.mediaItemIndex) ?: return
                         val finished = reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
                         save(left, if (finished) durationMs else oldPosition.positionMs, durationMs)
                     }
@@ -105,3 +106,16 @@ class MusicResumeTracker
             }
         }
     }
+
+/** The length the player measured for the item at [index], or null while it is unknown. */
+private fun Player.windowDurationMs(index: Int): Long? {
+    val timeline = currentTimeline
+    if (index !in 0 until timeline.windowCount) return null
+    return timeline
+        .getWindow(
+            index,
+            androidx.media3.common.Timeline
+                .Window(),
+        ).durationMs
+        .takeIf { it != C.TIME_UNSET }
+}

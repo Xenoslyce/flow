@@ -158,7 +158,8 @@ internal class ChannelTabController(
                                 filters = page?.filters.orEmpty(),
                                 selected = page?.filters.orEmpty().map { group -> group.selectedIndex },
                                 isLoading = false,
-                                loaded = true,
+                                // Fork: a failed load is tried again on the next visit to the tab.
+                                loaded = page != null,
                             )
                     )
             }

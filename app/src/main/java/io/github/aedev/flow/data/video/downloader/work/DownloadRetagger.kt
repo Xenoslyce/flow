@@ -8,6 +8,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.local.dao.DownloadDao
 import io.github.aedev.flow.data.local.entity.DownloadItemStatus
 import io.github.aedev.flow.data.local.entity.DownloadWithItems
+import io.github.aedev.flow.data.video.RecoveredDownload
 import io.github.aedev.flow.data.video.downloader.tags.CoverArtLoader
 import io.github.aedev.flow.data.video.downloader.tags.DownloadKind
 import io.github.aedev.flow.data.video.downloader.tags.DownloadSidecar
@@ -146,7 +147,9 @@ class DownloadRetagger
             /** A finished download from before tags, under a real video id, saved as one file the app owns. */
             fun isCandidate(row: DownloadWithItems): Boolean {
                 val item = row.items.singleOrNull() ?: return false
+                // Fork: a recovered row (yt-dlp files in the folder, say) is never retagged: Flow didn't write it.
                 return row.overallStatus == DownloadItemStatus.COMPLETED &&
+                    !RecoveredDownload.isRecovered(item) &&
                     row.download.requestJson == null &&
                     !row.download.videoId.startsWith(RECOVERED_PREFIX) &&
                     !DownloadFiles.isDocument(item.filePath)
