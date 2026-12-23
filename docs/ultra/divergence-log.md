@@ -1404,3 +1404,19 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `ui/screens/music/MusicSearchViewModel.kt`, `MusicSearchBody.kt`, `MusicSearchScreen.kt`,
   `ui/screens/search/SearchViewModel.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 64. Video player: Next while loading, outdated loads and Previous on a playlist's first video (Duet polish), Dec 23
+
+- **Change:** `PlaybackRequestController`: Next or Previous while the current video still loads cancels that
+  load and lets the player's move load the queue's new video (before, the old load finished and played the old
+  video under the new one); starting a playlist cancels the load before it; Previous on a playlist's first video
+  starts it over instead of dropping the playlist for the navigation history; a video's "unplayable" mark is
+  cleared on each good prepare, not only the first. `PlaybackLoadController`: a redundant load trigger is
+  dropped before it clears the screen, and a device file cancels a streamed video's load still running.
+  `PlaybackSessionApplier`: an outdated load re-checks after its position read and after marking a failure, and
+  backfilled SponsorBlock segments land only on the download they were fetched for.
+- **Why:** a review of the video player's queue and loading: quick skips could play the wrong video, and a
+  download's SponsorBlock reply could skip parts of a video opened since.
+- **Upstream files:** `ui/screens/player/PlaybackRequestController.kt`, `PlaybackLoadController.kt`,
+  `PlaybackSessionApplier.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

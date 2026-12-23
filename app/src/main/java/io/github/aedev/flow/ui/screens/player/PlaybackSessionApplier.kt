@@ -252,6 +252,7 @@ internal class PlaybackSessionApplier(
             playerPreferences.markVideoUnplayable(load.videoId)
         }
         // A removed or unplayable video stays that way, so a playlist carries on instead of stopping on it.
+        if (!isLoadCurrent(load.token)) return // a newer tap came while the mark was written
         if (step.failure == PlaybackFailure.EXTRACTION && InnerTubeVideoStreamExtractor.isGone(load.videoId) && playerManager.hasNext()) {
             withContext(Dispatchers.Main) { playerManager.playNext(loadStreamsInPlayer = false) }
             return
@@ -307,7 +308,18 @@ internal class PlaybackSessionApplier(
                     sponsorBlockRepository.serializeSegments(segments),
                 )
                 Log.d(TAG, "Backfilled ${segments.size} SB segments for $videoId")
-                if (segments.isNotEmpty()) uiState.update { it.copy(offlineSponsorBlockSegments = segments) }
+                // Fork: only onto the download still on screen, never a video opened since.
+                if (segments.isNotEmpty()) {
+                    uiState.update {
+                        if (it.cachedVideo?.id ==
+                            videoId
+                        ) {
+                            it.copy(offlineSponsorBlockSegments = segments)
+                        } else {
+                            it
+                        }
+                    }
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "SB backfill failed for $videoId", e)
             }
@@ -396,6 +408,8 @@ internal class PlaybackSessionApplier(
             step.resumePositionOverrideMs
                 ?.takeIf { it > 0L }
                 ?: viewHistory.getPlaybackPosition(videoId).first()
+        // Fork: a newer tap may have come while the position was read; this load no longer owns the screen.
+        if (!isLoadCurrent(load.token)) return@withContext
 
         Log.w(
             TAG,
