@@ -283,7 +283,8 @@ class MusicSearchViewModel
         fun clearSearch() {
             resultsJob?.cancel()
             _query.value = ""
-            _uiState.value = MusicSearchUiState()
+            // Fork: the downloaded marks come from a list that only sends changes, so they outlive a cleared box.
+            _uiState.value = MusicSearchUiState(downloadedTrackIds = _uiState.value.downloadedTrackIds)
         }
 
         /**

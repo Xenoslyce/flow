@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
@@ -102,15 +103,25 @@ class MusicSourcesSearchViewModel
                 // A library that is never read (no permission yet) must not hold back the web results.
                 .onStart { emit("" to emptyList()) }
 
+        // Fork: a settled answer is kept, so coming back from an album or artist doesn't search again; a new
+        // submit (Retry, the same text again) asks again only when a source failed.
+        private val asked = MutableStateFlow(0)
+        private var settled: MusicSourcesResults? = null
+
         private val web: Flow<MusicSourcesResults> =
-            submitted
-                .map { it.trim() }
+            combine(submitted.map { it.trim() }, asked) { query, id -> query to id }
                 .distinctUntilChanged()
-                .transformLatest { query ->
+                .transformLatest { (query, _) ->
                     if (query.isEmpty()) {
                         emit(MusicSourcesResults())
                         return@transformLatest
                     }
+                    settled
+                        ?.takeIf { it.query == query && it.soundCloud != WebSourceResult.Failed && it.bandcamp != WebSourceResult.Failed }
+                        ?.let {
+                            emit(it)
+                            return@transformLatest
+                        }
                     val link = ExternalMusicIds.linkKind(query)
                     val sc = answer(query, link, MusicSourceKind.SOUNDCLOUD, { soundCloud.search(it) }, { soundCloud.resolve(it) })
                     val bc = answer(query, link, MusicSourceKind.BANDCAMP, { bandcamp.search(it) }, { bandcamp.resolve(it) })
@@ -123,7 +134,7 @@ class MusicSourcesSearchViewModel
                                 isLink =
                                     link != null,
                             )
-                        },
+                        }.onEach { if (it.soundCloud != WebSourceResult.Loading && it.bandcamp != WebSourceResult.Loading) settled = it },
                     )
                 }
 
@@ -133,8 +144,12 @@ class MusicSourcesSearchViewModel
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(SHARING_TIMEOUT_MS), MusicSourcesResults())
 
         /** Searches the other sources for [query]; an empty one clears them. */
-        fun search(query: String) {
+        fun search(
+            query: String,
+            searchId: Int = 0,
+        ) {
             submitted.value = query
+            asked.value = searchId
         }
 
         private fun answer(

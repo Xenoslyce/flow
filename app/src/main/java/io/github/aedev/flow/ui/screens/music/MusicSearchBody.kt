@@ -74,7 +74,7 @@ internal fun MusicSearchBody(
         if (!uiState.isSearching) {
             sourcesViewModel.search("")
         } else {
-            sourcesViewModel.search(uiState.submittedQuery.ifBlank { query })
+            sourcesViewModel.search(uiState.submittedQuery.ifBlank { query }, uiState.searchId)
         }
     }
     val history by viewModel.matchingHistory.collectAsStateWithLifecycle()

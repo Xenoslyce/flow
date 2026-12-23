@@ -2174,3 +2174,17 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   using a fixed 90% instead of the watched threshold; a refresh with no Shorts keeping the old shelf.
 - **Upstream files:** `ui/screens/home/HomeFeedLoader.kt`, `HomeWave2Discovery.kt`, `HomeLateMerges.kt`, `chips/HomeChipFeeds.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 110. Music search: other sources don't search again on return, Retry asks a failed source again, downloaded marks survive a cleared box (Duet polish), Dec 23
+
+- **Change:** `MusicSearchBody` passes the search id to `MusicSourcesSearchViewModel.search` (fork file), which keys its
+  SoundCloud and Bandcamp search on the query and that id and keeps the last settled answer: coming back from an album
+  or artist reuses it instead of flashing "Searching…" and risking a failure over songs already found, and a new
+  submit of the same text (Retry) asks again only when a source failed (equal values never reached it before).
+  `MusicSearchViewModel.clearSearch` keeps the downloaded ids, which come from a list that only sends changes.
+- **Why:** a review of the music search files on Dec 23. Left for a ticket: the Songs chip waiting for the videos fill
+  even when the catalog has the song; filled songs crediting the parsed artist with the re-uploader's channel id;
+  switching Last.fm accounts leaving the Discover shelf empty; Home's playlist shelf ordering owned and saved together;
+  an AI-filtered empty first page never loading the next; non-YouTube stubs asked of YouTube on every Playlists open.
+- **Upstream files:** `ui/screens/music/MusicSearchBody.kt`, `MusicSearchViewModel.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
