@@ -371,7 +371,7 @@ class SubscriptionFeedRepository
 
             withContext(PerformanceDispatcher.diskIO) {
                 // Fork: the check read its channel list before it polled; one unfollowed since keeps its feed empty.
-                if (channelId !in subscriptionRepository.getAllSubscriptionIds()) return@withContext
+                if (channelId !in followedIds()) return@withContext
                 val before = cacheDao.getSubscriptionFeedForChannels(listOf(channelId)).map { it.toVideo() }
                 cacheDao.insertSubscriptionFeedIfAbsent(rows)
                 inbox.record(rows.map { it.toVideo() }, before, now)
@@ -430,7 +430,7 @@ class SubscriptionFeedRepository
             val (found, updates) = splitChannelTabUploads(recent, stored)
             withContext(PerformanceDispatcher.diskIO) {
                 // Fork: as persist() does, a channel unfollowed while the tabs were read gets no rows back.
-                val followed = subscriptionRepository.getAllSubscriptionIds()
+                val followed = followedIds()
                 val inserts = found.filter { it.channelId in followed }
                 cacheDao.insertSubscriptionFeedIfAbsent(inserts.map { it.toEntity(now) })
                 val insertedChannels = inserts.mapTo(HashSet()) { it.channelId }
@@ -440,6 +440,10 @@ class SubscriptionFeedRepository
         }
 
         private suspend fun loadCachedFeed(scope: Set<String>? = null): List<Video> = observeFeed(scope).first()
+
+        /** The channels followed now, read the way persist() reads them. */
+        private suspend fun followedIds(): Set<String> =
+            subscriptionRepository.getAllSubscriptions().first().mapTo(HashSet()) { it.channelId }
 
         /**
          * Looks a few followed channels over for collaborations someone else uploaded and stores what

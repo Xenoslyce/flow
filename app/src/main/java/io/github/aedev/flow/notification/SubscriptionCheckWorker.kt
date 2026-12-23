@@ -252,7 +252,7 @@ class SubscriptionCheckWorker(
                 }
 
                 // Fork: a channel unfollowed while the check ran gets no alert and no download.
-                val followed = subscriptionRepository.getAllSubscriptionIds()
+                val followed = subscriptionRepository.getAllSubscriptions().first().mapTo(HashSet()) { it.channelId }
                 newVideos.retainAll { it.channelId in followed }
                 // A collaboration two followed channels both list must still notify once.
                 val alerts = newVideos.filter(plan::alert).map { it.video }.distinctBy { it.videoId }
