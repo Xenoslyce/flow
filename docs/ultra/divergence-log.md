@@ -1263,3 +1263,12 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Why:** a review of the live and Video browse screens.
 - **Upstream files:** `ui/FlowNavigation.kt` (one line).
 - **Upstream PR:** none. **Re-apply or drop:** keep while the media branch is in.
+
+### 54. A tap in a long list looks its downloads up a few at a time (Duet polish), Dec 23
+
+- **Change:** `MusicPlayStart.downloadedUris` reads up to 8 download records (a database read and a file
+  check each) at once instead of one by one, keeping the list's order.
+- **Why:** a review of the ULTRA-019 play-order fix: a tap in a list of about 1,500 songs waited on every
+  row's lookup before the first note, now also from a device file in a mixed list.
+- **Upstream files:** `ui/screens/music/MusicPlayStart.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep; drop restores the one-by-one wait.
