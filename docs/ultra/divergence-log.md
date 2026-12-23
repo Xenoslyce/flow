@@ -1617,3 +1617,19 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `ui/screens/history/HistoryViewModel.kt`, `HistoryScreen.kt`, `data/local/ViewHistory.kt`,
   `data/local/dao/WatchHistoryDao.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 76. Channel page and inbox: tabs keep their place, Subscribe goes by what's stored, failed loads offer Retry (Duet polish), Dec 23
+
+- **Change:** `ChannelContent`: a tab with its own list remembers its own filter, so switching tabs and back no longer
+  jumps it to the top (tabs sharing one list still start at the top). `ChannelViewModel.toggleSubscription` takes taps
+  one at a time and decides from the stored subscription, not a state still loading; `SubscriptionRepository`'s
+  `keepingLocalState` also keeps the first follow date. `ChannelTabItems`: a failed first load shows an error with
+  Retry instead of "no videos"; `ChannelTabController`: a failed Home load is tried again on the next visit.
+  `ChannelCommunityController`/`ChannelCommunityPosts`: a failed load-more shows Retry, a page of repeats asks for the
+  next one, and two quick calls no longer fetch the same page. `NotificationViewModel`: uploads the inbox refresh
+  brings in while it's open are shown as New and read, so the badge doesn't count them afterwards.
+- **Why:** a review of the channel page and the inbox.
+- **Upstream files:** `ui/screens/channel/ChannelContent.kt`, `ChannelViewModel.kt`, `ChannelTabController.kt`,
+  `ChannelCommunityController.kt`, `ui/components/channel/ChannelTabItems.kt`, `ChannelCommunityPosts.kt`,
+  `ui/screens/notifications/NotificationViewModel.kt`, `data/local/SubscriptionRepository.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

@@ -31,7 +31,7 @@ class SubscriptionKeepsLocalStateTest {
         assertThat(kept.lastCheckTime).isEqualTo(5_000L)
         assertThat(kept.lastFeedFetchAt).isEqualTo(9_000L)
         assertThat(kept.channelName).isEqualTo("New name")
-        assertThat(kept.subscribedAt).isEqualTo(200L)
+        assertThat(kept.subscribedAt).isEqualTo(100L) // the first follow date stays
     }
 
     @Test

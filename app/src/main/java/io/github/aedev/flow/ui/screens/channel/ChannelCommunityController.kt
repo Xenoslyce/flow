@@ -18,6 +18,8 @@ internal data class ChannelCommunityUiState(
     val isLoadingPosts: Boolean = false,
     val isLoadingMorePosts: Boolean = false,
     val postsErrorLog: String? = null,
+    // Fork: the last load-more failed; the footer offers Retry instead of waiting for a scroll that never comes.
+    val morePostsFailed: Boolean = false,
 )
 
 internal class ChannelCommunityController(
@@ -100,10 +102,15 @@ internal class ChannelCommunityController(
     fun loadMorePosts() {
         val channelSnapshot = channel ?: return
         val continuation = _state.value.postsContinuation ?: return
-        if (_state.value.isLoadingMorePosts) return
+        // Fork: claimed before the launch, so two quick calls never fetch the same page twice.
+        var claimed = false
+        _state.update {
+            claimed = !it.isLoadingMorePosts
+            if (claimed) it.copy(isLoadingMorePosts = true, morePostsFailed = false) else it
+        }
+        if (!claimed) return
 
         scope.launch(PerformanceDispatcher.networkIO) {
-            _state.update { it.copy(isLoadingMorePosts = true) }
             YouTube
                 .communityPostsContinuation(
                     continuation,
@@ -112,17 +119,18 @@ internal class ChannelCommunityController(
                 ).fold(
                     onSuccess = { page ->
                         if (channel?.id != channelSnapshot.id) return@fold
+                        var grew = false
                         _state.update {
-                            it.copy(
-                                posts = (it.posts + page.posts).distinctBy(CommunityPost::id),
-                                postsContinuation = page.continuation,
-                                isLoadingMorePosts = false,
-                            )
+                            val merged = (it.posts + page.posts).distinctBy(CommunityPost::id)
+                            grew = merged.size > it.posts.size
+                            it.copy(posts = merged, postsContinuation = page.continuation, isLoadingMorePosts = false)
                         }
+                        // Fork: a page of repeats moves nothing on screen, so nothing would ask for the next one.
+                        if (!grew && page.continuation != null && page.continuation != continuation) loadMorePosts()
                     },
                     onFailure = { error ->
                         Log.e(TAG, "Failed to load more community posts", error)
-                        _state.update { it.copy(isLoadingMorePosts = false) }
+                        _state.update { it.copy(isLoadingMorePosts = false, morePostsFailed = channel?.id == channelSnapshot.id) }
                     },
                 )
         }

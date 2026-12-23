@@ -41,6 +41,7 @@ import io.github.aedev.flow.ui.components.shared.FeedGridPlan
 import io.github.aedev.flow.ui.components.shared.FeedGridTopPadding
 import io.github.aedev.flow.ui.components.shared.FeedPagingFooter
 import io.github.aedev.flow.ui.components.shared.FlowEmptyState
+import io.github.aedev.flow.ui.components.shared.FlowErrorState
 import io.github.aedev.flow.ui.components.shared.FlowLoadingIndicator
 import io.github.aedev.flow.ui.components.shared.MediaShortCard
 import io.github.aedev.flow.ui.components.shared.RetryWhenBackOnline
@@ -77,6 +78,16 @@ internal fun ChannelTabItems(
     pagingItems?.let { RetryWhenBackOnline(it) }
     if (pagingItems == null || pagingItems.loadState.refresh is LoadState.Loading) {
         FlowLoadingIndicator(modifier = Modifier.padding(top = topInset))
+        return
+    }
+
+    if (pagingItems.itemCount == 0 && pagingItems.loadState.refresh is LoadState.Error) {
+        // Fork: a failed first load says so and offers Retry, never "no videos" on a channel that has them.
+        FlowErrorState(
+            error = stringResource(R.string.error_failed_to_load_content),
+            onRetry = pagingItems::retry,
+            modifier = Modifier.padding(top = topInset),
+        )
         return
     }
 

@@ -259,12 +259,15 @@ internal fun ChannelContent(
             .collect { (index, offset) -> onScrollChanged(index, offset) }
     }
 
-    // A new tab or filter starts at the top; coming back to the page keeps the list where it was.
-    var scrolledFor by rememberSaveable { mutableStateOf<String?>(null) }
+    // A new filter starts at the top; coming back to a tab or the page keeps the list where it was (Fork: each tab
+    // with its own list remembers its own filter, so a plain tab switch never resets it).
+    var scrolledFor by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
     LaunchedEffect(activeSelection, settledTab.kind, watchState) {
-        val target = "${settledTab.kind}:$activeSelection:$watchState"
-        if (scrolledFor != null && scrolledFor != target) listStateFor(settledTab.kind).scrollToItem(0)
-        scrolledFor = target
+        val shared = listStateFor(settledTab.kind) === genericListState
+        val key = if (shared) "shared" else settledTab.kind.toString()
+        val target = (if (shared) "${settledTab.kind}:" else "") + "$activeSelection:$watchState"
+        if (scrolledFor[key].let { it != null && it != target }) listStateFor(settledTab.kind).scrollToItem(0)
+        scrolledFor = scrolledFor + (key to target)
     }
 
     Box(
@@ -313,6 +316,7 @@ internal fun ChannelContent(
                             posts = communityUiState.posts,
                             isLoading = communityUiState.isLoadingPosts,
                             isLoadingMore = communityUiState.isLoadingMorePosts,
+                            loadMoreFailed = communityUiState.morePostsFailed,
                             hasMore = communityUiState.postsContinuation != null,
                             errorLog = communityUiState.postsErrorLog,
                             listState = postsListState,

@@ -53,6 +53,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 @HiltViewModel
@@ -338,28 +340,35 @@ class ChannelViewModel
             }
         }
 
+        // Fork: taps are taken one at a time, each deciding from what is stored, not from a state still loading.
+        private val subscriptionTaps = Mutex()
+
         fun toggleSubscription() {
             viewModelScope.launch(PerformanceDispatcher.diskIO) {
-                val state = _uiState.value
-                val channelId = state.channelId ?: return@launch
-                val header = state.header ?: return@launch
-                val channelName = header.title
-                val channelThumbnail = header.avatarUrl
+                subscriptionTaps.withLock { toggleStoredSubscription() }
+            }
+        }
 
-                if (state.isSubscribed) {
-                    // Unsubscribe
-                    subscriptionRepository.unsubscribe(channelId)
-                } else {
-                    // Subscribe
-                    val subscription =
-                        ChannelSubscription(
-                            channelId = channelId,
-                            channelName = channelName,
-                            channelThumbnail = channelThumbnail,
-                            subscribedAt = System.currentTimeMillis(),
-                        )
-                    subscriptionRepository.subscribe(subscription)
-                }
+        private suspend fun toggleStoredSubscription() {
+            val state = _uiState.value
+            val channelId = state.channelId ?: return
+            val header = state.header ?: return
+            val channelName = header.title
+            val channelThumbnail = header.avatarUrl
+
+            if (subscriptionRepository.getSubscription(channelId).first() != null) {
+                // Unsubscribe
+                subscriptionRepository.unsubscribe(channelId)
+            } else {
+                // Subscribe
+                val subscription =
+                    ChannelSubscription(
+                        channelId = channelId,
+                        channelName = channelName,
+                        channelThumbnail = channelThumbnail,
+                        subscribedAt = System.currentTimeMillis(),
+                    )
+                subscriptionRepository.subscribe(subscription)
             }
         }
 
