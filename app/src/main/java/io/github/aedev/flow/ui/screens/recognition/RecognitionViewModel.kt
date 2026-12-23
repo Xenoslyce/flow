@@ -50,19 +50,33 @@ class RecognitionViewModel
         private var recognitionJob: Job? = null
         private var savedResult: RecognitionResult? = null
 
+        // Fork: the link lookup for the match on screen; a new run or Cancel drops it, so it can't bring back an
+        // older match or its links.
+        private var linksJob: Job? = null
+        private var entered = false
+
         fun hasRecordPermission(): Boolean = recognitionRepository.hasRecordPermission()
 
         fun startRecognition(source: RecognitionAudioSource = RecognitionAudioSource.Microphone) {
             if (recognitionJob?.isActive == true) return
+            linksJob?.cancel()
+            _links.value = emptyList()
             recognitionJob = viewModelScope.launch { recognitionRepository.recognize(source) }
         }
 
         fun cancel() {
             recognitionJob?.cancel()
             recognitionJob = null
+            linksJob?.cancel()
             _links.value = emptyList()
             recognitionRepository.reset()
         }
+
+        /**
+         * Fork: true only the first time the screen shows for this visit, so a rotation or a return from Search or
+         * History keeps the match on screen.
+         */
+        fun firstEntry(): Boolean = !entered.also { entered = true }
 
         /** On screen entry, clear a previous result but never interrupt a running recognition. */
         fun clearResultOnEnter() {
@@ -85,19 +99,23 @@ class RecognitionViewModel
         fun saveToHistory(result: RecognitionResult) {
             if (savedResult === result) return
             savedResult = result
-            viewModelScope.launch(Dispatchers.IO) {
-                val id = historyRepository.save(result)
-                if (!recognitionSettings.linksEnabled()) return@launch
-                val enriched = odesliClient.links(result) ?: return@launch
-                _links.value = enriched.links
-                val videoId = result.youtubeVideoId ?: enriched.youtubeVideoId
-                if (!videoId.isNullOrBlank() && videoId != result.youtubeVideoId) {
-                    val updated = result.copy(youtubeVideoId = videoId)
-                    historyRepository.updateYoutubeVideoId(id, videoId)
-                    savedResult = updated
-                    recognitionRepository.publishSuccess(updated)
+            linksJob?.cancel()
+            linksJob =
+                viewModelScope.launch(Dispatchers.IO) {
+                    val id = historyRepository.save(result)
+                    if (!recognitionSettings.linksEnabled()) return@launch
+                    val enriched = odesliClient.links(result) ?: return@launch
+                    if (savedResult !== result) return@launch
+                    _links.value = enriched.links
+                    val videoId = result.youtubeVideoId ?: enriched.youtubeVideoId
+                    if (!videoId.isNullOrBlank() && videoId != result.youtubeVideoId) {
+                        val updated = result.copy(youtubeVideoId = videoId)
+                        historyRepository.updateYoutubeVideoId(id, videoId)
+                        if (savedResult !== result || (status.value as? RecognitionStatus.Success)?.result != result) return@launch
+                        savedResult = updated
+                        recognitionRepository.publishSuccess(updated)
+                    }
                 }
-            }
         }
 
         fun setContinuousEnabled(enabled: Boolean) {

@@ -1661,3 +1661,18 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   keeping the adopted id, edit stamps taken at sync time, and the Room part committing before the other stores.
 - **Upstream files:** `sync/apply/SyncDataAccess.kt`, `sync/apply/SyncApplier.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 79. Recognition, notes and podcasts: matches stay put, edits survive rotation, refresh keeps episodes (Duet polish), Dec 23
+
+- **Change:** `RecognitionViewModel`: the link lookup for a match is dropped on a new run or Cancel and checks the
+  match is still on screen, so a late lookup can't bring back the previous song or its links; Try again clears old
+  links. New `RecognitionEffects.kt` (moved out of `RecognitionScreen`, which shrinks): an old result is cleared only
+  the first time the screen shows for a visit (`firstEntry`), so rotation and a return from Search or History keep the
+  match; the continuous retry turns the mic on only while the screen is in front. `RecognitionScreen`: the phone-audio
+  switch survives rotation. `FlowNote`: the note editor's typing survives rotation. `NotesScreen`: Delete, Share, the
+  count and Select all go by the notes shown. `NotesReorderList`: a details fill-in mid-drag no longer snaps the
+  order back. `PodcastsViewModel` (fork): a failed pull-to-refresh keeps the episodes already showing.
+- **Why:** a review of recognition, notes and podcasts.
+- **Upstream files:** `ui/screens/recognition/RecognitionViewModel.kt`, `RecognitionScreen.kt`,
+  `ui/components/shared/FlowNote.kt`, `ui/screens/notes/NotesScreen.kt`, `NotesReorderList.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

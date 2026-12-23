@@ -50,13 +50,21 @@ internal fun NotesReorderList(
 ) {
     val haptics = LocalHapticFeedback.current
     // Held locally so a drop shows its result at once instead of snapping back until Room emits.
-    var ordered by remember(notes) { mutableStateOf(notes) }
+    var ordered by remember { mutableStateOf(notes) }
     val listState = rememberLazyListState()
     val reorderState =
         rememberReorderableLazyListState(listState) { from, to ->
             ordered = ordered.toMutableList().apply { add(to.index, removeAt(from.index)) }
             haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
         }
+
+    // Fork: a details fill-in arriving mid-drag no longer snaps the list back; the same notes keep the order
+    // shown, with their new details, and only a different set of notes starts over.
+    LaunchedEffect(notes) {
+        if (reorderState.isAnyItemDragging) return@LaunchedEffect
+        val byKey = notes.associateBy { it.key }
+        ordered = if (byKey.keys == ordered.mapTo(HashSet()) { it.key }) ordered.mapNotNull { byKey[it.key] } else notes
+    }
 
     LaunchedEffect(reorderState.isAnyItemDragging) {
         if (!reorderState.isAnyItemDragging && ordered.map { it.key } != notes.map { it.key }) onOrderChanged(ordered)
