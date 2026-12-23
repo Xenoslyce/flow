@@ -164,7 +164,7 @@ class PlayOnViewModel
         /** Drives the device the players show as playing elsewhere. */
         fun controlElsewhere(cmd: String) {
             val did = remote.did.value ?: return
-            act { handoff.control(did, cmd) }
+            command { handoff.control(did, cmd) }
         }
 
         /** Shown when the group can reach a device: the server's live channel is up, or a LAN peer is near. */
@@ -248,8 +248,9 @@ class PlayOnViewModel
             act(to = device.did) {
                 val driven = remote.did.value
                 when {
+                    // Fork: this phone, already playing and driving nothing, has nothing to pull.
                     device.thisDevice -> {
-                        handoff.pull(driven)
+                        driven == null || handoff.pull(driven)
                     }
 
                     driven != null && driven != device.did -> {
@@ -273,12 +274,21 @@ class PlayOnViewModel
             cmd: String,
             pos: Long? = null,
             vol: Int? = null,
-        ) = act {
+        ) = command {
             if (session.device.thisDevice) {
-                playback.command(LiveMessage.Cmd(session.device.did, cmd, pos, vol)) == null
+                playback.command(LiveMessage.Cmd(session.device.did, cmd, pos, vol))
             } else {
-                remote.choose(session.device.did)
+                // Fork: pausing or turning down another device from its card controls it without making it the
+                // device every later song plays on.
                 handoff.control(session.device.did, cmd, pos, vol)
+            }
+        }
+
+        /** Fork: a play, pause, skip or volume command; each goes out, never dropped while an earlier one waits. */
+        private fun command(block: suspend () -> Any?) {
+            viewModelScope.launch {
+                block()
+                local.value = nowPlaying.snapshot()
             }
         }
 

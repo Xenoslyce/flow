@@ -52,6 +52,9 @@ internal class LockScreenLyricsViewModel
     constructor(
         private val lyricsHelper: LyricsHelper,
     ) : ViewModel() {
+        // Fork: the last song's looked-up lyrics, so waking the screen doesn't blank the line while it looks again.
+        @Volatile private var lookedUp: LockScreenLyrics? = null
+
         @OptIn(ExperimentalCoroutinesApi::class)
         val lyrics: StateFlow<LockScreenLyrics?> =
             combine(EnhancedMusicPlayerManager.currentTrack, lyricsHelper.shown) { track, shown ->
@@ -69,8 +72,9 @@ internal class LockScreenLyricsViewModel
 
                         else -> {
                             flow {
-                                emit(null)
-                                emit(lookUp(track))
+                                val kept = lookedUp?.takeIf { it.videoId == track.videoId }
+                                emit(kept)
+                                emit(lookUp(track).also { lookedUp = it } ?: kept)
                             }
                         }
                     }

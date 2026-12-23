@@ -1676,3 +1676,18 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `ui/screens/recognition/RecognitionViewModel.kt`, `RecognitionScreen.kt`,
   `ui/components/shared/FlowNote.kt`, `ui/screens/notes/NotesScreen.kt`, `NotesReorderList.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 80. Play on, lock screen and widgets: commands go where meant, lyrics stay on wake, widget rows play their song (Duet polish), Dec 23
+
+- **Change:** `PlayOnViewModel`: tapping this phone while it plays and drives nothing no longer pulls another device's
+  session in; a pause, skip or volume change on another device's card controls it without making it the device every
+  later song plays on; transport commands go out each time instead of being dropped while an earlier one waits.
+  `PlayOnNowCard`: the volume let go at stays shown until the device reports it. `LockScreenLyrics`: waking the
+  screen keeps the song's lyric line while it looks again instead of blanking it. `WidgetPlaybackNavigation`: a
+  tapped widget row that left the playlist plays nothing instead of row one, and a music playlist with no rows flagged
+  music plays its rows instead of crashing.
+- **Why:** a review of Play on, the lock screen player and widgets. Left for a ticket: Play here pausing the source
+  before this device starts, a slow cast playing on both, and the driven device's bar outliving a dropped device.
+- **Upstream files:** `ui/screens/playon/PlayOnViewModel.kt`, `PlayOnNowCard.kt`,
+  `ui/screens/lockscreen/LockScreenLyrics.kt`, `ui/WidgetPlaybackNavigation.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
