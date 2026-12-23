@@ -2000,3 +2000,23 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `data/music/YouTubeMusicService.kt`, `data/music/moved/MovedSongs.kt`,
   `data/music/video/MusicVideoMatching.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 99. Downloads: no retagging of files Flow didn't write, notifications go with the row, a stopped job unwinds first (Duet polish), Dec 23
+
+- **Change:** `RecoveredDownload.isRecovered` marks the rows the folder scan made ("Local" quality). `DownloadRetagger`
+  never retags one, and `DownloadRepairPlanner` (fork) retags one only when its file carries Flow's own tag, so a
+  yt-dlp file with a YouTube link in its comment keeps its tags and cover. `VideoDownloadManager.deleteDownload`
+  dismisses the download's notification, so a deleted paused, failed or queued download stops showing Resume or Retry.
+  `DownloadQueue` keeps a stopped job in a `stopping` map until it has unwound: a resume or a fresh download of the same
+  video waits for it instead of running beside it, and the old job's cleanup no longer removes the new job's entry.
+  `DownloadRunner` tells the list where a download stands when it starts and whenever it stops, so "Merging" and
+  "Waiting for network" don't stick. `CollectionPlan`: a member the collection queues again owns its file again, so
+  removing the collection with its files takes that song too.
+- **Why:** a review of the download engine on Dec 23. Left for a ticket: half-loaded music playlists read as complete;
+  a pause landing during a network hold restarting itself; a re-download with another format placing the old staged
+  file; enqueue racing a just-started run; SABR fallback failing for good on a network drop; legacy partial cleanup not
+  checking the download root; a download queued as the queue goes idle sitting at Queued until the next kick.
+- **Upstream files:** `data/video/RecoveredDownload.kt`, `data/video/VideoDownloadManager.kt`,
+  `data/video/downloader/work/DownloadRetagger.kt`, `DownloadQueue.kt`, `DownloadRunner.kt`,
+  `data/video/downloader/collection/CollectionPlan.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

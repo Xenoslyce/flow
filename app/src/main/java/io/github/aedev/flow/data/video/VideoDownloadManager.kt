@@ -22,6 +22,7 @@ import io.github.aedev.flow.data.video.downloader.tags.DownloadChapters
 import io.github.aedev.flow.data.video.downloader.tags.toVideoChapters
 import io.github.aedev.flow.data.video.downloader.work.DownloadFailure
 import io.github.aedev.flow.data.video.downloader.work.DownloadFailureMemory
+import io.github.aedev.flow.data.video.downloader.work.DownloadNotifier
 import io.github.aedev.flow.data.video.downloader.work.DownloadStaging
 import io.github.aedev.flow.data.video.downloader.work.DownloadWaitReason
 import io.github.aedev.flow.data.video.downloader.work.DownloadWaits
@@ -93,6 +94,7 @@ class VideoDownloadManager
         private val offlineSubtitleStore: OfflineSubtitleStore,
         private val preferences: PlayerPreferences,
         private val waits: DownloadWaits,
+        private val notifier: DownloadNotifier? = null,
     ) {
         companion object {
             private const val TAG = "VideoDownloadManager"
@@ -421,6 +423,8 @@ class VideoDownloadManager
                     recentlyDeletedPaths.addAll(filePaths)
 
                     downloadDao.deleteDownload(videoId)
+                    // Fork: a paused, failed or queued download has no job left to take its notification down.
+                    notifier?.dismiss(videoId)
                     // Before returning: a re-download queued right after reuses these staging names.
                     DownloadStaging(stagingDirectory(), videoId).clear()
 

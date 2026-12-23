@@ -88,6 +88,7 @@ class DownloadRepairPlanner
                         redownload += RedownloadCandidate(row, missing = false, bytes = redownloadBytesOf(row))
                         continue
                     }
+                    if (!isFlowsFile(row, tags)) continue
                     store.inspect(row, lookUp = false) { tags.of(it) }?.takeIf { it.willWrite }?.let(retag::add)
                 }
                 val liked = likes.getLikedMusicFlow().first()
@@ -113,6 +114,17 @@ class DownloadRepairPlanner
                 )
             }
 
+        /** A recovered row's file is retagged only when it carries Flow's own tag; anything else isn't Flow's to write. */
+        private suspend fun isFlowsFile(
+            row: DownloadWithItems,
+            tags: RepairTagCache,
+        ): Boolean =
+            row.items.none(RecoveredDownload::isRecovered) ||
+                row.items
+                    .firstOrNull()
+                    ?.let { tags.of(File(it.filePath)) }
+                    ?.flow != null
+
         /** The downloads with tags to write, read again after the free and cheap tiers changed the records. */
         suspend fun retagCandidates(): List<DownloadRepairCandidate> =
             withContext(Dispatchers.IO) {
@@ -120,6 +132,7 @@ class DownloadRepairPlanner
                 downloadDao
                     .getAllDownloadsWithItemsOnce()
                     .filter { !it.download.videoId.startsWith(RECOVERED_ID_PREFIX) && repairSkipOf(it) == null }
+                    .filter { isFlowsFile(it, tags) }
                     .mapNotNull { row ->
                         coroutineContext.ensureActive()
                         store.inspect(row, lookUp = false) { tags.of(it) }?.takeIf { it.willWrite }

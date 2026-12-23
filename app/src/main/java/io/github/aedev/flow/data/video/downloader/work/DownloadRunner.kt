@@ -83,6 +83,10 @@ class DownloadRunner
                     ?: LegacyDownloadRequest.from(row).also { LegacyDownloadRequest.discardPartialFiles(row) }
             val staging = DownloadStaging(downloads.stagingDirectory(), videoId)
             downloadDao.updateAllItemsStatus(videoId, DownloadItemStatus.DOWNLOADING)
+            // Fork: a resumed download stops saying "Waiting for network" as soon as it starts.
+            downloads.emitProgress(
+                DownloadProgressUpdate(videoId, item.id, item.downloadedBytes, item.totalBytes, DownloadItemStatus.DOWNLOADING),
+            )
             waits.stoppedForNetwork = false
             notifier.show(videoId, stored.tags.title, DownloadPhase.Transferring(0L, 0L))
             val trace = DownloadTrace(videoId)
@@ -418,6 +422,7 @@ class DownloadRunner
                 }
 
                 StopAction.KEEP_PAUSED -> {
+                    emitStopped(videoId, itemId, DownloadItemStatus.PAUSED)
                     notifier.show(videoId, request.tags.title, DownloadPhase.Paused)
                 }
 
@@ -429,19 +434,7 @@ class DownloadRunner
                     downloadDao.updateAllItemsStatus(videoId, DownloadItemStatus.PENDING)
                     // The system stops the queue when the network goes; say so rather than "Queued".
                     val offline = waits.stoppedForNetwork || networkKind() == NO_NETWORK
-                    if (offline) {
-                        val saved = downloadDao.getItemById(itemId)
-                        downloads.emitProgress(
-                            DownloadProgressUpdate(
-                                videoId,
-                                itemId,
-                                saved?.downloadedBytes ?: 0L,
-                                saved?.totalBytes ?: 0L,
-                                DownloadItemStatus.PENDING,
-                                waitingFor = DownloadWaitReason.NETWORK,
-                            ),
-                        )
-                    }
+                    emitStopped(videoId, itemId, DownloadItemStatus.PENDING, DownloadWaitReason.NETWORK.takeIf { offline })
                     notifier.show(
                         videoId,
                         request.tags.title,
@@ -449,6 +442,26 @@ class DownloadRunner
                     )
                 }
             }
+        }
+
+        /** Fork: every stop tells the list where the download stands, so a pause mid-merge stops showing "Merging". */
+        private suspend fun emitStopped(
+            videoId: String,
+            itemId: Int,
+            status: DownloadItemStatus,
+            waitingFor: DownloadWaitReason? = null,
+        ) {
+            val saved = downloadDao.getItemById(itemId)
+            downloads.emitProgress(
+                DownloadProgressUpdate(
+                    videoId,
+                    itemId,
+                    saved?.downloadedBytes ?: 0L,
+                    saved?.totalBytes ?: 0L,
+                    status,
+                    waitingFor = waitingFor,
+                ),
+            )
         }
 
         private companion object {
