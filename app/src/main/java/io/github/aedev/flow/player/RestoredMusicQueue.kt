@@ -2,6 +2,7 @@ package io.github.aedev.flow.player
 
 import io.github.aedev.flow.data.local.QueuePersistence
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.player.radio.RadioEdits
 
 /** What a saved music queue comes back as after the process was gone. */
 internal data class RestoredMusicQueue(
@@ -32,7 +33,8 @@ internal fun restoredMusicQueue(saved: QueuePersistence.QueueState): RestoredMus
         index = saved.currentIndex.coerceIn(0, saved.queue.size - 1),
         track = track,
         shuffleEnabled = saved.shuffleEnabled,
-        automix = saved.automix,
+        // Fork: radio's waiting picks saved before the fan-edit rules don't come back with them.
+        automix = RadioEdits.restoredPool(saved.automix),
         radioCopies = saved.radioCopies,
         resumePositionMs = if (track != null && resumesInside) position else 0L,
     )

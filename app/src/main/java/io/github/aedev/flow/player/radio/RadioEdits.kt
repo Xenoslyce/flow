@@ -1,6 +1,7 @@
 package io.github.aedev.flow.player.radio
 
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.music.sources.ExternalMusicIds
 import io.github.aedev.flow.utils.foldForSearch
 
 /**
@@ -75,6 +76,13 @@ internal object RadioEdits {
         tracks: List<MusicTrack>,
         seedTitle: String,
     ): List<MusicTrack> = tracks.filterNot { it.isVideoSong && isEdit(it.title, seedTitle) }
+
+    /**
+     * A radio pool saved by an older build, as it comes back: its fan-edit uploads (SoundCloud, Bandcamp
+     * or a video) leave whatever plays now, since the playing song may be one of them. Songs stay.
+     */
+    fun restoredPool(pool: List<MusicTrack>): List<MusicTrack> =
+        pool.filterNot { (it.isVideoSong || ExternalMusicIds.isExternal(it.videoId)) && isEdit(it.title, seedTitle = "") }
 
     /** Whether [title] is a fan edit that [seedTitle] isn't: it carries a marker the seed's title doesn't. */
     fun isEdit(

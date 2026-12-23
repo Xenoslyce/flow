@@ -1286,3 +1286,13 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `ui/screens/library/LocalMediaViewModel.kt`, `ui/screens/library/LocalMediaScreen.kt`,
   `data/localmedia/LocalLibraryLoader.kt`; new tests `LocalSearchFiltersTest`, `LocalLibraryTagRetryTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 56. A saved radio pool comes back without its fan edits (Duet polish), Dec 23
+
+- **Change:** `restoredMusicQueue` passes the saved radio pool through `RadioEdits.restoredPool` (fork), which
+  drops SoundCloud, Bandcamp and video uploads that are fan edits (added intros, "fixed", mashups and the
+  rest of the radio rules), whatever is playing. Songs' own audio always stays.
+- **Why:** the radio's waiting picks are saved with the queue, so a pool saved before the fan-edit rules
+  would have shown the same edits in Up next right after the update the owner installs.
+- **Upstream files:** `player/RestoredMusicQueue.kt`; new test `RestoredPoolEditsTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep while the radio rules are in.
