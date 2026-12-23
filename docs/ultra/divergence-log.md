@@ -1310,3 +1310,17 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `player/EnhancedMusicPlayerManager.kt` (one line, stays at 2,110 lines); new tests
   `RadioCopyPlayingTest`, `RadioEditsSpellingTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep while the radio's reasons are in.
+
+### 58. Watch Later's Pick for me follows the search and plays on shuffled (Duet polish), Dec 23
+
+- **Change:** `PlaylistDetailScreen`'s Pick for me picks from the list as shown (an open search narrows it) and
+  starts the queue shuffled from the pick, as the Shuffle button does, instead of in list order from it.
+  Along with it, fork-only fixes to the song credits lookup: the search sends a cleaned title and artist
+  (no "(Official Video)", "feat. X", " - Topic" or "VEVO"); each recording row shows its note, length,
+  first release and year; tapping the error row tries again; a credit MusicBrainz no longer lists is
+  withdrawn on the next lookup of that recording.
+- **Why:** a review of the week's new features: after a random pick, the next videos played in saved order,
+  and the credits lookup found nothing for most YouTube titles and showed lookalike rows.
+- **Upstream files:** `ui/screens/playlists/PlaylistDetailScreen.kt`; new tests `MusicBrainzWithdrawTest`,
+  `RecordingCandidateDetailTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

@@ -231,7 +231,7 @@ fun PlaylistDetailScreen(
             onPickForMe = {
                 val picked =
                     pickWatchLaterVideo(
-                        videos = displayVideos,
+                        videos = shownVideos,
                         isWatched = { video -> isWatchedProgress(watchProgress.progressFor(video.id)) },
                         previousId = lastPickedVideoId,
                     )
@@ -239,8 +239,9 @@ fun PlaylistDetailScreen(
                     quickActions.announce(context.getString(R.string.watch_later_pick_none))
                 } else {
                     lastPickedVideoId = picked.id
+                    // Fork: the rest of the list follows in shuffled order, as after Shuffle, not in list order.
                     val index = displayVideos.indexOfFirst { it.id == picked.id }
-                    if (index >= 0) play(index, false)
+                    if (index >= 0) play(index, true)
                 }
             },
         )

@@ -147,7 +147,17 @@ internal fun CreativeCreditsSection(
                         CreativeCreditsError.SEARCH_FAILED -> R.string.creative_credits_search_failed
                         CreativeCreditsError.INGEST_FAILED -> R.string.creative_credits_ingest_failed
                     }
-                add(actionRow("creative_credits_error", Icons.Outlined.Link, stringResource(text)) {})
+                // Fork: tapping the error tries the failed step again.
+                add(
+                    actionRow("creative_credits_error", Icons.Outlined.Link, stringResource(text)) {
+                        val chosen = state.candidates.firstOrNull { it.mbid == state.selectedMbid }
+                        if (error == CreativeCreditsError.INGEST_FAILED && chosen != null) {
+                            viewModel.select(chosen)
+                        } else {
+                            viewModel.search(track.artist, track.title)
+                        }
+                    },
+                )
             }
             if (state.candidates.isNotEmpty()) {
                 add(actionRow("creative_credits_choose", Icons.Outlined.Search, stringResource(R.string.creative_credits_choose)) {})
@@ -157,7 +167,11 @@ internal fun CreativeCreditsSection(
                         QuickActionRow("candidate_${candidate.mbid}") { shape ->
                             FlowNavRow(
                                 title = candidate.title,
-                                supportingText = candidate.artist.ifBlank { candidate.mbid },
+                                supportingText =
+                                    listOf(candidate.artist, candidate.detail)
+                                        .filter(String::isNotBlank)
+                                        .joinToString(" · ")
+                                        .ifBlank { candidate.mbid },
                                 selected = selected,
                                 showChevron = !selected,
                                 onClick = { viewModel.select(candidate) },
