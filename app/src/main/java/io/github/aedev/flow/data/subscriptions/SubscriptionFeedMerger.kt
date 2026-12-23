@@ -98,6 +98,8 @@ object SubscriptionFeedMerger {
             isShort = candidates.any { it.isShort },
             isLive = isLive,
             isUpcoming = futureUpcoming != null,
+            // Fork: the RSS copy can't tell a scheduled stream from a premiere; a stored row that knew stays one.
+            isScheduledLive = primary.isScheduledLive || (futureUpcoming != null && candidates.any { it.isUpcoming && it.isScheduledLive }),
         )
     }
 

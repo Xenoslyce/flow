@@ -2142,3 +2142,20 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   reading as an imported watch; the progress map replaying stale data after the app returns.
 - **Upstream files:** `data/local/ViewHistory.kt`, `QueuePersistence.kt`, `SearchHistoryCodec.kt`, `SearchHistoryRepository.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 108. Subscriptions feed: a second refresh follows the first with its counter, scheduled streams stay scheduled, members-only uploads stay out of background seeds (Duet polish), Dec 23
+
+- **Change:** `SubscriptionFeedRepository.runRefresh` publishes the cached feed with a 0-of-N counter before the network
+  starts, so a refresh asked in the first seconds of another one (the tab opened right after the startup refresh)
+  follows it with progress instead of finding nothing to follow and waiting out the whole sweep in silence (a regression
+  from entry 88's queued refresh). `SubscriptionFeedMerger.mergeDuplicates` keeps `isScheduledLive` from a stored
+  upcoming row, since the RSS copy can't tell a scheduled stream from a premiere; entry 88's fix didn't hold when RSS
+  settled the channel. `seedFromNotificationCheck` leaves out paid and members-only titles with the same check
+  (`RssSubscriptionService.isRestrictedTitle`) the feed's own fetch uses.
+- **Why:** a review of the subscriptions folder on Dec 23. Left for a ticket: a refresh writing over durations filled in
+  while it ran (persist rebuilds from the snapshot taken at the start); deleted or private videos and cancelled
+  streams kept up to 60 days; premieres dated by creation once they air; collaborations re-added after an unsubscribe
+  during the scan.
+- **Upstream files:** `data/subscriptions/SubscriptionFeedRepository.kt`, `SubscriptionFeedMerger.kt`,
+  `data/innertube/RssSubscriptionService.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

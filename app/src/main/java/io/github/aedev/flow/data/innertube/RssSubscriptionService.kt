@@ -540,12 +540,15 @@ class RssSubscriptionService
          */
         private fun ChannelRssEntry.isPaidOrMembersOnly(): Boolean = hasRestrictionMarker(title)
 
-        private fun hasRestrictionMarker(title: String): Boolean {
-            val normalized = title.lowercase(Locale.US)
-            return RESTRICTION_MARKERS.any { marker -> normalized.contains(marker) }
-        }
+        private fun hasRestrictionMarker(title: String): Boolean = isRestrictedTitle(title)
 
-        private companion object {
+        internal companion object {
+            /** A paid or members-only marker in [title]; shared with the notification check's feed seed. */
+            fun isRestrictedTitle(title: String): Boolean {
+                val normalized = title.lowercase(Locale.US)
+                return RESTRICTION_MARKERS.any { marker -> normalized.contains(marker) }
+            }
+
             const val TAG = "InnertubeSubs"
             const val UNKNOWN_LABEL = "Unknown"
 
