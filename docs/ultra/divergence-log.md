@@ -1500,8 +1500,8 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   as an album. Removing a row of your playlist passes its row key, so one copy of a song held twice goes
   (`PlaylistDao.takePlaylistRows`, `PlaylistRepository.takeVideosFromPlaylist` reads `id#n`). `appendPlaylistVideos`
   and `addVideosToPlaylist` return how many were new, and "Added N" messages count those (`MusicCollectionMerge`,
-  `PlaylistDetailMerge`). Date sorts keep the collection order when no song has a date, and an undated song is the
-  newest. A replaced Add songs search never writes its old query back (`MusicSongSearch`).
+  `PlaylistDetailMerge`). Date sorts keep the collection order when no song has a date (undated songs still go last
+  when some have one, as `MusicCollectionSortingTest` pins). A replaced Add songs search never writes its old query back (`MusicSongSearch`).
 - **Why:** a review of the music collection page.
 - **Upstream files:** `ui/screens/music/collection/MusicCollectionViewModel.kt` (at 600), `MusicCollectionUiState.kt`,
   `MusicCollectionScreen.kt`, `MusicCollectionList.kt`, `MusicCollectionSorting.kt`, `MusicCollectionMerge.kt`,

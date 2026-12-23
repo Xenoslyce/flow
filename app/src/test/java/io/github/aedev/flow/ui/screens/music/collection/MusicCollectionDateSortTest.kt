@@ -4,7 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import io.github.aedev.flow.data.music.model.MusicTrack
 import org.junit.Test
 
-/** Date orders never flip a list that has no dates, and a song with no date yet counts as the newest. */
+/** Date orders never flip a list that has no dates; undated songs still go last. */
 class MusicCollectionDateSortTest {
     private fun track(id: String) = MusicTrack(videoId = id, title = id, artist = "", thumbnailUrl = "", duration = 100)
 
@@ -18,10 +18,10 @@ class MusicCollectionDateSortTest {
     }
 
     @Test
-    fun `a song picked up since the dates were read sorts as the newest`() {
+    fun `newest added with some dates puts the undated song last`() {
         val sorted = tracks.sortedForCollection(MusicSortOrder.NEWEST_ADDED, addedAt = mapOf("a" to 10L, "b" to 20L))
 
-        assertThat(sorted.map { it.videoId }).containsExactly("c", "b", "a").inOrder()
+        assertThat(sorted.map { it.videoId }).containsExactly("b", "a", "c").inOrder()
     }
 
     @Test

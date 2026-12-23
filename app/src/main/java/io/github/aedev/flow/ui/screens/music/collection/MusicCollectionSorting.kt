@@ -55,8 +55,7 @@ internal fun List<MusicTrack>.sortedForCollection(
     when (order) {
         MusicSortOrder.COLLECTION -> this
 
-        // Fork: with no dates at all the collection order stands, never its reverse; a song a saved copy picked
-        // up since it was read has no date yet and is the newest.
+        // Fork: with no dates at all the collection order stands, never its reverse.
         MusicSortOrder.NEWEST_ADDED, MusicSortOrder.OLDEST_ADDED -> if (addedAt.isEmpty()) this else byDate(order, addedAt)
 
         MusicSortOrder.TITLE -> sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
@@ -75,7 +74,7 @@ private fun List<MusicTrack>.byDate(
     addedAt: Map<String, Long>,
 ): List<MusicTrack> =
     if (order == MusicSortOrder.NEWEST_ADDED) {
-        asReversed().sortedByDescending { addedAt[it.videoId] ?: Long.MAX_VALUE }
+        asReversed().sortedByDescending { addedAt[it.videoId] ?: Long.MIN_VALUE }
     } else {
         sortedBy { addedAt[it.videoId] ?: Long.MAX_VALUE }
     }
