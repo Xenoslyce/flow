@@ -378,8 +378,7 @@ internal class MusicRadioSession(
     private fun append(batch: List<MusicTrack>): Int {
         if (batch.isEmpty()) return 0
         batch.forEach { track ->
-            manager.addToQueue(track)
-            manager.removeAutomixItem(track.videoId)
+            manager.addAutomixTrackToQueue(track, radioOwned = true)
             addedIds.add(track.videoId)
         }
         remember(batch)
@@ -390,18 +389,10 @@ internal class MusicRadioSession(
 
     /** The tuned order in front of the listener at once: the radio's unplayed picks leave, a first tuned batch goes in. */
     private fun applyTunedPool() {
-        val queue = manager.queue.value
         val currentIndex = manager.currentQueueIndex.value
-        // FIFO occurrence match (ULTRA-024): the earliest queued copy of each radio-appended id
-        // is the radio's; a manual duplicate appended later keeps its place.
-        val owned = addedIds.toMutableList()
-        val toRemove =
-            queue.indices.filter { index ->
-                index > currentIndex && owned.remove(queue[index].videoId)
-            }
+        val remaining = manager.removeQueuedRadioPicks(addedIds, currentIndex)
         addedIds.clear()
-        addedIds.addAll(owned)
-        toRemove.asReversed().forEach { manager.removeFromQueue(it) }
+        addedIds.addAll(remaining)
         val batch = MusicRadioPlanner.nextBatch(manager.automixItems.value, manager.queue.value, APPEND_BATCH)
         if (append(batch) > 0) Log.d(TAG, "Tune chip queued ${batch.size} tracks")
     }
@@ -743,12 +734,14 @@ internal class MusicRadioSession(
             val ids = queue.map { it.videoId }
             val current = manager.currentQueueIndex.value
             // The radio's waiting picks after the song come out of the queue and go back into the pool behind the new ones.
-            val waiting = RadioLeaning.waiting(ids, addedIds, after = maxOf(current, RadioLeaning.anchor(ids, current, anchorId)))
-            waiting.asReversed().forEach { index ->
-                addedIds.remove(ids[index])
-                manager.removeFromQueue(index)
-            }
-            manager.leadAutomixItems(tracks + waiting.map(queue::get))
+            val (remaining, detached) =
+                manager.detachQueuedRadioPicks(
+                    addedIds,
+                    afterIndex = maxOf(current, RadioLeaning.anchor(ids, current, anchorId)),
+                )
+            addedIds.clear()
+            addedIds.addAll(remaining)
+            manager.leadAutomixItems(tracks + detached.map { it.track }, detached)
             // The radio's own edit must not read as a new queue on the next skip.
             lastQueueIds = manager.queue.value.map { host.listenId(it.videoId) }
             maybeExtend()

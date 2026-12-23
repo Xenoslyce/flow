@@ -56,3 +56,35 @@ internal fun nearsEndOfFeed(
     lastVisibleIndex: Int,
     itemCount: Int,
 ): Boolean = itemCount > 0 && lastVisibleIndex >= itemCount - PENDING_APPEND_LOOKAHEAD
+
+internal fun HomeUiState.withSettledPendingFeed(
+    cachedIds: Set<String>,
+    watchedIds: Set<String>,
+    append: Boolean,
+): HomeUiState {
+    val pending = pendingFeed ?: return this
+    val previousVideos = videos
+    val settledVideos =
+        if (append) {
+            feedWithPendingAppended(previousVideos, pending.videos)
+        } else {
+            feedWithPendingApplied(previousVideos, cachedIds, pending.videos)
+        }.filterWatched(watchedIds)
+    val settledOrigins =
+        if (append) {
+            val priorDisplayedIds = previousVideos.mapTo(HashSet()) { it.id }
+            val pendingWins =
+                pending.origins.filterKeys { id ->
+                    id !in priorDisplayedIds || id !in origins
+                }
+            origins + pendingWins
+        } else {
+            origins + pending.origins
+        }
+    return copy(
+        videos = settledVideos,
+        shorts = pending.shorts,
+        origins = settledOrigins,
+        pendingFeed = null,
+    )
+}

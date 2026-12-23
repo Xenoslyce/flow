@@ -1,0 +1,3 @@
+{"portableId":"video:yt:doc","editionId":"yt:doc:v1","audioEditionId":null,"durationMs":3600000,"cursorPositionMs":null,"completion":"unknown","rewatchGeneration":0,"resetGeneration":0,"updatedAtMs":1710504000000,"revision":2}
+{"portableId":"video:yt:concert","editionId":"yt:concert:v1","audioEditionId":"dub-en","durationMs":2400000,"cursorPositionMs":0,"completion":"inProgress","rewatchGeneration":1,"resetGeneration":0,"updatedAtMs":1710504000000,"revision":2}
+{"portableId":"video:yt:lecture","editionId":"yt:lecture:v1","audioEditionId":"dub-fr","durationMs":null,"cursorPositionMs":45000,"completion":"partial","rewatchGeneration":0,"resetGeneration":2,"updatedAtMs":1793904300000,"revision":6}
