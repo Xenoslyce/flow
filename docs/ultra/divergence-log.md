@@ -1177,3 +1177,15 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Gain:** the button always works again. No data change.
 - **Upstream files:** `ui/screens/music/EnhancedMusicScreen.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 48. YouTube live chat starts over after a run of failed polls (Duet polish, D1 C-D), Dec 23
+
+- **Change:** `LiveChatController`'s drip loop no longer ends for good after six failed polls in a row.
+  It waits (10, then 20, then 30 seconds), fetches a fresh chat position and goes on, showing only the
+  latest few messages it missed; after three fresh starts that still fail, or when YouTube has no chat
+  to give, it stops as before.
+- **Why:** D1 review, non-blocking row C-D: a short network drop froze YouTube chat for the rest of the
+  stream unless the viewer closed and reopened the panel.
+- **Gain:** chat comes back on its own after a hiccup. Polling still runs only while the panel shows.
+- **Upstream files:** `ui/screens/player/LiveChatController.kt`; new test `LiveChatReseedTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

@@ -172,16 +172,31 @@ internal class LiveChatController(
                 var continuation = pendingContinuation ?: repository.initialContinuation(videoId)
                 pendingContinuation = null
                 var consecutiveFailures = 0
+                var reseeds = 0
                 var isInitialPage = true
                 while (isActive && continuation != null && this@LiveChatController.videoId == videoId) {
                     val page = repository.poll(continuation)
                     if (page == null) {
                         consecutiveFailures++
-                        if (consecutiveFailures >= MAX_FAILURES) break
+                        if (consecutiveFailures >= MAX_FAILURES) {
+                            // Fork: a run of failed polls starts over from a fresh chat position after a
+                            // pause, a few times, instead of leaving the chat frozen until the panel is
+                            // closed and reopened. Messages already shown are skipped by id.
+                            if (reseeds >= MAX_RESEEDS) break
+                            reseeds++
+                            delay(RESEED_MS * reseeds)
+                            if (this@LiveChatController.videoId != videoId) break
+                            continuation = repository.initialContinuation(videoId) ?: break
+                            consecutiveFailures = 0
+                            // Like a first page: only the latest few of what was missed, not a flood.
+                            isInitialPage = true
+                            continue
+                        }
                         delay(RETRY_MS)
                         continue
                     }
                     consecutiveFailures = 0
+                    reseeds = 0
 
                     val fresh = page.messages.filter { seen.add(it.id) }
                     val visibleFresh =
@@ -233,6 +248,10 @@ internal class LiveChatController(
         const val MAX_SEEN_IDS = 1500
         const val RETRY_MS = 3000L
         const val MAX_FAILURES = 6
+
+        /** Fork: fresh starts after a run of failures, each waiting this much longer than the last. */
+        const val MAX_RESEEDS = 3
+        const val RESEED_MS = 10_000L
         const val INITIAL_BACKFILL_MESSAGES = 12
         const val MIN_DRIP_MS = 90L
         const val MAX_DRIP_MS = 250L
