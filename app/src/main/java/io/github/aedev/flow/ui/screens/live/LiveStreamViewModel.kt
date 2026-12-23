@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
+import java.io.IOException
 import javax.inject.Inject
 
 /** One picture size the stream offers, as Twitch and Kick name them: 1080p60, 720p, 160p. */
@@ -135,6 +136,9 @@ class LiveStreamViewModel
         private var loadRevision = 0
         private var errorsInARow = 0
 
+        /** Fork: times the playlist ended and a re-lookup still called the channel live. */
+        private var endedInARow = 0
+
         /** An automatic re-lookup is running with the old picture still up (D1 Q4); the stream it finds plays next. */
         private var relooking = false
 
@@ -159,6 +163,7 @@ class LiveStreamViewModel
         /** The viewer's own Retry: a fresh try, with the silent re-lookups a newly opened stream gets. */
         fun retry() {
             errorsInARow = 0
+            endedInARow = 0
             start()
         }
 
@@ -267,7 +272,7 @@ class LiveStreamViewModel
                 viewModelScope.launch {
                     val stream =
                         try {
-                            sources.resolve(channel)
+                            resolveRidingOut(channel, keepScreen)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Throwable) {
@@ -284,6 +289,26 @@ class LiveStreamViewModel
                     val fetchedEmotes = sources.emotes(stream)
                     if (revision == loadRevision) emotes.value = fetchedEmotes
                 }
+        }
+
+        /**
+         * Fork: a re-lookup after the playlist failed rides out a short network drop (a tunnel, a Wi-Fi handoff)
+         * with the picture and chat still up, instead of ending on the error screen at the first failed lookup.
+         */
+        private suspend fun resolveRidingOut(
+            channel: LiveChannel,
+            keepScreen: Boolean,
+        ): LiveStream {
+            var waitMs = RELOOK_FIRST_WAIT_MS
+            repeat(if (keepScreen) RELOOK_NETWORK_TRIES else 0) {
+                try {
+                    return sources.resolve(channel)
+                } catch (_: IOException) {
+                    delay(waitMs)
+                    waitMs *= 2
+                }
+            }
+            return sources.resolve(channel)
         }
 
         private fun startRecipe() {
@@ -388,6 +413,17 @@ class LiveStreamViewModel
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_READY) errorsInARow = 0
+                    // Fork: a playlist that ends means the broadcast stopped; a re-lookup shows the channel offline.
+                    if (playbackState == Player.STATE_ENDED && !recipeRoute.isRecipeMode && _load.value is LiveLoad.Ready) {
+                        endedInARow++
+                        if (endedInARow <=
+                            MAX_AUTO_RETRIES
+                        ) {
+                            start(keepScreen = true)
+                        } else {
+                            _load.value = LiveLoad.Failed(LiveFailure.OFFLINE)
+                        }
+                    }
                 }
 
                 override fun onPlayWhenReadyChanged(
@@ -484,6 +520,8 @@ class LiveStreamViewModel
             const val ARG_RECIPE_EXPECTED_CONTENT_ID = "recipeExpectedContentId"
             private const val PUBLISH_EVERY_MS = 250L
             private const val MAX_AUTO_RETRIES = 2
+            private const val RELOOK_NETWORK_TRIES = 3
+            private const val RELOOK_FIRST_WAIT_MS = 2_000L
             private val MOVIE_AUDIO =
                 AudioAttributes
                     .Builder()

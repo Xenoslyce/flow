@@ -49,8 +49,12 @@ class LiveSources
         private fun twitch(channel: LiveChannel): LiveStream {
             val device = UUID.randomUUID().toString().replace("-", "")
             val info = post(TwitchJson.GQL_URL, TwitchJson.channelBody(channel.login), twitchHeaders(device))
-            val stream = TwitchJson.channel(info, channel, hlsUrl = "") ?: throw LiveStreamError.NotFound()
-            if (!TwitchJson.isLive(info)) throw LiveStreamError.Offline()
+            // Fork: a partial failure (errors beside a null user or stream) is Twitch's trouble, not a missing or offline channel.
+            val failed = TwitchJson.hasErrors(info)
+            val stream =
+                TwitchJson.channel(info, channel, hlsUrl = "")
+                    ?: throw if (failed) IOException("Twitch could not look the channel up") else LiveStreamError.NotFound()
+            if (!TwitchJson.isLive(info)) throw if (failed) IOException("Twitch could not read the stream") else LiveStreamError.Offline()
             val token = post(TwitchJson.GQL_URL, TwitchJson.playbackTokenBody(channel.login), twitchHeaders(device))
             val (signature, value) = TwitchJson.playbackToken(token) ?: throw LiveStreamError.Offline()
             return stream.copy(playlistUrl = TwitchJson.playlistUrl(channel.login, signature, value))

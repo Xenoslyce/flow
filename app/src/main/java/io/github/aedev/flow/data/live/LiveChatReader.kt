@@ -1,9 +1,11 @@
 package io.github.aedev.flow.data.live
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
@@ -52,6 +54,8 @@ class LiveChatReader
                 val retry = ChatRetry()
                 emitAll(
                     socket
+                        // Fork: a raid outruns callbackFlow's 64 slots, and trySend dropped lines, bans and Connected past them.
+                        .buffer(Channel.UNLIMITED)
                         .onEach { if (it == LiveChatEvent.Connected) retry.connected() }
                         .retryWhen { cause, _ ->
                             val wait = retry.nextDelayMs(cause) ?: return@retryWhen false
@@ -161,6 +165,8 @@ class LiveChatReader
                                     }
 
                                     is KickChatJson.Frame.Failed -> {
+                                        // Fork: three refusals before a connection end the retries, as an unknown handshake does.
+                                        close(ChatHandshakeUnknown("Kick chat answered with error ${frame.code}"))
                                         webSocket.close(NORMAL_CLOSE, null)
                                     }
 
