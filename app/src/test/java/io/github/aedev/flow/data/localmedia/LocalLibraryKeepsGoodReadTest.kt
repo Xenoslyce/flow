@@ -17,7 +17,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.io.IOException
 
-/** ULTRA-028: a read that fails after a good one leaves the good library on screen. */
+/** ULTRA-028: a read that fails after a good one reports the failure but keeps the good read's files. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class LocalLibraryKeepsGoodReadTest {
     private class FlakySource : LocalMediaSource {
@@ -45,7 +45,7 @@ class LocalLibraryKeepsGoodReadTest {
     }
 
     @Test
-    fun `a failed refresh after a good read keeps the good library`() =
+    fun `a failed refresh after a good read keeps the good files and reports the failure`() =
         runTest {
             val source = FlakySource()
             val loader = loader(source)
@@ -60,7 +60,7 @@ class LocalLibraryKeepsGoodReadTest {
             watcher.cancel()
 
             assertThat(source.reads).isEqualTo(2)
-            assertThat(seen.none { it.failed }).isTrue()
+            assertThat(seen.last().failed).isTrue()
             assertThat(seen.last().videos.map { it.id }).containsExactly(1L)
         }
 

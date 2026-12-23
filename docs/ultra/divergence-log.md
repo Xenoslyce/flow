@@ -1126,13 +1126,15 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 ### 44. Library reads that fail keep the last good library, and equal re-reads still publish (ULTRA-027, ULTRA-028), Dec 23
 
 - **Change:** `LocalMediaStore.query` throws an `IOException` when MediaStore hands back no cursor,
-  instead of reading that as an empty device, so `LocalLibraryLoader` keeps publishing the previous
-  library when a later read fails. The loader also tracks the read it last published by identity
+  instead of reading that as an empty device. When a later read fails, `LocalLibraryLoader` publishes
+  the last good read's files marked failed, so the screen still offers Retry (upstream's own test
+  expects the failure shown) while the radio, stations and search keep the device's songs. The loader also tracks the read it last published by identity
   (`publish()`), because a `StateFlow` keeps its old object when the new one is equal, and a re-read
   equal to the last one still has to hand its finished tag reads on.
 - **Why:** relay tickets ULTRA-028 (a busy MediaStore blanked the library and wiped the tag cache)
   and ULTRA-027 (an equal re-read dropped its tags).
-- **Gain:** no blank library after a busy moment, tag reads kept. No schema, preference or key change.
+- **Gain:** no empty device for radio and stations after a busy moment, tag reads kept. No schema,
+  preference or key change.
 - **Upstream files:** `data/localmedia/LocalMediaStore.kt`, `data/localmedia/LocalLibraryLoader.kt`;
   new tests `LocalMediaStoreNoCursorTest`, `LocalLibraryKeepsGoodReadTest`, `LocalLibraryEqualReadTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep; drop brings back the blank library on a null cursor.

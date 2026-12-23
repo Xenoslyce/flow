@@ -168,8 +168,9 @@ internal class LocalMediaStore(
      * Every row [read] keeps. A null cursor means MediaStore could not answer (its process died or the
      * volume is not mounted yet), not that the device has no media: it throws, so the loader keeps
      * the last good library and the kept tag reads instead of treating every file as deleted (ULTRA-028).
+     * Internal so a test can call it: MediaStore's collection URIs are null under unit tests.
      */
-    private fun <T> query(
+    internal fun <T> query(
         collection: Uri,
         columns: List<String>,
         selection: String?,
