@@ -1508,3 +1508,20 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   `MusicSongSearch.kt`, `ui/screens/playlists/PlaylistDetailMerge.kt`, `data/local/dao/PlaylistDao.kt`; fork file
   `data/local/PlaylistRepository.kt`; new tests `PlaylistRowsTest`, `MusicCollectionDateSortTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 70. Video Home: hidden videos stay hidden, the shelf setting sticks, no stuck spinner (Duet polish), Dec 23
+
+- **Change:** `HomeColdStart.without` drops a video or a channel from the cards, the shelf and the held feed;
+  Not interested, Mark watched, a block and an unsubscribe use it, so the held feed can't bring them back.
+  `HomeFeedLoader`: a landing feed is filtered with the exclusions as they are when it lands, so a Not interested
+  or a block made during the load holds; a pull during the cold start lands the ranked shelf too; the load counts
+  as running only until its feed is on screen, so a pull just after it lands starts a refresh instead of leaving
+  the spinner on; launch hydration saves its enriched cards only while they are still what Home shows; an empty
+  mix no longer says the refresh failed. `HomeViewModel`: turning the Shorts shelf off empties the held feed's
+  shelf too, the first reading of that setting is not a change (a restored feed with no Shorts isn't reloaded on
+  open), and a feed held while the viewer already sits at the end of the cached cards joins after them at once.
+  `HomeLateMerges`: saved-interest picks skip what is on screen now and what is excluded now, and a reload cancels
+  them.
+- **Why:** a review of the video Home feed.
+- **Upstream files:** `ui/screens/home/HomeColdStart.kt`, `HomeFeedLoader.kt`, `HomeViewModel.kt`, `HomeLateMerges.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

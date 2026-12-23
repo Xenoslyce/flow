@@ -52,6 +52,22 @@ internal fun feedWithPendingAppended(
     pending: List<Video>,
 ): List<Video> = (onScreen + pending).distinctBy { it.id }
 
+/**
+ * Fork: this state without [videoId] and without [channelId]'s videos, the held feed included, so a Not
+ * interested, a block or an unsubscribe made while a feed is held doesn't come back when it is shown.
+ */
+internal fun HomeUiState.without(
+    videoId: String?,
+    channelId: String? = null,
+): HomeUiState {
+    val keep = { video: Video -> video.id != videoId && (channelId == null || video.channelId != channelId) }
+    return copy(
+        videos = videos.filter(keep),
+        shorts = shorts.filter(keep),
+        pendingFeed = pendingFeed?.let { it.copy(videos = it.videos.filter(keep), shorts = it.shorts.filter(keep)) },
+    )
+}
+
 internal fun nearsEndOfFeed(
     lastVisibleIndex: Int,
     itemCount: Int,
