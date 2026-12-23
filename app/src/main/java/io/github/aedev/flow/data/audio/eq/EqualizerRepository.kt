@@ -90,11 +90,13 @@ class EqualizerRepository internal constructor(
             _state.value = transform(_state.value)
             return
         }
+        // Fork: an edit ends any preview, even one that lands on the value it started from (a drag let go where
+        // it began), or the players would keep the dragged curve.
+        preview.value = null
         val before = _state.value
         val after = transform(before)
         if (after == before) return
         _state.value = after
-        preview.value = null
         scheduleSave()
     }
 
@@ -121,6 +123,7 @@ class EqualizerRepository internal constructor(
     suspend fun importJson(raw: String): Boolean {
         val decoded = EqStateJson.decode(raw) ?: return false
         _loaded.value = true
+        preview.value = null
         _state.value = decoded
         saveJob?.cancel()
         persistence.save(decoded)

@@ -1436,3 +1436,16 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `data/local/dao/PlaylistDao.kt`, `data/local/PlaylistRepository.kt`,
   `ui/screens/playlists/PlaylistDetailViewModel.kt`; new test `PlaylistKeepsVideosTest`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 66. Equalizer: band count changes glide, previews end with the edit (Duet polish), Dec 23
+
+- **Change:** `EqualizerAudioProcessor`: a change in how many bands filter (a graphic slider leaving or reaching
+  0 dB, a band toggled, a preset with another band count) glides like any other change. New sections start as
+  pass-through and the others keep their history; spare ones glide to pass-through and are dropped when the ramp
+  ends. Before, every section was rebuilt with no history and the gain jumped, an audible click.
+  `EqualizerRepository`: every edit and every imported backup ends a drag preview, even an edit that changes
+  nothing, so the players never keep a dragged curve the saved state doesn't have.
+- **Why:** a review of the equalizer: moving a slider off 0 dB clicked in normal use.
+- **Upstream files:** `player/audio/eq/EqualizerAudioProcessor.kt`, `data/audio/eq/EqualizerRepository.kt`; new
+  tests `EqualizerBandCountGlideTest`, `EqualizerPreviewEndsTest`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
