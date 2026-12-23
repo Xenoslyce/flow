@@ -168,8 +168,8 @@ object SleepTimerManager {
         if (closeAppOnExpiry) {
             exitCallback?.invoke()
         } else {
-            pauseCallback?.invoke()
-            attached.values.toList().forEach { it() }
+            // Each player once: the one the timer was set from is among the attached ones too.
+            (listOfNotNull(pauseCallback) + attached.values).distinct().forEach { it() }
         }
         cancel()
     }
