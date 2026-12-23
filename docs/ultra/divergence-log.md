@@ -2127,3 +2127,18 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   ignoring duration and date filters; channel search reading a failure as "no channels".
 - **Upstream files:** `data/paging/SearchPagingSource.kt`, `ui/screens/categories/CategoriesViewModel.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 107. Resume and history: long mixes keep their length, a queue save finishes once begun, one bad search entry no longer wipes the history, auto-deleted searches stay gone (Duet polish), Dec 23
+
+- **Change:** `ViewHistory.touchMusicEntry` keeps the stored length when the play passes 0, so a long mix opened from
+  a list without a length still resumes where it stopped. `QueuePersistence.saveQueueDebounced` runs its write under
+  `NonCancellable` once the debounce has passed: a cancel mid-write used to leave a newer queue on disk while this
+  class still recorded the older one, so an undo back to it skipped its save as unchanged. `SearchHistoryCodec.decode`
+  reads entry by entry and skips one that won't read, since the whole list read as empty and the next search wrote
+  over it. `SearchHistoryRepository` drops auto-deleted searches when it writes the list (as `importSearches` already
+  did), so switching auto-delete off doesn't bring them back.
+- **Why:** a review of the history, queue and search history files on Dec 23. Left for a ticket: a song played in the
+  music player turning its video's history row into a music row (owner call on which player decides); a new 0/0 row
+  reading as an imported watch; the progress map replaying stale data after the app returns.
+- **Upstream files:** `data/local/ViewHistory.kt`, `QueuePersistence.kt`, `SearchHistoryCodec.kt`, `SearchHistoryRepository.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

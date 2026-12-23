@@ -95,8 +95,9 @@ class SearchHistoryRepository
             if (query.isBlank()) return
 
             context.searchDataStore.edit { preferences ->
+                // Fork: auto-deleted searches leave storage when the list is written, so switching the option off can't bring them back.
                 val updated =
-                    getSearchHistoryList(preferences, scope).withSearch(
+                    filterExpiredHistory(getSearchHistoryList(preferences, scope), preferences).withSearch(
                         query = query,
                         type = type,
                         filters = filters,
@@ -127,7 +128,7 @@ class SearchHistoryRepository
             scope: SearchHistoryScope = SearchHistoryScope.VIDEO,
         ) {
             context.searchDataStore.edit { preferences ->
-                val currentHistory = getSearchHistoryList(preferences, scope)
+                val currentHistory = filterExpiredHistory(getSearchHistoryList(preferences, scope), preferences)
                 val updatedHistory = currentHistory.filter { it.id != itemId }
                 preferences[historyKey(scope)] = SearchHistoryCodec.encode(updatedHistory)
             }

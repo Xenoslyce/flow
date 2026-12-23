@@ -18,6 +18,7 @@ import io.github.aedev.flow.data.profile.StoreScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -158,16 +159,20 @@ class QueuePersistence private constructor(
         saveJob =
             scope.launch {
                 delay(SAVE_DEBOUNCE_MS)
-                saveQueueImmediate(
-                    queue,
-                    currentIndex,
-                    currentPosition,
-                    currentTrackId,
-                    shuffleEnabled,
-                    repeatMode,
-                    automix,
-                    radioCopies,
-                )
+                // Fork: once the write starts it finishes, so what is on disk and what this class last wrote agree;
+                // a cancel mid-write left an older queue on record and the next save skipped as "unchanged".
+                withContext(NonCancellable) {
+                    saveQueueImmediate(
+                        queue,
+                        currentIndex,
+                        currentPosition,
+                        currentTrackId,
+                        shuffleEnabled,
+                        repeatMode,
+                        automix,
+                        radioCopies,
+                    )
+                }
             }
     }
 
