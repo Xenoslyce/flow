@@ -141,6 +141,25 @@ interface WatchHistoryDao {
     @Query("SELECT COUNT(*) FROM watch_history")
     fun getCount(): Flow<Int>
 
+    /**
+     * Fork: fills in a stub entry's details from the network. Only a row still there changes, and its place and
+     * last-watched time stay as they are, so an entry removed or cleared meanwhile never comes back.
+     */
+    @Query(
+        "UPDATE watch_history SET title = :title, thumbnailUrl = :thumbnailUrl, channelName = :channelName, " +
+            "channelId = :channelId, isShort = isShort OR :isShort, " +
+            "duration = CASE WHEN :duration > 0 THEN :duration ELSE duration END WHERE videoId = :videoId",
+    )
+    suspend fun fillInDetails(
+        videoId: String,
+        title: String,
+        thumbnailUrl: String,
+        channelName: String,
+        channelId: String,
+        duration: Long,
+        isShort: Boolean,
+    ): Int
+
     @Query("SELECT COUNT(*) FROM watch_history WHERE isMusic = 0 AND isLocal = 0")
     fun getVideoCount(): Flow<Int>
 

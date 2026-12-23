@@ -1598,3 +1598,22 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `ui/screens/shorts/ShortsViewModel.kt`, `ShortsEngagementState.kt`, `ShortsScreen.kt`,
   `ShortsPagerEffects.kt`, `ShortsPipEffects.kt`, `ui/components/shorts/ShortsReelPage.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 75. Downloads and History: deletes take what you picked, cleared history stays cleared (Duet polish), Dec 23
+
+- **Change:** `DownloadsViewModel.deleteDownloads` takes the tab (`music`), so a song cached under a downloaded video's
+  id is never deleted in the video's place; Cancel and Remove incomplete keep a download that finished while the
+  prompt showed (`cancelQueued`) instead of deleting it with no Undo; a delete that fails shows the download again.
+  `DownloadsDeletion`: a rotation or theme change no longer commits the deletes waiting on Undo, and the recreated
+  screen shows their Undo again (`undoWaiting`); a new delete no longer dismisses another screen's snackbar.
+  `DownloadsScreen`: Delete, the count and Select all go by what the list shows, so a search never hides part of the
+  selection. `HistoryViewModel`: filling in an entry's details updates only a row still there
+  (`WatchHistoryDao.fillInDetails`, a new query, no schema change), so cleared or removed history never comes back and
+  a newer saved place isn't rolled back; Clear all stays on while any rows remain (shorts hidden by the filter).
+  `HistoryScreen`: Clear all and Delete shorts take back any removal Undo still showing. `ViewHistory`: a restored
+  device-file entry stays local with its own cover.
+- **Why:** a review of Downloads and History.
+- **Upstream files:** `ui/screens/library/DownloadsViewModel.kt`, `DownloadsDeletion.kt`, `DownloadsScreen.kt`,
+  `ui/screens/history/HistoryViewModel.kt`, `HistoryScreen.kt`, `data/local/ViewHistory.kt`,
+  `data/local/dao/WatchHistoryDao.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.

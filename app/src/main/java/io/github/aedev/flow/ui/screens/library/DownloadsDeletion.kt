@@ -1,5 +1,8 @@
 package io.github.aedev.flow.ui.screens.library
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -15,6 +18,9 @@ import androidx.compose.ui.res.stringResource
 import io.github.aedev.flow.R
 import io.github.aedev.flow.ui.components.shared.FlowAlertDialog
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.merge
 
 /**
  * The Undo snackbar for each delete the Downloads screen makes. The files go when it closes without
@@ -27,8 +33,9 @@ internal fun DownloadsUndoEffect(
 ) {
     val context = LocalContext.current
     LaunchedEffect(viewModel) {
-        viewModel.deleted.collectLatest { count ->
-            snackbarHostState.currentSnackbarData?.dismiss()
+        // Fork: a delete still waiting from before a rotation gets its Undo back. The older snackbar of a newer
+        // delete is cancelled by collectLatest, so another screen's snackbar is never dismissed from here.
+        merge(flowOf(viewModel.undoWaiting()).filter { it > 0 }, viewModel.deleted).collectLatest { count ->
             val result =
                 snackbarHostState.showSnackbar(
                     message =
@@ -43,7 +50,8 @@ internal fun DownloadsUndoEffect(
             if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete() else viewModel.commitDeletes()
         }
     }
-    DisposableEffect(viewModel) { onDispose { viewModel.commitDeletes() } }
+    // Fork: a rotation or theme change keeps the Undo; only leaving the screen commits.
+    DisposableEffect(viewModel) { onDispose { if (context.hostActivity()?.isChangingConfigurations != true) viewModel.commitDeletes() } }
 }
 
 @Composable
@@ -72,6 +80,13 @@ internal fun DeleteDownloadsDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
+
+private tailrec fun Context.hostActivity(): Activity? =
+    when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.hostActivity()
+        else -> null
+    }
 
 /** What a confirmed delete removes: one download named by [title], or a selection; a queued one is cancelled with no Undo. */
 internal data class PendingDeletion(

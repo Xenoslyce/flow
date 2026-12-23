@@ -47,6 +47,7 @@ import io.github.aedev.flow.ui.components.library.HistoryList
 import io.github.aedev.flow.ui.components.shared.FlowAlertDialog
 import io.github.aedev.flow.ui.components.shared.FlowEmptyState
 import io.github.aedev.flow.ui.components.shared.FlowSearchField
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private val SearchFieldPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
@@ -75,18 +76,22 @@ fun HistoryScreen(
 
     val removedLabel = stringResource(R.string.removed_from_history)
     val undoLabel = stringResource(R.string.action_undo)
+    // Fork: Clear all or Delete shorts takes back any Undo still showing, so a cleared entry can't return.
+    val removalUndos = remember { mutableListOf<Job>() }
     val onRemove: (VideoHistoryEntry) -> Unit = { entry ->
         viewModel.removeFromHistory(entry.videoId)
-        scope.launch {
-            val result =
-                snackbarHostState.showSnackbar(
-                    message = removedLabel,
-                    actionLabel = undoLabel,
-                )
-            if (result == SnackbarResult.ActionPerformed) {
-                viewModel.restoreHistoryEntry(entry)
+        removalUndos.removeAll { it.isCompleted }
+        removalUndos +=
+            scope.launch {
+                val result =
+                    snackbarHostState.showSnackbar(
+                        message = removedLabel,
+                        actionLabel = undoLabel,
+                    )
+                if (result == SnackbarResult.ActionPerformed) {
+                    viewModel.restoreHistoryEntry(entry)
+                }
             }
-        }
     }
 
     Scaffold(
@@ -111,7 +116,7 @@ fun HistoryScreen(
                                 add(
                                     FlowTopBarMenuItem(
                                         label = stringResource(R.string.clear_all),
-                                        enabled = uiState.historyEntries.isNotEmpty(),
+                                        enabled = uiState.historyEntries.isNotEmpty() || uiState.storedCount > 0,
                                         onClick = { showClearDialog = true },
                                     ),
                                 )
@@ -211,6 +216,7 @@ fun HistoryScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        removalUndos.forEach { it.cancel() }
                         viewModel.clearHistory()
                         showClearDialog = false
                     },
@@ -234,6 +240,7 @@ fun HistoryScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        removalUndos.forEach { it.cancel() }
                         viewModel.clearShortsHistory()
                         showClearShortsDialog = false
                     },

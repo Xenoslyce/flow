@@ -10,7 +10,6 @@ import io.github.aedev.flow.data.local.ViewHistory
 import io.github.aedev.flow.data.local.dao.VideoDao
 import io.github.aedev.flow.data.local.dao.WatchHistoryDao
 import io.github.aedev.flow.data.local.entity.VideoEntity
-import io.github.aedev.flow.data.local.entity.WatchHistoryEntity
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.repository.YouTubeRepository
 import io.github.aedev.flow.data.shorts.ShortsContentFilter
@@ -137,6 +136,7 @@ class HistoryViewModel
                 .stateIn(viewModelScope, sharing, emptyList())
 
         init {
+            viewModelScope.launch { watchHistoryDao.getCount().collect { n -> _uiState.update { it.copy(storedCount = n) } } }
             viewModelScope.launch {
                 shortsContentFilter.enabled.collect { enabled ->
                     _uiState.update { it.copy(shortsEnabled = enabled) }
@@ -291,23 +291,15 @@ class HistoryViewModel
                                     description = entity.description,
                                     channelThumbnailUrl = entity.channelThumbnailUrl,
                                 )
-                                watchHistoryDao.upsert(
-                                    WatchHistoryEntity(
-                                        videoId = stub.videoId,
-                                        position = stub.position,
-                                        duration = video.duration * 1000L,
-                                        timestamp = stub.timestamp,
-                                        title = video.title,
-                                        thumbnailUrl =
-                                            ThumbnailUrlResolver.normalizeVideoThumbnail(
-                                                stub.videoId,
-                                                video.thumbnailUrl,
-                                            ),
-                                        channelName = video.channelName,
-                                        channelId = video.channelId,
-                                        isMusic = stub.isMusic,
-                                        isShort = stub.isShort || video.isShort,
-                                    ),
+                                // Fork: details only, on a row still there (a cleared entry stays cleared).
+                                watchHistoryDao.fillInDetails(
+                                    videoId = stub.videoId,
+                                    title = video.title,
+                                    thumbnailUrl = ThumbnailUrlResolver.normalizeVideoThumbnail(stub.videoId, video.thumbnailUrl),
+                                    channelName = video.channelName,
+                                    channelId = video.channelId,
+                                    duration = video.duration * 1000L,
+                                    isShort = video.isShort,
                                 )
                             } catch (_: Exception) {
                             }
@@ -352,6 +344,8 @@ data class HistoryUiState(
     val shortVideos: Map<String, Video> = emptyMap(),
     val isLoading: Boolean = false,
     val shortsEnabled: Boolean = true,
+    // Fork: every stored row, shorts hidden by the filter included, so Clear all stays on while any remain.
+    val storedCount: Int = 0,
 )
 
 /** History without what the viewer marked "Not interested" or blocked since the screen loaded it. */
