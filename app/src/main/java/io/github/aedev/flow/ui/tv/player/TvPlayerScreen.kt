@@ -186,7 +186,11 @@ fun TvPlayerScreen(
                 if (state.selectedSubtitleUrl != null) {
                     manager.selectSubtitle(null)
                 } else {
-                    SubtitleChoice.preferred(state.availableSubtitles, languageTag = null)?.let { manager.selectSubtitle(it.url) }
+                    SubtitleChoice
+                        .preferred(
+                            state.availableSubtitles,
+                            languageTag = prefs.preferredSubtitleLanguage,
+                        )?.let { manager.selectSubtitle(it.url) }
                 }
             }
 

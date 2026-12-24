@@ -127,8 +127,18 @@ class SearchScreenState(
         }
         val rows = withTimeoutOrNull(SUGGESTION_TIMEOUT_MS) { fetchSuggestions(trimmed) }
         currentCoroutineContext().ensureActive()
-        if (rows != null) suggestions = rows
+        if (rows != null) {
+            suggestions = rows
+            suggestionsFor = trimmed
+        } else if (suggestionsFor?.let { trimmed.startsWith(it, ignoreCase = true) } != true) {
+            // Fork: kept rows must still fit the text; another word's rows would read as answers to it.
+            suggestions = emptyList()
+            suggestionsFor = null
+        }
     }
+
+    /** The text the rows on screen answered. */
+    private var suggestionsFor: String? = null
 
     private companion object {
         const val MIN_SUGGESTION_LENGTH = 2

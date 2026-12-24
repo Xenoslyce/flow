@@ -2188,3 +2188,20 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   an AI-filtered empty first page never loading the next; non-YouTube stubs asked of YouTube on every Playlists open.
 - **Upstream files:** `ui/screens/music/MusicSearchBody.kt`, `MusicSearchViewModel.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 111. GLM leftovers, batch 1: music shelves and search, suggestions, blocks, legacy cleanup, TV captions (Duet), Dec 24
+
+- **Change:** relay #66 items done by Duet on Bandit's word ("Do everything on GLM you can"):
+  - 18.3 `MusicHomeLibraryViewModel`: a Last.fm account switch reloads the Discover shelf.
+  - 18.4 Home's playlist shelf uses `orderedPlaylists` (own playlists before saved, as the Playlists page).
+  - 18.5 `MusicSearchBody`: a page the AI filter empties reads the next one before "no results".
+  - 18.6 `MusicSourcesResults.failed` (fork file): a SoundCloud or Bandcamp failure shows when YouTube has none and no error.
+  - Y.6 and 18.9 `PlaylistDao.getMusicPlaylistStubVideos`: only 11-character, non-`local_` ids (a query change, no schema change).
+  - C.4 `SearchScreenState`: kept suggestion rows are dropped once the text no longer starts with their query.
+  - B.4 `VideoFeedbackUseCase.blockChannel`: refuses a bare @handle.
+  - D.6 `LegacyDownloadRequest.discardPartialFiles` deletes only inside `downloadRoots()`.
+  - 2.2 `TvPlayerScreen`: the CC button uses the stored caption language.
+- **Left:** 17.6 is pinned by HomeHistoryFilterTest (PERCENT_90 keeps a 90% entry); D.5 needs a retry cap first
+  (a stalling SABR fetch would loop as NETWORK, since fetched bytes clear the wait count).
+- **Upstream files:** PlaylistDao, DownloadRunner, LegacyDownloadRequest, VideoFeedbackUseCase, MusicHomeLibraryViewModel,
+  MusicSearchBody, SearchScreenState, TvPlayerScreen. **Upstream PR:** none. **Re-apply or drop:** keep.

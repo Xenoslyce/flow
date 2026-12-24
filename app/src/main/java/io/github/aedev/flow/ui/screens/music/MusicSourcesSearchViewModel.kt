@@ -70,6 +70,10 @@ data class MusicSourcesResults(
         get() =
             device.isNotEmpty() ||
                 listOf(soundCloud, bandcamp).any { it == WebSourceResult.Loading || it.songs.isNotEmpty() }
+
+    /** True when a web source could not be reached; shown in place of "no results" when YouTube has none. */
+    val failed: Boolean
+        get() = soundCloud == WebSourceResult.Failed || bandcamp == WebSourceResult.Failed
 }
 
 /**

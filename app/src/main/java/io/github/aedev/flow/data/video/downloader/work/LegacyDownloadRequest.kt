@@ -59,13 +59,20 @@ internal object LegacyDownloadRequest {
 
     /**
      * The old downloader wrote unfinished files next to their final name in the public folder.
-     * A download it left unfinished starts over in staging, so those leftovers go.
+     * A download it left unfinished starts over in staging, so those leftovers go. Fork: only inside
+     * Flow's own download folders, [roots]; an old row's path is never trusted beyond them.
      */
-    fun discardPartialFiles(row: DownloadWithItems) {
+    fun discardPartialFiles(
+        row: DownloadWithItems,
+        roots: List<File>,
+    ) {
+        val owned = roots.mapNotNull { runCatching { it.canonicalFile }.getOrNull() }
         row.items
             .filter { it.status != DownloadItemStatus.COMPLETED && !DownloadFiles.isDocument(it.filePath) }
             .flatMap { listOf(it.filePath, "${it.filePath}.video.tmp", "${it.filePath}.audio.tmp") }
-            .forEach { File(it).delete() }
+            .mapNotNull { path -> runCatching { File(path).canonicalFile }.getOrNull() }
+            .filter { file -> owned.any { root -> file != root && file.startsWith(root) } }
+            .forEach { it.delete() }
     }
 
     private fun codecIn(quality: String): String? {

@@ -68,7 +68,8 @@ class VideoFeedbackUseCase
         suspend fun blockChannel(video: Video): BlockedChannel {
             val metadata = if (video.channelId.startsWith("UC")) null else repository.getLiveWatchMetadata(video.id)
             val channelId = metadata?.channelId.orEmpty().ifBlank { video.channelId }
-            check(channelId.isNotBlank()) { "No channel id for ${video.id}" }
+            // Fork: a bare @handle never matches a feed's channel ids, so a block stored under one would do nothing.
+            check(channelId.isNotBlank() && !channelId.startsWith("@")) { "No channel id for ${video.id}" }
             val channelName = metadata?.channelName.orEmpty().ifBlank { video.channelName }
             FlowNeuroEngine.blockChannel(context, channelId)
             blockedNames.remember(channelId, channelName)

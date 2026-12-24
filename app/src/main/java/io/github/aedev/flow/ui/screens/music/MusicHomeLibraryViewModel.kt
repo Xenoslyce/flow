@@ -10,12 +10,13 @@ import io.github.aedev.flow.data.local.SubscriptionRepository
 import io.github.aedev.flow.data.music.model.ArtistDetails
 import io.github.aedev.flow.data.music.model.MusicPlaylist
 import io.github.aedev.flow.data.music.model.MusicTrack
-import io.github.aedev.flow.data.playlist.sortedFor
 import io.github.aedev.flow.data.scrobble.LastFmDiscovery
 import io.github.aedev.flow.data.scrobble.ScrobbleService
 import io.github.aedev.flow.data.scrobble.ScrobbleStore
+import io.github.aedev.flow.ui.components.library.PlaylistOwnershipFilter
 import io.github.aedev.flow.ui.components.music.section.MusicHomeShelf
 import io.github.aedev.flow.ui.components.music.section.likedMusicCard
+import io.github.aedev.flow.ui.screens.playlists.orderedPlaylists
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -50,8 +51,13 @@ class MusicHomeLibraryViewModel
         private val sharing = SharingStarted.WhileSubscribed(5_000)
 
         val playlists: StateFlow<List<MusicPlaylist>> =
-            combine(playlistRepository.getMusicPlaylistsFlow(), preferences.playlistListOrder) { playlists, order ->
-                playlists.sortedFor(order).take(SHELF_LIMIT).map { playlist ->
+            combine(
+                playlistRepository.getUserCreatedMusicPlaylistsFlow(),
+                playlistRepository.getSavedMusicPlaylistsFlow(),
+                preferences.playlistListOrder,
+            ) { owned, saved, order ->
+                // Fork: the page's order, own playlists before saved ones, so a newly saved album can't push them off.
+                orderedPlaylists(owned, saved, PlaylistOwnershipFilter.All, order).take(SHELF_LIMIT).map { playlist ->
                     MusicPlaylist(
                         id = playlist.id,
                         title = playlist.name,
@@ -101,6 +107,8 @@ class MusicHomeLibraryViewModel
                 scrobbleStore.settings.map { it.accounts[ScrobbleService.LASTFM]?.userName }.distinctUntilChanged().drop(1).collect {
                     discoveryJob?.cancel()
                     _discovery.value = emptyList()
+                    // The shelf stays in view across a switch, so it won't ask again by itself.
+                    if (it != null) loadDiscovery()
                 }
             }
         }
