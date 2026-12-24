@@ -2304,3 +2304,12 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   4.5 is pinned by LocalMediaReindexTest.
 - **Upstream files:** BackupCoordinator, ProfileSlices, MasterBackupZip, SponsorBlockHandler, LocalMediaStore,
   LocalCovers, PlaylistWidget, RefreshPlaylistAction, strings.xml. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 118. Pickers show a stored value they don't list (Duet), Dec 24
+
+- **Change:** 12.1. Autoplay countdown, long-press speed, audio language and subtitle language pickers add a stored
+  value their list doesn't offer (an older build's or a restored one) in order, so the dialog marks what is in use.
+  Showing it writes nothing (`withStored` in PlaybackOptions; `languageChoices(stored)` in PlaybackDialogs).
+- **Left:** crossfade, pause fade and gap pickers: their labels round to whole seconds, so an extra 1.5 s entry would
+  read as a second "1 s"; needs a finer label first.
+- **Upstream files:** PlaybackDialogs, PlaybackOptions. **Upstream PR:** none. **Re-apply or drop:** keep.

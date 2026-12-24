@@ -31,5 +31,11 @@ internal val DoubleTapSeekOptions = listOf(5, 10, 15, 20, 30, 0)
 /** Long-press speeds; 0 turns the long-press gesture off. */
 internal val LongPressSpeedOptions = listOf(0f, 0.3f, 0.5f, 0.75f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
 
+/**
+ * Fork: a stored value the list doesn't offer (an older build's or a restored one) joins the list in order, so the
+ * dialog marks what is in use. Showing it writes nothing.
+ */
+internal fun <T : Comparable<T>> List<T>.withStored(stored: T): List<T> = if (stored in this) this else (this + stored).sorted()
+
 internal const val SHORTS_AUTO_SCROLL_MIN = 5
 internal const val SHORTS_AUTO_SCROLL_MAX = 20
