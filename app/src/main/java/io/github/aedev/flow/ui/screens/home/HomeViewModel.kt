@@ -286,6 +286,7 @@ class HomeViewModel
                                 persistentHomeFeedCache.deleteVideo(event.videoId)
                             }
                             _uiState.update { it.without(event.videoId) }
+                            chipFeeds.drop(videoId = event.videoId)
                             // Full clear — topic signals changed, discovery queries will differ
                             shortsRepository.clearCaches()
                         }
@@ -374,6 +375,7 @@ class HomeViewModel
                 videoId?.let { persistentHomeFeedCache.deleteVideo(it) }
             }
             _uiState.update { it.without(videoId, channelId) }
+            chipFeeds.drop(videoId, channelId)
             // Targeted eviction — preserves other channel caches in discovery engine
             shortsRepository.evictChannel(channelId)
         }

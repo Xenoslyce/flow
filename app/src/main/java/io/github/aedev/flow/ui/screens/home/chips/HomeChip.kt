@@ -75,6 +75,20 @@ internal sealed interface ChipFeed {
     data object Failed : ChipFeed
 }
 
+/** Fork: this feed without [videoId] and [channelId]'s videos; a feed left with none reads as empty. */
+internal fun ChipFeed.without(
+    videoId: String?,
+    channelId: String?,
+): ChipFeed {
+    if (this !is ChipFeed.Videos) return this
+    val kept = videos.filterNot { (videoId != null && it.id == videoId) || (channelId != null && it.channelId == channelId) }
+    return when {
+        kept.size == videos.size -> this
+        kept.isEmpty() -> ChipFeed.Empty
+        else -> ChipFeed.Videos(kept)
+    }
+}
+
 internal data class HomeChipsState(
     val chips: List<HomeChip> = visibleChips(emptyList(), emptySet(), hasMixSeeds = false, hasWatched = false, selected = HomeChip.All.key),
     val selected: String = HomeChip.All.key,

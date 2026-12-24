@@ -2216,3 +2216,11 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   - 10.2 `LiveChatBuffer.connecting` (fork files): a new chat read after coming back shows Connecting, not Connected.
 - **Upstream files:** SubtitleTracks, SubscriptionDeepShortsLoader, MusicSearchViewModel. **Upstream PR:** none.
   **Re-apply or drop:** keep.
+
+### 113. GLM leftovers, batch 3: Home chip feeds drop Not interested and blocked videos (Duet), Dec 24
+
+- **Change:** relay #66 item 17.1. `HomeChipFeeds.drop` rewrites the shown chip feed and every cached one
+  (`ChipResultCache.rewrite`, keeping each one's time to live) without the video or channel; `HomeViewModel` calls it
+  from Not interested, block and unsubscribe. A chip feed left with nothing reads as `ChipFeed.Empty`.
+- **Upstream files:** HomeViewModel, chips/HomeChip, chips/HomeChipFeeds, chips/HomeChipPolicies. **Upstream PR:** none.
+  **Re-apply or drop:** keep.

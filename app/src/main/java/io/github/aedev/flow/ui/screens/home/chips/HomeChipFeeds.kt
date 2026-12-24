@@ -148,6 +148,16 @@ class HomeChipFeeds
             load(chip, force = false)
         }
 
+        /** Fork: Not interested, a block or an unsubscribe reaches every chip feed, shown or kept. */
+        fun drop(
+            videoId: String? = null,
+            channelId: String? = null,
+        ) {
+            if (videoId == null && channelId == null) return
+            cache.rewrite { it.without(videoId, channelId) }
+            chipsState.update { it.copy(feed = it.feed?.without(videoId, channelId)) }
+        }
+
         /** Pull to refresh on a chip refreshes that chip alone. */
         fun refreshSelected() {
             val chip = chipFor(chipsState.value.selected) ?: return
