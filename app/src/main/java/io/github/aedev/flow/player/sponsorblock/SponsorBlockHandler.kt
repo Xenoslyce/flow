@@ -330,7 +330,11 @@ class SponsorBlockHandler(
     }
 
     private fun skip(resolution: SponsorBlockResolution): Long {
-        resolution.covered.mapTo(handledUuids) { it.uuid }
+        // Fork: a mute or skip-button segment that runs on past the landing point still acts there; only what the
+        // jump passed over completely is handled.
+        resolution.covered
+            .filter { it in resolution.chain || it.endTime <= resolution.targetSec }
+            .mapTo(handledUuids) { it.uuid }
         val skippedOnce =
             resolution.chain.filter {
                 SponsorBlockActionPolicy.actionFor(it, categoryActions) == SponsorBlockAction.SKIP_ONCE

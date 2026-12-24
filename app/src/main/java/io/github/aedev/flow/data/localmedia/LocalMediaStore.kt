@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import java.io.File
 import java.io.IOException
 
 private val AlbumArtBase: Uri = Uri.parse("content://media/external/audio/albumart")
@@ -100,6 +101,7 @@ internal class LocalMediaStore(
             val albumId = cursor.long(MediaStore.Audio.Media.ALBUM_ID)
             val fileName = cursor.string(MediaStore.Audio.Media.DISPLAY_NAME).orEmpty()
             val title = cursor.title(MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.DISPLAY_NAME) ?: return@query null
+            val bucket = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) null else cursor.legacyBucket()
             LocalMediaItem(
                 id = id,
                 isVideo = false,
@@ -111,8 +113,8 @@ internal class LocalMediaStore(
                 dateAddedMs = cursor.long(MediaStore.Audio.Media.DATE_ADDED) * MILLIS_PER_SECOND,
                 modifiedMs = cursor.long(MediaStore.Audio.Media.DATE_MODIFIED) * MILLIS_PER_SECOND,
                 mimeType = cursor.string(MediaStore.Audio.Media.MIME_TYPE).orEmpty(),
-                folderId = cursor.stringOrNull(MediaStore.Audio.Media.BUCKET_ID).orEmpty(),
-                folderName = cursor.stringOrNull(MediaStore.Audio.Media.BUCKET_DISPLAY_NAME).orEmpty(),
+                folderId = cursor.stringOrNull(MediaStore.Audio.Media.BUCKET_ID) ?: bucket?.first.orEmpty(),
+                folderName = cursor.stringOrNull(MediaStore.Audio.Media.BUCKET_DISPLAY_NAME) ?: bucket?.second.orEmpty(),
                 path = cursor.folderPath(),
                 artist = cursor.tag(MediaStore.Audio.Media.ARTIST).orEmpty(),
                 album = cursor.tag(MediaStore.Audio.Media.ALBUM).orEmpty(),
@@ -199,6 +201,20 @@ private fun Cursor.title(
     titleColumn: String,
     nameColumn: String,
 ): String? = string(titleColumn)?.takeIf(String::isNotBlank) ?: fileNameTitle(string(nameColumn))
+
+/**
+ * Fork: Android 8 and 9 give songs no bucket columns, so the folder comes from the file's path, worked out the way
+ * MediaStore works out a video's bucket there (the parent folder's lower-cased path hashed), so both agree.
+ */
+@Suppress("DEPRECATION")
+private fun Cursor.legacyBucket(): Pair<String, String>? {
+    val parent = stringOrNull(MediaStore.MediaColumns.DATA)?.let { File(it).parentFile } ?: return null
+    return parent
+        .toString()
+        .lowercase()
+        .hashCode()
+        .toString() to parent.name
+}
 
 @Suppress("DEPRECATION")
 private fun Cursor.folderPath(): String =

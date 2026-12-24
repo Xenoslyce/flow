@@ -3,6 +3,7 @@ package io.github.aedev.flow.data.backup
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.text.format.DateUtils
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.local.BackupRepository
@@ -282,7 +283,7 @@ class BackupCoordinator
                                 restored.waiting.joinToString(),
                             )
                         }
-                    BackupOperation.Succeeded(message)
+                    BackupOperation.Succeeded((listOf(message) + restored.dated.map(::datedLine)).joinToString("\n"))
                 },
                 onFailure = {
                     if (it is TooManyProfiles) {
@@ -462,6 +463,13 @@ class BackupCoordinator
 
         private fun sizeOf(uri: Uri): Long? =
             runCatching { context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull()
+
+        private fun datedLine(profile: Pair<String, Long>): String =
+            context.getString(
+                R.string.master_restore_dated,
+                profile.first,
+                DateUtils.formatDateTime(context, profile.second, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR),
+            )
 
         /** A profile without a slice yet has never been left since this build, so its data isn't in the file. */
         private fun masterMessage(missing: List<String>): String =

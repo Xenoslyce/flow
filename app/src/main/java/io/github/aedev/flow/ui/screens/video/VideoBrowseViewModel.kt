@@ -103,6 +103,7 @@ class VideoBrowseViewModel
         private var discoveryAttempted = false
         private var redBullPartialFailure: LoadErrorKind? = null
         private val nativeAttempted = HashSet<NativeVideoProvider>()
+        private val nativeRunning = HashSet<NativeVideoProvider>()
         private val nativePages = LinkedHashMap<NativeVideoProvider, NativeCatalogPage>()
         private val nativePartialFailures = LinkedHashMap<NativeVideoProvider, LoadErrorKind>()
         private val discoveredByKey = HashMap<String, ProviderCatalogRecord>()
@@ -248,7 +249,8 @@ class VideoBrowseViewModel
                 }
             if (catalogDiscovery == null && nativeProviders.isEmpty()) return
             if (catalogDiscovery != null) discoveryAttempted = true
-            nativeProviders.forEach { nativeAttempted.add(it) }
+            nativeAttempted += nativeProviders
+            nativeRunning += nativeProviders
             // Shown as "searching more sources" so an empty first result is not read as "nothing here".
             discoveriesRunning++
             _uiState.update { it.copy(searchLoadingMore = true) }
@@ -272,9 +274,17 @@ class VideoBrowseViewModel
 
         private fun neededNativeProviders(category: VideoBrowseCategory?): List<NativeVideoProvider> =
             NativeVideoProviderRegistry.providers.filter { provider ->
-                provider !in nativeAttempted &&
+                (provider !in nativeAttempted || hasAged(provider)) &&
                     (category == null || category in provider.categories)
             }
+
+        // Fork: a source asked earlier on this screen is asked again once its catalog has aged, so a live listing
+        // doesn't stay as it was when the screen opened. A failed source still waits for Retry.
+        private fun hasAged(provider: NativeVideoProvider): Boolean =
+            provider in nativePages &&
+                provider !in nativeRunning &&
+                provider !in nativePartialFailures &&
+                nativeDiscovery?.isFresh(provider) == false
 
         private suspend fun performRedBullDiscovery(catalogDiscovery: RedBullCatalogDiscovery) {
             val result =
@@ -317,6 +327,8 @@ class VideoBrowseViewModel
                                 throw error
                             } catch (error: Exception) {
                                 null
+                            } finally {
+                                nativeRunning -= provider
                             }
                         when (result) {
                             is NativeCatalogResult.Loaded -> {
