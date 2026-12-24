@@ -2371,3 +2371,13 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   line counts (619 and 4174): two KDoc blocks and a comment were folded. New test: QualityDataSaverTest.
 - **Upstream files:** QualityManager, EnhancedPlayerManager, VideoSizeCap. **Upstream PR:** none.
   **Re-apply or drop:** keep.
+
+### 124. HTTP 429 and 5xx stop retrying forever (Duet), Dec 24
+
+- **Change:** 1.3 from #66, in part. `StreamDenialRecovery` gives 429 and 5xx three reloads per video
+  (`MAX_SERVER_RETRIES`, reset with the expiry counter); a fourth goes through the expired-stream path, which mints
+  fresh URLs and ends with the usual error once its own limit is reached.
+- **Left:** an unhandled status (400 and the like) still goes to the error screen, as PlayerErrorRecoveryTest pins. A
+  manual quality still reloads on repeated network errors rather than stepping down: that overrides the viewer's own
+  pick, so it is the owner's call.
+- **Upstream files:** StreamDenialRecovery. **Upstream PR:** none. **Re-apply or drop:** keep.

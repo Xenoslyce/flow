@@ -40,7 +40,12 @@ internal class StreamDenialRecovery(
         const val TAG = "PlayerErrorHandler"
         const val MAX_CONSECUTIVE_EXPIRY = 3
         const val EXPIRY_DEBOUNCE_MS = 1500L
+
+        // Fork (1.3): reloads a video gets for 429 and 5xx before its URLs are minted again, which is itself bounded.
+        const val MAX_SERVER_RETRIES = 3
     }
+
+    private var serverRetries = 0
 
     private val expiryRetryLimiter =
         StreamExpiryRetryLimiter(
@@ -50,6 +55,7 @@ internal class StreamDenialRecovery(
 
     fun resetExpiryCounter() {
         expiryRetryLimiter.reset()
+        serverRetries = 0
     }
 
     /** A 403/410 that reached the player as a generic IO error still earns the same verdict. */
@@ -106,17 +112,14 @@ internal class StreamDenialRecovery(
                 true
             }
 
-            429 -> {
-                PlayerDiagnostics.logWarning(TAG, "HTTP 429 — rate limited, retrying after delay")
-                setRecoveryState()
-                reloadPlaybackManager()
-                true
-            }
-
-            in 500..599 -> {
-                PlayerDiagnostics.logWarning(TAG, "HTTP $httpCode server error — retrying")
-                setRecoveryState()
-                reloadPlaybackManager()
+            429, in 500..599 -> {
+                PlayerDiagnostics.logWarning(TAG, "HTTP $httpCode — retrying after delay (${serverRetries + 1}/$MAX_SERVER_RETRIES)")
+                if (++serverRetries > MAX_SERVER_RETRIES) {
+                    handleStreamExpired(context)
+                } else {
+                    setRecoveryState()
+                    reloadPlaybackManager()
+                }
                 true
             }
 
