@@ -29,6 +29,9 @@ data class VideoSizeCap(
     companion object {
         val UHD = VideoSizeCap(PlayerConfig.MAX_VIDEO_WIDTH, PlayerConfig.MAX_VIDEO_HEIGHT)
 
+        /** Fork (1.1): what Auto climbs to while Android's Data Saver is on. */
+        val DATA_SAVER = VideoSizeCap(854, 480)
+
         // Not keyed to memoryClass: most phones report 256 MB, and frame size does not decide playback
         // memory, the buffer byte targets do. A 256 MB bucket held Auto at 1080p everywhere (#1617).
         fun forLowEnd(isLowEnd: Boolean): VideoSizeCap = if (isLowEnd) VideoSizeCap(1920, 1080) else UHD

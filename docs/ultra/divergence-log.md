@@ -2362,3 +2362,12 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   - MusicRadioSession stays under its 766 lines (765): the tuned block and the two publish calls were folded.
 - **Left:** publish still remembers picks the pool turned away (artist cap) as served.
 - **Upstream files:** MusicRadioPlanner. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 123. Auto quality stays at 480p under Android's Data Saver (Duet), Dec 24
+
+- **Change:** 1.1 from #66. `QualityManager` takes an optional `dataSaverOn` check (default off); Auto's streams are
+  held to `VideoSizeCap.DATA_SAVER` (854x480) while it's on, unless nothing that small exists. A manual pick is
+  untouched. `EnhancedPlayerManager` passes `NetworkState.isDataSaverOn` on the app context. Both files stay at their
+  line counts (619 and 4174): two KDoc blocks and a comment were folded. New test: QualityDataSaverTest.
+- **Upstream files:** QualityManager, EnhancedPlayerManager, VideoSizeCap. **Upstream PR:** none.
+  **Re-apply or drop:** keep.

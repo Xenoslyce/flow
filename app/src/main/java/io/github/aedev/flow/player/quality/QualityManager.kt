@@ -19,6 +19,7 @@ class QualityManager(
     private val trackSelector: DefaultTrackSelector?,
     private val videoSizeCap: VideoSizeCap,
     private val stateFlow: MutableStateFlow<EnhancedPlayerState>,
+    private val dataSaverOn: () -> Boolean = { false },
     // Receives the stream to switch to and the position playback must resume from.
     private val onQualitySwitch: (VideoStream, Long) -> Unit,
 ) {
@@ -148,23 +149,22 @@ class QualityManager(
             ?: false
     }
 
-    /**
-     * Get all working streams (streams that haven't failed).
-     */
+    /** Get all working streams (streams that haven't failed). */
     fun getWorkingStreams(): List<VideoStream> =
         availableVideoStreams.filter {
             !failedStreamUrls.contains(streamKey(it)) &&
                 !failedStreamVariants.contains(failureVariantKey(it))
         }
 
-    /** What Auto may climb to: working streams this device decodes well, within its size cap. */
-    private fun autoStreams(): List<VideoStream> = VideoDecoderSupport.forAuto(getWorkingStreams()).filter(videoSizeCap::fits)
+    /** What Auto may climb to: working streams this device decodes well, within its size cap and, under Data Saver, 480p (1.1). */
+    private fun autoStreams(): List<VideoStream> =
+        VideoDecoderSupport.forAuto(getWorkingStreams()).filter(videoSizeCap::fits).let { fit ->
+            if (dataSaverOn()) fit.filter(VideoSizeCap.DATA_SAVER::fits).ifEmpty { fit } else fit
+        }
 
     private fun qualityHeight(stream: VideoStream): Int = normalizeQualityHeight(VideoCodecUtils.qualityHeightFromStream(stream))
 
-    /**
-     * Select smart initial quality based on bandwidth.
-     */
+    /** Select smart initial quality based on bandwidth. */
     fun selectSmartInitialQuality(): VideoStream? {
         val estimatedBandwidth = bandwidthMeter?.bitrateEstimate ?: PlayerConfig.INITIAL_BANDWIDTH_ESTIMATE
         val smartStream = AutoQualityPolicy.initialPick(autoStreams(), estimatedBandwidth, preferredCodecKey)
