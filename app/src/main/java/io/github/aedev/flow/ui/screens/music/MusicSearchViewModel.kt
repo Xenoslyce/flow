@@ -267,6 +267,10 @@ class MusicSearchViewModel
                 if (page == null) {
                     videos.cancel()
                     songs
+                } else if (!MusicSearchFill.needsFill(q, page.items)) {
+                    // Fork: the catalog has the song, so the page doesn't wait on the uploads search.
+                    videos.cancel()
+                    songs
                 } else {
                     Result.success(page.copy(items = MusicSearchFill.withMissingSongs(q, page.items, videos.await())))
                 }
@@ -283,7 +287,8 @@ class MusicSearchViewModel
         fun clearSearch() {
             resultsJob?.cancel()
             _query.value = ""
-            _uiState.value = MusicSearchUiState()
+            // Fork: the downloaded marks come from a list that only sends changes, so they outlive a cleared box.
+            _uiState.value = MusicSearchUiState(downloadedTrackIds = _uiState.value.downloadedTrackIds)
         }
 
         /**

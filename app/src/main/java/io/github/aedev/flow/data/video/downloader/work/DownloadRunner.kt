@@ -80,7 +80,7 @@ class DownloadRunner
             val item = row.items.firstOrNull() ?: return
             val stored =
                 DownloadRequest.decode(row.download.requestJson)
-                    ?: LegacyDownloadRequest.from(row).also { LegacyDownloadRequest.discardPartialFiles(row) }
+                    ?: LegacyDownloadRequest.from(row).also { LegacyDownloadRequest.discardPartialFiles(row, downloads.downloadRoots()) }
             val staging = DownloadStaging(downloads.stagingDirectory(), videoId)
             downloadDao.updateAllItemsStatus(videoId, DownloadItemStatus.DOWNLOADING)
             // Fork: a resumed download stops saying "Waiting for network" as soon as it starts.

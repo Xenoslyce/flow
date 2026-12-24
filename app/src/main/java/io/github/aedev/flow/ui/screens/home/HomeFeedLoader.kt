@@ -422,9 +422,10 @@ internal class HomeFeedLoader(
                     val reserveCandidates =
                         cacheRelatedCandidates(lanes.bestRelated, lanes.relatedMetadata, renderedIds) +
                             cacheCandidates(FeedSource.DISCOVERY, lanes.bestDiscovery, renderedIds)
-                    val holdBack = session.cachedOnScreenIds != null
                     // Fork: a Not interested or a block made while this load ran holds when it lands.
                     val fresh = session.feedExclusions()
+                    // Fork: read after that suspend, so a pull made meanwhile (it clears the cached cards) lands this feed.
+                    val holdBack = session.cachedOnScreenIds != null
                     val landedFeed = visibleFeed.filterNot(fresh::hidesFromRecommendations)
                     val landedShorts = rankedShorts?.filterNot(fresh::hidesFromRecommendations)
                     uiState.update { state ->

@@ -177,7 +177,8 @@ class ViewHistory private constructor(
     ) = savePlaybackPosition(
         videoId = videoId,
         position = dao.getPosition(videoId) ?: 0L,
-        duration = duration,
+        // Fork: a play from a track that has no length yet keeps the stored one, so a long mix still resumes.
+        duration = duration.takeIf { it > 0 } ?: dao.getDuration(videoId) ?: 0L,
         title = title,
         thumbnailUrl = thumbnailUrl,
         channelName = channelName,

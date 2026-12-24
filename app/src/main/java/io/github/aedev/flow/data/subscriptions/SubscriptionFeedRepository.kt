@@ -197,6 +197,9 @@ class SubscriptionFeedRepository
                 }
 
             var previewVideos = withContext(PerformanceDispatcher.diskIO) { loadCachedFeed(plan.scope) }
+            // Fork: published before the network, so a refresh asked meanwhile follows this one with its counter
+            // instead of finding nothing to follow and waiting out the whole sweep in silence.
+            publish(SubscriptionFeedRefreshProgress(previewVideos, emptySet(), emptyMap(), processedChannels = 0, plan.channelIds.size))
             var latestChunkVideos = emptyList<Video>()
             var failedChannelIds = emptySet<String>()
             var failedChannelReasons = emptyMap<String, String>()
@@ -358,7 +361,8 @@ class SubscriptionFeedRepository
             val cutoff = now - SUBSCRIPTION_CACHE_WINDOW_MS
             val rows =
                 entries
-                    .filter { it.publishedAtMillis > cutoff }
+                    // Fork: members-only and paid uploads stay out here too, as the feed's own fetch leaves them out.
+                    .filter { it.publishedAtMillis > cutoff && !RssSubscriptionService.isRestrictedTitle(it.title) }
                     .map { entry ->
                         entry.toEntity(
                             channelId = channelId,

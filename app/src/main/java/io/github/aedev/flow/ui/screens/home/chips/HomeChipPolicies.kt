@@ -208,6 +208,12 @@ internal class ChipResultCache {
         entries[chip.key]?.let { entries[chip.key] = feed to it.second }
     }
 
+    /** Rewrites every kept result with [transform], keeping each one's time to live. */
+    @Synchronized
+    fun rewrite(transform: (ChipFeed) -> ChipFeed) {
+        entries.replaceAll { _, (feed, at) -> transform(feed) to at }
+    }
+
     /** Chips whose fresh result was empty: hidden until it expires. */
     @Synchronized
     fun emptyKeys(

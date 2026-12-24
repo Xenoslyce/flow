@@ -41,7 +41,13 @@ internal fun subscriptionReelChannelOrder(
         val seen = newestReelAt[video.channelId]
         if (seen == null || video.timestamp > seen) newestReelAt[video.channelId] = video.timestamp
     }
-    val reelPosters = newestReelAt.entries.sortedByDescending { it.value }.map { it.key }
+    // Fork: a collaboration's uploader rides in the feed but isn't a subscription.
+    val subscribed = subscribedChannelIds.toHashSet()
+    val reelPosters =
+        newestReelAt.entries
+            .sortedByDescending { it.value }
+            .map { it.key }
+            .filter { it in subscribed }
     return (reelPosters + subscribedChannelIds.filter { it.isNotBlank() })
         .distinct()
         .take(limit)

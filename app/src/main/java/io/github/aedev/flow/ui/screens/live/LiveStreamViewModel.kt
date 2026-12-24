@@ -477,8 +477,11 @@ class LiveStreamViewModel
                 combine(_load, inFront) { load, front -> (load as? LiveLoad.Ready)?.stream?.takeIf { front } }
                     // A fresh lookup of the same channel (an automatic retry) keeps the chat socket and lines.
                     .distinctUntilChanged { old, new -> old?.channel == new?.channel && old?.chatroomId == new?.chatroomId }
-                    .flatMapLatest { stream -> stream?.let { chatReader.read(it) { emotes.value } } ?: emptyFlow() }
-                    .collect { event ->
+                    .flatMapLatest { stream ->
+                        // Fork: a new read starts unconnected, so coming back doesn't say connected while it reconnects.
+                        if (stream != null && buffer.connecting()) _chat.value = LiveChatState(buffer.lines(), buffer.status)
+                        stream?.let { chatReader.read(it) { emotes.value } } ?: emptyFlow()
+                    }.collect { event ->
                         if (!buffer.apply(event)) return@collect
                         // Busy chats send dozens of lines a second; the list redraws at most four times a second.
                         if (publish?.isActive == true) return@collect

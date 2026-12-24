@@ -16,7 +16,8 @@ internal object RadioEdits {
     private val Markers =
         Regex(
             """\b(?:extended|intro|outro|edit|edited|fixed|transition|mash\s*up|snippet|""" +
-                """8d|bass\s*boosted|type\s*beat|ai\s*cover|v[2-9])\b""",
+                // Fork: "Bass Boost" and the 16D or 9D cousins of 8D audio are the same kind of copy (Dec 23: "yes filter").
+                """(?:8|9|10|12|16|24|32)d|bass\s*boost(?:ed)?|type\s*beat|ai\s*cover|v[2-9])\b""",
         )
 
     /** A label's own versions: "Radio Edit", "Club Edit", "VIP Edit", and a dance label's "Extended Mix" or "Extended Version". */
@@ -45,7 +46,8 @@ internal object RadioEdits {
     private val AlbumTrackMarkers = setOf("intro", "outro")
 
     /** Spellings of one marker, settled to one word. */
-    private val Same = mapOf("edited" to "edit")
+    private val Same =
+        mapOf("edited" to "edit", "bassboost" to "bassboosted") + listOf("9d", "10d", "12d", "16d", "24d", "32d").associateWith { "8d" }
 
     /** The fan-edit markers [title] carries, each as one lowercase word ("mashup"). */
     fun markers(title: String): Set<String> {

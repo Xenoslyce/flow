@@ -2112,3 +2112,117 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Upstream files:** `notification/SubscriptionNotifications.kt`, `notification/AutoBackupWorker.kt`,
   `data/local/NotificationRepository.kt`.
 - **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 106. Radio filter wording, search strips on later pages, a failed refill keeps its results, Explore grids hide what you hid (Duet polish), Dec 23
+
+- **Change:** `SearchPagingSource` gives each strip an id that ends with its first item, since the parser's id only
+  counts strips within one response and page 2's "Shorts" strip was dropped as page 1's; a refill request that fails
+  after earlier ones kept results returns those results with the failed request as the next key (an error lost them
+  on Retry, as they were already marked seen); a channel card's "Latest from" strip drops hidden videos.
+  `CategoriesViewModel`'s "see all" grids leave out blocked channels and videos marked Not interested, read once per
+  grid from `FlowNeuroEngine.feedExclusions()`. (Fork file, no entry needed: `RadioEdits` now also treats "Bass Boost"
+  and 9D/16D spellings of 8D as fan edits, per Bandit's "yes filter".)
+- **Why:** a review of the search paging and community folders on Dec 23. Left for a ticket: a failed reply load or
+  sort change on post comments leaving a spinner or an empty list; the Music fallback for age-checked searches
+  ignoring duration and date filters; channel search reading a failure as "no channels".
+- **Upstream files:** `data/paging/SearchPagingSource.kt`, `ui/screens/categories/CategoriesViewModel.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 107. Resume and history: long mixes keep their length, a queue save finishes once begun, one bad search entry no longer wipes the history, auto-deleted searches stay gone (Duet polish), Dec 23
+
+- **Change:** `ViewHistory.touchMusicEntry` keeps the stored length when the play passes 0, so a long mix opened from
+  a list without a length still resumes where it stopped. `QueuePersistence.saveQueueDebounced` runs its write under
+  `NonCancellable` once the debounce has passed: a cancel mid-write used to leave a newer queue on disk while this
+  class still recorded the older one, so an undo back to it skipped its save as unchanged. `SearchHistoryCodec.decode`
+  reads entry by entry and skips one that won't read, since the whole list read as empty and the next search wrote
+  over it. `SearchHistoryRepository` drops auto-deleted searches when it writes the list (as `importSearches` already
+  did), so switching auto-delete off doesn't bring them back.
+- **Why:** a review of the history, queue and search history files on Dec 23. Left for a ticket: a song played in the
+  music player turning its video's history row into a music row (owner call on which player decides); a new 0/0 row
+  reading as an imported watch; the progress map replaying stale data after the app returns.
+- **Upstream files:** `data/local/ViewHistory.kt`, `QueuePersistence.kt`, `SearchHistoryCodec.kt`, `SearchHistoryRepository.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 108. Subscriptions feed: a second refresh follows the first with its counter, scheduled streams stay scheduled, members-only uploads stay out of background seeds (Duet polish), Dec 23
+
+- **Change:** `SubscriptionFeedRepository.runRefresh` publishes the cached feed with a 0-of-N counter before the network
+  starts, so a refresh asked in the first seconds of another one (the tab opened right after the startup refresh)
+  follows it with progress instead of finding nothing to follow and waiting out the whole sweep in silence (a regression
+  from entry 88's queued refresh). `SubscriptionFeedMerger.mergeDuplicates` keeps `isScheduledLive` from a stored
+  upcoming row, since the RSS copy can't tell a scheduled stream from a premiere; entry 88's fix didn't hold when RSS
+  settled the channel. `seedFromNotificationCheck` leaves out paid and members-only titles with the same check
+  (`RssSubscriptionService.isRestrictedTitle`) the feed's own fetch uses.
+- **Why:** a review of the subscriptions folder on Dec 23. Left for a ticket: a refresh writing over durations filled in
+  while it ran (persist rebuilds from the snapshot taken at the start); deleted or private videos and cancelled
+  streams kept up to 60 days; premieres dated by creation once they air; collaborations re-added after an unsubscribe
+  during the scan.
+- **Upstream files:** `data/subscriptions/SubscriptionFeedRepository.kt`, `SubscriptionFeedMerger.kt`,
+  `data/innertube/RssSubscriptionService.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 109. Video Home: a pull right as the first load lands takes effect, a chip's spinner stops on switching, the saved feed stays the new one while it waits (Duet polish), Dec 23
+
+- **Change:** `HomeFeedLoader` reads whether to hold the new feed back after its exclusions read (a suspend
+  this branch added in commit 880930a9e), so a pull made in that gap lands the feed instead of holding it behind cards the
+  pull already cleared, which also left old cards stacked under the next feed. `HomeChipFeeds.select` clears the
+  refresh spinner, which a cancelled chip refresh could leave on, since a cached chip loads nothing that clears it.
+  `HomeWave2Discovery` and `HomeLateMerges` don't save the on-screen cached cards over the saved feed while a new feed
+  waits behind them, so a killed app still opens on the new feed.
+- **Why:** a review of the video Home folder on Dec 23. Left for a ticket: chip feeds keeping a video after Not
+  interested or a block; refreshes from deep in the feed not scrolling to the top; an empty feed as a blank page;
+  a failed chip refresh replacing a working chip feed; a pull settling a held feed that is hours old; Continue watching
+  using a fixed 90% instead of the watched threshold; a refresh with no Shorts keeping the old shelf.
+- **Upstream files:** `ui/screens/home/HomeFeedLoader.kt`, `HomeWave2Discovery.kt`, `HomeLateMerges.kt`, `chips/HomeChipFeeds.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 110. Music search: other sources don't search again on return, Retry asks a failed source again, downloaded marks survive a cleared box (Duet polish), Dec 23
+
+- **Change:** `MusicSearchBody` passes the search id to `MusicSourcesSearchViewModel.search` (fork file), which keys its
+  SoundCloud and Bandcamp search on the query and that id and keeps the last settled answer: coming back from an album
+  or artist reuses it instead of flashing "Searching…" and risking a failure over songs already found, and a new
+  submit of the same text (Retry) asks again only when a source failed (equal values never reached it before).
+  `MusicSearchViewModel.clearSearch` keeps the downloaded ids, which come from a list that only sends changes.
+- **Why:** a review of the music search files on Dec 23. Left for a ticket: the Songs chip waiting for the videos fill
+  even when the catalog has the song; filled songs crediting the parsed artist with the re-uploader's channel id;
+  switching Last.fm accounts leaving the Discover shelf empty; Home's playlist shelf ordering owned and saved together;
+  an AI-filtered empty first page never loading the next; non-YouTube stubs asked of YouTube on every Playlists open.
+- **Upstream files:** `ui/screens/music/MusicSearchBody.kt`, `MusicSearchViewModel.kt`.
+- **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 111. GLM leftovers, batch 1: music shelves and search, suggestions, blocks, legacy cleanup, TV captions (Duet), Dec 24
+
+- **Change:** relay #66 items done by Duet on Bandit's word ("Do everything on GLM you can"):
+  - 18.3 `MusicHomeLibraryViewModel`: a Last.fm account switch reloads the Discover shelf.
+  - 18.4 Home's playlist shelf uses `orderedPlaylists` (own playlists before saved, as the Playlists page).
+  - 18.5 `MusicSearchBody`: a page the AI filter empties reads the next one before "no results".
+  - 18.6 `MusicSourcesResults.failed` (fork file): a SoundCloud or Bandcamp failure shows when YouTube has none and no error.
+  - Y.6 and 18.9 `PlaylistDao.getMusicPlaylistStubVideos`: only 11-character, non-`local_` ids (a query change, no schema change).
+  - C.4 `SearchScreenState`: kept suggestion rows are dropped once the text no longer starts with their query.
+  - B.4 `VideoFeedbackUseCase.blockChannel`: refuses a bare @handle.
+  - D.6 `LegacyDownloadRequest.discardPartialFiles` deletes only inside `downloadRoots()`.
+  - 2.2 `TvPlayerScreen`: the CC button uses the stored caption language.
+- **Left:** 17.6 is pinned by HomeHistoryFilterTest (PERCENT_90 keeps a 90% entry); D.5 needs a retry cap first
+  (a stalling SABR fetch would loop as NETWORK, since fetched bytes clear the wait count).
+- **Upstream files:** PlaylistDao, DownloadRunner, LegacyDownloadRequest, VideoFeedbackUseCase, MusicHomeLibraryViewModel,
+  MusicSearchBody, SearchScreenState, TvPlayerScreen. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 112. GLM leftovers, batch 2: caption identity, Shorts deep tier, Songs chip wait, live chat status (Duet), Dec 24
+
+- **Change:** relay #66 items:
+  - 2.5 `SubtitleTracks.identity`: an online track with no vssId is told apart by its label too.
+  - 9.4 `subscriptionReelChannelOrder`: reel posters that aren't subscriptions (collaborators) are left out.
+  - 18.1 `MusicSearchFill.needsFill` (fork file) and `MusicSearchViewModel.searchSongs`: when the catalog already holds a
+    song with every query word, the Songs page returns without waiting on the uploads search.
+  - 10.2 `LiveChatBuffer.connecting` (fork files): a new chat read after coming back shows Connecting, not Connected.
+- **Upstream files:** SubtitleTracks, SubscriptionDeepShortsLoader, MusicSearchViewModel. **Upstream PR:** none.
+  **Re-apply or drop:** keep.
+
+### 113. GLM leftovers, batch 3: Home chip feeds drop Not interested and blocked videos (Duet), Dec 24
+
+- **Change:** relay #66 item 17.1. `HomeChipFeeds.drop` rewrites the shown chip feed and every cached one
+  (`ChipResultCache.rewrite`, keeping each one's time to live) without the video or channel; `HomeViewModel` calls it
+  from Not interested, block and unsubscribe. A chip feed left with nothing reads as `ChipFeed.Empty`.
+  Also 12.2 (part): `MusicReplayAggregator` (fork file) counts distinct songs after `SongPlays.fold`, so one song heard
+  as a video, an upload and a file counts once, as it shows once in the top list.
+- **Upstream files:** HomeViewModel, chips/HomeChip, chips/HomeChipFeeds, chips/HomeChipPolicies. **Upstream PR:** none.
+  **Re-apply or drop:** keep.

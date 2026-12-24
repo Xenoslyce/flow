@@ -374,6 +374,8 @@ interface PlaylistDao {
     /**
      * Returns stub VideoEntities inside music playlists that are missing a title OR a thumbnail.
      * Used for background enrichment — e.g. synced album tracks arrive with a title but no artwork.
+     * Fork: only YouTube-shaped ids; device files, SoundCloud and Bandcamp songs and unmatched CSV rows
+     * can't be looked up there and would fill the 200 slots on every visit.
      */
     @Query(
         """
@@ -381,6 +383,7 @@ interface PlaylistDao {
         INNER JOIN playlist_video_cross_ref r ON v.id = r.videoId
         INNER JOIN playlists p ON p.id = r.playlistId
         WHERE p.isMusic = 1 AND (v.title = '' OR v.title IS NULL OR v.thumbnailUrl = '' OR v.thumbnailUrl IS NULL)
+        AND length(v.id) = 11 AND substr(v.id, 1, 6) != 'local_'
         LIMIT 200
     """,
     )

@@ -3,6 +3,7 @@ package io.github.aedev.flow.data.local
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 
 /**
  * Reads and writes the stored history blob. The JSON keeps the keys and values Gson wrote (enum
@@ -22,9 +23,11 @@ internal object SearchHistoryCodec {
 
     fun decode(stored: String?): List<SearchHistoryItem> {
         if (stored.isNullOrBlank()) return emptyList()
-        return runCatching { json.decodeFromString(listSerializer, stored) }
-            .getOrDefault(emptyList())
-            .mapNotNull(StoredSearch::toItem)
+        // Fork: an entry that won't read is skipped, not the whole list, which the next search would write over.
+        val entries = runCatching { json.parseToJsonElement(stored).jsonArray }.getOrNull() ?: return emptyList()
+        return entries.mapNotNull { entry ->
+            runCatching { json.decodeFromJsonElement(StoredSearch.serializer(), entry) }.getOrNull()?.toItem()
+        }
     }
 
     fun encode(items: List<SearchHistoryItem>): String = json.encodeToString(listSerializer, items.map(::StoredSearch))

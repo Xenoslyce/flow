@@ -74,7 +74,7 @@ internal fun MusicSearchBody(
         if (!uiState.isSearching) {
             sourcesViewModel.search("")
         } else {
-            sourcesViewModel.search(uiState.submittedQuery.ifBlank { query })
+            sourcesViewModel.search(uiState.submittedQuery.ifBlank { query }, uiState.searchId)
         }
     }
     val history by viewModel.matchingHistory.collectAsStateWithLifecycle()
@@ -214,7 +214,7 @@ internal fun MusicSearchBody(
             }
 
         val error = uiState.error
-        val sourcesShown = uiState.activeFilter == null && sources.shows
+        val sourcesShown = uiState.activeFilter == null && (sources.shows || (error == null && sources.failed))
         if (uiState.isLoading) {
             FlowLoadingIndicator()
         } else if (!hasResults && !sourcesShown && error != null) {
@@ -226,10 +226,17 @@ internal fun MusicSearchBody(
                 },
             )
         } else if (!hasResults && !sourcesShown) {
-            FlowEmptyState(
-                title = stringResource(R.string.music_search_no_results, shownQuery),
-                icon = Icons.Rounded.SearchOff,
-            )
+            // Fork: the AI filter can empty a whole page; read the next one before saying "no results".
+            val next = uiState.continuation
+            if (next != null) LaunchedEffect(next) { viewModel.loadMore() }
+            if (next != null && uiState.isMoreLoading) {
+                FlowLoadingIndicator()
+            } else {
+                FlowEmptyState(
+                    title = stringResource(R.string.music_search_no_results, shownQuery),
+                    icon = Icons.Rounded.SearchOff,
+                )
+            }
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
