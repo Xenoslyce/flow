@@ -2335,3 +2335,13 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   did), and the crossfade, pause fade and track gap pickers add a stored duration their list doesn't offer
   (`withStoredPositive` skips 0, which means unset there). Nothing is written.
 - **Upstream files:** PlaybackDialogs, PlaybackOptions. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 121. Onboarding channels: a failed search says so, and double taps on Subscribe stay in order (Duet), Dec 24
+
+- **Change:** 11.4. `ChannelSearch.search` throws `ChannelSearch.Failed` when the search itself didn't run, instead
+  of returning an empty list. Onboarding shows "Couldn't search channels…" (new string
+  `onboarding_channels_search_failed`, `OnboardingUiState.searchFailed`); Discover channels keeps its old behavior
+  (catches it as no results). `OnboardingViewModel.toggleSubscription` runs one channel's subscribe and unsubscribe
+  calls in order (`subscriptionJobs`), so a quick double tap can't leave the channel the opposite of what shows.
+- **Upstream files:** ChannelSearch, OnboardingViewModel, OnboardingModels, ChannelsStep, DiscoverChannelsViewModel,
+  strings.xml. **Upstream PR:** none. **Re-apply or drop:** keep.

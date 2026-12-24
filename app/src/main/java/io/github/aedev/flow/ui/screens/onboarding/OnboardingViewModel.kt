@@ -76,6 +76,8 @@ class OnboardingViewModel
             preferences.notifNewVideosEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
         private var searchJob: Job? = null
+
+        private val subscriptionJobs = HashMap<String, Job>()
         private var completion: Job? = null
         private var pendingSource: ImportSource? = null
 
@@ -129,16 +131,21 @@ class OnboardingViewModel
             edit { it.copy(query = query) }
             searchJob?.cancel()
             if (query.isBlank()) {
-                _state.update { it.copy(results = emptyList(), searching = false) }
+                _state.update { it.copy(results = emptyList(), searching = false, searchFailed = false) }
                 return
             }
             // Fork: searching from the first key, so "No channels found" doesn't flash during the debounce.
-            _state.update { it.copy(results = emptyList(), searching = true) }
+            _state.update { it.copy(results = emptyList(), searching = true, searchFailed = false) }
             searchJob =
                 viewModelScope.launch {
                     delay(SEARCH_DEBOUNCE_MS)
-                    val results = channelSearch.search(query)
-                    _state.update { it.copy(results = results, searching = false) }
+                    val results =
+                        try {
+                            channelSearch.search(query)
+                        } catch (_: ChannelSearch.Failed) {
+                            null
+                        }
+                    _state.update { it.copy(results = results.orEmpty(), searching = false, searchFailed = results == null) }
                 }
         }
 
@@ -155,19 +162,23 @@ class OnboardingViewModel
                     notifying = state.notifying - channel.id,
                 )
             }
-            viewModelScope.launch {
-                if (subscribed) {
-                    subscriptions.unsubscribe(channel.id)
-                } else {
-                    subscriptions.subscribe(
-                        ChannelSubscription(
-                            channelId = channel.id,
-                            channelName = channel.name,
-                            channelThumbnail = channel.thumbnailUrl,
-                        ),
-                    )
+            // Fork: one channel's taps run in order, so a quick double tap can't leave it the opposite of what shows.
+            val previous = subscriptionJobs[channel.id]
+            subscriptionJobs[channel.id] =
+                viewModelScope.launch {
+                    previous?.join()
+                    if (subscribed) {
+                        subscriptions.unsubscribe(channel.id)
+                    } else {
+                        subscriptions.subscribe(
+                            ChannelSubscription(
+                                channelId = channel.id,
+                                channelName = channel.name,
+                                channelThumbnail = channel.thumbnailUrl,
+                            ),
+                        )
+                    }
                 }
-            }
         }
 
         fun setChannelNotifications(
