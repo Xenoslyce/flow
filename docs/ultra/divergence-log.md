@@ -2205,3 +2205,14 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   (a stalling SABR fetch would loop as NETWORK, since fetched bytes clear the wait count).
 - **Upstream files:** PlaylistDao, DownloadRunner, LegacyDownloadRequest, VideoFeedbackUseCase, MusicHomeLibraryViewModel,
   MusicSearchBody, SearchScreenState, TvPlayerScreen. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 112. GLM leftovers, batch 2: caption identity, Shorts deep tier, Songs chip wait, live chat status (Duet), Dec 24
+
+- **Change:** relay #66 items:
+  - 2.5 `SubtitleTracks.identity`: an online track with no vssId is told apart by its label too.
+  - 9.4 `subscriptionReelChannelOrder`: reel posters that aren't subscriptions (collaborators) are left out.
+  - 18.1 `MusicSearchFill.needsFill` (fork file) and `MusicSearchViewModel.searchSongs`: when the catalog already holds a
+    song with every query word, the Songs page returns without waiting on the uploads search.
+  - 10.2 `LiveChatBuffer.connecting` (fork files): a new chat read after coming back shows Connecting, not Connected.
+- **Upstream files:** SubtitleTracks, SubscriptionDeepShortsLoader, MusicSearchViewModel. **Upstream PR:** none.
+  **Re-apply or drop:** keep.

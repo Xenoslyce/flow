@@ -59,6 +59,9 @@ internal class LiveChatBuffer(
 
     fun lines(): List<LiveLine> = entries.map { it.first }
 
+    /** A new read has started; true when the line above the chat changes. */
+    fun connecting(): Boolean = setStatus(LiveChatStatus.CONNECTING)
+
     private fun setStatus(value: LiveChatStatus): Boolean = (status != value).also { status = value }
 
     private companion object {

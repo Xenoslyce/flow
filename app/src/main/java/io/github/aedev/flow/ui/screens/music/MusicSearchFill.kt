@@ -48,6 +48,15 @@ internal object MusicSearchFill {
             "a cappella",
         )
 
+    /** False when the catalog already has a song holding every word of [query]: no upload is worth waiting for. */
+    fun needsFill(
+        query: String,
+        songs: List<YTItem>,
+    ): Boolean {
+        val words = query.searchWords()
+        return words.isNotEmpty() && songs.filterIsInstance<SongItem>().none { !it.isVideoTrack && it.holdsAll(words) }
+    }
+
     /** [songs] from the Songs filter, led by up to [MAX_FILLED] uploads from [videos] that it lacks. */
     fun withMissingSongs(
         query: String,

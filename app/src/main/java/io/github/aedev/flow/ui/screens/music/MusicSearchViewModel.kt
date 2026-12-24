@@ -267,6 +267,10 @@ class MusicSearchViewModel
                 if (page == null) {
                     videos.cancel()
                     songs
+                } else if (!MusicSearchFill.needsFill(q, page.items)) {
+                    // Fork: the catalog has the song, so the page doesn't wait on the uploads search.
+                    videos.cancel()
+                    songs
                 } else {
                     Result.success(page.copy(items = MusicSearchFill.withMissingSongs(q, page.items, videos.await())))
                 }
