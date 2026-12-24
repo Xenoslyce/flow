@@ -62,8 +62,9 @@ object SongIdentity {
         )
     private val RecordingWords =
         Regex(
-            """\b(?:remix(?:es)?|mix|live|acoustic|instrumental|karaoke|cover|demo|edit|sped\s+up|speed\s+up|""" +
-                """slowed|reverb|nightcore|8d|vip|rework|bootleg|flip|version|extended|dub|unplugged|""" +
+            // Fork (Bandit's call, Dec 23): "(Sped-Up)", "(spedup)" and "(Reverbed)" are versions too, not the original.
+            """\b(?:remix(?:es)?|mix|live|acoustic|instrumental|karaoke|cover|demo|edit|sped[\s-]*up|speed[\s-]*up|""" +
+                """slowed|reverb(?:ed)?|nightcore|8d|vip|rework|bootleg|flip|version|extended|dub|unplugged|""" +
                 """orchestral|piano|a\s*cappella|acapella|session|reprise|interlude)\b""",
         )
 

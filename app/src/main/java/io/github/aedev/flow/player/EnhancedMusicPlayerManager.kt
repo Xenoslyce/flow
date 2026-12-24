@@ -774,7 +774,7 @@ object EnhancedMusicPlayerManager {
         queueShadowTracker.replaceTrack(index, track, _queue.value, "replaceQueueTrack")
         val positionMs = p.currentPosition.takeIf { p.currentMediaItemIndex == index }
         p.replaceMediaItem(index, buildMediaItem(track))
-        if (positionMs != null) p.seekTo(index, MusicVideoPlanner.positionWithin(positionMs, track.duration))
+        if (positionMs != null) p.seekTo(index, MusicVideoPlanner.swapPosition(positionMs, track.duration))
         triggerQueueSave()
         return true
     }

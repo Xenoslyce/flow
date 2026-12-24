@@ -147,8 +147,11 @@ object PlaylistFileCodec {
         val file = runCatching { json.decodeFromString(PlaylistFile.serializer(), text) }.getOrNull()
         return when {
             file == null || file.format != FORMAT -> PlaylistFileRead.NotAPlaylist
+
             file.version > VERSION -> PlaylistFileRead.TooNew
-            else -> PlaylistFileRead.Read(file.copy(videos = file.videos.filter { VideoIdPattern.matches(it.id) }.distinctBy { it.id }))
+
+            // Fork (Bandit's call, Dec 23): a playlist keeps a song it holds twice; the fixed lists drop repeats on import.
+            else -> PlaylistFileRead.Read(file.copy(videos = file.videos.filter { VideoIdPattern.matches(it.id) }))
         }
     }
 

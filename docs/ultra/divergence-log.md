@@ -2235,3 +2235,29 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   - D.2 (hold half) `DownloadDao.updateActiveItemsStatus` (a query, no schema change) and `DownloadRunner.holdOrNull`:
     a failure held for a retry moves only items still PENDING or DOWNLOADING, so a pause that landed meanwhile stands.
 - **Upstream files:** PostCommentsLoader, DownloadDao, DownloadRunner. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 115. Bandit's Dec 23 calls: swap back, short album tracks, bedtime alarm after reboot, sped-up spellings, playlist repeats, history rows, Continue watching, un-like (Duet), Dec 24
+
+Bandit answered the owner calls on relay #66 ("I think all of these seem fine, go"):
+- **1.5** `MusicVideoPlanner.swapPosition`, used by `EnhancedMusicPlayerManager.replaceQueueTrack` in place of
+  `positionWithin` (same line count): a place past the other version's end starts it from the top.
+- **4.1** `LocalMediaVisibility`: a short file with an album tag and a track number isn't hidden as too short.
+- **7.1** New `RescheduleRemindersReceiver` (BOOT_COMPLETED, TIMEZONE_CHANGED, TIME_SET) sets the bedtime alarm again;
+  WorkManager reminders already survive, and the app's start runs the profile reconcile. Manifest adds the receiver and
+  RECEIVE_BOOT_COMPLETED (WorkManager's manifest already merged it in).
+- **R.4** `SongIdentity.RecordingWords` (fork file): `sped[\s-]*up`, `speed[\s-]*up`, `reverb(?:ed)?`. Stored song keys
+  change only for those titles and only for new plays (the monthly listening stats keep what they stored); Bandit
+  approved after the explanation.
+- **Y.5** `PlaylistFileCodec.decode` keeps repeated ids; `PlaylistTransfer` drops repeats only for the fixed lists
+  (Watch later, Saved Shorts, Liked). PlaylistFileCodecTest updated with Bandit's yes.
+- **15.1** `ViewHistory.savePlaybackPosition`: a row already holding video progress stays a video row when its song
+  plays as music.
+- **17.6** `filterHomeHistory`: Continue watching drops what the watched setting counts as watched whether or not
+  watched videos are hidden. HomeHistoryFilterTest updated with Bandit's yes.
+- **B.5** `VideoEngagementUseCase` (optional `LikedMediaUseCase`): un-liking or disliking from the player also takes a
+  liked song out of music favorites and un-loves it on Last.fm, as un-liking from Liked music does.
+- **Left:** 6.1 (slice age needs manifest and restore UI work) and B.6 (transfer needs a small block store kept in step
+  with every block) stay with GLM.
+- **Upstream files:** AndroidManifest, VideoEngagementUseCase, ViewHistory, LocalMediaVisibility, PlaylistFile,
+  PlaylistTransfer, EnhancedMusicPlayerManager, MusicVideoPlanner, HomeHistoryFilterResult, two tests.
+  **Upstream PR:** none. **Re-apply or drop:** keep.
