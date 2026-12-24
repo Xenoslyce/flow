@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -34,6 +35,7 @@ import io.github.aedev.flow.widget.core.component.coverSizeFor
 import io.github.aedev.flow.widget.core.image.WidgetImageSpec
 import io.github.aedev.flow.widget.core.image.preloadWidgetImages
 import io.github.aedev.flow.widget.core.image.rememberWidgetImages
+import io.github.aedev.flow.widget.core.refresh.widgetRenders
 import io.github.aedev.flow.widget.core.theme.FlowGlanceTheme
 import io.github.aedev.flow.widget.core.theme.WidgetDimens
 import io.github.aedev.flow.widget.core.theme.bakedCornerRadiusPx
@@ -43,6 +45,7 @@ import io.github.aedev.flow.widget.core.theme.widgetSurface
 import io.github.aedev.flow.widget.core.widgetEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /** The Music page's On Repeat shelf as square covers; each plays its song, Shuffle plays them all. */
@@ -65,20 +68,28 @@ class OnRepeatWidget : GlanceAppWidget() {
         context: Context,
         id: GlanceId,
     ) {
-        val tracks = withContext(Dispatchers.IO) { widgetEntryPoint(context).onRepeatSource().tracks() }
+        val source = widgetEntryPoint(context).onRepeatSource()
+        val initial = withContext(Dispatchers.IO) { source.tracks() }
         val coverDp =
             GlanceAppWidgetManager(context)
                 .getAppWidgetSizes(id)
                 .maxOfOrNull { onRepeatGrid(it).coverSize.value }
                 ?: WidgetDimens.TouchTarget.value * 2
         val corner = bakedCornerRadiusPx(context)
-        val specs = tracks.map { WidgetImageSpec(it.videoId, it.listThumbnailUrl, context.dpToPx(coverDp), cornerRadiusPx = corner) }
-        val preloaded = preloadWidgetImages(context, specs)
+        val specsOf = { tracks: List<MusicTrack> ->
+            tracks.map { WidgetImageSpec(it.videoId, it.listThumbnailUrl, context.dpToPx(coverDp), cornerRadiusPx = corner) }
+        }
+        val preloaded = preloadWidgetImages(context, specsOf(initial))
         val colorsFlow = widgetColorsFlow(context)
         val initialColors = colorsFlow.first()
 
         provideContent {
             val colors by colorsFlow.collectAsState(initialColors)
+            // Fork (8.1): a session that stays alive follows your plays, instead of the list it opened with.
+            val tracks by remember {
+                widgetRenders(context, source.key).map { withContext(Dispatchers.IO) { source.tracks() } }
+            }.collectAsState(initial)
+            val specs = remember(tracks) { specsOf(tracks) }
             val images by rememberWidgetImages(context, specs, preloaded)
             FlowGlanceTheme(colors) {
                 OnRepeatContent(tracks.map { it.toItem(context, images) })

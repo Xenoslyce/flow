@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
@@ -40,6 +41,7 @@ import io.github.aedev.flow.widget.core.component.WidgetRowThumb
 import io.github.aedev.flow.widget.core.image.WidgetImageSpec
 import io.github.aedev.flow.widget.core.image.preloadWidgetImages
 import io.github.aedev.flow.widget.core.image.rememberWidgetImages
+import io.github.aedev.flow.widget.core.refresh.widgetRenders
 import io.github.aedev.flow.widget.core.theme.FlowGlanceTheme
 import io.github.aedev.flow.widget.core.theme.WidgetDimens
 import io.github.aedev.flow.widget.core.theme.WidgetText
@@ -50,6 +52,7 @@ import io.github.aedev.flow.widget.core.theme.widgetSurface
 import io.github.aedev.flow.widget.core.widgetEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /** Downloaded videos and songs, newest first, with how many are still downloading. */
@@ -74,10 +77,11 @@ class DownloadsWidget : GlanceAppWidget() {
         context: Context,
         id: GlanceId,
     ) {
-        val downloads = withContext(Dispatchers.IO) { widgetEntryPoint(context).downloadsSource().load() }
+        val source = widgetEntryPoint(context).downloadsSource()
+        val initial = withContext(Dispatchers.IO) { source.load() }
         val corner = bakedCornerRadiusPx(context)
-        val specs =
-            downloads.items.mapIndexed { index, download ->
+        val specsOf = { items: List<WidgetDownload> ->
+            items.mapIndexed { index, download ->
                 // The newest also fills the 2x2 layout, so it loads at hero size.
                 val thumb = if (download.isMusic) WidgetRowSquareThumb else WidgetRowThumb
                 val scale = if (index == 0) HERO_SCALE else 1f
@@ -89,12 +93,17 @@ class DownloadsWidget : GlanceAppWidget() {
                     corner,
                 )
             }
-        val preloaded = preloadWidgetImages(context, specs)
+        }
+        val preloaded = preloadWidgetImages(context, specsOf(initial.items))
         val colorsFlow = widgetColorsFlow(context)
         val initialColors = colorsFlow.first()
 
         provideContent {
             val colors by colorsFlow.collectAsState(initialColors)
+            // Fork (8.1): a session that stays alive follows the downloads, instead of the list it opened with.
+            val downloads by remember { widgetRenders(context, source.key).map { withContext(Dispatchers.IO) { source.load() } } }
+                .collectAsState(initial)
+            val specs = remember(downloads) { specsOf(downloads.items) }
             val images by rememberWidgetImages(context, specs, preloaded)
             FlowGlanceTheme(colors) {
                 DownloadsContent(downloads.items.map { it.toItem(context, images) }, downloads.inProgress)

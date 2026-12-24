@@ -2381,3 +2381,14 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   manual quality still reloads on repeated network errors rather than stepping down: that overrides the viewer's own
   pick, so it is the owner's call.
 - **Upstream files:** StreamDenialRecovery. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 125. Content widgets follow changes while their Glance session lives (Duet), Dec 24
+
+- **Change:** 8.1 from #66. `widgetRenders(context, key)` (WidgetContentSync.kt) emits each time a content kind is
+  rendered anew, from the signature the sync already stores before `updateAll`. Continue watching, On repeat,
+  Downloads and Week load what they draw inside `provideContent` from it, so a live session no longer keeps the list
+  or numbers it opened with. Images are worked out per list; Week reloads the artist portrait when it changes.
+- **Left:** 8.3 (Now Playing position after a seek or speed change) needs Media3MusicService's widget hooks extracted
+  first (over its ceiling).
+- **Upstream files:** WidgetContentSync, RecentlyPlayedWidget, OnRepeatWidget, DownloadsWidget, WeekWidget.
+  **Upstream PR:** none. **Re-apply or drop:** keep.
