@@ -86,6 +86,8 @@ data class RadioWhy(
     val original: MusicTrack? = null,
     /** Fork: the song follows one the listener chose themself ([about] names it), queued or played again ([RadioLeans]). */
     val leanedOn: RadioLeanKind? = null,
+    /** Fork: a [RadioSignal.TITLE_ECHO] whose word is in the song's album rather than its name. */
+    val echoInAlbum: Boolean = false,
 )
 
 /** A radio song, why it plays, and [tags]: its genre and tags where the source gave them, for tune chips. */

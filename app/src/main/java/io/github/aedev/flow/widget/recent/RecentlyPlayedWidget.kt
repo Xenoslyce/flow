@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
@@ -42,6 +43,7 @@ import io.github.aedev.flow.widget.core.component.WidgetRowThumb
 import io.github.aedev.flow.widget.core.image.WidgetImageSpec
 import io.github.aedev.flow.widget.core.image.preloadWidgetImages
 import io.github.aedev.flow.widget.core.image.rememberWidgetImages
+import io.github.aedev.flow.widget.core.refresh.widgetRenders
 import io.github.aedev.flow.widget.core.theme.FlowGlanceTheme
 import io.github.aedev.flow.widget.core.theme.WidgetDimens
 import io.github.aedev.flow.widget.core.theme.bakedCornerRadiusPx
@@ -51,6 +53,7 @@ import io.github.aedev.flow.widget.core.theme.widgetSurface
 import io.github.aedev.flow.widget.core.widgetEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /** Continue watching: where each recent video stopped, the newest as a hero. The class name predates the rename. */
@@ -73,15 +76,20 @@ class RecentlyPlayedWidget : GlanceAppWidget() {
         context: Context,
         id: GlanceId,
     ) {
-        val entries = withContext(Dispatchers.IO) { widgetEntryPoint(context).recentlyPlayedSource().entries() }
+        val source = widgetEntryPoint(context).recentlyPlayedSource()
+        val initial = withContext(Dispatchers.IO) { source.entries() }
         val maxWidthDp = GlanceAppWidgetManager(context).getAppWidgetSizes(id).maxOfOrNull { it.width.value } ?: HERO_FALLBACK_DP
-        val specs = imageSpecs(context, entries, maxWidthDp)
-        val preloaded = preloadWidgetImages(context, specs)
+        val preloaded = preloadWidgetImages(context, imageSpecs(context, initial, maxWidthDp))
         val colorsFlow = widgetColorsFlow(context)
         val initialColors = colorsFlow.first()
 
         provideContent {
             val colors by colorsFlow.collectAsState(initialColors)
+            // Fork (8.1): a session that stays alive follows the history, instead of the list it opened with.
+            val entries by remember {
+                widgetRenders(context, source.key).map { withContext(Dispatchers.IO) { source.entries() } }
+            }.collectAsState(initial)
+            val specs = remember(entries) { imageSpecs(context, entries, maxWidthDp) }
             val images by rememberWidgetImages(context, specs, preloaded)
             FlowGlanceTheme(colors) {
                 ContinueWatchingContent(entries.map { it.toItem(context, images) })

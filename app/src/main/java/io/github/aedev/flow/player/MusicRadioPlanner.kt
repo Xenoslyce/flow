@@ -1,5 +1,6 @@
 package io.github.aedev.flow.player
 
+import io.github.aedev.flow.data.music.identity.SongIdentity
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.recommendation.music.primaryArtistKey
@@ -112,6 +113,14 @@ internal object MusicRadioPlanner {
 
     /** Identity a station uses for its no-repeat window. */
     fun keyOf(track: MusicTrack): String = track.songKey()
+
+    /**
+     * Fork (R.2): every key [track] goes by, as given and as an "Artist - Song" title names it, so a reupload titled
+     * that way is known as the song it copies.
+     */
+    fun keysOf(track: MusicTrack): List<String> =
+        listOf(track.songKey()) +
+            SongIdentity.readings(track.title, track.artist).drop(1).map { (title, artist) -> stationSongKey(title, artist) }
 
     /** Drops candidates the station already served, so a refill cannot bring a song back. */
     fun unserved(

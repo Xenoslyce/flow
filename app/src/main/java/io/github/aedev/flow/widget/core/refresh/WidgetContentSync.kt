@@ -22,9 +22,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -40,6 +42,20 @@ import javax.inject.Singleton
 import kotlin.reflect.KClass
 
 private val Context.widgetContentStore by safePreferencesDataStore(name = "widget_content", scope = StoreScope.DEVICE)
+
+/**
+ * Fork (8.1): emits each time [key]'s widgets are rendered anew. A Glance session that stays alive keeps what it loaded
+ * when it started, so a widget reloads what it draws from this, whether its source has a change stream or not.
+ */
+fun widgetRenders(
+    context: Context,
+    key: WidgetContentKey,
+): Flow<Unit> =
+    context.widgetContentStore.data
+        .map { it[stringPreferencesKey(key.name)] }
+        .distinctUntilChanged()
+        .drop(1)
+        .map { }
 
 /**
  * Re-renders a content widget when what it draws has changed, and only while one is placed.

@@ -2346,3 +2346,63 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   calls in order (`subscriptionJobs`), so a quick double tap can't leave the channel the opposite of what shows.
 - **Upstream files:** ChannelSearch, OnboardingViewModel, OnboardingModels, ChannelsStep, DiscoverChannelsViewModel,
   strings.xml. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 122. Radio: lanes refill from the seed, reuploads count as the song, an ended queue asks again (Duet), Dec 24
+
+- **Change:** Bandit's $90 round (Dec 24): R.1 to R.3 from #66.
+  - **R.1** `MusicRadioSession` keeps the seed track (was its title only); a non-station refill gathers the
+    SoundCloud, Bandcamp, Up next, files and taste lanes from it rather than the pool's last song, so a long radio
+    stays near what it started from. YouTube's own continuation still follows the tail.
+  - **R.2** `MusicRadioPlanner.keysOf`: a song's key as given plus the key an "Artist - Song" title names. The served
+    memory and the blend's skip use every key, so a SoundCloud reupload of a song already played doesn't play again.
+    `RadioLanes` also drops the seed's reuploads from SoundCloud related and Bandcamp recommended (`isSeed`,
+    `SongIdentity.sameSong`), as the artist lanes already did. New test: MusicRadioServedKeysTest.
+  - **R.3** A refill that leaves an ended queue with nothing new to queue tops up again, three tries at most
+    (`REFILL_TRIES`, `topUp`, `deadEnded`), instead of leaving the radio stopped.
+  - MusicRadioSession stays under its 766 lines (765): the tuned block and the two publish calls were folded.
+- **Left:** publish still remembers picks the pool turned away (artist cap) as served.
+- **Upstream files:** MusicRadioPlanner. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 123. Auto quality stays at 480p under Android's Data Saver (Duet), Dec 24
+
+- **Change:** 1.1 from #66. `QualityManager` takes an optional `dataSaverOn` check (default off); Auto's streams are
+  held to `VideoSizeCap.DATA_SAVER` (854x480) while it's on, unless nothing that small exists. A manual pick is
+  untouched. `EnhancedPlayerManager` passes `NetworkState.isDataSaverOn` on the app context. Both files stay at their
+  line counts (619 and 4174): two KDoc blocks and a comment were folded. New test: QualityDataSaverTest.
+- **Upstream files:** QualityManager, EnhancedPlayerManager, VideoSizeCap. **Upstream PR:** none.
+  **Re-apply or drop:** keep.
+
+### 124. HTTP 429 and 5xx stop retrying forever (Duet), Dec 24
+
+- **Change:** 1.3 from #66, in part. `StreamDenialRecovery` gives 429 and 5xx three reloads per video
+  (`MAX_SERVER_RETRIES`, reset with the expiry counter); a fourth goes through the expired-stream path, which mints
+  fresh URLs and ends with the usual error once its own limit is reached.
+- **Left:** an unhandled status (400 and the like) still goes to the error screen, as PlayerErrorRecoveryTest pins. A
+  manual quality still reloads on repeated network errors rather than stepping down: that overrides the viewer's own
+  pick, so it is the owner's call.
+- **Upstream files:** StreamDenialRecovery. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 125. Content widgets follow changes while their Glance session lives (Duet), Dec 24
+
+- **Change:** 8.1 from #66. `widgetRenders(context, key)` (WidgetContentSync.kt) emits each time a content kind is
+  rendered anew, from the signature the sync already stores before `updateAll`. Continue watching, On repeat,
+  Downloads and Week load what they draw inside `provideContent` from it, so a live session no longer keeps the list
+  or numbers it opened with. Images are worked out per list; Week reloads the artist portrait when it changes.
+- **Left:** 8.3 (Now Playing position after a seek or speed change) needs Media3MusicService's widget hooks extracted
+  first (over its ceiling).
+- **Upstream files:** WidgetContentSync, RecentlyPlayedWidget, OnRepeatWidget, DownloadsWidget, WeekWidget.
+  **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 126. Radio reasons: no more "its name also says unknown", album echoes said as such (Duet), Dec 24
+
+- **Change:** Bandit, Dec 24: "check the proper implementation and recommendation reasons, expand it and also fix the
+  'song title also matches unknown' glitch". Untagged local files are titled "Unknown title" in the album "Unknown
+  album", so any two of them echoed the word "unknown".
+  - New fork file `RadioPlaceholders`: the names shown for missing tags ("Unknown artist", "Unknown album",
+    "<unknown>", "Untitled", "Various artists"…).
+  - `WildRadio`: a placeholder title or album has no words to echo, and "unknown" and "untitled" join the common
+    words. A word the song's album shares, rather than its name, is marked (`RadioWhy.echoInAlbum`) and reads
+    "its album also says …" (new string `radio_why_album_echo`).
+  - `RadioLanes`: SoundCloud and Bandcamp never search for a placeholder artist, and the twin search leaves it out.
+  - New test: WildRadioPlaceholderTest.
+- **Upstream files:** strings.xml. **Upstream PR:** none. **Re-apply or drop:** keep.

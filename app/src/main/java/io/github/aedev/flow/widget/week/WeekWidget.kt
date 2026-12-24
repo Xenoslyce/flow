@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
@@ -42,6 +44,7 @@ import io.github.aedev.flow.widget.core.action.WidgetDeepLink
 import io.github.aedev.flow.widget.core.image.ShapeDecor
 import io.github.aedev.flow.widget.core.image.WidgetImageLoader
 import io.github.aedev.flow.widget.core.image.WidgetShape
+import io.github.aedev.flow.widget.core.refresh.widgetRenders
 import io.github.aedev.flow.widget.core.theme.FlowGlanceTheme
 import io.github.aedev.flow.widget.core.theme.WidgetDimens
 import io.github.aedev.flow.widget.core.theme.WidgetText
@@ -51,6 +54,7 @@ import io.github.aedev.flow.widget.core.theme.widgetSurface
 import io.github.aedev.flow.widget.core.widgetEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -66,12 +70,26 @@ class WeekWidget : GlanceAppWidget() {
         context: Context,
         id: GlanceId,
     ) {
-        val week = withContext(Dispatchers.IO) { widgetEntryPoint(context).weekSource().load() }
-        val portrait = WidgetImageLoader.load(context, week.topArtistImage, context.dpToPx(PORTRAIT_DP), shape = WidgetShape.COOKIE_9)
+        val source = widgetEntryPoint(context).weekSource()
+        val initial = withContext(Dispatchers.IO) { source.load() }
+        val portraitOf: suspend (String?) -> Bitmap? = { url ->
+            WidgetImageLoader.load(context, url, context.dpToPx(PORTRAIT_DP), shape = WidgetShape.COOKIE_9)
+        }
+        val initialPortrait = portraitOf(initial.topArtistImage)
         val colorsFlow = widgetColorsFlow(context)
         val initialColors = colorsFlow.first()
         provideContent {
             val colors by colorsFlow.collectAsState(initialColors)
+            // Fork (8.1): a session that stays alive follows the week, instead of the numbers it opened with.
+            val week by remember {
+                widgetRenders(
+                    context,
+                    source.key,
+                ).map { withContext(Dispatchers.IO) { source.load() } }
+            }.collectAsState(initial)
+            val portrait by produceState(initialPortrait, week.topArtistImage) {
+                if (week.topArtistImage != initial.topArtistImage) value = portraitOf(week.topArtistImage)
+            }
             FlowGlanceTheme(colors) { WeekContent(week, portrait) }
         }
     }

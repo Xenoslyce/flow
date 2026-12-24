@@ -753,13 +753,13 @@ class EnhancedPlayerManager private constructor() {
                 }
             }
 
-        // Initialize quality manager
         qualityManager =
             QualityManager(
                 bandwidthMeter = bandwidthMeter,
                 trackSelector = trackSelector,
                 videoSizeCap = videoSizeCap,
                 stateFlow = _playerState,
+                dataSaverOn = { appContext?.let(NetworkState::isDataSaverOn) == true }, // Fork (1.1): Auto at 480p under Data Saver.
                 onQualitySwitch = { stream, position ->
                     currentVideoStream = stream
                     loadMediaInternal(stream, currentAudioStream, position)
