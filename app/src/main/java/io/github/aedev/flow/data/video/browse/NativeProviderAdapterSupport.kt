@@ -226,3 +226,9 @@ internal fun parseOffsetInstant(raw: String?): Instant? {
     return runCatching { OffsetDateTime.parse(text).toInstant() }
         .getOrElse { runCatching { Instant.parse(text) }.getOrNull() }
 }
+
+/**
+ * Fork: an HTML attribute's quoted value, read to its own closing quote, so "Don't Look Up" keeps its
+ * apostrophe and "'Til Death" still matches. The value is group 1, as with the patterns it replaces.
+ */
+internal const val QUOTED_ATTRIBUTE_VALUE = """["']((?<=")[^"]+|(?<=')[^']+)["']"""

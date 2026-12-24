@@ -15,6 +15,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -67,6 +68,9 @@ class NativeProviderCatalogDiscovery
         ) : this(NativeAwareRecipePageFetcher(fetcher), Dispatchers.IO, { Instant.now() })
 
         private val cachedPages = ConcurrentHashMap<NativeVideoProvider, NativeCatalogPage>()
+
+        /** Fork: when each page was read; search reads a provider again once its page is stale. */
+        private val cachedAt = ConcurrentHashMap<NativeVideoProvider, Instant>()
         private val locks = ConcurrentHashMap<NativeVideoProvider, Mutex>()
 
         fun cachedPage(provider: NativeVideoProvider): NativeCatalogPage? = cachedPages[provider]
@@ -91,14 +95,14 @@ class NativeProviderCatalogDiscovery
             refresh: Boolean,
         ): NativeCatalogResult {
             if (!refresh) {
-                cachedPages[provider]?.let { page ->
+                freshPage(provider)?.let { page ->
                     return NativeCatalogResult.Loaded(page)
                 }
             }
             val lock = locks.computeIfAbsent(provider) { Mutex() }
             return lock.withLock {
                 if (!refresh) {
-                    cachedPages[provider]?.let { page ->
+                    freshPage(provider)?.let { page ->
                         return@withLock NativeCatalogResult.Loaded(page)
                     }
                 }
@@ -118,9 +122,17 @@ class NativeProviderCatalogDiscovery
                     }
                 if (result is NativeCatalogResult.Loaded) {
                     cachedPages[provider] = result.page
+                    cachedAt[provider] = nowProvider()
                 }
                 result
             }
+        }
+
+        private fun freshPage(provider: NativeVideoProvider): NativeCatalogPage? {
+            val page = cachedPages[provider] ?: return null
+            val at = cachedAt[provider] ?: return page
+            val maxAge = if (provider.supportsLive) LIVE_CATALOG_MAX_AGE else CATALOG_MAX_AGE
+            return page.takeIf { Duration.between(at, nowProvider()) < maxAge }
         }
 
         fun cachedRecord(
@@ -327,3 +339,7 @@ private fun ProviderCatalogFailure.toRevalidationFailure(): NativeRevalidationFa
         ProviderCatalogFailure.NETWORK -> NativeRevalidationFailure.NETWORK
         ProviderCatalogFailure.INVALID_RESPONSE -> NativeRevalidationFailure.INVALID_RESPONSE
     }
+
+/** Fork: how long a provider's catalog serves search before it is read again; schedules and live lists change faster. */
+private val CATALOG_MAX_AGE: Duration = Duration.ofHours(2)
+private val LIVE_CATALOG_MAX_AGE: Duration = Duration.ofMinutes(15)

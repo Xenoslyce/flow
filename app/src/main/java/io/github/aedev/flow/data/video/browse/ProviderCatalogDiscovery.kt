@@ -276,9 +276,10 @@ class RedBullCatalogDiscovery
                 }
             }
 
-        private fun fetchPage(): PageFetch =
+        // Fork: the suspending fetch, so leaving search or a stream stops the request instead of letting it run out.
+        private suspend fun fetchPage(): PageFetch =
             try {
-                PageFetch.Loaded(fetcher.fetch(AnantPlayRecipeCatalog.RECIPE_RED_BULL, RED_BULL_CATALOG_URL))
+                PageFetch.Loaded(fetcher.fetchSuspending(AnantPlayRecipeCatalog.RECIPE_RED_BULL, RED_BULL_CATALOG_URL))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: RecipePageRefusedException) {

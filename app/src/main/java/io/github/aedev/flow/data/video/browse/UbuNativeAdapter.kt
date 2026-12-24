@@ -142,7 +142,7 @@ private object UbuPatterns {
     val COMMENT = Regex("""<!--.*?-->""", RegexOption.DOT_MATCHES_ALL)
     val FILM_LINK =
         Regex(
-            """<a\b[^>]*href\s*=\s*["']([a-z0-9][a-z0-9_-]{0,80})\.html["'][^>]*>(.*?)</a>""",
+            """<a\b[^>]*href\s*=\s*["'](?-i:([a-z0-9][a-z0-9_-]{0,80}))\.html["'][^>]*>(.*?)</a>""",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
         )
     val SOURCE = Regex("""<source\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)

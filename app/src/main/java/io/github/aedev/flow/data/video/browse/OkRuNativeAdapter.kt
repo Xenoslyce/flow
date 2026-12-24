@@ -166,8 +166,8 @@ private object OkRuPatterns {
             """<div\b[^>]*class\s*=\s*["']video-card js-movie-card[^"']*["'][^>]*data-id\s*=\s*["']([0-9]{1,20})["']""",
             RegexOption.IGNORE_CASE,
         )
-    val ALT = Regex("""\balt\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-    val OG_TITLE = Regex("""property\s*=\s*["']og:title["'][^>]*content\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+    val ALT = Regex("""\balt\s*=\s*$QUOTED_ATTRIBUTE_VALUE""", RegexOption.IGNORE_CASE)
+    val OG_TITLE = Regex("""property\s*=\s*["']og:title["'][^>]*content\s*=\s*$QUOTED_ATTRIBUTE_VALUE""", RegexOption.IGNORE_CASE)
     val DURATION = Regex("""class\s*=\s*["']vid-card_duration["'][^>]*>([^<]+)<""", RegexOption.IGNORE_CASE)
     val MANIFEST = Regex(""""hlsManifestUrl"\s*:\s*"(https://[^"]+)"""")
 }

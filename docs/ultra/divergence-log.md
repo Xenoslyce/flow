@@ -2261,3 +2261,20 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
 - **Upstream files:** AndroidManifest, VideoEngagementUseCase, ViewHistory, LocalMediaVisibility, PlaylistFile,
   PlaylistTransfer, EnhancedMusicPlayerManager, MusicVideoPlanner, HomeHistoryFilterResult, two tests.
   **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 116. Video browse sources: apostrophe titles, playable Ubu and B98 picks, each source publishing as it answers, stale catalogs, slow starts (Duet), Dec 24
+
+- **Change (fork files only):** Bandit asked to fix everything around the media sources work (c767351f8). From a review:
+  - `QUOTED_ATTRIBUTE_VALUE` in NativeProviderAdapterSupport: alt, og:title, aria-label and poster alt read to their own
+    closing quote, so "Don't Look Up" isn't cut to "Don" and "'Til Death" isn't dropped (ok.ru, Arte, B98, TokyVideo,
+    Eastern European Movies).
+  - Ubu and B98 catalog slugs are matched case-sensitively, as playback checks them, so nothing lists that can't play.
+  - B98 plays the first stream URL the policy allows, JSON-LD first and then the page's <video src>.
+  - NativeProviderCatalogDiscovery keeps each page's read time; search reads a source again after 2 hours (15 minutes
+    for live sources). Pages read on tap are unchanged.
+  - VideoBrowseViewModel discovers each native source in its own coroutine and publishes as each answers.
+  - LiveRecipeLoader allows 8 s more for each extra page NFAJ (2), DVIDS and TokyVideo (1) read before the stream.
+  - Red Bull's catalog fetch uses the suspending fetch, so leaving stops it.
+- **Left:** Eastern European Movies labels its .mp4 as HLS (harmless while its rights gate is closed); AnantPlay's
+  Ultimedia resolver still uses a blocking call; the view model's once-per-screen native attempt.
+- **Upstream files:** none. **Re-apply or drop:** keep.

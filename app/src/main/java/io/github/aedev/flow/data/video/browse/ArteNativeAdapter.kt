@@ -291,7 +291,7 @@ private object ArtePatterns {
     val ALLOWED_PROGRAM_PATH = Regex("""[a-z0-9][a-z0-9-]{1,119}""")
     val HEADING =
         Regex("""<h[1-4]\b[^>]*>(.*?)</h[1-4]>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-    val ARIA = Regex("""\baria-label\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+    val ARIA = Regex("""\baria-label\s*=\s*$QUOTED_ATTRIBUTE_VALUE""", RegexOption.IGNORE_CASE)
     val DURATION = Regex("""\b([0-9]{1,3})\s*min\b""", RegexOption.IGNORE_CASE)
     val GENERIC_LABEL =
         Regex(
