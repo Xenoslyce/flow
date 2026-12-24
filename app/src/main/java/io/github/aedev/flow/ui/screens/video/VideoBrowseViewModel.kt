@@ -306,39 +306,37 @@ class VideoBrowseViewModel
             catalogDiscovery: NativeProviderCatalogDiscovery,
             providers: List<NativeVideoProvider>,
         ) {
-            val results =
-                try {
-                    catalogDiscovery.discoverAll(providers)
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    null
-                }
-            if (results == null) {
-                providers.forEach { provider ->
-                    nativePartialFailures[provider] = LoadErrorKind.OTHER
-                }
-                publishSearchResults()
-                return
-            }
-            for (provider in providers) {
-                when (val result = results[provider]) {
-                    is NativeCatalogResult.Loaded -> {
-                        nativePages[provider] = result.page
-                        nativePartialFailures.remove(provider)
-                    }
+            // Fork: each source shows as soon as it answers; one slow or blocked source no longer holds back the rest.
+            coroutineScope {
+                providers.distinct().forEach { provider ->
+                    launch {
+                        val result =
+                            try {
+                                catalogDiscovery.discover(provider)
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                null
+                            }
+                        when (result) {
+                            is NativeCatalogResult.Loaded -> {
+                                nativePages[provider] = result.page
+                                nativePartialFailures.remove(provider)
+                            }
 
-                    is NativeCatalogResult.Failed -> {
-                        nativePartialFailures[provider] = result.reason.toLoadErrorKind()
-                    }
+                            is NativeCatalogResult.Failed -> {
+                                nativePartialFailures[provider] = result.reason.toLoadErrorKind()
+                            }
 
-                    null -> {
-                        nativePartialFailures[provider] = LoadErrorKind.OTHER
+                            null -> {
+                                nativePartialFailures[provider] = LoadErrorKind.OTHER
+                            }
+                        }
+                        rebuildSearchIndex()
+                        publishSearchResults()
                     }
                 }
             }
-            rebuildSearchIndex()
-            publishSearchResults()
         }
 
         private fun publishSearchResults() {

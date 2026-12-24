@@ -2226,3 +2226,55 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   as a video, an upload and a file counts once, as it shows once in the top list.
 - **Upstream files:** HomeViewModel, chips/HomeChip, chips/HomeChipFeeds, chips/HomeChipPolicies. **Upstream PR:** none.
   **Re-apply or drop:** keep.
+
+### 114. GLM leftovers, batch 4: post comment sorts, paused downloads stay paused (Duet), Dec 24
+
+- **Change:** relay #66 items:
+  - 14.2 `PostCommentsLoader.selectSort`: a failed sort change puts the order that was showing back (comments, next
+    page, sort token), so the post isn't left empty and the same sort can be picked again.
+  - D.2 (hold half) `DownloadDao.updateActiveItemsStatus` (a query, no schema change) and `DownloadRunner.holdOrNull`:
+    a failure held for a retry moves only items still PENDING or DOWNLOADING, so a pause that landed meanwhile stands.
+- **Upstream files:** PostCommentsLoader, DownloadDao, DownloadRunner. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 115. Bandit's Dec 23 calls: swap back, short album tracks, bedtime alarm after reboot, sped-up spellings, playlist repeats, history rows, Continue watching, un-like (Duet), Dec 24
+
+Bandit answered the owner calls on relay #66 ("I think all of these seem fine, go"):
+- **1.5** `MusicVideoPlanner.swapPosition`, used by `EnhancedMusicPlayerManager.replaceQueueTrack` in place of
+  `positionWithin` (same line count): a place past the other version's end starts it from the top.
+- **4.1** `LocalMediaVisibility`: a short file with an album tag and a track number isn't hidden as too short.
+- **7.1** New `RescheduleRemindersReceiver` (BOOT_COMPLETED, TIMEZONE_CHANGED, TIME_SET) sets the bedtime alarm again;
+  WorkManager reminders already survive, and the app's start runs the profile reconcile. Manifest adds the receiver and
+  RECEIVE_BOOT_COMPLETED (WorkManager's manifest already merged it in).
+- **R.4** `SongIdentity.RecordingWords` (fork file): `sped[\s-]*up`, `speed[\s-]*up`, `reverb(?:ed)?`. Stored song keys
+  change only for those titles and only for new plays (the monthly listening stats keep what they stored); Bandit
+  approved after the explanation.
+- **Y.5** `PlaylistFileCodec.decode` keeps repeated ids; `PlaylistTransfer` drops repeats only for the fixed lists
+  (Watch later, Saved Shorts, Liked). PlaylistFileCodecTest updated with Bandit's yes.
+- **15.1** `ViewHistory.savePlaybackPosition`: a row already holding video progress stays a video row when its song
+  plays as music.
+- **17.6** `filterHomeHistory`: Continue watching drops what the watched setting counts as watched whether or not
+  watched videos are hidden. HomeHistoryFilterTest updated with Bandit's yes.
+- **B.5** `VideoEngagementUseCase` (optional `LikedMediaUseCase`): un-liking or disliking from the player also takes a
+  liked song out of music favorites and un-loves it on Last.fm, as un-liking from Liked music does.
+- **Left:** 6.1 (slice age needs manifest and restore UI work) and B.6 (transfer needs a small block store kept in step
+  with every block) stay with GLM.
+- **Upstream files:** AndroidManifest, VideoEngagementUseCase, ViewHistory, LocalMediaVisibility, PlaylistFile,
+  PlaylistTransfer, EnhancedMusicPlayerManager, MusicVideoPlanner, HomeHistoryFilterResult, two tests.
+  **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 116. Video browse sources: apostrophe titles, playable Ubu and B98 picks, each source publishing as it answers, stale catalogs, slow starts (Duet), Dec 24
+
+- **Change (fork files only):** Bandit asked to fix everything around the media sources work (c767351f8). From a review:
+  - `QUOTED_ATTRIBUTE_VALUE` in NativeProviderAdapterSupport: alt, og:title, aria-label and poster alt read to their own
+    closing quote, so "Don't Look Up" isn't cut to "Don" and "'Til Death" isn't dropped (ok.ru, Arte, B98, TokyVideo,
+    Eastern European Movies).
+  - Ubu and B98 catalog slugs are matched case-sensitively, as playback checks them, so nothing lists that can't play.
+  - B98 plays the first stream URL the policy allows, JSON-LD first and then the page's <video src>.
+  - NativeProviderCatalogDiscovery keeps each page's read time; search reads a source again after 2 hours (15 minutes
+    for live sources). Pages read on tap are unchanged.
+  - VideoBrowseViewModel discovers each native source in its own coroutine and publishes as each answers.
+  - LiveRecipeLoader allows 8 s more for each extra page NFAJ (2), DVIDS and TokyVideo (1) read before the stream.
+  - Red Bull's catalog fetch uses the suspending fetch, so leaving stops it.
+- **Left:** Eastern European Movies labels its .mp4 as HLS (harmless while its rights gate is closed); AnantPlay's
+  Ultimedia resolver still uses a blocking call; the view model's once-per-screen native attempt.
+- **Upstream files:** none. **Re-apply or drop:** keep.

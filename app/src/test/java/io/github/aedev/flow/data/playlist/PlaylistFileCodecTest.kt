@@ -62,7 +62,7 @@ class PlaylistFileCodecTest {
     }
 
     @Test
-    fun `malformed and repeated ids are dropped on import`() {
+    fun `malformed ids are dropped on import and a repeated song is kept`() {
         val text =
             """
             {"format":"flow-playlist","version":1,"exportedAt":1,"playlist":{"name":"x"},
@@ -71,7 +71,7 @@ class PlaylistFileCodecTest {
 
         val file = (PlaylistFileCodec.decode(text) as PlaylistFileRead.Read).file
 
-        assertThat(file.videos.map { it.id }).containsExactly("dQw4w9WgXcQ")
+        assertThat(file.videos.map { it.id }).containsExactly("dQw4w9WgXcQ", "dQw4w9WgXcQ")
     }
 
     @Test

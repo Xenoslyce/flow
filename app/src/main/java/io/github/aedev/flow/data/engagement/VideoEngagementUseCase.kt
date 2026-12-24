@@ -46,6 +46,7 @@ class VideoEngagementUseCase
         private val likedVideosRepository: LikedVideosRepository,
         private val signals: VideoEngagementSignals,
         private val videoStats: VideoStatsRecorder,
+        private val likedMedia: LikedMediaUseCase? = null,
     ) {
         fun subscriptionState(channelId: String): Flow<Boolean> = subscriptionRepository.isSubscribed(channelId)
 
@@ -161,6 +162,8 @@ class VideoEngagementUseCase
             signalVideo: Video? = null,
             onApplied: () -> Unit = {},
         ) {
+            // Fork (Bandit's call, Dec 23): a liked song leaves favorites and Last.fm loves too, as from Liked music.
+            likedMedia?.unlike(listOf(videoId))
             likedVideosRepository.dislikeVideo(videoId)
             onApplied()
             videoStats.onDislike(
@@ -180,6 +183,7 @@ class VideoEngagementUseCase
         }
 
         suspend fun removeLike(videoId: String) {
+            likedMedia?.unlike(listOf(videoId))
             likedVideosRepository.removeLikeState(videoId)
             videoStats.onDislikeRemoved(videoId)
         }

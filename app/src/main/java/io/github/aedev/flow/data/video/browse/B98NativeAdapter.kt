@@ -39,8 +39,8 @@ internal class B98NativeAdapter : NativeVideoProviderAdapter {
                 policy.allowedPageUrl("https://www.b98.tv/video/${title.titleId}/")
                     ?: return@playbackCall NativePlaybackResolution.Failed(NativePlaybackFailure.INVALID_ID)
             val html = fetcher.fetchSuspending(provider.recipeId, pageUrl)
-            val rawUrl = extractB98MediaUrl(html) ?: return@playbackCall invalid()
-            val allowed = policy.allowedPlaybackUrl(rawUrl) ?: return@playbackCall invalid()
+            // Fork: a JSON-LD URL on a host the policy refuses falls through to the page's own <video src>.
+            val allowed = b98MediaUrls(html).firstNotNullOfOrNull(policy::allowedPlaybackUrl) ?: return@playbackCall invalid()
             NativePlaybackResolution.Ready(
                 provider = provider,
                 input = title,
@@ -120,20 +120,23 @@ internal fun parseB98CatalogPage(html: String): NativeCatalogPage {
     )
 }
 
-internal fun extractB98MediaUrl(html: String): String? {
-    if (html.isBlank() || html.length > MAX_NATIVE_PAGE_CHARS) return null
-    B98Patterns.JSON_LD.findAll(html).forEach { script ->
-        val element = parseNativeJsonElement(script.groupValues[1]) ?: return@forEach
-        val contentUrl = findB98ContentUrl(element) ?: return@forEach
-        val resolved = resolveHttpsUrl(contentUrl, "www.b98.tv") ?: return@forEach
-        return resolved
-    }
-    val videoSrc =
+internal fun extractB98MediaUrl(html: String): String? = b98MediaUrls(html).firstOrNull()
+
+/** Every stream URL the page names, JSON-LD contentUrl first, then its <video src>. */
+internal fun b98MediaUrls(html: String): List<String> {
+    if (html.isBlank() || html.length > MAX_NATIVE_PAGE_CHARS) return emptyList()
+    val fromJsonLd =
+        B98Patterns.JSON_LD.findAll(html).mapNotNull { script ->
+            val element = parseNativeJsonElement(script.groupValues[1]) ?: return@mapNotNull null
+            findB98ContentUrl(element)?.let { resolveHttpsUrl(it, "www.b98.tv") }
+        }
+    val fromVideo =
         B98Patterns.VIDEO_SRC
             .find(html)
             ?.groupValues
-            ?.get(1) ?: return null
-    return resolveHttpsUrl(videoSrc, "www.b98.tv")
+            ?.get(1)
+            ?.let { resolveHttpsUrl(it, "www.b98.tv") }
+    return (fromJsonLd + listOfNotNull(fromVideo)).distinct().toList()
 }
 
 private fun findB98ContentUrl(element: JsonElement): String? =
@@ -163,7 +166,7 @@ private object B98Patterns {
     const val CHANNEL_NAME = "B98.TV"
     val CARD =
         Regex(
-            """<a\b[^>]*class\s*=\s*["']card["'][^>]*href\s*=\s*["']/video/([a-z0-9][a-z0-9-]{1,160})/["'][^>]*>(.*?)</a>""",
+            """<a\b[^>]*class\s*=\s*["']card["'][^>]*href\s*=\s*["']/video/(?-i:([a-z0-9][a-z0-9-]{1,160}))/["'][^>]*>(.*?)</a>""",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
         )
     val TITLE =
@@ -172,7 +175,7 @@ private object B98Patterns {
         Regex("""<span\b[^>]*class\s*=\s*["']s["'][^>]*>(.*?)</span>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     val LENGTH =
         Regex("""<span\b[^>]*class\s*=\s*["']len["'][^>]*>(.*?)</span>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-    val ALT = Regex("""\balt\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+    val ALT = Regex("""\balt\s*=\s*$QUOTED_ATTRIBUTE_VALUE""", RegexOption.IGNORE_CASE)
     val JSON_LD =
         Regex(
             """<script\b[^>]*type\s*=\s*["']application/ld\+json["'][^>]*>(.*?)</script>""",

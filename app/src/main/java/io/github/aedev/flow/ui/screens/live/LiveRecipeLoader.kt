@@ -105,7 +105,7 @@ internal class LiveRecipeLoader(
         }
         val completed =
             try {
-                withTimeout(NATIVE_RECIPE_START_TIMEOUT_MS) {
+                withTimeout(nativeStartTimeoutMs(provider)) {
                     resolveAndPlayNativeRecipe(request, provider, revision, discovery, expected)
                 }
                 true
@@ -289,5 +289,18 @@ internal class LiveRecipeLoader(
 
     private companion object {
         const val NATIVE_RECIPE_START_TIMEOUT_MS = 12_000L
+
+        /** Fork: time for each extra page a source reads before its stream, so a slow connection still starts it. */
+        const val NATIVE_RECIPE_EXTRA_STEP_MS = 8_000L
+
+        fun nativeStartTimeoutMs(provider: NativeVideoProvider): Long {
+            val extraSteps =
+                when (provider) {
+                    NativeVideoProvider.NFAJ -> 2
+                    NativeVideoProvider.DVIDS, NativeVideoProvider.TOKYVIDEO -> 1
+                    else -> 0
+                }
+            return NATIVE_RECIPE_START_TIMEOUT_MS + extraSteps * NATIVE_RECIPE_EXTRA_STEP_MS
+        }
     }
 }

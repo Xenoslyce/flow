@@ -156,7 +156,8 @@ class DownloadRunner
             if (trace.bytesFetched > 0L) waits.clear(request.videoId)
             val wait = waits.hold(request.videoId, reason, untilMs) ?: return null
             withContext(NonCancellable) {
-                downloadDao.updateAllItemsStatus(request.videoId, DownloadItemStatus.PENDING)
+                // Fork: a pause that landed while this failure was handled stays paused; the queue doesn't restart it.
+                if (downloadDao.updateActiveItemsStatus(request.videoId, DownloadItemStatus.PENDING) == 0) return@withContext
                 downloads.emitProgress(
                     DownloadProgressUpdate(
                         request.videoId,

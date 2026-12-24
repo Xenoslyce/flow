@@ -290,7 +290,7 @@ class PlaylistTransfer
                     val kind = PlaylistFileKind.of(read.file)
                     when {
                         videos.isEmpty() && (kind != null || !keepEmpty) -> PlaylistImport.Empty
-                        kind != null -> importInto(kind, videos)
+                        kind != null -> importInto(kind, videos.distinctBy { it.id })
                         else -> importAsPlaylist(read.file, videos, fallbackName, createdAt)
                     }
                 }

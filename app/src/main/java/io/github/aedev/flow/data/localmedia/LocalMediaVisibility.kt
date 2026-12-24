@@ -45,6 +45,8 @@ fun LocalMediaItem.hiddenReason(settings: LocalMediaSettings): HiddenReason? {
         if (appAudio) return HiddenReason.APP_AUDIO
     }
     val minMs = settings.minAudioSeconds * MILLIS_PER_SECOND
-    if (minMs > 0 && durationMs in 1 until minMs) return HiddenReason.TOO_SHORT
+    // Fork (Bandit's call, Dec 23): a short track tagged into an album (an interlude, a skit) is a song, not a clip.
+    val albumTrack = album.isNotBlank() && trackNumber > 0
+    if (minMs > 0 && durationMs in 1 until minMs && !albumTrack) return HiddenReason.TOO_SHORT
     return null
 }

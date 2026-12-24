@@ -44,4 +44,16 @@ internal object MusicVideoPlanner {
         val lastMs = (durationSeconds * MS_PER_SECOND - END_MARGIN_MS).coerceAtLeast(0L)
         return position.coerceAtMost(lastMs)
     }
+
+    /**
+     * Fork (Bandit's call, Dec 23): where a swap lands. A place inside the other version carries over; one past its end
+     * starts it from the top, where [positionWithin] would land on its last seconds and the queue would move on.
+     */
+    fun swapPosition(
+        positionMs: Long,
+        durationSeconds: Int,
+    ): Long {
+        val kept = positionWithin(positionMs, durationSeconds)
+        return if (kept < positionMs.coerceAtLeast(0L)) 0L else kept
+    }
 }

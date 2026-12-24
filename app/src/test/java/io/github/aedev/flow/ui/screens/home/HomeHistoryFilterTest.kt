@@ -31,7 +31,7 @@ class HomeHistoryFilterTest {
     }
 
     @Test
-    fun `disabled watched filtering preserves the existing continue watching range`() {
+    fun `with watched videos shown, continue watching still ends where the watched setting does`() {
         val result =
             filterHomeHistory(
                 history =
@@ -46,7 +46,7 @@ class HomeHistoryFilterTest {
             )
 
         assertThat(result.watchedVideoIds).isEmpty()
-        assertThat(result.continueWatchingIds).containsExactly("ninety")
+        assertThat(result.continueWatchingIds).isEmpty()
     }
 
     // #979 (owner decision D1): the Shorts shelf follows its own setting, on by default.

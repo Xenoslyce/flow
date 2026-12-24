@@ -159,7 +159,7 @@ private object EasternEuropeanMoviesPatterns {
             """<div\b[^>]*class\s*=\s*["']original-title[^"']*["'][^>]*>(.*?)</div>""",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
         )
-    val POSTER_ALT = Regex("""<img\b[^>]*class\s*=\s*["']post-bg["'][^>]*\balt\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+    val POSTER_ALT = Regex("""<img\b[^>]*class\s*=\s*["']post-bg["'][^>]*\balt\s*=\s*$QUOTED_ATTRIBUTE_VALUE""", RegexOption.IGNORE_CASE)
     val SOURCE = Regex("""<source\b([^>]*)>""", RegexOption.IGNORE_CASE)
     val ATTR_SRC = Regex("""\bsrc\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
 }

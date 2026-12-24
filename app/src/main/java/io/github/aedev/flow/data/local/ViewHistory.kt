@@ -123,6 +123,9 @@ class ViewHistory private constructor(
         if (PlayerPreferences(context).isWatchHistorySavingBlocked()) return
 
         val thumbnail = if (isLocal) thumbnailUrl else ThumbnailUrlResolver.normalizeVideoThumbnail(videoId, thumbnailUrl)
+        // Fork (Bandit's call, Dec 23): a video watched as a video stays in video history when its song plays as music.
+        val keepsVideo =
+            isMusic && !isLocal && dao.getEntry(videoId).first()?.let { !it.isMusic && !it.isShort && it.position > 0 } == true
         dao.upsert(
             WatchHistoryEntity(
                 videoId = videoId,
@@ -133,7 +136,7 @@ class ViewHistory private constructor(
                 thumbnailUrl = thumbnail,
                 channelName = channelName,
                 channelId = channelId,
-                isMusic = isMusic,
+                isMusic = isMusic && !keepsVideo,
                 isShort = isShort,
                 isLocal = isLocal,
             ),

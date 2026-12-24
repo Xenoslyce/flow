@@ -35,13 +35,9 @@ internal fun filterHomeHistory(
             history
                 .asSequence()
                 .filter { !it.isShort && it.percentage() >= 3f }
-                .filter { entry ->
-                    if (hideWatchedVideos) {
-                        entry.videoId !in watchedVideoIds
-                    } else {
-                        entry.percentage() <= 90f
-                    }
-                }.sortedByDescending { it.timestamp }
+                // Fork (Bandit's call, Dec 23): what counts as finished is the watched setting, hidden or not.
+                .filter { entry -> entry.videoId !in watchedIds }
+                .sortedByDescending { it.timestamp }
                 .take(CONTINUE_WATCHING_LIMIT)
                 .map { it.videoId }
                 .toList()

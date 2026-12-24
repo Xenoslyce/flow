@@ -191,7 +191,7 @@ private object TokyVideoPatterns {
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
         )
     val H3_TITLE = Regex("""<h3\b[^>]*>.*?<a\b[^>]*>(.*?)</a>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-    val ALT = Regex("""\balt\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+    val ALT = Regex("""\balt\s*=\s*$QUOTED_ATTRIBUTE_VALUE""", RegexOption.IGNORE_CASE)
     val DURATION =
         Regex(
             """<p\b[^>]*class\s*=\s*["'][^"']*info__data[^"']*["'][^>]*>(.*?)</p>|<span\b[^>]*class\s*=\s*["'][^"']*duracion[^"']*["'][^>]*>(.*?)</span>""",
