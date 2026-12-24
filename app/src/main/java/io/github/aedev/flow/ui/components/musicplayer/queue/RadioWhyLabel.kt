@@ -21,10 +21,18 @@ internal fun radioWhyLabel(why: RadioWhy): String {
     val picked =
         when {
             why.leanedOn != null && why.about.isNotBlank() -> stringResource(why.leanedOn.phrase, lane, why.about)
+
             why.signal == RadioSignal.STATION && why.about.isNotBlank() -> stringResource(R.string.radio_why_station_from, why.about)
+
             why.signal == RadioSignal.STATION -> stringResource(R.string.radio_why_station)
+
             why.signal == RadioSignal.THIS_HOUR -> stringResource(R.string.radio_why_this_hour, lane)
+
             why.about.isBlank() -> lane
+
+            // Fork: an echo from the album is said as one.
+            why.signal == RadioSignal.TITLE_ECHO && why.echoInAlbum -> stringResource(R.string.radio_why_album_echo, lane, why.about)
+
             else -> stringResource(why.signal.phrase, lane, why.about)
         }
     val copied = why.playedFrom?.let { stringResource(R.string.radio_why_with_copy, picked, stringResource(it.copyLabel)) } ?: picked

@@ -126,6 +126,8 @@ class RadioLanes
                         .take(limit)
                 if (related.isNotEmpty()) return related.map { it.pick(RadioLane.SOUNDCLOUD, RadioSignal.RELATED, seed.title) }
             }
+            // Fork: an untagged file's "Unknown artist" is no one to search for.
+            if (RadioPlaceholders.isPlaceholder(seed.artist)) return emptyList()
             return byArtist(seed, soundCloud.search(seed.artist, limit + TWIN_SEARCH), RadioLane.SOUNDCLOUD, limit)
         }
 
@@ -146,6 +148,7 @@ class RadioLanes
                 if (recommended.isNotEmpty()) return recommended.map { it.pick(RadioLane.BANDCAMP, RadioSignal.RECOMMENDED, seed.title) }
             }
             // The artist's songs the radio keeps get their length and cover; search gives neither.
+            if (RadioPlaceholders.isPlaceholder(seed.artist)) return emptyList()
             val songs = artistSongs(seed, bandcamp.search(seed.artist, detailed = 0), limit)
             return bandcamp.detailed(songs).map { it.pick(RadioLane.BANDCAMP, RadioSignal.ARTIST, seed.artist) }
         }
@@ -193,7 +196,8 @@ class RadioLanes
                         RadioEdits.keeps(it.title, it.durationSeconds, seed)
                 }.take(limit)
 
-        private fun query(seed: MusicTrack): String = "${seed.artist} ${seed.title}".trim()
+        private fun query(seed: MusicTrack): String =
+            listOf(seed.artist, seed.title).filterNot(RadioPlaceholders::isPlaceholder).joinToString(" ").trim()
 
         private fun SourceSong.pick(
             lane: RadioLane,

@@ -111,7 +111,11 @@ internal object WildRadio {
                         .map { it.first to seedTrack.title }
                 }.orEmpty()
         others.keys.shuffled(random).forEach { offer(it, others.getValue(it)) }
-        return takeTurns(reasons, limit)
+        // Fork: a word the song's album shares, not its name, is said as its album's.
+        return takeTurns(reasons, limit).map { pick ->
+            val inAlbum = pick.why.signal == RadioSignal.TITLE_ECHO && pick.why.about !in echoWords(pick.track.title)
+            if (inAlbum) pick.copy(why = pick.why.copy(echoInAlbum = true)) else pick
+        }
     }
 
     /** Each song that shares a word of its name or album with the seed's, with the longest word they share. */
@@ -119,10 +123,10 @@ internal object WildRadio {
         seed: MusicTrack,
         songs: List<WildSong>,
     ): List<Pair<WildSong, String>> {
-        val seedWords = words(seed.title) + words(seed.album)
+        val seedWords = echoWords(seed.title) + echoWords(seed.album)
         if (seedWords.isEmpty()) return emptyList()
         return songs.mapNotNull { song ->
-            (words(song.track.title) + words(song.track.album))
+            (echoWords(song.track.title) + echoWords(song.track.album))
                 .filter { it in seedWords }
                 .maxWithOrNull(compareBy<String> { it.length }.thenBy { it })
                 ?.let { song to it }
@@ -171,6 +175,9 @@ internal object WildRadio {
         signal: RadioSignal,
         about: String,
     ) = RadioPick(song.track, RadioWhy(RadioLane.LISTENING, signal, about))
+
+    /** Fork: [words], and none at all for a placeholder ("Unknown album"), which every untagged file shares. */
+    private fun echoWords(text: String): Set<String> = if (RadioPlaceholders.isPlaceholder(text)) emptySet() else words(text)
 
     /** The words of a name worth echoing: three letters or more, with the words every other song has left out. */
     internal fun words(text: String): Set<String> =
@@ -286,5 +293,8 @@ internal object WildRadio {
             "track",
             "tape",
             "cover",
+            // Fork: what an untagged file is called stands for no word of its own.
+            "unknown",
+            "untitled",
         )
 }

@@ -2392,3 +2392,17 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   first (over its ceiling).
 - **Upstream files:** WidgetContentSync, RecentlyPlayedWidget, OnRepeatWidget, DownloadsWidget, WeekWidget.
   **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 126. Radio reasons: no more "its name also says unknown", album echoes said as such (Duet), Dec 24
+
+- **Change:** Bandit, Dec 24: "check the proper implementation and recommendation reasons, expand it and also fix the
+  'song title also matches unknown' glitch". Untagged local files are titled "Unknown title" in the album "Unknown
+  album", so any two of them echoed the word "unknown".
+  - New fork file `RadioPlaceholders`: the names shown for missing tags ("Unknown artist", "Unknown album",
+    "<unknown>", "Untitled", "Various artists"…).
+  - `WildRadio`: a placeholder title or album has no words to echo, and "unknown" and "untitled" join the common
+    words. A word the song's album shares, rather than its name, is marked (`RadioWhy.echoInAlbum`) and reads
+    "its album also says …" (new string `radio_why_album_echo`).
+  - `RadioLanes`: SoundCloud and Bandcamp never search for a placeholder artist, and the twin search leaves it out.
+  - New test: WildRadioPlaceholderTest.
+- **Upstream files:** strings.xml. **Upstream PR:** none. **Re-apply or drop:** keep.
