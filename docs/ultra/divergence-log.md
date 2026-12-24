@@ -2328,3 +2328,10 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
     backfill (#1325: local data first, then RSS).
 - **Upstream files:** NeuroStorage, data_extraction_rules.xml, BackupRulesTest. **Upstream PR:** none.
   **Re-apply or drop:** keep.
+
+### 120. Duration pickers show a stored value they don't list (Duet), Dec 24
+
+- **Change:** the rest of 12.1. Crossfade and track gap labels show fractional seconds ("1.5 s", as pause fade already
+  did), and the crossfade, pause fade and track gap pickers add a stored duration their list doesn't offer
+  (`withStoredPositive` skips 0, which means unset there). Nothing is written.
+- **Upstream files:** PlaybackDialogs, PlaybackOptions. **Upstream PR:** none. **Re-apply or drop:** keep.

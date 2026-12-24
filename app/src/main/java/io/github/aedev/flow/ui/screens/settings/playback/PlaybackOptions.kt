@@ -37,5 +37,8 @@ internal val LongPressSpeedOptions = listOf(0f, 0.3f, 0.5f, 0.75f, 1.25f, 1.5f, 
  */
 internal fun <T : Comparable<T>> List<T>.withStored(stored: T): List<T> = if (stored in this) this else (this + stored).sorted()
 
+/** [withStored] for a duration where 0 means unset rather than a choice. */
+internal fun List<Long>.withStoredPositive(stored: Long): List<Long> = if (stored > 0L) withStored(stored) else this
+
 internal const val SHORTS_AUTO_SCROLL_MIN = 5
 internal const val SHORTS_AUTO_SCROLL_MAX = 20
