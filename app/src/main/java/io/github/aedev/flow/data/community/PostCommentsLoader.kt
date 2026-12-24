@@ -73,6 +73,8 @@ class PostCommentsLoader(
     fun selectSort(sort: VideoCommentSort) {
         val postId = _state.value.activePost?.id ?: return
         if (_state.value.sortToken == sort.token) return
+        // Fork: a failed switch puts the order that was showing back, so it can be picked again.
+        val before = _state.value
         _state.update {
             it.copy(
                 comments = emptyList(),
@@ -98,7 +100,17 @@ class PostCommentsLoader(
                 },
                 onFailure = { error ->
                     Log.e(TAG, "Failed to sort community post comments", error)
-                    if (_state.value.shows(postId, sort.token)) _state.update { it.copy(isLoading = false) }
+                    if (_state.value.shows(postId, sort.token)) {
+                        _state.update {
+                            it.copy(
+                                comments = before.comments,
+                                continuation = before.continuation,
+                                sortToken = before.sortToken,
+                                oldestCapped = before.oldestCapped,
+                                isLoading = false,
+                            )
+                        }
+                    }
                 },
             )
         }

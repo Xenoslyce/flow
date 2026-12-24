@@ -104,6 +104,13 @@ interface DownloadDao {
         status: DownloadItemStatus,
     )
 
+    /** Fork: moves only items the queue still holds, so a pause or cancel that landed meanwhile stands; the rows changed. */
+    @Query("UPDATE download_items SET status = :status WHERE videoId = :videoId AND status IN ('PENDING', 'DOWNLOADING')")
+    suspend fun updateActiveItemsStatus(
+        videoId: String,
+        status: DownloadItemStatus,
+    ): Int
+
     /** A running download's progress, leaving its status alone so a pause written meanwhile stands. */
     @Query("UPDATE download_items SET downloadedBytes = :downloadedBytes, totalBytes = :totalBytes WHERE id = :itemId")
     suspend fun updateBytes(

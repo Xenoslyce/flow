@@ -2226,3 +2226,12 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
   as a video, an upload and a file counts once, as it shows once in the top list.
 - **Upstream files:** HomeViewModel, chips/HomeChip, chips/HomeChipFeeds, chips/HomeChipPolicies. **Upstream PR:** none.
   **Re-apply or drop:** keep.
+
+### 114. GLM leftovers, batch 4: post comment sorts, paused downloads stay paused (Duet), Dec 24
+
+- **Change:** relay #66 items:
+  - 14.2 `PostCommentsLoader.selectSort`: a failed sort change puts the order that was showing back (comments, next
+    page, sort token), so the post isn't left empty and the same sort can be picked again.
+  - D.2 (hold half) `DownloadDao.updateActiveItemsStatus` (a query, no schema change) and `DownloadRunner.holdOrNull`:
+    a failure held for a retry moves only items still PENDING or DOWNLOADING, so a pause that landed meanwhile stands.
+- **Upstream files:** PostCommentsLoader, DownloadDao, DownloadRunner. **Upstream PR:** none. **Re-apply or drop:** keep.
