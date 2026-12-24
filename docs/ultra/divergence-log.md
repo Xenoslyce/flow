@@ -2346,3 +2346,19 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   calls in order (`subscriptionJobs`), so a quick double tap can't leave the channel the opposite of what shows.
 - **Upstream files:** ChannelSearch, OnboardingViewModel, OnboardingModels, ChannelsStep, DiscoverChannelsViewModel,
   strings.xml. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 122. Radio: lanes refill from the seed, reuploads count as the song, an ended queue asks again (Duet), Dec 24
+
+- **Change:** Bandit's $90 round (Dec 24): R.1 to R.3 from #66.
+  - **R.1** `MusicRadioSession` keeps the seed track (was its title only); a non-station refill gathers the
+    SoundCloud, Bandcamp, Up next, files and taste lanes from it rather than the pool's last song, so a long radio
+    stays near what it started from. YouTube's own continuation still follows the tail.
+  - **R.2** `MusicRadioPlanner.keysOf`: a song's key as given plus the key an "Artist - Song" title names. The served
+    memory and the blend's skip use every key, so a SoundCloud reupload of a song already played doesn't play again.
+    `RadioLanes` also drops the seed's reuploads from SoundCloud related and Bandcamp recommended (`isSeed`,
+    `SongIdentity.sameSong`), as the artist lanes already did. New test: MusicRadioServedKeysTest.
+  - **R.3** A refill that leaves an ended queue with nothing new to queue tops up again, three tries at most
+    (`REFILL_TRIES`, `topUp`, `deadEnded`), instead of leaving the radio stopped.
+  - MusicRadioSession stays under its 766 lines (765): the tuned block and the two publish calls were folded.
+- **Left:** publish still remembers picks the pool turned away (artist cap) as served.
+- **Upstream files:** MusicRadioPlanner. **Upstream PR:** none. **Re-apply or drop:** keep.

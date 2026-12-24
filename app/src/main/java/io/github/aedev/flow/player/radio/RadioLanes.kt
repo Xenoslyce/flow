@@ -121,7 +121,8 @@ class RadioLanes
                 val related =
                     soundCloud
                         .related(trackId, limit + EDIT_SLACK)
-                        .filter { it.id != seed.videoId && RadioEdits.keeps(it.title, it.durationSeconds, seed) }
+                        // Fork (R.2): a reupload of the seed is the seed, whatever its id.
+                        .filter { it.id != seed.videoId && !isSeed(seed, it) && RadioEdits.keeps(it.title, it.durationSeconds, seed) }
                         .take(limit)
                 if (related.isNotEmpty()) return related.map { it.pick(RadioLane.SOUNDCLOUD, RadioSignal.RELATED, seed.title) }
             }
@@ -140,7 +141,7 @@ class RadioLanes
                 // Each recommendation is a page read, so none are asked for beyond the limit.
                 val recommended =
                     bandcamp.recommended(page, limit).filter {
-                        it.id != seed.videoId && RadioEdits.keeps(it.title, it.durationSeconds, seed)
+                        it.id != seed.videoId && !isSeed(seed, it) && RadioEdits.keeps(it.title, it.durationSeconds, seed)
                     }
                 if (recommended.isNotEmpty()) return recommended.map { it.pick(RadioLane.BANDCAMP, RadioSignal.RECOMMENDED, seed.title) }
             }
@@ -166,6 +167,11 @@ class RadioLanes
             seed: MusicTrack,
             hits: List<SourceSong>,
         ): SourceSong? = hits.firstOrNull { SongIdentity.sameSong(seed.title, seed.artist, it.title, it.artist) }
+
+        private fun isSeed(
+            seed: MusicTrack,
+            song: SourceSong,
+        ) = SongIdentity.sameSong(seed.title, seed.artist, song.title, song.artist)
 
         /** The artist's other songs a search found, the seed itself left out. */
         private fun byArtist(
