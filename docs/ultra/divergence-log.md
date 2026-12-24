@@ -2313,3 +2313,18 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
 - **Left:** crossfade, pause fade and gap pickers: their labels round to whole seconds, so an extra 1.5 s entry would
   read as a second "1 s"; needs a finer label first.
 - **Upstream files:** PlaybackDialogs, PlaybackOptions. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 119. Blocks and "Not interested" marks move to a new phone (Duet), Dec 24
+
+- **Change:** B.6, Bandit's call ("Yes to both", Dec 24, which also OK'd editing BackupRulesTest).
+  - New fork file `RejectionCarry` keeps blocked channels, blocked topics, "Not interested" videos and soft-suppressed
+    channels in `flow_feed_rejections_v1.json` (library scope), written from `NeuroStorage.save` only when they change.
+  - `data_extraction_rules.xml` device-transfer includes it for Default; other profiles' copies ride the existing
+    `profile_library` include. Cloud backup is unchanged (settings only), and the engine still never leaves (#907).
+  - `NeuroStorage.migrateLegacy`: a first start with no brain to load or migrate (a new phone) starts from the carried
+    hides, as a fresh brain with nothing else learned. A reset brain is saved, so it never reseeds.
+  - BackupRulesTest classifies the new store as library (edited with Bandit's yes). New test: RejectionCarryTest.
+  - NeuroStorage stays at or under its line count (818 from 819). Blocked channel names come back through the existing
+    backfill (#1325: local data first, then RSS).
+- **Upstream files:** NeuroStorage, data_extraction_rules.xml, BackupRulesTest. **Upstream PR:** none.
+  **Re-apply or drop:** keep.

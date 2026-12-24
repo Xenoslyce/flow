@@ -3,7 +3,8 @@
   Android 12 and newer. Cloud backup carries settings only; moving to a new phone also carries the
   library. Other profiles keep each class in its own folder (profile_settings, profile_library), so a
   folder include carries all of them; their private files sit in no_backup and never leave. The recommendation engine, sync identity, caches and downloads never leave the device
-  (#907), and neither does the YouTube visitor identity (#921). Anything not listed stays local.
+  (#907), and neither does the YouTube visitor identity (#921). Anything not listed stays local. A new phone does get
+  flow_feed_rejections_v1.json: blocked channels and topics and "Not interested" marks, without the engine (fork, B.6).
 -->
 <data-extraction-rules>
     <cloud-backup>
@@ -48,6 +49,7 @@
         <include domain="file" path="datastore/flow_video_stats_hot_v1.json" />
         <include domain="file" path="datastore/flow_music_stats_v1.json" />
         <include domain="file" path="datastore/flow_music_stats_hot_v1.json" />
+        <include domain="file" path="datastore/flow_feed_rejections_v1.json" />
         <include domain="file" path="profile_library" />
     </device-transfer>
 </data-extraction-rules>
