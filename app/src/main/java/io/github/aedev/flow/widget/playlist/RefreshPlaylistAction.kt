@@ -11,6 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 
 /** The list header's Refresh: pulls the playlist again, with a spinner in place of the button meanwhile. */
 class RefreshPlaylistAction : ActionCallback {
@@ -20,6 +21,7 @@ class RefreshPlaylistAction : ActionCallback {
         parameters: ActionParameters,
     ) {
         val playlistId = PlaylistWidgetConfig.load(context, glanceId) ?: PlaylistWidgetSource.DEFAULT_PLAYLIST_ID
+        running += glanceId
         setRefreshing(context, glanceId, true)
         try {
             // Callbacks run inside a broadcast, which the system stops waiting for after a while.
@@ -29,6 +31,7 @@ class RefreshPlaylistAction : ActionCallback {
         } catch (e: Exception) {
             Log.w(TAG, "Could not refresh $playlistId: ${e.message}")
         } finally {
+            running -= glanceId
             withContext(NonCancellable) { setRefreshing(context, glanceId, false) }
         }
     }
@@ -44,8 +47,14 @@ class RefreshPlaylistAction : ActionCallback {
         PlaylistWidget().update(context, glanceId)
     }
 
-    private companion object {
-        const val TAG = "RefreshPlaylistAction"
-        const val REFRESH_TIMEOUT_MS = 20_000L
+    companion object {
+        private const val TAG = "RefreshPlaylistAction"
+        private const val REFRESH_TIMEOUT_MS = 20_000L
+
+        /**
+         * Fork: the widgets refreshing in this process. A process killed mid-refresh leaves the stored flag set,
+         * and the spinner it showed would never go away; a widget not listed here shows its button.
+         */
+        internal val running: MutableSet<GlanceId> = ConcurrentHashMap.newKeySet()
     }
 }

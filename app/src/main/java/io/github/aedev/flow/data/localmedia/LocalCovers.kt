@@ -37,7 +37,12 @@ internal object LocalCovers {
         val cached = File(File(context.cacheDir, CACHE_DIR), file.cacheName)
         val missing = File(cached.path + MISSING_SUFFIX)
         if (cached.isFile) return runCatching { cached.readBytes() }.getOrNull()
-        if (missing.isFile) return null
+        if (missing.isFile) {
+            // Fork: art added to the folder later changes the folder's time, which reopens a kept miss.
+            val folderTime = file.path?.let { runCatching { File(it).parentFile?.lastModified() }.getOrNull() } ?: 0L
+            if (folderTime <= missing.lastModified()) return null
+            missing.delete()
+        }
         // A read that failed or timed out says nothing about the file, so only a completed one is kept.
         val entries = context.wavEntries(uri) ?: media3Entries(context, uri)
         val cover = entries?.coverPicture() ?: file.path?.let(::folderCover)

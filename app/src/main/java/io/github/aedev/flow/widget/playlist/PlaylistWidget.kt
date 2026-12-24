@@ -66,7 +66,7 @@ class PlaylistWidget : GlanceAppWidget() {
         // A running session only recomposes on update, so the chosen playlist and its rows are read here.
         provideContent {
             val playlistId = currentState(playlistKey) ?: PlaylistWidgetSource.DEFAULT_PLAYLIST_ID
-            val refreshing = currentState(REFRESHING) == true
+            val refreshing = currentState(REFRESHING) == true && id in RefreshPlaylistAction.running
             val content by remember(playlistId) { source.content(playlistId) }
                 .collectAsState(initial.takeIf { playlistId == initialId })
             val coverUrl = content?.playlist?.coverUrl

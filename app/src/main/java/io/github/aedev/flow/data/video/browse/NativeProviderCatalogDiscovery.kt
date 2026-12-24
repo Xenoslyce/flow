@@ -77,6 +77,9 @@ class NativeProviderCatalogDiscovery
 
         suspend fun discover(provider: NativeVideoProvider): NativeCatalogResult = load(provider, refresh = false)
 
+        /** Fork: whether [provider]'s kept page is young enough to serve without asking the source again. */
+        fun isFresh(provider: NativeVideoProvider): Boolean = freshPage(provider) != null
+
         suspend fun refresh(provider: NativeVideoProvider): NativeCatalogResult = load(provider, refresh = true)
 
         suspend fun discoverAll(

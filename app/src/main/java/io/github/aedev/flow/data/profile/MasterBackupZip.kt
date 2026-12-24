@@ -16,6 +16,8 @@ data class MasterManifest(
     val defaultId: String,
     val profiles: List<Profile>,
     val included: List<String>,
+    /** Fork: when the slice was kept, for profiles whose newer data a switch couldn't save; older apps ignore it. */
+    val savedAt: Map<String, Long> = emptyMap(),
 ) {
     companion object {
         const val FORMAT = "flow-master"

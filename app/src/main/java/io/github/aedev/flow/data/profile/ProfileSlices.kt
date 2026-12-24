@@ -86,13 +86,23 @@ class ProfileSlices
             val target = sliceFile(ActiveProfile.get(context))
             val partial = File(target.parentFile, "$SLICE_NAME.partial")
             target.parentFile?.mkdirs()
+            var kept = false
             try {
                 export(partial)
-                    .onSuccess { if (!partial.renameTo(target)) partial.delete() }
-                    .onFailure { Log.e(TAG, "Could not keep this profile's slice for the master backup", it) }
+                    .onSuccess {
+                        kept = partial.renameTo(target)
+                        if (!kept) partial.delete()
+                    }.onFailure { Log.e(TAG, "Could not keep this profile's slice for the master backup", it) }
             } finally {
                 // Fork: a switch's timeout cancels the export, which otherwise left the partial file on disk.
                 partial.delete()
+                // Fork: an older slice stays, marked, so a master backup can say how old it is.
+                val stale = staleMark(target)
+                if (kept) {
+                    stale.delete()
+                } else if (target.isFile) {
+                    runCatching { stale.createNewFile() }
+                }
             }
         }
 
@@ -126,7 +136,17 @@ class ProfileSlices
                                         it
                                 }
                             }.toMap()
-                    val manifest = MasterManifest(defaultId = defaultId, profiles = registry.profiles, included = slices.keys.toList())
+                    val savedAt =
+                        slices
+                            .filter { (id, file) -> id != running.id && staleMark(file).isFile }
+                            .mapValues { (_, file) -> file.lastModified() }
+                    val manifest =
+                        MasterManifest(
+                            defaultId = defaultId,
+                            profiles = registry.profiles,
+                            included = slices.keys.toList(),
+                            savedAt = savedAt,
+                        )
                     measured("master") {
                         save { out -> MasterBackupZip.write(out, manifest, slices[defaultId], slices - defaultId, avatars) }
                     }.map { registry.profiles.filterNot { it.id in slices }.map { it.displayName(context) } }
@@ -136,6 +156,8 @@ class ProfileSlices
             }
 
         private fun sliceFile(profile: RunningProfile) = File(ProfileFiles.noBackupRoot(context.noBackupFilesDir, profile), SLICE_NAME)
+
+        private fun staleMark(slice: File) = File(slice.parentFile, "$SLICE_NAME.stale")
 
         /** Writes [parts] of the running profile as [profileId]'s seed, applied when that profile first opens. */
         suspend fun writeSeed(
@@ -240,7 +262,8 @@ class ProfileSlices
                     waiting += profile.displayName(context)
                 }
             }
-            return Result.success(MasterRestored(restoredNow, waiting))
+            val dated = incoming.mapNotNull { profile -> manifest.savedAt[profile.id]?.let { profile.displayName(context) to it } }
+            return Result.success(MasterRestored(restoredNow, waiting, dated))
         }
 
         private suspend fun <T> withCopy(
@@ -296,6 +319,8 @@ class ProfileSlices
 data class MasterRestored(
     val restoredNow: Boolean,
     val waiting: List<String>,
+    /** Fork: profiles that come back as they were at an older time, with that time. */
+    val dated: List<Pair<String, Long>> = emptyList(),
 )
 
 /** A master backup that would take this device past the profile limit. */

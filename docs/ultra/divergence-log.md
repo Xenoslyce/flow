@@ -2278,3 +2278,29 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
 - **Left:** Eastern European Movies labels its .mp4 as HLS (harmless while its rights gate is closed); AnantPlay's
   Ultimedia resolver still uses a blocking call; the view model's once-per-screen native attempt.
 - **Upstream files:** none. **Re-apply or drop:** keep.
+
+### 117. Media source follow-ups, a dated profile slice in master backups, and leftovers (Duet), Dec 24
+
+- **Change:** Bandit said to keep going with every fix ("Yeah keep going do every fix you can").
+  - Fork files: `OkHttpRecipePageFetcher` gains a cancellable `fetchSuspending`, and AnantPlay's four recipe resolvers
+    (Versus Media, Red Bull, RetroStrange, Ultimedia) read through it, so leaving a stream stops its requests.
+  - Fork files: `VideoBrowseViewModel` asks a native source again on a later search once its kept catalog has aged
+    (`NativeProviderCatalogDiscovery.isFresh`), unless it failed (Retry still owns that) or is already being asked.
+  - **6.1 (Bandit's call: keep and mark its age):** `ProfileSlices.writeSwitchSlice` marks a kept slice with
+    `slice.zip.stale` when a switch couldn't replace it and clears the mark on the next good one. A master backup
+    records those slices' times in the new optional `MasterManifest.savedAt` (older apps ignore unknown keys), and a
+    restore adds "X comes back as it was on <date>" (new string `master_restore_dated`). New test:
+    MasterManifestSavedAtTest.
+  - **2.4** `SponsorBlockHandler.skip` marks as handled only the chain and the segments that end by the landing point,
+    so a mute or skip-button segment running past it still acts.
+  - **4.6** `LocalMediaStore`: on Android 8 and 9, songs get a folder id and name from their path, hashed as
+    MediaStore hashes a video's bucket there, so folders aren't all "Unknown folder" and hiding a folder works.
+  - **4.4** `LocalCovers`: a kept "no cover" mark is reopened when the song's folder changed after it, so art added to
+    the folder later is found.
+  - **8.5** `RefreshPlaylistAction` keeps the widgets refreshing in this process; the Playlist widget shows its spinner
+    only for those, so a process killed mid-refresh no longer leaves a spinner for good. No new state key.
+- **Left:** B.6 needs BackupRulesTest to classify a new transfer store (an existing test), so it waits on Bandit.
+  Eastern European Movies' declared HLS format is pinned by NativeVideoProviderRegistryTest and stays with GLM.
+  4.5 is pinned by LocalMediaReindexTest.
+- **Upstream files:** BackupCoordinator, ProfileSlices, MasterBackupZip, SponsorBlockHandler, LocalMediaStore,
+  LocalCovers, PlaylistWidget, RefreshPlaylistAction, strings.xml. **Upstream PR:** none. **Re-apply or drop:** keep.
