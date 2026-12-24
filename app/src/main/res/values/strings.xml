@@ -2473,6 +2473,7 @@
     <string name="onboarding_channels_subtitle">Search for channels you already follow and subscribe in one tap.</string>
     <string name="onboarding_channels_search_placeholder">Search channels…</string>
     <string name="onboarding_channels_empty_prompt">Type a channel name to search</string>
+    <string name="onboarding_channels_search_failed">Couldn\'t search channels. Check your connection and try again.</string>
     <string name="onboarding_channels_no_results">No channels found for \"%1$s\"</string>
     <plurals name="onboarding_channels_added_count">
         <item quantity="one">%1$d channel added</item>

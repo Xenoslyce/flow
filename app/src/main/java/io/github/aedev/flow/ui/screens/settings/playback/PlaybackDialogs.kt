@@ -46,7 +46,7 @@ internal fun PlaybackDialogs(
             FlowChoiceDialog(
                 title = stringResource(R.string.player_settings_autoplay_countdown_title),
                 description = stringResource(R.string.player_settings_autoplay_countdown_dialog_body),
-                options = AutoplayCountdownOptions.map { FlowChoice(it, countdownLabel(it)) },
+                options = AutoplayCountdownOptions.withStored(seconds).map { FlowChoice(it, countdownLabel(it)) },
                 selected = seconds,
                 onSelect = viewModel::setAutoplayCountdown,
                 onDismiss = onDismiss,
@@ -55,10 +55,11 @@ internal fun PlaybackDialogs(
 
         PlaybackDialog.LONG_PRESS_SPEED -> {
             val speed by viewModel.longPressSpeed.collectAsStateWithLifecycle()
+            val shown = if (speed <= 0f) 0f else speed
             FlowChoiceDialog(
                 title = stringResource(R.string.player_appearance_long_press_speed_title),
-                options = LongPressSpeedOptions.map { FlowChoice(it, longPressSpeedLabel(it)) },
-                selected = if (speed <= 0f) 0f else speed,
+                options = LongPressSpeedOptions.withStored(shown).map { FlowChoice(it, longPressSpeedLabel(it)) },
+                selected = shown,
                 onSelect = viewModel::setLongPressSpeed,
                 onDismiss = onDismiss,
             )
@@ -128,7 +129,7 @@ internal fun PlaybackDialogs(
                             stringResource(R.string.player_settings_audio_original),
                             stringResource(R.string.player_settings_audio_original_desc),
                         ),
-                    ) + languageChoices(),
+                    ) + languageChoices(stored = code),
                 selected = code,
                 onSelect = viewModel::setAudioLanguage,
                 onDismiss = onDismiss,
@@ -147,7 +148,7 @@ internal fun PlaybackDialogs(
                             stringResource(R.string.player_settings_subtitle_language_none),
                             stringResource(R.string.player_settings_subtitle_language_none_desc),
                         ),
-                    ) + languageChoices(),
+                    ) + languageChoices(stored = code),
                 selected = code,
                 onSelect = viewModel::setSubtitleLanguage,
                 onDismiss = onDismiss,
@@ -170,7 +171,7 @@ internal fun PlaybackDialogs(
             val ms by viewModel.crossfadeMs.collectAsStateWithLifecycle()
             FlowChoiceDialog(
                 title = stringResource(R.string.settings_crossfade_duration_title),
-                options = CrossfadePolicy.DURATIONS_MS.map { FlowChoice(it, crossfadeDurationLabel(it)) },
+                options = CrossfadePolicy.DURATIONS_MS.withStoredPositive(ms.toLong()).map { FlowChoice(it, crossfadeDurationLabel(it)) },
                 selected = ms.toLong(),
                 onSelect = viewModel::setCrossfadeMs,
                 onDismiss = onDismiss,
@@ -195,7 +196,7 @@ internal fun PlaybackDialogs(
             val ms by viewModel.pauseFadeMs.collectAsStateWithLifecycle()
             FlowChoiceDialog(
                 title = stringResource(R.string.settings_pause_fade_duration_title),
-                options = PauseFadePolicy.DURATIONS_MS.map { FlowChoice(it, pauseFadeDurationLabel(it)) },
+                options = PauseFadePolicy.DURATIONS_MS.withStoredPositive(ms.toLong()).map { FlowChoice(it, pauseFadeDurationLabel(it)) },
                 selected = ms.toLong(),
                 onSelect = viewModel::setPauseFadeMs,
                 onDismiss = onDismiss,
@@ -207,7 +208,7 @@ internal fun PlaybackDialogs(
             val ms by viewModel.trackGapMs.collectAsStateWithLifecycle()
             FlowChoiceDialog(
                 title = stringResource(R.string.settings_track_gap_title),
-                options = TrackGapPolicy.DURATIONS_MS.map { FlowChoice(it, trackGapLabel(it)) },
+                options = TrackGapPolicy.DURATIONS_MS.withStored(ms.toLong()).map { FlowChoice(it, trackGapLabel(it)) },
                 selected = ms.toLong(),
                 onSelect = viewModel::setTrackGapMs,
                 onDismiss = onDismiss,
@@ -219,14 +220,14 @@ internal fun PlaybackDialogs(
 
 @Composable
 internal fun trackGapLabel(ms: Long): String =
-    if (ms <= 0L) stringResource(R.string.off) else stringResource(R.string.settings_seconds_value, (ms / MS_PER_SECOND).toString())
+    if (ms <= 0L) stringResource(R.string.off) else stringResource(R.string.settings_seconds_value, secondsText(ms))
 
 @Composable
 internal fun crossfadeDurationLabel(ms: Long): String =
     if (ms < MS_PER_SECOND) {
         stringResource(R.string.settings_milliseconds_value, ms.toString())
     } else {
-        stringResource(R.string.settings_seconds_value, (ms / MS_PER_SECOND).toString())
+        stringResource(R.string.settings_seconds_value, secondsText(ms))
     }
 
 @Composable
@@ -234,11 +235,12 @@ internal fun pauseFadeDurationLabel(ms: Long): String =
     if (ms < MS_PER_SECOND) {
         stringResource(R.string.settings_milliseconds_value, ms.toString())
     } else {
-        stringResource(
-            R.string.settings_seconds_value,
-            NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }.format(ms / MS_PER_SECOND.toDouble()),
-        )
+        stringResource(R.string.settings_seconds_value, secondsText(ms))
     }
+
+/** Fork: seconds with their fraction ("1.5"), so a stored 1500 ms no longer reads as a second "1 s". */
+private fun secondsText(ms: Long): String =
+    NumberFormat.getNumberInstance().apply { maximumFractionDigits = 2 }.format(ms / MS_PER_SECOND.toDouble())
 
 @Composable
 internal fun crossfadeCurveLabel(curve: CrossfadeCurve): String =
@@ -263,15 +265,19 @@ private fun crossfadeCurveDetail(curve: CrossfadeCurve): String =
     )
 
 @Composable
-private fun languageChoices(): List<FlowChoice<String>> =
-    remember {
-        LanguageCatalog.codes
+private fun languageChoices(stored: String): List<FlowChoice<String>> =
+    remember(stored) {
+        // Fork: a stored code the catalog doesn't list (a restore, or a regional code) still shows as chosen.
+        val extra = stored.takeIf { it.isNotBlank() && it !in LanguageCatalog.codes && it !in SpecialLanguageValues }
+        (LanguageCatalog.codes + listOfNotNull(extra))
             .map { code ->
                 val localized = LanguageCatalog.displayName(code)
                 val native = LanguageCatalog.nativeName(code)
                 FlowChoice(code, localized, native.takeIf { it != localized })
             }.sortedBy { it.label }
     }
+
+private val SpecialLanguageValues = setOf(PlaybackSettingsViewModel.ORIGINAL_AUDIO, CaptionTrackResolver.NO_PREFERRED_LANGUAGE)
 
 /**
  * Loop, advance, or advance on a timer. The timer's slider sits under the choices and only shows

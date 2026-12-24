@@ -2304,3 +2304,45 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   4.5 is pinned by LocalMediaReindexTest.
 - **Upstream files:** BackupCoordinator, ProfileSlices, MasterBackupZip, SponsorBlockHandler, LocalMediaStore,
   LocalCovers, PlaylistWidget, RefreshPlaylistAction, strings.xml. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 118. Pickers show a stored value they don't list (Duet), Dec 24
+
+- **Change:** 12.1. Autoplay countdown, long-press speed, audio language and subtitle language pickers add a stored
+  value their list doesn't offer (an older build's or a restored one) in order, so the dialog marks what is in use.
+  Showing it writes nothing (`withStored` in PlaybackOptions; `languageChoices(stored)` in PlaybackDialogs).
+- **Left:** crossfade, pause fade and gap pickers: their labels round to whole seconds, so an extra 1.5 s entry would
+  read as a second "1 s"; needs a finer label first.
+- **Upstream files:** PlaybackDialogs, PlaybackOptions. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 119. Blocks and "Not interested" marks move to a new phone (Duet), Dec 24
+
+- **Change:** B.6, Bandit's call ("Yes to both", Dec 24, which also OK'd editing BackupRulesTest).
+  - New fork file `RejectionCarry` keeps blocked channels, blocked topics, "Not interested" videos and soft-suppressed
+    channels in `flow_feed_rejections_v1.json` (library scope), written from `NeuroStorage.save` only when they change.
+  - `data_extraction_rules.xml` device-transfer includes it for Default; other profiles' copies ride the existing
+    `profile_library` include. Cloud backup is unchanged (settings only), and the engine still never leaves (#907).
+  - `NeuroStorage.migrateLegacy`: a first start with no brain to load or migrate (a new phone) starts from the carried
+    hides, as a fresh brain with nothing else learned. A reset brain is saved, so it never reseeds.
+  - BackupRulesTest classifies the new store as library (edited with Bandit's yes), and the store inventory the
+    StoreScopeGuardTest reads gets its row (test resource store_inventory.tsv). New test: RejectionCarryTest.
+  - NeuroStorage stays at or under its line count (818 from 819). Blocked channel names come back through the existing
+    backfill (#1325: local data first, then RSS).
+- **Upstream files:** NeuroStorage, data_extraction_rules.xml, BackupRulesTest. **Upstream PR:** none.
+  **Re-apply or drop:** keep.
+
+### 120. Duration pickers show a stored value they don't list (Duet), Dec 24
+
+- **Change:** the rest of 12.1. Crossfade and track gap labels show fractional seconds ("1.5 s", as pause fade already
+  did), and the crossfade, pause fade and track gap pickers add a stored duration their list doesn't offer
+  (`withStoredPositive` skips 0, which means unset there). Nothing is written.
+- **Upstream files:** PlaybackDialogs, PlaybackOptions. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 121. Onboarding channels: a failed search says so, and double taps on Subscribe stay in order (Duet), Dec 24
+
+- **Change:** 11.4. `ChannelSearch.search` throws `ChannelSearch.Failed` when the search itself didn't run, instead
+  of returning an empty list. Onboarding shows "Couldn't search channels…" (new string
+  `onboarding_channels_search_failed`, `OnboardingUiState.searchFailed`); Discover channels keeps its old behavior
+  (catches it as no results). `OnboardingViewModel.toggleSubscription` runs one channel's subscribe and unsubscribe
+  calls in order (`subscriptionJobs`), so a quick double tap can't leave the channel the opposite of what shows.
+- **Upstream files:** ChannelSearch, OnboardingViewModel, OnboardingModels, ChannelsStep, DiscoverChannelsViewModel,
+  strings.xml. **Upstream PR:** none. **Re-apply or drop:** keep.

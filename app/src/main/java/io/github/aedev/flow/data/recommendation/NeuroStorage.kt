@@ -327,9 +327,8 @@ internal class NeuroStorage(
     suspend fun save(brain: UserBrain) =
         withContext(Dispatchers.IO) {
             try {
-                brainDataStore.updateData {
-                    brain.toSerializable()
-                }
+                brainDataStore.updateData { brain.toSerializable() }
+                RejectionCarry.keep(appContext, brain)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to save brain", e)
             }
@@ -455,7 +454,7 @@ internal class NeuroStorage(
                 }
             }
 
-            tryMigrateFromPreviousDataStore()
+            tryMigrateFromPreviousDataStore() ?: RejectionCarry.seedBrain(appContext)
         }
 
     /**

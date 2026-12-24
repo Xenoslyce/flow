@@ -118,7 +118,13 @@ internal class DiscoverChannelsViewModel
                     } else {
                         flow {
                             emit(null)
-                            emit(channelSearch.search(typed.trim()))
+                            emit(
+                                try {
+                                    channelSearch.search(typed.trim())
+                                } catch (_: ChannelSearch.Failed) {
+                                    emptyList()
+                                },
+                            )
                         }
                     }
                 }

@@ -100,6 +100,10 @@ private fun LazyListScope.channelResults(
             item(key = "prompt") { Prompt(stringResource(R.string.onboarding_channels_empty_prompt)) }
         }
 
+        state.searchFailed && !state.searching -> {
+            item(key = "failed") { Prompt(stringResource(R.string.onboarding_channels_search_failed)) }
+        }
+
         state.results.isEmpty() && !state.searching -> {
             item(key = "empty") { Prompt(stringResource(R.string.onboarding_channels_no_results, state.query)) }
         }

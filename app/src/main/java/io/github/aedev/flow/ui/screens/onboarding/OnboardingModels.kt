@@ -38,6 +38,8 @@ data class OnboardingUiState(
     val query: String = "",
     val results: List<Channel> = emptyList(),
     val searching: Boolean = false,
+    /** Fork: the last search couldn't run, so the empty list isn't "no channels found". */
+    val searchFailed: Boolean = false,
     val subscribed: List<Channel> = emptyList(),
     val notifying: Set<String> = emptySet(),
     val importedSources: Set<ImportSource> = emptySet(),
