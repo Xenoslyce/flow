@@ -2323,7 +2323,8 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
     `profile_library` include. Cloud backup is unchanged (settings only), and the engine still never leaves (#907).
   - `NeuroStorage.migrateLegacy`: a first start with no brain to load or migrate (a new phone) starts from the carried
     hides, as a fresh brain with nothing else learned. A reset brain is saved, so it never reseeds.
-  - BackupRulesTest classifies the new store as library (edited with Bandit's yes). New test: RejectionCarryTest.
+  - BackupRulesTest classifies the new store as library (edited with Bandit's yes), and the store inventory the
+    StoreScopeGuardTest reads gets its row (test resource store_inventory.tsv). New test: RejectionCarryTest.
   - NeuroStorage stays at or under its line count (818 from 819). Blocked channel names come back through the existing
     backfill (#1325: local data first, then RSS).
 - **Upstream files:** NeuroStorage, data_extraction_rules.xml, BackupRulesTest. **Upstream PR:** none.
