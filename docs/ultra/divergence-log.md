@@ -2222,5 +2222,7 @@ What a dry run (`git merge-tree`) of upstream `main` at `1ee128fc8` (Dec 11) int
 - **Change:** relay #66 item 17.1. `HomeChipFeeds.drop` rewrites the shown chip feed and every cached one
   (`ChipResultCache.rewrite`, keeping each one's time to live) without the video or channel; `HomeViewModel` calls it
   from Not interested, block and unsubscribe. A chip feed left with nothing reads as `ChipFeed.Empty`.
+  Also 12.2 (part): `MusicReplayAggregator` (fork file) counts distinct songs after `SongPlays.fold`, so one song heard
+  as a video, an upload and a file counts once, as it shows once in the top list.
 - **Upstream files:** HomeViewModel, chips/HomeChip, chips/HomeChipFeeds, chips/HomeChipPolicies. **Upstream PR:** none.
   **Re-apply or drop:** keep.

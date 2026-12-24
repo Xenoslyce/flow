@@ -60,8 +60,10 @@ object MusicReplayAggregator {
 
         val recognitions = input.recognitions.filter { listen -> listen.month(zone)?.let(period::contains) == true }
 
+        // Fork: one song played as a video, an upload and a file is one song in the count as in the list.
+        val songCounts = SongPlays.fold(trackCounts, trackSongs::get, trackArtists::get) { !MusicIds.isOffYouTube(it) }
         val topTracks =
-            SongPlays.fold(trackCounts, trackSongs::get, trackArtists::get) { !MusicIds.isOffYouTube(it) }.ranked(TOP_LIMIT) { id, count ->
+            songCounts.ranked(TOP_LIMIT) { id, count ->
                 ReplayItem(
                     id = id,
                     name = trackTitles[id].orEmpty().ifBlank { id },
@@ -121,7 +123,7 @@ object MusicReplayAggregator {
                 plays = months.sumOf { it.second.plays },
                 sessions = months.sumOf { it.second.sessions },
                 listenedMs = months.sumOf { it.second.listenedMs },
-                distinctTracks = trackCounts.size,
+                distinctTracks = songCounts.size,
                 distinctArtists = artistCounts.size,
                 activeDays = listenedDays.size,
                 longestStreak = longestStreak(listenedDays),
