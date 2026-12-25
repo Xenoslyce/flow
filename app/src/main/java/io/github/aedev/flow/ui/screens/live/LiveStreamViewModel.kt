@@ -28,6 +28,7 @@ import io.github.aedev.flow.data.live.LivePlatform
 import io.github.aedev.flow.data.live.LiveSources
 import io.github.aedev.flow.data.live.LiveStream
 import io.github.aedev.flow.data.live.LiveStreamError
+import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.music.sources.BROWSER_AGENT
 import io.github.aedev.flow.data.video.browse.EpisodeRouteResolver
 import io.github.aedev.flow.data.video.browse.NativeProviderCatalogDiscovery
@@ -40,13 +41,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.io.IOException
 import javax.inject.Inject
@@ -81,6 +85,7 @@ class LiveStreamViewModel
         private val catalogDiscovery: RedBullCatalogDiscovery? = null,
         private val nativeDiscovery: NativeProviderCatalogDiscovery? = null,
         private val episodeRouteResolver: EpisodeRouteResolver? = null,
+        private val playerPreferences: PlayerPreferences? = null,
     ) : ViewModel() {
         constructor(
             savedStateHandle: SavedStateHandle,
@@ -125,6 +130,9 @@ class LiveStreamViewModel
 
         private val emotes = MutableStateFlow(EmoteSet.EMPTY)
         private val inFront = MutableStateFlow(false)
+
+        /** Fork (Dec 12 review): the saved Live chat switch; off means no chat socket and no emote fetch. */
+        private val chatAllowed: Flow<Boolean> = playerPreferences?.liveChatEnabled ?: flowOf(true)
 
         /**
          * Whether the viewer wants playback, separate from screen visibility. A manual pause
@@ -289,6 +297,7 @@ class LiveStreamViewModel
                     relooking = false
                     play(stream)
                     _load.value = LiveLoad.Ready(stream)
+                    if (!chatAllowed.first()) return@launch
                     val fetchedEmotes = sources.emotes(stream)
                     if (revision == loadRevision) emotes.value = fetchedEmotes
                 }
@@ -464,7 +473,11 @@ class LiveStreamViewModel
             val buffer = LiveChatBuffer()
             var publish: Job? = null
             viewModelScope.launch {
-                combine(_load, inFront) { load, front -> (load as? LiveLoad.Ready)?.stream?.takeIf { front } }
+                combine(
+                    _load,
+                    inFront,
+                    chatAllowed,
+                ) { load, front, allowed -> (load as? LiveLoad.Ready)?.stream?.takeIf { front && allowed } }
                     // A fresh lookup of the same channel (an automatic retry) keeps the chat socket and lines.
                     .distinctUntilChanged { old, new -> old?.channel == new?.channel && old?.chatroomId == new?.chatroomId }
                     .flatMapLatest { stream ->

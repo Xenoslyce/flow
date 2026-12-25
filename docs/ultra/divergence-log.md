@@ -2977,3 +2977,23 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   `ui/screens/live/LiveRecipeFallbacks.kt` and the four new tests above; `docs/ultra/divergence-log.md`.
   **Upstream PR:** none. **Re-apply or drop:** keep; drop removes the plan/fallback helpers,
   route query, loader loop and new tests and restores the single-request Play path.
+
+### 150. Station saves never start from an unread row, and a ban saves whole (Duet, ULTRA-003 from the Dec 12 review), Dec 25
+
+- **Change:** ported from the Dec 12 review branch (`ultra-review`, e0b35035d), which never landed. `StationStore.update`
+  read the row, and when that read failed it went on with an empty station and wrote it over the real row. Now a cold
+  read and its write hold the store's own lock (so an older read can't replace a newer commit), an update over a row
+  that couldn't be read writes nothing, and a write that failed or was cut short leaves the cache empty so the next
+  read asks Room. `MusicStationDao.banAndSave` (a `@Transaction` method, no schema change) saves a ban and the reserve
+  without the song together; `StationEngine.banIfStationSong` uses it through `StationStore.ban`. The review's
+  cancellation part had already landed as ULTRA-002; its throwing `bannedKeys` was not ported, because
+  StationCancellationTest pins an empty set on an ordinary failure. New test: StationDurabilityTest.
+- **Upstream files:** none (fork files). **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 151. Twitch and Kick chat follow the Live chat switch (Duet, from the Dec 12 review), Dec 25
+
+- **Change:** the saved Live chat switch hid YouTube's live chat, but a Twitch or Kick stream still opened its chat
+  socket and fetched emotes with it off. `LiveStreamViewModel` takes `PlayerPreferences` (nullable, so the existing
+  constructors stand) and reads chat only while the screen is in front and the switch is on; emotes are fetched only
+  when it is on at load. Turning it on mid-stream opens the chat; emotes then wait for the next load.
+- **Upstream files:** none (fork file). **Upstream PR:** none. **Re-apply or drop:** keep.
