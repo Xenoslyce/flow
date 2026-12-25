@@ -3110,7 +3110,7 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   NextSongModelTest (learns album order, round-trips the file).
 - **Upstream files:** MusicBrainRanker.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
 
-### 161. Title details and episode evidence stage ahead of resolution (Astra, Milestone 2 media, media-perf), Dec 25
+### 163. Title details and episode evidence stage ahead of resolution (Astra, Milestone 2 media, media-perf), Dec 25
 
 - **Change:** Selecting an online series title no longer waits for every provider page probe before showing catalog
   detail: `OnlineMediaSearch.discoverProviders` reports the enriched title through an optional `onTitleResolved`
