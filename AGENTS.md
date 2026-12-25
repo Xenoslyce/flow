@@ -10,6 +10,7 @@ Product flavors: `github` (default, in-app updater enabled) and `foss` (no updat
 - **No routine Gradle:** do not run Gradle per task or per worktree, and never queue duplicate builds. Run Gradle earlier only for a genuine Android-specific blocker or an explicitly required check; coordinate a single builder and explain why.
 - **One integration pass:** combine changes in one integration checkout and run one coordinated, serial Gradle pass per meaningful milestone, including required flavor builds, tests and checks. Reuse the same checkout and private incremental caches for targeted fixes; never share outputs across worktrees.
 - **Preserve gates:** these rules coordinate build execution only and preserve every mandatory check, benchmark, flavor build and owner gate required by this file.
+- **No redundant cd prefixes:** run commands from the assigned working directory using relative paths by default; omit repeated `cd /same/worktree &&` prefixes; use the tool workdir or `git -C` for a different directory where available; use `cd` only when genuinely needed.
 
 ## Flow Ultra: this fork's rules (read this first)
 
