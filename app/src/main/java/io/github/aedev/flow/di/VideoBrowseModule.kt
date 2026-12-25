@@ -12,8 +12,8 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import io.github.aedev.flow.data.video.browse.AnantPlayRecipeResolver
-import io.github.aedev.flow.data.video.browse.ArrowTvEpisodeRouteResolver
 import io.github.aedev.flow.data.video.browse.ArrowTvEpisodeAdapter
+import io.github.aedev.flow.data.video.browse.ArrowTvEpisodeRouteResolver
 import io.github.aedev.flow.data.video.browse.CombinedVideoCatalogProvider
 import io.github.aedev.flow.data.video.browse.EpisodePlaybackFacade
 import io.github.aedev.flow.data.video.browse.EpisodeRouteFetcher

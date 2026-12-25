@@ -21,14 +21,16 @@ internal class ArrowTvEpisodeRouteResolver(
     private val adapter: ProviderNativeEpisodeAdapter,
 ) : EpisodeRouteResolver {
     override suspend fun resolveEpisodeRoute(request: VideoRecipePlaybackRequest): ProviderNativeResolution {
-        val input = request.input as? VideoRecipeInput.Episode
-            ?: return ProviderNativeResolution.Failed("request is not an episode route input")
+        val input =
+            request.input as? VideoRecipeInput.Episode
+                ?: return ProviderNativeResolution.Failed("request is not an episode route input")
         if (request.recipeId != ArrowTvEpisodeRoute.RECIPE_ID || input.category != VideoBrowseCategory.TV_SERIES) {
             return ProviderNativeResolution.Failed("request is not an ArrowTV episode route input")
         }
         val tmdbId = input.titleId.toIntOrNull() ?: return ProviderNativeResolution.Failed("route target is not a TMDB id")
-        val position = parseArrowTvEpisodePosition(input.episodeId)
-            ?: return ProviderNativeResolution.Failed("route target has no season and episode position")
+        val position =
+            parseArrowTvEpisodePosition(input.episodeId)
+                ?: return ProviderNativeResolution.Failed("route target has no season and episode position")
         val episodeName =
             input.episodeName?.takeIf(String::isNotBlank)
                 ?: return ProviderNativeResolution.Failed("route target has no catalog episode name")
@@ -90,7 +92,7 @@ internal fun arrowTvEpisodePlaybackRequest(
 internal fun arrowTvEpisodePosition(
     season: Int,
     episode: Int,
-): String = "s${season}e${episode}"
+): String = "s${season}e$episode"
 
 /** Parses an `s<season>e<episode>` position id, or null when it is not one. */
 internal fun parseArrowTvEpisodePosition(position: String): Pair<Int, Int>? {

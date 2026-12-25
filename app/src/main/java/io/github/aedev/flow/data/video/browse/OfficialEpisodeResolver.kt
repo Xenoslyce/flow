@@ -57,7 +57,12 @@ internal class OfficialEpisodeResolver(
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (error: Exception) {
-                    failures += OnlineSearchFailure("official-search", YouTubePublicPages.searchUrl(query), error.message ?: error.javaClass.simpleName)
+                    failures +=
+                        OnlineSearchFailure(
+                            "official-search",
+                            YouTubePublicPages.searchUrl(query),
+                            error.message ?: error.javaClass.simpleName,
+                        )
                     continue
                 }
             if (page.statusCode !in HTTP_SUCCESS_RANGE) {
@@ -83,17 +88,19 @@ internal class OfficialEpisodeResolver(
         }
         val detail =
             when {
-                rejections.isNotEmpty() -> "Official channels had no verified full episode for this request; " +
-                    "${rejections.size} near-miss candidate(s) rejected"
+                rejections.isNotEmpty() -> {
+                    "Official channels had no verified full episode for this request; " +
+                        "${rejections.size} near-miss candidate(s) rejected"
+                }
 
-                else -> "No official candidate for the requested episode"
+                else -> {
+                    "No official candidate for the requested episode"
+                }
             }
         val status =
             when {
                 pagesRead == 0 && queries.isNotEmpty() -> OfficialEpisodeStatus.ERROR
-
                 rejections.isNotEmpty() -> OfficialEpisodeStatus.PROVIDER_REJECTED
-
                 else -> OfficialEpisodeStatus.MISSING_EPISODE
             }
         return OfficialEpisodeResult(
@@ -155,11 +162,27 @@ internal class OfficialEpisodeResolver(
             val gate: OfficialEpisodeRejectionReason? =
                 when {
                     ProviderText.normalized(video.channelName) !in officialNames -> OfficialEpisodeRejectionReason.CHANNEL_NOT_OFFICIAL
+
                     OfficialEpisodeMarkers.previewOrClipSignal(titleText) -> OfficialEpisodeRejectionReason.PREVIEW_OR_CLIP
+
                     OfficialEpisodeMarkers.compilationSignal(titleText, seriesEpisodeNames) -> OfficialEpisodeRejectionReason.COMPILATION
-                    OfficialEpisodeMarkers.conflictingMarkerPresent(titleText, episode.season, episode.episode) -> OfficialEpisodeRejectionReason.CONFLICTING_EPISODE_MARKER
-                    video.durationSeconds?.let { !OfficialEpisodeMarkers.isPlausibleFullEpisodeDuration(it) } == true -> OfficialEpisodeRejectionReason.DURATION_OUT_OF_BAND
-                    !markerMatched && !ordinalMatched && !OfficialEpisodeMarkers.fullEpisodeSignal(titleText) -> OfficialEpisodeRejectionReason.IDENTITY_UNCONFIRMED
+
+                    OfficialEpisodeMarkers.conflictingMarkerPresent(
+                        titleText,
+                        episode.season,
+                        episode.episode,
+                    ) -> OfficialEpisodeRejectionReason.CONFLICTING_EPISODE_MARKER
+
+                    video.durationSeconds?.let {
+                        !OfficialEpisodeMarkers.isPlausibleFullEpisodeDuration(it)
+                    } == true -> OfficialEpisodeRejectionReason.DURATION_OUT_OF_BAND
+
+                    !markerMatched && !ordinalMatched &&
+                        !OfficialEpisodeMarkers.fullEpisodeSignal(
+                            titleText,
+                        )
+                    -> OfficialEpisodeRejectionReason.IDENTITY_UNCONFIRMED
+
                     else -> null
                 }
             if (gate != null) {
@@ -200,45 +223,99 @@ internal class OfficialEpisodeResolver(
         val playerJson = YouTubePublicPages.extractAssignedJson(page.body, "ytInitialPlayerResponse")
         val details = playerJson?.let(YouTubePublicPages::parseWatchDetails)
         if (details == null) {
-            rejections += OfficialEpisodeRejection(candidate.videoId, bounded(candidate.title), candidate.channelName, OfficialEpisodeRejectionReason.WATCH_PAGE_UNREADABLE)
+            rejections +=
+                OfficialEpisodeRejection(
+                    candidate.videoId,
+                    bounded(candidate.title),
+                    candidate.channelName,
+                    OfficialEpisodeRejectionReason.WATCH_PAGE_UNREADABLE,
+                )
             return null
         }
         if (details.playabilityStatus != PLAYABILITY_OK) {
-            rejections += OfficialEpisodeRejection(candidate.videoId, bounded(candidate.title), candidate.channelName, OfficialEpisodeRejectionReason.UNPLAYABLE)
+            rejections +=
+                OfficialEpisodeRejection(
+                    candidate.videoId,
+                    bounded(candidate.title),
+                    candidate.channelName,
+                    OfficialEpisodeRejectionReason.UNPLAYABLE,
+                )
             return null
         }
         if (details.isLiveContent) {
-            rejections += OfficialEpisodeRejection(candidate.videoId, bounded(candidate.title), candidate.channelName, OfficialEpisodeRejectionReason.LIVE_STREAM)
+            rejections +=
+                OfficialEpisodeRejection(
+                    candidate.videoId,
+                    bounded(candidate.title),
+                    candidate.channelName,
+                    OfficialEpisodeRejectionReason.LIVE_STREAM,
+                )
             return null
         }
         if (details.isUnlisted == true) {
-            rejections += OfficialEpisodeRejection(candidate.videoId, bounded(candidate.title), candidate.channelName, OfficialEpisodeRejectionReason.UNLISTED)
+            rejections +=
+                OfficialEpisodeRejection(
+                    candidate.videoId,
+                    bounded(candidate.title),
+                    candidate.channelName,
+                    OfficialEpisodeRejectionReason.UNLISTED,
+                )
             return null
         }
         val channel = matchChannel(details, channels)
         if (channel == null) {
-            rejections += OfficialEpisodeRejection(candidate.videoId, bounded(candidate.title), candidate.channelName, OfficialEpisodeRejectionReason.CHANNEL_ID_MISMATCH)
+            rejections +=
+                OfficialEpisodeRejection(
+                    candidate.videoId,
+                    bounded(candidate.title),
+                    candidate.channelName,
+                    OfficialEpisodeRejectionReason.CHANNEL_ID_MISMATCH,
+                )
             return null
         }
         val watchTitle = details.title ?: candidate.title
         if (OfficialEpisodeMarkers.conflictingMarkerPresent(watchTitle, episode.season, episode.episode)) {
-            rejections += OfficialEpisodeRejection(candidate.videoId, bounded(watchTitle), channel.name, OfficialEpisodeRejectionReason.CONFLICTING_EPISODE_MARKER)
+            rejections +=
+                OfficialEpisodeRejection(
+                    candidate.videoId,
+                    bounded(watchTitle),
+                    channel.name,
+                    OfficialEpisodeRejectionReason.CONFLICTING_EPISODE_MARKER,
+                )
             return null
         }
         val markerMatched = OfficialEpisodeMarkers.markerMatches(watchTitle, episode.season, episode.episode)
         val ordinalMatched = OfficialEpisodeMarkers.seriesOrdinalMatches(title.title, watchTitle, episode.episode)
         val fullEpisode = OfficialEpisodeMarkers.fullEpisodeSignal(watchTitle)
         if (!markerMatched && !ordinalMatched && !fullEpisode) {
-            rejections += OfficialEpisodeRejection(candidate.videoId, bounded(watchTitle), channel.name, OfficialEpisodeRejectionReason.IDENTITY_UNCONFIRMED)
+            rejections +=
+                OfficialEpisodeRejection(
+                    candidate.videoId,
+                    bounded(watchTitle),
+                    channel.name,
+                    OfficialEpisodeRejectionReason.IDENTITY_UNCONFIRMED,
+                )
             return null
         }
         if (episodeName != null && !OfficialEpisodeMarkers.episodeTitleWordsPresent(episodeName, watchTitle)) {
-            rejections += OfficialEpisodeRejection(candidate.videoId, bounded(watchTitle), channel.name, OfficialEpisodeRejectionReason.IDENTITY_UNCONFIRMED)
+            rejections +=
+                OfficialEpisodeRejection(
+                    candidate.videoId,
+                    bounded(watchTitle),
+                    channel.name,
+                    OfficialEpisodeRejectionReason.IDENTITY_UNCONFIRMED,
+                )
             return null
         }
         val duration = details.lengthSeconds
         if (duration == null || !OfficialEpisodeMarkers.isPlausibleFullEpisodeDuration(duration)) {
-            rejections += OfficialEpisodeRejection(candidate.videoId, bounded(watchTitle), channel.name, OfficialEpisodeRejectionReason.DURATION_OUT_OF_BAND)
+            rejections +=
+                OfficialEpisodeRejection(
+                    candidate.videoId,
+                    bounded(watchTitle),
+                    channel.name,
+                    OfficialEpisodeRejectionReason.DURATION_OUT_OF_BAND,
+                )
             return null
         }
         return ResolvedOfficialEpisode(
@@ -269,15 +346,16 @@ internal class OfficialEpisodeResolver(
             val id = channel.channelId
             if (id != null) {
                 if (details.channelId == id) return channel
-            } else if (ProviderText.normalized(details.ownerChannelName ?: details.author.orEmpty()) == ProviderText.normalized(channel.name)) {
+            } else if (ProviderText.normalized(details.ownerChannelName ?: details.author.orEmpty()) ==
+                ProviderText.normalized(channel.name)
+            ) {
                 return channel
             }
         }
         return null
     }
 
-    private fun bounded(text: String): String =
-        if (text.length <= MAX_EVIDENCE_CHARS) text else text.take(MAX_EVIDENCE_CHARS - 3) + "..."
+    private fun bounded(text: String): String = if (text.length <= MAX_EVIDENCE_CHARS) text else text.take(MAX_EVIDENCE_CHARS - 3) + "..."
 
     private companion object {
         const val DEFAULT_MAX_CANDIDATES_PER_QUERY = 4

@@ -97,82 +97,101 @@ class EpisodeRoutePlaybackTest {
     }
 
     @Test
-    fun `the resolver rebuilds catalog identity and resolves the route live`() = runTest {
-        val fetcher =
-            RecordingRouteFetcher { request ->
-                val path = request.url.substringBefore('?')
-                when {
-                    path == "https://punkflix.net/tv/82728/1/2.json" ->
-                        EpisodeRouteResponse(200, "application/json", routeGrantJson("Hospital", 438_000, season = 1, episode = 2).toByteArray())
+    fun `the resolver rebuilds catalog identity and resolves the route live`() =
+        runTest {
+            val fetcher =
+                RecordingRouteFetcher { request ->
+                    val path = request.url.substringBefore('?')
+                    when {
+                        path == "https://punkflix.net/tv/82728/1/2.json" -> {
+                            EpisodeRouteResponse(
+                                200,
+                                "application/json",
+                                routeGrantJson("Hospital", 438_000, season = 1, episode = 2).toByteArray(),
+                            )
+                        }
 
-                    path.endsWith("/index.m3u8") ->
-                        EpisodeRouteResponse(200, "application/vnd.apple.mpegurl", routeMasterPlaylist().toByteArray())
+                        path.endsWith("/index.m3u8") -> {
+                            EpisodeRouteResponse(200, "application/vnd.apple.mpegurl", routeMasterPlaylist().toByteArray())
+                        }
 
-                    path.endsWith(".m3u8") ->
-                        EpisodeRouteResponse(200, "application/json", routeChildPlaylist(44, 438.0 / 44).toByteArray())
+                        path.endsWith(".m3u8") -> {
+                            EpisodeRouteResponse(200, "application/json", routeChildPlaylist(44, 438.0 / 44).toByteArray())
+                        }
 
-                    else -> EpisodeRouteResponse(206, "image/jpeg", SEGMENT_PROBE_BYTES)
+                        else -> {
+                            EpisodeRouteResponse(206, "image/jpeg", SEGMENT_PROBE_BYTES)
+                        }
+                    }
                 }
-            }
-        val resolver = ArrowTvEpisodeRouteResolver(ArrowTvEpisodeAdapter(fetcher))
-        val request = arrowTvEpisodePlaybackRequest(blueyTitle(), OnlineEpisodeRequest(1, 2))!!
+            val resolver = ArrowTvEpisodeRouteResolver(ArrowTvEpisodeAdapter(fetcher))
+            val request = arrowTvEpisodePlaybackRequest(blueyTitle(), OnlineEpisodeRequest(1, 2))!!
 
-        val resolution = resolver.resolveEpisodeRoute(request)
+            val resolution = resolver.resolveEpisodeRoute(request)
 
-        assertThat(resolution.outcome).isEqualTo(ProviderAdapterOutcome.RESOLVED)
-        val episode = (resolution as ProviderNativeResolution.Resolved).episode
-        assertThat(episode.providerId).isEqualTo("arrowtv")
-        assertThat(episode.episodeTitle).isEqualTo("Hospital")
-        assertThat(episode.playbackUrl).startsWith("https://media.punkflix.net/s/")
-    }
+            assertThat(resolution.outcome).isEqualTo(ProviderAdapterOutcome.RESOLVED)
+            val episode = (resolution as ProviderNativeResolution.Resolved).episode
+            assertThat(episode.providerId).isEqualTo("arrowtv")
+            assertThat(episode.episodeTitle).isEqualTo("Hospital")
+            assertThat(episode.playbackUrl).startsWith("https://media.punkflix.net/s/")
+        }
 
     @Test
-    fun `the resolver refuses inputs that are not the episode route shape`() = runTest {
-        val resolver = ArrowTvEpisodeRouteResolver(ArrowTvEpisodeAdapter(RecordingRouteFetcher { error("unexpected " + it.url) }))
+    fun `the resolver refuses inputs that are not the episode route shape`() =
+        runTest {
+            val resolver = ArrowTvEpisodeRouteResolver(ArrowTvEpisodeAdapter(RecordingRouteFetcher { error("unexpected " + it.url) }))
 
-        val notEpisode =
-            resolver.resolveEpisodeRoute(
-                VideoRecipePlaybackRequest(
-                    recipeId = "b40c00b8",
-                    input = VideoRecipeInput.Title(category = VideoBrowseCategory.TV_SERIES, titleId = "82728"),
-                ),
-            )
-        assertThat(notEpisode.outcome).isEqualTo(ProviderAdapterOutcome.PLAYBACK_FAILED)
+            val notEpisode =
+                resolver.resolveEpisodeRoute(
+                    VideoRecipePlaybackRequest(
+                        recipeId = "b40c00b8",
+                        input = VideoRecipeInput.Title(category = VideoBrowseCategory.TV_SERIES, titleId = "82728"),
+                    ),
+                )
+            assertThat(notEpisode.outcome).isEqualTo(ProviderAdapterOutcome.PLAYBACK_FAILED)
 
-        val wrongRecipe =
-            resolver.resolveEpisodeRoute(
-                VideoRecipePlaybackRequest(
-                    recipeId = "2beac6d9",
-                    input =
-                        VideoRecipeInput.Episode(
-                            category = VideoBrowseCategory.TV_SERIES,
-                            titleId = "82728",
-                            episodeId = "s1e2",
-                            episodeName = "Hospital",
-                        ),
-                ),
-            )
-        assertThat(wrongRecipe.outcome).isEqualTo(ProviderAdapterOutcome.PLAYBACK_FAILED)
-    }
+            val wrongRecipe =
+                resolver.resolveEpisodeRoute(
+                    VideoRecipePlaybackRequest(
+                        recipeId = "2beac6d9",
+                        input =
+                            VideoRecipeInput.Episode(
+                                category = VideoBrowseCategory.TV_SERIES,
+                                titleId = "82728",
+                                episodeId = "s1e2",
+                                episodeName = "Hospital",
+                            ),
+                    ),
+                )
+            assertThat(wrongRecipe.outcome).isEqualTo(ProviderAdapterOutcome.PLAYBACK_FAILED)
+        }
 
     @Test
-    fun `a grant that names a different episode than the route request is rejected`() = runTest {
-        val fetcher =
-            RecordingRouteFetcher { request ->
-                val path = request.url.substringBefore('?')
-                when {
-                    path == "https://punkflix.net/tv/82728/1/2.json" ->
-                        EpisodeRouteResponse(200, "application/json", routeGrantJson("Keepy Uppy", 438_000, season = 1, episode = 3).toByteArray())
+    fun `a grant that names a different episode than the route request is rejected`() =
+        runTest {
+            val fetcher =
+                RecordingRouteFetcher { request ->
+                    val path = request.url.substringBefore('?')
+                    when {
+                        path == "https://punkflix.net/tv/82728/1/2.json" -> {
+                            EpisodeRouteResponse(
+                                200,
+                                "application/json",
+                                routeGrantJson("Keepy Uppy", 438_000, season = 1, episode = 3).toByteArray(),
+                            )
+                        }
 
-                    else -> error("unexpected " + request.url)
+                        else -> {
+                            error("unexpected " + request.url)
+                        }
+                    }
                 }
-            }
-        val resolver = ArrowTvEpisodeRouteResolver(ArrowTvEpisodeAdapter(fetcher))
-        val request = arrowTvEpisodePlaybackRequest(blueyTitle(), OnlineEpisodeRequest(1, 2))!!
+            val resolver = ArrowTvEpisodeRouteResolver(ArrowTvEpisodeAdapter(fetcher))
+            val request = arrowTvEpisodePlaybackRequest(blueyTitle(), OnlineEpisodeRequest(1, 2))!!
 
-        val resolution = resolver.resolveEpisodeRoute(request)
+            val resolution = resolver.resolveEpisodeRoute(request)
 
-        assertThat(resolution.outcome).isEqualTo(ProviderAdapterOutcome.PROVIDER_REJECTED)
-        assertThat((resolution as ProviderNativeResolution.Rejected).detail).contains("neither the episode name nor its marker")
-    }
+            assertThat(resolution.outcome).isEqualTo(ProviderAdapterOutcome.PROVIDER_REJECTED)
+            assertThat((resolution as ProviderNativeResolution.Rejected).detail).contains("neither the episode name nor its marker")
+        }
 }

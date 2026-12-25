@@ -113,16 +113,20 @@ internal object YouTubePublicPages {
             if (inString) {
                 when {
                     escaped -> escaped = false
-
                     char == '\\' -> escaped = true
-
                     char == '"' -> inString = false
                 }
                 continue
             }
             when (char) {
-                '"' -> inString = true
-                '{' -> depth++
+                '"' -> {
+                    inString = true
+                }
+
+                '{' -> {
+                    depth++
+                }
+
                 '}' -> {
                     depth--
                     if (depth == 0) return html.substring(start, index + 1)
@@ -228,8 +232,7 @@ internal object YouTubePublicPages {
         return builder.toString()
     }
 
-    private fun JsonObject.stringOrNull(key: String): String? =
-        (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }
+    private fun JsonObject.stringOrNull(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }
 
     private fun encode(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20")
 

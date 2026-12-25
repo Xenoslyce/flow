@@ -68,8 +68,9 @@ internal class ArrowTvEpisodeAdapter(
         if (!namedEpisode && !markerEpisode) {
             return ProviderNativeResolution.Rejected("grant title carries neither the episode name nor its marker: $grantTitle")
         }
-        val streamUrl = grant.streamUrls.firstOrNull { policy.allowsMediaUrl(it) }
-            ?: return ProviderNativeResolution.Rejected("stream host outside the route allowlist")
+        val streamUrl =
+            grant.streamUrls.firstOrNull { policy.allowsMediaUrl(it) }
+                ?: return ProviderNativeResolution.Rejected("stream host outside the route allowlist")
 
         val master =
             try {
@@ -81,8 +82,9 @@ internal class ArrowTvEpisodeAdapter(
             } catch (error: Exception) {
                 return ProviderNativeResolution.Failed("master lookup failed: ${error.message ?: error.javaClass.simpleName}")
             }
-        val variantUri = EpisodeRouteParsers.masterVariantUri(master, streamUrl)
-            ?: return ProviderNativeResolution.Failed("master playlist carries no variant")
+        val variantUri =
+            EpisodeRouteParsers.masterVariantUri(master, streamUrl)
+                ?: return ProviderNativeResolution.Failed("master playlist carries no variant")
         if (!policy.allowsMediaUrl(variantUri)) {
             return ProviderNativeResolution.Failed("variant host outside the route allowlist")
         }
@@ -95,8 +97,9 @@ internal class ArrowTvEpisodeAdapter(
             } catch (error: Exception) {
                 return ProviderNativeResolution.Failed("media playlist lookup failed: ${error.message ?: error.javaClass.simpleName}")
             }
-        val facts = EpisodeRouteParsers.childPlaylistFacts(child)
-            ?: return ProviderNativeResolution.Failed("unreadable media playlist")
+        val facts =
+            EpisodeRouteParsers.childPlaylistFacts(child)
+                ?: return ProviderNativeResolution.Failed("unreadable media playlist")
         if (!facts.hasEndList) {
             return ProviderNativeResolution.Rejected("media playlist is not a completed VOD list")
         }
@@ -106,19 +109,26 @@ internal class ArrowTvEpisodeAdapter(
                 "media playlist duration ${"%.1f".format(summed)}s does not match grant duration ${durationSeconds}s",
             )
         }
-        val firstSegment = child.lineSequence().map(String::trim).firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
-            ?: return ProviderNativeResolution.Failed("media playlist has no segment lines")
+        val firstSegment =
+            child.lineSequence().map(String::trim).firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+                ?: return ProviderNativeResolution.Failed("media playlist has no segment lines")
         val segmentUrl =
-            runCatching { java.net.URI(variantUri).resolve(firstSegment).toString() }.getOrNull()
+            runCatching {
+                java.net
+                    .URI(variantUri)
+                    .resolve(firstSegment)
+                    .toString()
+            }.getOrNull()
                 ?: return ProviderNativeResolution.Failed("segment URL could not be resolved")
         if (!policy.allowsMediaUrl(segmentUrl)) {
             return ProviderNativeResolution.Failed("segment host outside the route allowlist")
         }
         val segmentBytes =
             try {
-                fetcher.fetch(
-                    EpisodeRouteRequest(segmentUrl, referer = ArrowTvEpisodeRoute.EMBED_REFERER, rangeBytes = SEGMENT_PROBE_BYTES),
-                ).body
+                fetcher
+                    .fetch(
+                        EpisodeRouteRequest(segmentUrl, referer = ArrowTvEpisodeRoute.EMBED_REFERER, rangeBytes = SEGMENT_PROBE_BYTES),
+                    ).body
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Exception) {

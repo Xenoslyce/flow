@@ -71,88 +71,105 @@ class LiveEpisodeRouteTest {
     }
 
     @Test
-    fun `a resolved episode route plays through the strict recipe path with attribution`() = runTest {
-        val played = ArrayList<Triple<String, String, String>>()
-        val loads = ArrayList<LiveLoad>()
-        val recipes = ArrayList<LiveRecipeInfo>()
-        val loader =
-            LiveRecipeLoader(
-                recipeResolver = VideoRecipeResolver { _, _ -> VideoRecipeResolution.Failed(VideoRecipeFailure.UNKNOWN_RECIPE) },
-                catalogDiscovery = null,
-                nativeDiscovery = null,
-                episodeRouteResolver =
-                    EpisodeRouteResolver { request ->
-                        ProviderNativeResolution.Resolved(
-                            ResolvedProviderEpisode(
-                                providerId = "arrowtv",
-                                playbackUrl = "https://media.punkflix.net/s/fixture/index.m3u8?t=1700000000",
-                                episodeTitle = "Hospital",
-                                durationSeconds = 438,
-                                identityEvidence = "grant title 'Hospital' matches catalog episode name",
-                                expiresInSec = 14400,
-                            ),
-                        )
-                    },
-                currentRevision = { 0 },
-                publishLoad = { loads += it },
-                publishRecipe = { recipes += it },
-                playRecipe = { recipeId, url, mime -> played += Triple(recipeId, url, mime) },
-            )
-
-        loader.startEpisodeRouteRecipe(episodeRequest(), revision = 0)
-
-        assertThat(played).hasSize(1)
-        assertThat(played.single().first).isEqualTo("b40c00b8")
-        assertThat(played.single().second).startsWith("https://media.punkflix.net/s/")
-        assertThat(played.single().third).isEqualTo("application/vnd.apple.mpegurl")
-        assertThat(recipes.single().channelName).isEqualTo("ArrowTV")
-        assertThat(recipes.single().title).isEqualTo("Hospital")
-        assertThat(loads.filterIsInstance<LiveLoad.ReadyRecipe>()).hasSize(1)
-    }
-
-    @Test
-    fun `episode route outcomes map to honest failures`() = runTest {
-        fun loaderWith(resolution: ProviderNativeResolution): Pair<LiveRecipeLoader, List<LiveLoad>> {
+    fun `a resolved episode route plays through the strict recipe path with attribution`() =
+        runTest {
+            val played = ArrayList<Triple<String, String, String>>()
             val loads = ArrayList<LiveLoad>()
+            val recipes = ArrayList<LiveRecipeInfo>()
             val loader =
                 LiveRecipeLoader(
                     recipeResolver = VideoRecipeResolver { _, _ -> VideoRecipeResolution.Failed(VideoRecipeFailure.UNKNOWN_RECIPE) },
                     catalogDiscovery = null,
                     nativeDiscovery = null,
-                    episodeRouteResolver = EpisodeRouteResolver { resolution },
+                    episodeRouteResolver =
+                        EpisodeRouteResolver { request ->
+                            ProviderNativeResolution.Resolved(
+                                ResolvedProviderEpisode(
+                                    providerId = "arrowtv",
+                                    playbackUrl = "https://media.punkflix.net/s/fixture/index.m3u8?t=1700000000",
+                                    episodeTitle = "Hospital",
+                                    durationSeconds = 438,
+                                    identityEvidence = "grant title 'Hospital' matches catalog episode name",
+                                    expiresInSec = 14400,
+                                ),
+                            )
+                        },
                     currentRevision = { 0 },
                     publishLoad = { loads += it },
+                    publishRecipe = { recipes += it },
+                    playRecipe = { recipeId, url, mime -> played += Triple(recipeId, url, mime) },
+                )
+
+            loader.startEpisodeRouteRecipe(episodeRequest(), revision = 0)
+
+            assertThat(played).hasSize(1)
+            assertThat(played.single().first).isEqualTo("b40c00b8")
+            assertThat(played.single().second).startsWith("https://media.punkflix.net/s/")
+            assertThat(played.single().third).isEqualTo("application/vnd.apple.mpegurl")
+            assertThat(recipes.single().channelName).isEqualTo("ArrowTV")
+            assertThat(recipes.single().title).isEqualTo("Hospital")
+            assertThat(loads.filterIsInstance<LiveLoad.ReadyRecipe>()).hasSize(1)
+        }
+
+    @Test
+    fun `episode route outcomes map to honest failures`() =
+        runTest {
+            fun loaderWith(resolution: ProviderNativeResolution): Pair<LiveRecipeLoader, List<LiveLoad>> {
+                val loads = ArrayList<LiveLoad>()
+                val loader =
+                    LiveRecipeLoader(
+                        recipeResolver = VideoRecipeResolver { _, _ -> VideoRecipeResolution.Failed(VideoRecipeFailure.UNKNOWN_RECIPE) },
+                        catalogDiscovery = null,
+                        nativeDiscovery = null,
+                        episodeRouteResolver = EpisodeRouteResolver { resolution },
+                        currentRevision = { 0 },
+                        publishLoad = { loads += it },
+                        publishRecipe = {},
+                        playRecipe = { _, _, _ -> },
+                    )
+                return loader to loads
+            }
+
+            val missing = loaderWith(ProviderNativeResolution.Missing("provider answered 404"))
+            missing.first.startEpisodeRouteRecipe(episodeRequest(), 0)
+            assertThat(
+                missing.second
+                    .filterIsInstance<LiveLoad.Failed>()
+                    .single()
+                    .reason,
+            ).isEqualTo(LiveFailure.NOT_FOUND)
+
+            val rejected = loaderWith(ProviderNativeResolution.Rejected("grant title names a different episode"))
+            rejected.first.startEpisodeRouteRecipe(episodeRequest(), 0)
+            assertThat(
+                rejected.second
+                    .filterIsInstance<LiveLoad.Failed>()
+                    .single()
+                    .reason,
+            ).isEqualTo(LiveFailure.INVALID_RESPONSE)
+
+            val failed = loaderWith(ProviderNativeResolution.Failed("route refused the documented referer contract"))
+            failed.first.startEpisodeRouteRecipe(episodeRequest(), 0)
+            assertThat(
+                failed.second
+                    .filterIsInstance<LiveLoad.Failed>()
+                    .single()
+                    .reason,
+            ).isEqualTo(LiveFailure.NETWORK)
+
+            val unavailableLoads = ArrayList<LiveLoad>()
+            val unavailable =
+                LiveRecipeLoader(
+                    recipeResolver = VideoRecipeResolver { _, _ -> VideoRecipeResolution.Failed(VideoRecipeFailure.UNKNOWN_RECIPE) },
+                    catalogDiscovery = null,
+                    nativeDiscovery = null,
+                    episodeRouteResolver = null,
+                    currentRevision = { 0 },
+                    publishLoad = { load -> unavailableLoads += load },
                     publishRecipe = {},
                     playRecipe = { _, _, _ -> },
                 )
-            return loader to loads
+            unavailable.startEpisodeRouteRecipe(episodeRequest(), 0)
+            assertThat(unavailableLoads.filterIsInstance<LiveLoad.Failed>().single().reason).isEqualTo(LiveFailure.UNAVAILABLE)
         }
-
-        val missing = loaderWith(ProviderNativeResolution.Missing("provider answered 404"))
-        missing.first.startEpisodeRouteRecipe(episodeRequest(), 0)
-        assertThat(missing.second.filterIsInstance<LiveLoad.Failed>().single().reason).isEqualTo(LiveFailure.NOT_FOUND)
-
-        val rejected = loaderWith(ProviderNativeResolution.Rejected("grant title names a different episode"))
-        rejected.first.startEpisodeRouteRecipe(episodeRequest(), 0)
-        assertThat(rejected.second.filterIsInstance<LiveLoad.Failed>().single().reason).isEqualTo(LiveFailure.INVALID_RESPONSE)
-
-        val failed = loaderWith(ProviderNativeResolution.Failed("route refused the documented referer contract"))
-        failed.first.startEpisodeRouteRecipe(episodeRequest(), 0)
-        assertThat(failed.second.filterIsInstance<LiveLoad.Failed>().single().reason).isEqualTo(LiveFailure.NETWORK)
-
-        val unavailableLoads = ArrayList<LiveLoad>()
-        val unavailable =
-            LiveRecipeLoader(
-                recipeResolver = VideoRecipeResolver { _, _ -> VideoRecipeResolution.Failed(VideoRecipeFailure.UNKNOWN_RECIPE) },
-                catalogDiscovery = null,
-                nativeDiscovery = null,
-                episodeRouteResolver = null,
-                currentRevision = { 0 },
-                publishLoad = { load -> unavailableLoads += load },
-                publishRecipe = {},
-                playRecipe = { _, _, _ -> },
-            )
-        unavailable.startEpisodeRouteRecipe(episodeRequest(), 0)
-        assertThat(unavailableLoads.filterIsInstance<LiveLoad.Failed>().single().reason).isEqualTo(LiveFailure.UNAVAILABLE)
-    }
 }

@@ -349,21 +349,32 @@ class VideoBrowseOnlineSearchViewModelTest {
             val http =
                 RecordingHttpClient { url ->
                     when {
-                        url == "https://v3-cinemeta.strem.io/catalog/series/top/search=Bluey.json" ->
-                            OnlineHttpResponse(200, """{"metas":[{"id":"tt7678620","type":"series","name":"Bluey","releaseInfo":"2018"}]}""")
+                        url == "https://v3-cinemeta.strem.io/catalog/series/top/search=Bluey.json" -> {
+                            OnlineHttpResponse(
+                                200,
+                                """{"metas":[{"id":"tt7678620","type":"series","name":"Bluey","releaseInfo":"2018"}]}""",
+                            )
+                        }
 
-                        url.contains("/catalog/movie/") -> OnlineHttpResponse(200, """{"metas":[]}""")
+                        url.contains("/catalog/movie/") -> {
+                            OnlineHttpResponse(200, """{"metas":[]}""")
+                        }
 
-                        url == "https://v3-cinemeta.strem.io/meta/series/tt7678620.json" ->
+                        url == "https://v3-cinemeta.strem.io/meta/series/tt7678620.json" -> {
                             OnlineHttpResponse(200, blueyDetailJson())
+                        }
 
-                        url == "https://arrowtv.test/tv/82728" ->
+                        url == "https://arrowtv.test/tv/82728" -> {
                             OnlineHttpResponse(200, page("Bluey | ArrowTV"))
+                        }
 
-                        url == "https://arrowtv.test/tv/82728/1/2" ->
+                        url == "https://arrowtv.test/tv/82728/1/2" -> {
                             OnlineHttpResponse(200, page("Bluey Season 1 Episode 2 | ArrowTV"))
+                        }
 
-                        else -> error("unexpected $url")
+                        else -> {
+                            error("unexpected $url")
+                        }
                     }
                 }
             val officialHttp =
@@ -372,16 +383,25 @@ class VideoBrowseOnlineSearchViewModelTest {
                 RecordingRouteFetcher { request ->
                     val path = request.url.substringBefore('?')
                     when {
-                        path == "https://punkflix.net/tv/82728/1/2.json" ->
-                            EpisodeRouteResponse(200, "application/json", routeGrantJson("Hospital", 438_000, season = 1, episode = 2).toByteArray())
+                        path == "https://punkflix.net/tv/82728/1/2.json" -> {
+                            EpisodeRouteResponse(
+                                200,
+                                "application/json",
+                                routeGrantJson("Hospital", 438_000, season = 1, episode = 2).toByteArray(),
+                            )
+                        }
 
-                        path.endsWith("/index.m3u8") ->
+                        path.endsWith("/index.m3u8") -> {
                             EpisodeRouteResponse(200, "application/vnd.apple.mpegurl", routeMasterPlaylist().toByteArray())
+                        }
 
-                        path.endsWith(".m3u8") ->
+                        path.endsWith(".m3u8") -> {
                             EpisodeRouteResponse(200, "application/json", routeChildPlaylist(44, 438.0 / 44).toByteArray())
+                        }
 
-                        else -> EpisodeRouteResponse(206, "image/jpeg", SEGMENT_PROBE_BYTES)
+                        else -> {
+                            EpisodeRouteResponse(206, "image/jpeg", SEGMENT_PROBE_BYTES)
+                        }
                     }
                 }
             val directory =

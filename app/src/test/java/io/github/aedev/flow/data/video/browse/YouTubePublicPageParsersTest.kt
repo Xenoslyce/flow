@@ -108,25 +108,53 @@ class YouTubePublicPageParsersTest {
     fun `watch details report unplayable, live and unlisted states`() {
         val unplayable =
             YouTubePublicPages.parseWatchDetails(
-                watchPlayerResponse(videoId = "gone", title = "Gone", author = "A", channelId = "UC1", lengthSeconds = 100, playability = "UNPLAYABLE"),
+                watchPlayerResponse(
+                    videoId = "gone",
+                    title = "Gone",
+                    author = "A",
+                    channelId = "UC1",
+                    lengthSeconds = 100,
+                    playability = "UNPLAYABLE",
+                ),
             )!!
         assertThat(unplayable.playabilityStatus).isEqualTo("UNPLAYABLE")
 
         val live =
             YouTubePublicPages.parseWatchDetails(
-                watchPlayerResponse(videoId = "live", title = "Live", author = "A", channelId = "UC1", lengthSeconds = 0, isLiveContent = true),
+                watchPlayerResponse(
+                    videoId = "live",
+                    title = "Live",
+                    author = "A",
+                    channelId = "UC1",
+                    lengthSeconds = 0,
+                    isLiveContent = true,
+                ),
             )!!
         assertThat(live.isLiveContent).isTrue()
 
         val unlisted =
             YouTubePublicPages.parseWatchDetails(
-                watchPlayerResponse(videoId = "hidden", title = "Hidden", author = "A", channelId = "UC1", lengthSeconds = 100, isUnlisted = true),
+                watchPlayerResponse(
+                    videoId = "hidden",
+                    title = "Hidden",
+                    author = "A",
+                    channelId = "UC1",
+                    lengthSeconds = 100,
+                    isUnlisted = true,
+                ),
             )!!
         assertThat(unlisted.isUnlisted).isTrue()
 
         val openRegion =
             YouTubePublicPages.parseWatchDetails(
-                watchPlayerResponse(videoId = "open", title = "Open", author = "A", channelId = "UC1", lengthSeconds = 100, availableCountries = emptyList()),
+                watchPlayerResponse(
+                    videoId = "open",
+                    title = "Open",
+                    author = "A",
+                    channelId = "UC1",
+                    lengthSeconds = 100,
+                    availableCountries = emptyList(),
+                ),
             )!!
         assertThat(openRegion.usAvailable).isNull()
     }

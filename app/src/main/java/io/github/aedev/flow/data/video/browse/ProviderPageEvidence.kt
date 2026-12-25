@@ -406,7 +406,7 @@ internal object OnlineProviderPageClassifier {
             val hasWatchAttrs = season != null && episode != null
             if ((watchPage || selected) && season != null && episode != null && season >= 0 && episode >= 1) {
                 pairs += season to episode
-                labels += "S${season}E${episode}"
+                labels += "S${season}E$episode"
             }
             if (selected) {
                 val href = attrs["data-navigation-href"] ?: attrs["href"]
@@ -613,8 +613,8 @@ internal object OnlineProviderPageClassifier {
                     if ("tvepisode" in typeSet) {
                         val episode = jsonInt(element["episodeNumber"])
                         val season =
-                            jsonInt(element["seasonNumber"]) ?:
-                                jsonInt((element["partOfSeason"] as? JsonObject)?.get("seasonNumber"))
+                            jsonInt(element["seasonNumber"])
+                                ?: jsonInt((element["partOfSeason"] as? JsonObject)?.get("seasonNumber"))
                         if (season != null && episode != null && season >= 0 && episode >= 1) {
                             pairs += season to episode
                         }

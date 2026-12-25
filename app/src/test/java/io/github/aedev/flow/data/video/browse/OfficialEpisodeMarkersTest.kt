@@ -52,11 +52,16 @@ class OfficialEpisodeMarkersTest {
     @Test
     fun `episode names match as full word sequences across punctuation`() {
         assertThat(
-            OfficialEpisodeMarkers.episodeTitleWordsPresent("Desmond's Big Day Out", "SMILING FRIENDS | Desmond's Big Day Out | adult swim"),
+            OfficialEpisodeMarkers.episodeTitleWordsPresent(
+                "Desmond's Big Day Out",
+                "SMILING FRIENDS | Desmond's Big Day Out | adult swim",
+            ),
         ).isTrue()
         assertThat(OfficialEpisodeMarkers.episodeTitleWordsPresent("A.L.F.", "\u201cA.L.F.\u201d | ALF | FULL Episode: S1 Ep1")).isTrue()
         assertThat(OfficialEpisodeMarkers.episodeTitleWordsPresent("Keepy Uppy", "Keepy Uppy / Magic Xylophone / Shadowlands")).isTrue()
-        assertThat(OfficialEpisodeMarkers.episodeTitleWordsPresent("Strangers in the Night", "Pilot | ALF | FULL Episode: S1 Ep1")).isFalse()
+        assertThat(
+            OfficialEpisodeMarkers.episodeTitleWordsPresent("Strangers in the Night", "Pilot | ALF | FULL Episode: S1 Ep1"),
+        ).isFalse()
         assertThat(OfficialEpisodeMarkers.episodeTitleWordsPresent("Hospital", "Doctor Bluey and Nurse Bingo | Hospital | Bluey")).isTrue()
     }
 

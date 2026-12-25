@@ -62,7 +62,14 @@ class OkHttpEpisodeRouteFetcher
                     builder.header("Range", "bytes=0-${request.rangeBytes - 1}")
                 }
                 val call = client.newCall(builder.build())
-                val handle = currentCoroutineContext()[kotlinx.coroutines.Job]?.invokeOnCompletion { cause -> if (cause != null) call.cancel() }
+                val handle =
+                    currentCoroutineContext()[kotlinx.coroutines.Job]?.invokeOnCompletion { cause ->
+                        if (cause !=
+                            null
+                        ) {
+                            call.cancel()
+                        }
+                    }
                 try {
                     call.execute().use { response ->
                         when {

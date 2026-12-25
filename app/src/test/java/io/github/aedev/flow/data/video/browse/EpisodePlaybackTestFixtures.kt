@@ -151,9 +151,30 @@ internal fun routeChildPlaylist(
 /** The first bytes of a real fMP4 media segment: a valid `styp` box header. */
 internal val SEGMENT_PROBE_BYTES =
     byteArrayOf(
-        0x00, 0x00, 0x00, 0x18, 's'.code.toByte(), 't'.code.toByte(), 'y'.code.toByte(), 'p'.code.toByte(),
-        0x00, 0x00, 0x00, 0x00, 'm'.code.toByte(), 'f'.code.toByte(), 'h'.code.toByte(), 'd'.code.toByte(),
-        0x00, 0x00, 0x00, 0x20, 'm'.code.toByte(), 'o'.code.toByte(), 'o'.code.toByte(), 'f'.code.toByte(),
+        0x00,
+        0x00,
+        0x00,
+        0x18,
+        's'.code.toByte(),
+        't'.code.toByte(),
+        'y'.code.toByte(),
+        'p'.code.toByte(),
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        'm'.code.toByte(),
+        'f'.code.toByte(),
+        'h'.code.toByte(),
+        'd'.code.toByte(),
+        0x00,
+        0x00,
+        0x00,
+        0x20,
+        'm'.code.toByte(),
+        'o'.code.toByte(),
+        'o'.code.toByte(),
+        'f'.code.toByte(),
     )
 
 internal const val DISNEY_JR_CHANNEL_ID = "UCNcdbMyA59zE-Vk668bKWOg"

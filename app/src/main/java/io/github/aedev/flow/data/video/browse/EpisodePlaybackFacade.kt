@@ -75,8 +75,9 @@ class EpisodePlaybackFacade(
         val episodeTitle = title.episodes.firstOrNull { it.season == episode.season && it.episode == episode.episode }?.title
 
         if (providerEpisode != null) {
-            val providerName = providerStates.firstOrNull { it.providerId == providerEpisode.providerId }?.providerName
-                ?: providerEpisode.providerId
+            val providerName =
+                providerStates.firstOrNull { it.providerId == providerEpisode.providerId }?.providerName
+                    ?: providerEpisode.providerId
             return EpisodePlaybackPlan(
                 seriesTitle = title.title,
                 request = episode,
@@ -138,7 +139,9 @@ class EpisodePlaybackFacade(
     ): String {
         val providerPart =
             when {
-                matchedProviders.isEmpty() -> "provider-native tier: no matched providers supplied"
+                matchedProviders.isEmpty() -> {
+                    "provider-native tier: no matched providers supplied"
+                }
 
                 else -> {
                     val runs =
@@ -149,11 +152,8 @@ class EpisodePlaybackFacade(
                                         state.resolution?.let { resolution ->
                                             when (resolution) {
                                                 is ProviderNativeResolution.Missing -> "missing episode (${resolution.detail})"
-
                                                 is ProviderNativeResolution.Rejected -> "candidate rejected (${resolution.detail})"
-
                                                 is ProviderNativeResolution.Failed -> "lookup failed (${resolution.detail})"
-
                                                 is ProviderNativeResolution.Resolved -> "resolved"
                                             }
                                         } ?: "no implemented adapter"
@@ -164,21 +164,32 @@ class EpisodePlaybackFacade(
             }
         val fallbackPart =
             when (fallback.status) {
-                OfficialEpisodeStatus.MISSING_EPISODE ->
+                OfficialEpisodeStatus.MISSING_EPISODE -> {
                     "official fallback: no official candidate for S${episode.season} E${episode.episode}"
+                }
 
                 OfficialEpisodeStatus.PROVIDER_REJECTED -> {
-                    val reasons = fallback.rejections.map { it.reason.name.lowercase().replace('_', ' ') }
+                    val reasons =
+                        fallback.rejections.map {
+                            it.reason.name
+                                .lowercase()
+                                .replace('_', ' ')
+                        }
                     "official fallback: every candidate rejected for S${episode.season} E${episode.episode} " +
                         "(${reasons.distinct().joinToString()})"
                 }
 
-                OfficialEpisodeStatus.UNSUPPORTED_SERIES -> "official fallback: no official channel configuration for the title"
+                OfficialEpisodeStatus.UNSUPPORTED_SERIES -> {
+                    "official fallback: no official channel configuration for the title"
+                }
 
-                OfficialEpisodeStatus.ERROR ->
+                OfficialEpisodeStatus.ERROR -> {
                     "official fallback: lookup failed (${fallback.failures.firstOrNull()?.message ?: "unreadable response"})"
+                }
 
-                OfficialEpisodeStatus.RESOLVED -> "official fallback: resolved"
+                OfficialEpisodeStatus.RESOLVED -> {
+                    "official fallback: resolved"
+                }
             }
         return "$providerPart; $fallbackPart"
     }

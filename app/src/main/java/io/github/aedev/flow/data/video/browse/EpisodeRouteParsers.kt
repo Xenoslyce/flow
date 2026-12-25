@@ -86,11 +86,8 @@ internal object EpisodeRouteParsers {
             val trimmed = line.trim()
             when {
                 trimmed.startsWith("#EXTINF:") -> sum += trimmed.removePrefix("#EXTINF:").substringBefore(',').toDoubleOrNull() ?: 0.0
-
                 trimmed.startsWith("#EXT-X-ENDLIST") -> endList = true
-
                 trimmed.startsWith("#EXT-X-MAP:") -> initUri = mapUri(trimmed)
-
                 trimmed.isNotEmpty() && !trimmed.startsWith("#") -> segments++
             }
         }
@@ -110,8 +107,7 @@ internal object EpisodeRouteParsers {
         reference: String,
     ): String? = runCatching { URI(baseUrl).resolve(reference).toString() }.getOrNull()
 
-    private fun JsonObject.stringOrNull(key: String): String? =
-        (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }
+    private fun JsonObject.stringOrNull(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }
 }
 
 /**

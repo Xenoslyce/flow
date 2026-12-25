@@ -143,7 +143,9 @@ class OnlineMediaPolicyRegressionTest {
                             )
                         }
 
-                        else -> error("unexpected provider probe $url")
+                        else -> {
+                            error("unexpected provider probe $url")
+                        }
                     }
                 }
             val search =
@@ -220,7 +222,9 @@ class OnlineMediaPolicyRegressionTest {
                             )
                         }
 
-                        else -> error("unexpected $url")
+                        else -> {
+                            error("unexpected $url")
+                        }
                     }
                 }
             val search =

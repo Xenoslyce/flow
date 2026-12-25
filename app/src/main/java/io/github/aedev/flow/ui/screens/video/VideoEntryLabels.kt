@@ -8,10 +8,10 @@ package io.github.aedev.flow.ui.screens.video
 
 import androidx.annotation.StringRes
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.video.browse.OfficialEpisodeStatus
 import io.github.aedev.flow.data.video.browse.OnlineMediaKind
 import io.github.aedev.flow.data.video.browse.OnlinePlaybackGapReason
 import io.github.aedev.flow.data.video.browse.OnlinePlaybackLimitation
-import io.github.aedev.flow.data.video.browse.OfficialEpisodeStatus
 import io.github.aedev.flow.data.video.browse.ProviderAdapterOutcome
 import io.github.aedev.flow.data.video.browse.VideoBrowseCategory
 import io.github.aedev.flow.data.video.browse.VideoCatalogEntry
