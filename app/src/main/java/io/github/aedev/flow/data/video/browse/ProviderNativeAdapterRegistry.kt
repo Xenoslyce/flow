@@ -46,14 +46,36 @@ class ProviderNativeAdapterRegistry(
 
         /**
          * The default registry: the ArrowTV episode route adapter, registered for the
-         * `arrowtv` provider id Flow's online provider discovery reports.
+         * `arrowtv` provider id Flow's online provider discovery reports. The Reelix episode
+         * route adapter is added only when its caller supplies the route transport, so a
+         * caller that cannot reach Reelix never registers an adapter that would report
+         * transport errors instead of an implementation gap.
          */
-        fun default(fetcher: EpisodeRouteFetcher): ProviderNativeAdapterRegistry =
-            ProviderNativeAdapterRegistry(
-                adapters = mapOf(PROVIDER_ARROWTV to ArrowTvEpisodeAdapter(fetcher)),
-                names = mapOf(PROVIDER_ARROWTV to "ArrowTvEpisodeAdapter"),
-            )
+        fun default(
+            fetcher: EpisodeRouteFetcher,
+            reelixFetcher: EpisodeRouteFetcher? = null,
+        ): ProviderNativeAdapterRegistry =
+            if (reelixFetcher == null) {
+                ProviderNativeAdapterRegistry(
+                    adapters = mapOf(PROVIDER_ARROWTV to ArrowTvEpisodeAdapter(fetcher)),
+                    names = mapOf(PROVIDER_ARROWTV to "ArrowTvEpisodeAdapter"),
+                )
+            } else {
+                ProviderNativeAdapterRegistry(
+                    adapters =
+                        mapOf(
+                            PROVIDER_ARROWTV to ArrowTvEpisodeAdapter(fetcher),
+                            PROVIDER_REELIX to ReelixEpisodeAdapter(reelixFetcher),
+                        ),
+                    names =
+                        mapOf(
+                            PROVIDER_ARROWTV to "ArrowTvEpisodeAdapter",
+                            PROVIDER_REELIX to "ReelixEpisodeAdapter",
+                        ),
+                )
+            }
 
         const val PROVIDER_ARROWTV = "arrowtv"
+        const val PROVIDER_REELIX = "reelix"
     }
 }
