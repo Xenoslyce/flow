@@ -2781,3 +2781,37 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   tier reporting; drop removes the episode plan from the online lookup, the `kind=episode` route
   branch, the b40c00b8 policy entry and the new packages, restoring informational-only provider
   rows. No schema, storage, player ownership or media-session change is involved.
+
+### 146. Internet Archive and NASA native video sources, Dec 24
+
+- **Change:** added two public native media sources with strict per-provider allowlists:
+  - `InternetArchiveNativeAdapter` lists `collection:feature_films AND mediatype:movies` through
+    `archive.org/advancedsearch.php` and re-derives a direct `.mp4` from `/metadata/<id>` using the
+    item's `server` (or `d1`/`d2`) and `dir`; playback requires a matching identifier, `mediatype:movies`,
+    the `feature_films` collection, no access restriction, and a non-private MPEG-4/H.264 `.mp4`.
+  - `NasaNativeAdapter` lists NASA Image and Video Library video clips through
+    `images-api.nasa.gov/search?media_type=video&q=NASA` and re-derives a direct MP4 from
+    `/asset/<nasa_id>`, preferring `~medium.mp4` before other MP4 renditions and requiring the asset path
+    to match the requested NASA id.
+  - `NativeVideoProvider` is a class with the original ten `entries` plus an `allProviders` list that adds
+    `INTERNET_ARCHIVE` (`7f3a9c2e5b41`) and `NASA` (`2c8e4d9a6f13`); the registry exposes both lists and
+    resolves the new recipe ids, policies, formats and adapters. Production browse discovery, search-index
+    rebuilds, strict URL lookups and online title resolution iterate `allProviders`, while the legacy
+    `entries`/`registry.providers` views keep existing target tests unchanged.
+  - Added the archive/nasa request policies and offline tests in `NativeSourceExpansionTest`,
+    `NativeExpandedProviderRegistryTest` and `NativeExpandedProviderTestFixtures`.
+- **Why:** add public-domain and public-agency film sources to native browse search and playback without
+  loosening host/path allowlists or touching player wiring.
+- **Gain:** two additional public catalog providers reachable through browse discovery and native playback
+  resolution. NASA records remain clips under the existing full-title playback policy, so they appear in
+  searches and direct playback resolution but are not offered as online movie play candidates.
+- **Verification:** standalone offline native suites passed (39 tests including the expanded source and
+  registry tests) and the online media search suites passed (26 tests); live network DNS was unavailable,
+  so live HTTP responses and actual device playback remain unverified, and the existing target UI fixture
+  tests that count the old ten-provider discovery fan-out were not edited.
+- **Upstream files:** `data/video/browse/{NativeVideoProvider,NativeVideoProviderRegistry,NativeProviderRequestPolicy,NativeProviderCatalogDiscovery,OnlineMediaPlayback}.kt`,
+  new `data/video/browse/{InternetArchiveNativeAdapter,NasaNativeAdapter}.kt`,
+  `ui/screens/video/VideoBrowseViewModel.kt`, new tests
+  `data/video/browse/{NativeSourceExpansionTest,NativeExpandedProviderRegistryTest,NativeExpandedProviderTestFixtures}.kt`,
+  `docs/ultra/divergence-log.md`. **Upstream PR:** none. **Re-apply or drop:** keep; drop removes the
+  two adapters, their provider/policy/registry/discovery entries and the new tests.
