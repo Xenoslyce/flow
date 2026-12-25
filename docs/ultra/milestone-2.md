@@ -79,7 +79,7 @@ What exists at `607ed22f4`: the Video browse screen has Movies, Anime, TV series
 
 ## Out of scope for Milestone 2
 
-Room 36 (`room36-draft`, held for upstream's next release), the upstream merge, nightly publishing, desktop, and the code audits #11 to #14. They stay on the board for later.
+Room 36 (`room36-draft`, held for upstream's next release), the upstream merge, desktop, and the code audits #11 to #14. Nightly publishing came back in on 25 December: owner, asked whether to publish Ultra builds to the public nightly release from now on, said "Yes", so each Ultra build with an APK replaces the nightly the in-app updater reads. They stay on the board for later.
 
 ## Research
 

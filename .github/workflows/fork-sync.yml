@@ -532,11 +532,12 @@ jobs:
           retention-days: 14
 
   # Replaces the assets of one release. The tag is created once and never
-  # moved, so no ref is ever rewritten.
+  # moved, so no ref is ever rewritten. Ultra builds publish too (owner, 25 Dec),
+  # so the in-app updater offers them.
   publish:
     name: Publish to the nightly release
     needs: [prepare, build]
-    if: needs.prepare.outputs.build == 'true' && inputs.branch == 'bandit' && inputs.upstream && inputs.apk
+    if: needs.prepare.outputs.build == 'true' && inputs.apk && ((inputs.branch == 'bandit' && inputs.upstream) || inputs.branch == 'ultra')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -556,6 +557,7 @@ jobs:
           STATE_LINE: ${{ needs.prepare.outputs.line }}
           UPSTREAM: ${{ needs.prepare.outputs.upstream }}
           BRANCH_SHA: ${{ needs.prepare.outputs.branch }}
+          BRANCH_NAME: ${{ inputs.branch }}
         run: |
           set -euo pipefail
           if [ "$SIGNED" != "true" ]; then
@@ -577,7 +579,11 @@ jobs:
           {
             echo "$disclaimer"
             echo
-            echo "Run ${GITHUB_RUN_NUMBER}: bandit ${BRANCH_SHA::7} merged with upstream ${UPSTREAM::7}."
+            if [ "$BRANCH_NAME" = "ultra" ]; then
+              echo "Run ${GITHUB_RUN_NUMBER}: ultra ${BRANCH_SHA::7}."
+            else
+              echo "Run ${GITHUB_RUN_NUMBER}: bandit ${BRANCH_SHA::7} merged with upstream ${UPSTREAM::7}."
+            fi
             echo
             echo "$STATE_LINE"
           } > notes.md
