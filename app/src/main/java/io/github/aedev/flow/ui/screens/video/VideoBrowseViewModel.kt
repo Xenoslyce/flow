@@ -316,7 +316,7 @@ class VideoBrowseViewModel
         }
 
         private fun neededNativeProviders(category: VideoBrowseCategory?): List<NativeVideoProvider> =
-            NativeVideoProviderRegistry.providers.filter { provider ->
+            NativeVideoProviderRegistry.allProviders.filter { provider ->
                 (provider !in nativeAttempted || hasAged(provider)) &&
                     (category == null || category in provider.categories)
             }
@@ -461,7 +461,7 @@ class VideoBrowseViewModel
             val nativeMetadata = LinkedHashMap<String, MediaCatalogEntryMetadata>()
             val seenKeys = HashSet<String>(staticCatalogKeys)
             seenKeys += discoveredByKey.keys
-            for (provider in NativeVideoProvider.entries) {
+            for (provider in NativeVideoProvider.allProviders) {
                 val page = nativePages[provider] ?: continue
                 val playbackEnabled = !provider.rightsReviewRequired
                 val pageMetadata = NativeProviderCatalogMapping.metadata(page).entries

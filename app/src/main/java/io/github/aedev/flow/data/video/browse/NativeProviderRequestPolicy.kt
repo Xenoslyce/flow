@@ -145,6 +145,9 @@ object NativeProviderPolicies {
     private val eemHost = "easterneuropeanmovies.com"
     private val eemSourceHost = "vcdn.easterneuropeanmovies.com"
     private val otcsHost = "otcs.minuspoint.com"
+    private val archivePageHost = "archive.org"
+    private val nasaApiHost = "images-api.nasa.gov"
+    private val nasaAssetHost = "images-assets.nasa.gov"
 
     private val eemCategoryPrefixes =
         setOf(
@@ -344,12 +347,46 @@ object NativeProviderPolicies {
                             ),
                         ),
                 ),
+            NativeVideoProvider.INTERNET_ARCHIVE to
+                NativeProviderRequestPolicy(
+                    provider = NativeVideoProvider.INTERNET_ARCHIVE,
+                    pageHosts = setOf(archivePageHost),
+                    exactPagePaths = mapOf(archivePageHost to setOf("/advancedsearch.php")),
+                    pagePathPrefixes = mapOf(archivePageHost to setOf("/metadata/")),
+                    playbackRules =
+                        listOf(
+                            NativePlaybackUrlRule(
+                                host =
+                                    NativePlaybackHost.RegexHost(
+                                        "((?:ia|dn)[0-9]{1,8}\\.(?:us|ca)\\.archive\\.org)",
+                                    ),
+                                pathPattern = "(?i)/[0-9]{1,6}/items/[A-Za-z0-9][A-Za-z0-9._-]{0,199}/[^/]+\\.mp4",
+                                allowQuery = false,
+                            ),
+                        ),
+                ),
+            NativeVideoProvider.NASA to
+                NativeProviderRequestPolicy(
+                    provider = NativeVideoProvider.NASA,
+                    pageHosts = setOf(nasaApiHost),
+                    exactPagePaths = mapOf(nasaApiHost to setOf("/search")),
+                    pagePathPrefixes = mapOf(nasaApiHost to setOf("/asset/")),
+                    playbackRules =
+                        listOf(
+                            NativePlaybackUrlRule(
+                                host = NativePlaybackHost.Exact(nasaAssetHost),
+                                pathPrefixes = setOf("/video/"),
+                                pathPattern = "(?i)/video/[A-Za-z0-9][A-Za-z0-9._-]{0,199}/[^/]+\\.mp4",
+                                allowQuery = false,
+                            ),
+                        ),
+                ),
         )
 
     fun forProvider(provider: NativeVideoProvider): NativeProviderRequestPolicy = policies.getValue(provider)
 
     fun forRecipeId(recipeId: String): NativeProviderRequestPolicy? =
-        NativeVideoProvider.entries.firstOrNull { it.recipeId == recipeId }?.let { policies[it] }
+        NativeVideoProvider.allProviders.firstOrNull { it.recipeId == recipeId }?.let { policies[it] }
 }
 
 /**
@@ -408,7 +445,7 @@ class StrictNativeProviderPageFetcher : RecipePageFetcher {
         url: String,
     ): Pair<OkHttpClient, Request> {
         val provider =
-            NativeVideoProvider.entries.firstOrNull { it.recipeId == recipeId }
+            NativeVideoProvider.allProviders.firstOrNull { it.recipeId == recipeId }
                 ?: throw RecipePageInvalidException()
         val policy = NativeProviderPolicies.forProvider(provider)
         val parsed = url.toHttpUrlOrNull() ?: throw RecipePageInvalidException()

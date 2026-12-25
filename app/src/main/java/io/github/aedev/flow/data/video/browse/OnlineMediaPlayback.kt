@@ -106,7 +106,7 @@ internal class OnlineNativePlaybackResolver(
                 emptySet()
             }
         val gaps = ArrayList<OnlineProviderCapabilityGap>()
-        val providers = NativeVideoProvider.entries
+        val providers = NativeVideoProvider.allProviders
         val relevant = ArrayList<NativeVideoProvider>()
         for (provider in providers) {
             if (category !in provider.categories) {

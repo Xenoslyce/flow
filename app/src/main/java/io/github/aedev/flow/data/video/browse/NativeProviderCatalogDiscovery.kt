@@ -46,7 +46,7 @@ sealed interface NativeCatalogRevalidation {
 }
 
 /**
- * Lazily fetches and caches the ten additional native provider catalogs through the registry's
+ * Lazily fetches and caches the additional public native provider catalogs through the registry's
  * strict per-provider page policy. Catalogs carry metadata only; resolved stream URLs are always
  * derived again on tap by [resolvePlayback] and never cached here.
  */
