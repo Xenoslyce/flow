@@ -2439,3 +2439,12 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   read already treats as a failed read: nothing is kept and the next pass tries the file again. A read that finishes
   with no tags is still saved as before.
 - **Upstream files:** DownloadTagReader.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 131. A Short uploaded after the cached Shorts tab read isn't filed as a video (Duet, #66 9.5), Dec 24
+
+- **Change:** `ChannelReelIndex` served its cached Shorts tab ids for six hours, so a Short uploaded after that read
+  was filed as a regular video. A cached read now only answers for uploads it could have seen: a non-Short with an
+  exact upload time after the read and not in its ids sends `markReels` and `reelIds` to a fresh lookup, and
+  `markReelsIfCached` answers null (needs a lookup). Callers without videos behave as before. New test:
+  ChannelReelIndexNewUploadTest.
+- **Upstream files:** ChannelReelIndex.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
