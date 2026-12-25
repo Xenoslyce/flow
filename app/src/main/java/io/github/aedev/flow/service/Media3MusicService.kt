@@ -799,8 +799,7 @@ class Media3MusicService : MediaLibraryService() {
                 override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
                     updateNotification()
                     applyLoudnessGain()
-                    // A connected app rearranges the queue it shows; without one (a media button
-                    // started the service), this order is the only one, so rearrange it here.
+                    // A connected app rearranges the queue it shows; without one (a media button started the service), rearrange it here.
                     val appConnected = io.github.aedev.flow.player.EnhancedMusicPlayerManager.playerInstance.value != null
                     if (shuffleModeEnabled && !applyingSavedShuffle && !appConnected) shuffleFromCurrentItem()
                 }
@@ -810,8 +809,9 @@ class Media3MusicService : MediaLibraryService() {
                     newPosition: Player.PositionInfo,
                     reason: Int,
                 ) {
-                    // Fork: playing a song again leans the radio toward it. A recovery restarts a song on an idle, failed player.
+                    // Fork: a seek re-times the widget; a replay leans the radio toward the song (not a recovery on an idle, failed player).
                     if (reason != Player.DISCONTINUITY_REASON_SEEK || player.playbackState == Player.STATE_IDLE) return
+                    widgetPublisher.publish(player)
                     val replayed =
                         RadioLeaning.isReplay(
                             oldPosition.mediaItemIndex,

@@ -2416,3 +2416,11 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   it. A new video still starts on Auto. EnhancedPlayerManager and QualityManager kept their line counts (two KDocs
   folded, one comment dropped). New test: QualityPinRefreshTest.
 - **Upstream files:** EnhancedPlayerManager.kt, QualityManager.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 128. Now Playing widget follows a seek (Duet, #66 8.3), Dec 24
+
+- **Change:** the widget's progress ticker runs on from the last snapshot, and a seek published no new one, so the bar
+  kept the old position until the next play, pause or song change. `Media3MusicService.onPositionDiscontinuity` now
+  republishes the widget on a seek (the publisher already debounces). The service kept its line count (a two-line
+  comment folded into one).
+- **Upstream files:** Media3MusicService.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
