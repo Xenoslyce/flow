@@ -1,42 +1,80 @@
 package io.github.aedev.flow.data.recommendation.music.nextsong
 
 import io.github.aedev.flow.data.recommendation.music.MusicBrainParams
+import java.time.ZoneId
 import kotlin.random.Random
 
-/** Plays oldest first, as song key hashes and times, with back-to-back plays of one song folded into one. */
+/**
+ * Plays oldest first, as song and artist key hashes and times, with back-to-back plays of one song folded into one. A
+ * song skipped just before a play is kept beside that play, as a "not this" for what came before it.
+ */
 internal class NextSongPlays private constructor(
     val keys: LongArray,
+    val artists: LongArray,
     val times: LongArray,
+    private val skipStart: IntArray,
+    private val skipKeys: LongArray,
 ) {
     val size: Int get() = keys.size
 
     /** True when play [at] followed the one before it in the same listening session. */
     fun follows(at: Int): Boolean = at > 0 && times[at] - times[at - 1] in 1..MusicBrainParams.SESSION_GAP_MS
 
+    /** Songs skipped right before play [at], in the same session. */
+    fun skippedBefore(at: Int): LongArray = skipKeys.copyOfRange(skipStart[at], skipStart[at + 1])
+
     class Builder {
         private var keys = LongArray(CHUNK)
+        private var artists = LongArray(CHUNK)
         private var times = LongArray(CHUNK)
         private var count = 0
+        private val skipOwner = ArrayList<Int>()
+        private val skipped = ArrayList<Long>()
+        private val pending = ArrayList<Pair<Long, Long>>()
 
         /** Takes plays oldest first. */
         fun add(
             key: Long,
+            artist: Long,
             atMs: Long,
         ) {
             if (count > 0 && keys[count - 1] == key) {
                 times[count - 1] = atMs
+                pending.clear()
                 return
             }
             if (count == keys.size) {
                 keys = keys.copyOf(count * 2)
+                artists = artists.copyOf(count * 2)
                 times = times.copyOf(count * 2)
             }
+            for ((song, at) in pending) {
+                if (song != key && atMs - at in 0..MusicBrainParams.SESSION_GAP_MS) {
+                    skipOwner += count
+                    skipped += song
+                }
+            }
+            pending.clear()
             keys[count] = key
+            artists[count] = artist
             times[count] = atMs
             count++
         }
 
-        fun build() = NextSongPlays(keys.copyOf(count), times.copyOf(count))
+        /** A song skipped at [atMs], in time order with the plays. */
+        fun skip(
+            key: Long,
+            atMs: Long,
+        ) {
+            pending += key to atMs
+        }
+
+        fun build(): NextSongPlays {
+            val start = IntArray(count + 1)
+            for (owner in skipOwner) start[owner + 1]++
+            for (i in 0 until count) start[i + 1] += start[i]
+            return NextSongPlays(keys.copyOf(count), artists.copyOf(count), times.copyOf(count), start, skipped.toLongArray())
+        }
     }
 
     private companion object {
@@ -44,13 +82,13 @@ internal class NextSongPlays private constructor(
     }
 }
 
-/** The songs the model has a row for, the most played first; every other song reads as [NextSongNet.UNKNOWN]. */
-internal class NextSongVocab(
+/** Keys to table rows, the most played first; every other key reads as [NextSongNet.UNKNOWN]. */
+internal class NextSongKeys(
     val sortedKeys: LongArray,
     val rows: IntArray,
 ) {
-    val songs: Int = sortedKeys.size + 1
-    private val keyOfRow = LongArray(songs).also { out -> sortedKeys.indices.forEach { out[rows[it]] = sortedKeys[it] } }
+    val size: Int = sortedKeys.size + 1
+    private val keyOfRow = LongArray(size).also { out -> sortedKeys.indices.forEach { out[rows[it]] = sortedKeys[it] } }
 
     fun row(key: Long): Int {
         val at = sortedKeys.binarySearch(key)
@@ -60,33 +98,60 @@ internal class NextSongVocab(
     fun keyOf(row: Int): Long = keyOfRow[row]
 
     companion object {
-        /** Songs played at least [NextSongConfig.minPlays] times among the first [until] plays, capped at [NextSongConfig.maxSongs]. */
+        /** The keys of [keys] seen at least [minPlays] times among the first [until], at most [max] - 1 of them. */
         fun of(
             keys: LongArray,
             until: Int,
-            config: NextSongConfig,
-        ): NextSongVocab {
+            minPlays: Int,
+            max: Int,
+        ): NextSongKeys {
             val counts = HashMap<Long, Int>()
             for (i in 0 until until) counts.merge(keys[i], 1, Int::plus)
             val kept =
                 counts.entries
-                    .filter { it.value >= config.minPlays }
+                    .filter { it.value >= minPlays }
                     .sortedWith(compareByDescending<Map.Entry<Long, Int>> { it.value }.thenBy { it.key })
-                    .take(config.maxSongs - 1)
+                    .take(max - 1)
             val byKey = kept.mapIndexed { i, e -> e.key to i + 1 }.sortedBy { it.first }
-            return NextSongVocab(LongArray(byKey.size) { byKey[it].first }, IntArray(byKey.size) { byKey[it].second })
+            return NextSongKeys(LongArray(byKey.size) { byKey[it].first }, IntArray(byKey.size) { byKey[it].second })
+        }
+    }
+}
+
+/** The songs and artists the model has rows for, and each song row's artist row. */
+internal class NextSongVocab(
+    val songs: NextSongKeys,
+    val artists: NextSongKeys,
+    val songArtist: IntArray,
+) {
+    companion object {
+        fun of(
+            plays: NextSongPlays,
+            until: Int,
+            config: NextSongConfig,
+        ): NextSongVocab {
+            val songs = NextSongKeys.of(plays.keys, until, config.minPlays, config.maxSongs)
+            val artists = NextSongKeys.of(plays.artists, until, config.minPlays, config.maxArtists)
+            val songArtist = IntArray(songs.size)
+            for (i in 0 until until) {
+                val row = songs.row(plays.keys[i])
+                if (row != NextSongNet.UNKNOWN) songArtist[row] = artists.row(plays.artists[i])
+            }
+            return NextSongVocab(songs, artists, songArtist)
         }
     }
 }
 
 internal data class NextSongConfig(
     val epochs: Int = 5,
-    val negatives: Int = 128,
+    val negatives: Int = 256,
     val maxSongs: Int = 30_000,
+    val maxArtists: Int = 10_000,
     val minPlays: Int = 2,
     val trainShare: Double = 0.9,
     val maxTests: Int = 3_000,
     val seed: Int = 7,
+    val zone: ZoneId = ZoneId.systemDefault(),
 )
 
 /**
@@ -130,18 +195,18 @@ internal class NextSongTraining(
         IntArray(size).also { out ->
             for (t in 1 until size) out[t] = if (plays.follows(t)) out[t - 1] else t
         }
+    private val buckets = IntArray(size) { NextSongTime.bucket(plays.times[it], config.zone) }
 
     fun run(keepGoing: () -> Boolean): NextSongFit? {
-        val vocab = NextSongVocab.of(plays.keys, cut, config)
-        if (vocab.songs < MIN_SONGS) return NextSongFit(vocab, null, NextSongReplay(0, 0, 0, 0f))
-        val ids = IntArray(size) { vocab.row(plays.keys[it]) }
-        val net = NextSongNet(vocab.songs).apply { init(config.seed) }
-        val adam = NextSongAdam(net)
-        val grads = NextSongGrads(net, config.negatives)
-        val random = Random(config.seed)
-        if (!train(net, adam, grads, ids, targets(ids, 1, cut), random, keepGoing)) return null
-        val replay = replay(net, vocab, ids, keepGoing) ?: return null
-        if (replay.wins && !train(net, adam, grads, ids, targets(ids, cut, size), random, keepGoing)) return null
+        val vocab = NextSongVocab.of(plays, cut, config)
+        if (vocab.songs.size < MIN_SONGS) return NextSongFit(vocab, null, NextSongReplay(0, 0, 0, 0f))
+        val ids = IntArray(size) { vocab.songs.row(plays.keys[it]) }
+        val by = IntArray(size) { vocab.artists.row(plays.artists[it]) }
+        val net = NextSongNet(vocab.songs.size, vocab.artists.size, vocab.songArtist).apply { init(config.seed) }
+        val step = Step(net, ids, by, vocab, Random(config.seed))
+        if (!step.train(targets(ids, 1, cut), keepGoing)) return null
+        val replay = NextSongReplayRun(plays, vocab, ids, by, starts, buckets, cut, config).run(net, keepGoing) ?: return null
+        if (replay.wins && !step.train(targets(ids, cut, size), keepGoing)) return null
         return NextSongFit(vocab, net, replay)
     }
 
@@ -151,72 +216,50 @@ internal class NextSongTraining(
         until: Int,
     ): IntArray = (from until until).filter { plays.follows(it) && ids[it] != NextSongNet.UNKNOWN }.toIntArray()
 
-    private fun train(
-        net: NextSongNet,
-        adam: NextSongAdam,
-        grads: NextSongGrads,
-        ids: IntArray,
-        targets: IntArray,
-        random: Random,
-        keepGoing: () -> Boolean,
-    ): Boolean {
-        val negatives = IntArray(config.negatives)
-        repeat(config.epochs) {
-            targets.shuffle(random)
-            for ((step, t) in targets.withIndex()) {
-                if (step % CHECK_EVERY == 0 && !keepGoing()) return false
-                val target = ids[t]
-                for (c in negatives.indices) {
-                    var song = 1 + random.nextInt(net.songs - 1)
-                    if (song == target && net.songs > 2) song = 1 + (song % (net.songs - 1))
-                    negatives[c] = song
-                }
-                net.encode(ids, starts[t], t)
-                net.backward(target, negatives, negatives.size, grads)
-                adam.step(grads)
-            }
-        }
-        return true
-    }
+    private inner class Step(
+        private val net: NextSongNet,
+        private val ids: IntArray,
+        private val by: IntArray,
+        private val vocab: NextSongVocab,
+        private val random: Random,
+    ) {
+        private val adam = NextSongAdam(net)
+        private val grads = NextSongGrads(net, config.negatives)
+        private val negatives = IntArray(config.negatives)
 
-    private fun replay(
-        net: NextSongNet,
-        vocab: NextSongVocab,
-        ids: IntArray,
-        keepGoing: () -> Boolean,
-    ): NextSongReplay? {
-        val keys = plays.keys
-        val pop = HashMap<Long, Int>()
-        for (t in 0 until cut) pop.merge(keys[t], 1, Int::plus)
-        val next = HashMap<Long, HashMap<Long, Int>>()
-        for (t in 1 until cut) if (plays.follows(t)) next.getOrPut(keys[t - 1]) { HashMap() }.merge(keys[t], 1, Int::plus)
-        val ranks = NextSongRanks(vocab, pop)
-        val all = (cut until size).filter { plays.follows(it) }
-        val step = maxOf(1, all.size / config.maxTests)
-        val tests = all.filterIndexed { i, _ -> i % step == 0 }
-        val chances = FloatArray(vocab.songs)
-        val half = tests.size / 2
-        val transitionHits = IntArray(2)
-        val modelHits = Array(2) { IntArray(SCALES.size) }
-        for ((i, t) in tests.withIndex()) {
-            if (i % CHECK_EVERY == 0 && !keepGoing()) return null
-            val part = if (i < half) 0 else 1
-            val after = next[keys[t - 1]].orEmpty()
-            ranks.aim(keys[t - 1], keys[t], after)
-            if (ranks.transitionRank() < TOP) transitionHits[part]++
-            net.encode(ids, starts[t], t)
-            net.chances(chances)
-            for (s in SCALES.indices) if (ranks.modelRank(chances, SCALES[s]) < TOP) modelHits[part][s]++
+        fun train(
+            targets: IntArray,
+            keepGoing: () -> Boolean,
+        ): Boolean {
+            repeat(config.epochs) {
+                targets.shuffle(random)
+                for ((done, t) in targets.withIndex()) {
+                    if (done % CHECK_EVERY == 0 && !keepGoing()) return false
+                    val target = ids[t]
+                    var filled = 0
+                    for (skipped in plays.skippedBefore(t)) {
+                        val row = vocab.songs.row(skipped)
+                        if (row != NextSongNet.UNKNOWN && row != target && filled < MAX_SKIPS) negatives[filled++] = row
+                    }
+                    while (filled < negatives.size) {
+                        var song = 1 + random.nextInt(net.songs - 1)
+                        if (song == target && net.songs > 2) song = 1 + (song % (net.songs - 1))
+                        negatives[filled++] = song
+                    }
+                    net.encode(ids, by, starts[t], t, buckets[t])
+                    net.backward(target, negatives, negatives.size, grads)
+                    adam.step(grads)
+                }
+            }
+            return true
         }
-        ranks.aim(0L, 0L, emptyMap())
-        val best = SCALES.indices.maxBy { modelHits[0][it] }
-        return NextSongReplay(tests.size - half, transitionHits[1], modelHits[1][best], SCALES[best])
     }
 
     companion object {
         const val TOP = 10
-        private const val CHECK_EVERY = 256
+        const val CHECK_EVERY = 256
         private const val MIN_SONGS = 50
+        private const val MAX_SKIPS = 8
 
         /** Candidate scales from a model chance to a transition-sized score: a 1% chance times 100 scores like one seen follow. */
         val SCALES = floatArrayOf(3f, 10f, 30f, 100f)

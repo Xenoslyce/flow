@@ -20,6 +20,15 @@ data class TextOnlyListen(
     val atMs: Long,
 )
 
+/** Fork (Milestone 2, A9): a listen or a skip, for the next-song model, with the YouTube id it was played or matched as. */
+data class LedgerPlay(
+    val artist: String,
+    val title: String,
+    val atMs: Long,
+    val kind: String,
+    val videoId: String? = null,
+)
+
 @Dao
 interface ImportedListenDao {
     @Insert
@@ -45,14 +54,15 @@ interface ImportedListenDao {
     @Query("SELECT COUNT(*) FROM imported_listen_events")
     suspend fun countAll(): Int
 
-    /** Fork (Milestone 2, A9): every listen, imported or played here, oldest first, for the next-song model. */
+    /** Fork (Milestone 2, A9): every listen and skip, imported or played here, oldest first, for the next-song model. */
     @Query(
-        "SELECT artist, title, atMs FROM imported_listen_events WHERE kind = 'LISTEN' ORDER BY atMs ASC, id ASC LIMIT :limit OFFSET :offset",
+        "SELECT artist, title, atMs, kind, videoId FROM imported_listen_events WHERE kind IN ('LISTEN', 'SKIP') " +
+            "ORDER BY atMs ASC, id ASC LIMIT :limit OFFSET :offset",
     )
-    suspend fun listens(
+    suspend fun listensAndSkips(
         limit: Int,
         offset: Int,
-    ): List<TextOnlyListen>
+    ): List<LedgerPlay>
 
     /** The newest [limit] listens, newest first. */
     @Query("SELECT artist, title, atMs FROM imported_listen_events WHERE kind = 'LISTEN' ORDER BY atMs DESC, id DESC LIMIT :limit")

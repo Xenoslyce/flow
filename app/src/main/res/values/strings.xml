@@ -307,6 +307,11 @@
     <string name="more_options">More options</string>
     <string name="like">Like</string>
     <string name="dislike">Dislike</string>
+    <string name="next_song_model_title">Next-song model</string>
+    <string name="next_song_model_waiting">Not trained yet. It trains on this phone while Flow is open and nothing plays, once there are 1,000 listens.</string>
+    <string name="next_song_model_too_few">Off. There aren\'t enough recent plays yet to check it against what you usually play next.</string>
+    <string name="next_song_model_on">On, feeding radio. Last trained %4$s. On your recent plays it had the real next song in its top 10 %1$d times out of %3$d, against %2$d for what you usually play after a song.</string>
+    <string name="next_song_model_off">Off. Last trained %4$s. On your recent plays it had the real next song in its top 10 %1$d times out of %3$d, against %2$d for what you usually play after a song, so radio doesn\'t use it yet.</string>
     <string name="shuffle">Shuffle</string>
     <string name="previous">Previous</string>
     <string name="pause">Pause</string>
