@@ -9,7 +9,8 @@ import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
 
 /**
  * Media3's default chain (the given processors, then silence skipping, then Sonic for speed and
- * pitch) with Sonic behind [SingleEndOfStreamAudioProcessor].
+ * pitch) with Sonic behind [SingleEndOfStreamAudioProcessor]. Fork (Milestone 2): [MoodTap] comes
+ * first, so the mood model hears the song before the equalizer changes it.
  */
 @UnstableApi
 class MusicAudioProcessorChain(
@@ -18,7 +19,7 @@ class MusicAudioProcessorChain(
     private val silenceSkipping = SilenceSkippingAudioProcessor()
     private val sonic = SonicAudioProcessor()
     private val chain: Array<AudioProcessor> =
-        arrayOf(*processors, silenceSkipping, SingleEndOfStreamAudioProcessor(sonic))
+        arrayOf(MoodTap(), *processors, silenceSkipping, SingleEndOfStreamAudioProcessor(sonic))
 
     override fun getAudioProcessors(): Array<AudioProcessor> = chain
 

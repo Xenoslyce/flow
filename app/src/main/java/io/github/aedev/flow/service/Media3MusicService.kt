@@ -325,6 +325,10 @@ class Media3MusicService : MediaLibraryService() {
     @Inject
     lateinit var musicBrain: MusicBrainEngine
 
+    // Fork (Milestone 2): the mood model, started with the player so its tap knows whether to join the audio chain.
+    @Inject
+    lateinit var moods: io.github.aedev.flow.data.recommendation.music.mood.MoodMemory
+
     @Inject
     lateinit var scrobbler: io.github.aedev.flow.data.scrobble.Scrobbler
 
@@ -395,6 +399,7 @@ class Media3MusicService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         MusicServiceState.isRunning = true
+        moods.start()
         radio =
             MusicRadioSession(
                 scope = lifecycleScope,

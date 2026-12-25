@@ -312,6 +312,14 @@
     <string name="next_song_model_too_few">Off. There aren\'t enough recent plays yet to check it against what you usually play next.</string>
     <string name="next_song_model_on">On, feeding radio. Last trained %4$s. On your recent plays it had the real next song in its top 10 %1$d times out of %3$d, against %2$d for what you usually play after a song.</string>
     <string name="next_song_model_off">Off. Last trained %4$s. On your recent plays it had the real next song in its top 10 %1$d times out of %3$d, against %2$d for what you usually play after a song, so radio doesn\'t use it yet.</string>
+    <string name="mood_model_title">Mood from sound</string>
+    <string name="mood_model_off">Off. Turn it on to download Google\'s YAMNet sound model once (15 MB). It listens to 12 seconds of each song you play, on this phone, and radio leans toward songs that sound like the one it started from.</string>
+    <string name="mood_model_downloading">Downloading the sound model, %1$d%%</string>
+    <plurals name="mood_model_on">
+        <item quantity="one">On. It has heard %1$d song so far, and hears each new one the first time you play it.</item>
+        <item quantity="other">On. It has heard %1$d songs so far, and hears each new one the first time you play it.</item>
+    </plurals>
+    <string name="mood_model_failed">The download didn\'t finish. Turn it on again to try once more.</string>
     <string name="shuffle">Shuffle</string>
     <string name="previous">Previous</string>
     <string name="pause">Pause</string>
