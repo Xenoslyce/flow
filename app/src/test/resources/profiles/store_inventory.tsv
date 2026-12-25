@@ -203,3 +203,4 @@ room_table	import_ledger_operations	main:data/local/entity/LedgerGenerationEntit
 room_dao	LedgerGenerationDao	main:data/local/AppDatabase.kt	PROFILE	private	Fork only (ULTRA-044): provided from @ProfileDb; generation pointer and import operation access.
 profile_file	models/yamnet.h5	main:data/recommendation/music/mood/MoodMemory.kt	DEVICE	-	Fork only: Google's YAMNet sound model, downloaded once when the mood model is turned on and checked against its SHA-256; one copy for every profile, deleted when it is turned off, never backed up.
 profile_file	music_mood_v1.bin	main:data/recommendation/music/mood/MoodMemory.kt	PROFILE	private	Fork only: what the mood model heard in each song this profile played, one byte per genre and mood; never backed up.
+profile_file	flow_dj.txt	main:player/dj/FlowDjSettings.kt	PROFILE	settings	Fork only: whether the Flow DJ talks between radio songs, one word.

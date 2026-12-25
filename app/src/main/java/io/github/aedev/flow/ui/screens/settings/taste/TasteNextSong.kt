@@ -46,6 +46,7 @@ internal fun SettingsListScope.nextSongModel(summary: NextSongSummary?) {
         }
     }
     moodModel()
+    flowDj()
 }
 
 /** The replay's own floor: fewer later plays than this can't show a win either way. */

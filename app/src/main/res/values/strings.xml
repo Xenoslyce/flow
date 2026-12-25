@@ -320,6 +320,29 @@
         <item quantity="other">On. It has heard %1$d songs so far, and hears each new one the first time you play it.</item>
     </plurals>
     <string name="mood_model_failed">The download didn\'t finish. Turn it on again to try once more.</string>
+    <string name="dj_title">Flow DJ</string>
+    <string name="dj_detail">Every few radio songs, it says what just played, what\'s next and why, in your phone\'s own text-to-speech voice, while the music dips under it. Nothing leaves the phone.</string>
+    <string name="dj_that_was">That was %1$s by %2$s.</string>
+    <string name="dj_that_was_untitled_artist">That was %1$s.</string>
+    <string name="dj_up_next">Up next, %1$s by %2$s.</string>
+    <string name="dj_up_next_untitled_artist">Up next, %1$s.</string>
+    <string name="dj_note_shared_guest">%1$s is on both of them.</string>
+    <string name="dj_note_back_again">It\'s a favourite you haven\'t played in a while.</string>
+    <plurals name="dj_note_on_repeat">
+        <item quantity="one">You\'ve played this one %d time.</item>
+        <item quantity="other">You\'ve played this one %d times.</item>
+    </plurals>
+    <string name="dj_note_new_from_liked">It\'s new to you, from an artist you like.</string>
+    <string name="dj_note_new_to_you">This one\'s new to you.</string>
+    <string name="dj_note_new_artist">Here\'s an artist you haven\'t heard yet.</string>
+    <string name="dj_why_you_added">It\'s here because you added %1$s.</string>
+    <string name="dj_why_you_replayed">It\'s here because you played %1$s again.</string>
+    <string name="dj_why_played_after">You often play it after %1$s.</string>
+    <string name="dj_why_played_with">You play it in the same sittings as %1$s.</string>
+    <string name="dj_why_more_from">More from %1$s.</string>
+    <string name="dj_why_station">Still on your %1$s station.</string>
+    <string name="dj_why_this_hour">It\'s what you play around this time.</string>
+    <string name="dj_why_same_year">It\'s also from %1$s.</string>
     <string name="shuffle">Shuffle</string>
     <string name="previous">Previous</string>
     <string name="pause">Pause</string>
