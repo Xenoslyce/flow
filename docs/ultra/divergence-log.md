@@ -3124,3 +3124,27 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   requests, no new polling, no schema change. New test: VideoBrowseOnlineLookupStagingTest.
 - **Upstream files:** OnlineMediaSearch.kt, VideoBrowseOnlineSearchController.kt, VideoBrowseOnlineSearchState.kt,
   VideoBrowseOnlineTitleDetail.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 164. Async recipe playback failures continue to verified fallbacks (Astra, Milestone 2 media, fallback-recovery), Dec 25
+
+- **Change:** A recipe plan that resolves and starts playing but then fails asynchronously in ExoPlayer now advances to the
+  next verified plan once, in order, instead of ending on the playback error screen. New `LiveRecipePlaybackRecovery.kt`
+  tracks the active zero-based plan index and classifies recoverable Media3 `PlaybackException` codes: DNS/connection
+  failures, timeouts, bad HTTP status/content type, malformed or unsupported containers/manifests, missing files and
+  permission failures map to the matching `LiveFailure`; decoder, DRM, runtime and unspecified errors stay terminal
+  `PLAYBACK`. Every planned candidate is tried at most once and the existing four-attempt cap still bounds the list.
+  `LiveRecipeLoader.loadRecipePlan` gains defaulted `startIndex` and `onPlanReady` parameters so continuation starts after
+  the failed plan without re-resolving it, while a synchronous `playRecipe` throw stays terminal as before and resolution
+  failures during continuation still publish the last honest failure. `LiveStreamViewModel` routes async recipe errors
+  through the recovery decision, releases the failed recipe's player before resuming so the next recipe builds its own
+  strict per-recipe playback allowlist, and stops manual single-candidate plans with their mapped failure. Cancellation,
+  stale-revision suppression and route identity/URL validation are unchanged. No provider, dynamic CDN host, proxy
+  transport, credential or new player architecture was added; `requiresProxy` remains a TMDBStream-only seam absent from
+  Flow, and unsupported routes still fall through via existing `VideoRecipeFailure.UNSUPPORTED` and the new
+  `ERROR_CODE_NOT_SUPPORTED` mapping. New test: LiveRecipePlaybackRecoveryTest (9 tests). Standalone JUnit passed both the
+  9 new tests and the existing LiveRecipePlanFallbackTest suite, plus OnlinePlaybackFallbackTest, and scoped ktlint
+  passed on all touched Kotlin files.
+- **Upstream files:** `ui/screens/live/{LiveRecipeLoader,LiveStreamViewModel}.kt`; new fork file
+  `ui/screens/live/LiveRecipePlaybackRecovery.kt` and new test `LiveRecipePlaybackRecoveryTest.kt`.
+  **Upstream PR:** none. **Re-apply or drop:** keep; drop removes the recovery helper and restores terminal `PLAYBACK` on
+  async recipe errors.

@@ -61,15 +61,18 @@ internal class LiveRecipeLoader(
     suspend fun loadRecipePlan(
         plans: List<LiveRecipeStartPlan>,
         revision: Int,
+        startIndex: Int = 0,
+        onPlanReady: (Int) -> Unit = {},
     ) {
-        if (plans.isEmpty()) {
+        val boundedPlans = plans.take(MAX_VERIFIED_PLAYBACK_ATTEMPTS)
+        if (startIndex !in boundedPlans.indices) {
             if (revision == currentRevision()) publishLoad(LiveLoad.Failed(LiveFailure.UNAVAILABLE, isRecipe = true))
             return
         }
         var lastFailure = LiveFailure.UNAVAILABLE
-        for (plan in plans.take(MAX_VERIFIED_PLAYBACK_ATTEMPTS)) {
+        for (index in startIndex until boundedPlans.size) {
             if (revision != currentRevision()) return
-            val outcome = runPlan(plan, revision)
+            val outcome = runPlan(boundedPlans[index], revision)
             if (revision != currentRevision()) return
             when (outcome) {
                 AttemptOutcome.Stale -> {
@@ -77,6 +80,7 @@ internal class LiveRecipeLoader(
                 }
 
                 is AttemptOutcome.Ready -> {
+                    onPlanReady(index)
                     publishLoad(LiveLoad.ReadyRecipe(outcome.info))
                     return
                 }

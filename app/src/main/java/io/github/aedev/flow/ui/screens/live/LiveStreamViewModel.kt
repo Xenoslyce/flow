@@ -155,6 +155,8 @@ class LiveStreamViewModel
         /** Where Retry picks a failed film back up; live streams rejoin the live edge instead. */
         private var resumeRecipeAtMs: Long? = null
 
+        private val recipePlaybackRecovery = LiveRecipePlaybackRecovery()
+
         private val recipeLoader =
             LiveRecipeLoader(
                 recipeResolver = recipeResolver,
@@ -342,9 +344,32 @@ class LiveStreamViewModel
                     )
                 }
             val plans = listOf(plan) + fallbackPlans
+            recipePlaybackRecovery.start(plans)
             loadJob =
                 viewModelScope.launch {
-                    recipeLoader.loadRecipePlan(plans, revision)
+                    recipeLoader.loadRecipePlan(
+                        plans = plans,
+                        revision = revision,
+                        onPlanReady = recipePlaybackRecovery::onPlanReady,
+                    )
+                }
+        }
+
+        private fun resumeRecipePlanAfterPlaybackFailure(
+            plans: List<LiveRecipeStartPlan>,
+            startIndex: Int,
+        ) {
+            loadJob?.cancel()
+            val revision = ++loadRevision
+            _load.value = LiveLoad.Loading
+            loadJob =
+                viewModelScope.launch {
+                    recipeLoader.loadRecipePlan(
+                        plans = plans,
+                        revision = revision,
+                        startIndex = startIndex,
+                        onPlanReady = recipePlaybackRecovery::onPlanReady,
+                    )
                 }
         }
 
@@ -447,7 +472,18 @@ class LiveStreamViewModel
                         if (_load.value is LiveLoad.ReadyRecipe) {
                             resumeRecipeAtMs =
                                 LivePlaybackPolicy.recipeResumePosition(isLivePlayback, player.currentPosition, player.duration)
-                            _load.value = LiveLoad.Failed(LiveFailure.PLAYBACK, isRecipe = true)
+                            when (val decision = recipePlaybackRecovery.onPlaybackError(error.errorCode)) {
+                                is LiveRecipePlaybackDecision.Continue -> {
+                                    // The next recipe has its own playback allowlist; rebuild the player so its
+                                    // strict data source is scoped to that recipe, not the failed one.
+                                    releasePlayer()
+                                    resumeRecipePlanAfterPlaybackFailure(decision.plans, decision.startIndex)
+                                }
+
+                                is LiveRecipePlaybackDecision.Stop -> {
+                                    _load.value = LiveLoad.Failed(decision.failure, isRecipe = true)
+                                }
+                            }
                         }
                         return
                     }
@@ -511,9 +547,13 @@ class LiveStreamViewModel
             collectChat()
         }
 
-        override fun onCleared() {
+        private fun releasePlayer() {
             player?.release()
             player = null
+        }
+
+        override fun onCleared() {
+            releasePlayer()
         }
 
         companion object {
