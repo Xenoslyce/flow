@@ -2480,3 +2480,21 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   `WatchLaterResumeTest.kt`. **Upstream PR:** none. **Re-apply or drop:** keep selector/card/row label/strings and
   tests; drop removes `WatchLaterResume.kt`, header and row additions, mapping/screen wiring, strings and tests,
   restoring the playlist screen/header/row unchanged.
+
+### 134. Watch Later "Time to spare" filter, Dec 24
+
+- **Change:** new `WatchLaterTimeBudget.kt` adds a Watch Later-only M3 filter-chip row under the header/sort area
+  with `Any length`, `5 min`, `15 min`, `30 min`, and `1 hr` budgets. Strict budgets use an unfinished video's
+  remaining time (when existing progress is resumable) and otherwise its full duration; live, upcoming/scheduled,
+  members-only, catalog-only, and unknown-duration rows are excluded from timed results. Filtered lists also drive
+  the playlist queue (Play all, Shuffle, row taps, Pick for me, resume card) and show an honest empty state when
+  nothing fits; search and existing `NoLimit` behavior stay intact. Added `WatchLaterTimeBudgetTest` and
+  `WatchLaterTimeBudgetRowTest`; no ViewModel, schema, preference, player, network or tracking changes.
+- **Why:** port of the pending Video branch's owner-requested filter feature grounded in the Flow Ultra spec's
+  "Worth Your Time / Five Minutes to Spare" and "remaining runtime for a resumed item" guidance.
+- **Gain:** UX only; O(n) local filtering with local remaining-time calculation, no background work or measured perf
+  claim.
+- **Upstream files:** `ui/screens/playlists/PlaylistDetailScreen.kt`, `ui/screens/playlists/PlaylistDetailList.kt`,
+  `res/values/strings.xml`; new `ui/components/library/WatchLaterTimeBudget.kt`; test only otherwise.
+- **Upstream PR:** none. **Re-apply or drop:** keep budget enum/filter row/screen wiring/strings/tests; drop removes
+  `WatchLaterTimeBudget.kt`, the screen/list additions and strings, restoring the playlist screen/list unchanged.
