@@ -100,7 +100,7 @@ internal class OnlineProviderProber(
     ): PageProbeResult =
         when (outcome) {
             is FetchOutcome.Response -> {
-                OnlineProviderPageClassifier.classifyTitlePage(outcome.response, title.title)
+                OnlineProviderPageClassifier.classifyTitlePage(outcome.response, title.title, title.kind)
             }
 
             is FetchOutcome.Failure -> {

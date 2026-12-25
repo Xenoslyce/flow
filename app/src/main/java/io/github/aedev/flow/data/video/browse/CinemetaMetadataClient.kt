@@ -161,6 +161,7 @@ internal class CinemetaMetadataClient(
                 return null
             }
         val meta = decoded.meta ?: return null
+        if (meta.type != null && !meta.type.equals(kind.catalogType, ignoreCase = true)) return null
         val name = meta.name.trim()
         if (name.isEmpty()) return null
         val resolvedImdb = meta.imdbId?.takeIf { it.startsWith("tt") } ?: meta.id.takeIf { it.startsWith("tt") } ?: imdbId

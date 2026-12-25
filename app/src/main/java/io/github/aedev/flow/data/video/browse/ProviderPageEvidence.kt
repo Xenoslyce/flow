@@ -21,6 +21,9 @@ internal data class ProviderPageEvidence(
     val headings: List<String>,
     val structuredNames: List<String>,
     val visibleText: String? = null,
+    val selectedEpisodeLabels: List<String> = emptyList(),
+    val explicitEpisodePairs: Set<Pair<Int, Int>> = emptySet(),
+    val declaredKinds: Set<OnlineMediaKind> = emptySet(),
 ) {
     val identityCandidates: List<String>
         get() = listOfNotNull(pageTitle, openGraphTitle) + headings + structuredNames
@@ -56,12 +59,33 @@ internal object OnlineProviderPageClassifier {
     private const val MAX_STRUCTURED_NAMES = 8
     private const val MAX_EVIDENCE_CHARS = 160
     private const val MAX_VISIBLE_TEXT_CHARS = 20_000
+    private const val MAX_SELECTED_OPTIONS = 80
+    private const val MAX_OPENING_TAGS = 8_000
+    private const val MAX_EMBEDDED_ERRORS = 8
 
     private val json =
         Json {
             ignoreUnknownKeys = true
             isLenient = true
         }
+    private val OptionTag =
+        Regex("""<option\b([^>]*)>(.*?)</option>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val OpeningTag = Regex("""<[a-zA-Z][a-zA-Z0-9:-]*\b([^>]*)>""")
+    private val QuotedAttributeValue = Regex(""""[^"]*"|'[^']*'""")
+    private val BareSelectedAttribute = Regex("""(?:^|\s)selected(?=\s|$)""", RegexOption.IGNORE_CASE)
+    private val BareWatchPageAttribute = Regex("""(?:^|\s)data-watch-page(?=\s|$)""", RegexOption.IGNORE_CASE)
+    private val EmbeddedError =
+        Regex("""(?i)\berror\b\s*[:=]\s*\\?["']([^"'\\]{1,240})\\?["']""")
+    private val EpisodeMarkerPatterns =
+        listOf(
+            Regex("""\bs\s*(\d{1,3})\s*e\s*(\d{1,3})\b"""),
+            Regex("""\b(\d{1,3})\s*x\s*(\d{1,3})\b"""),
+            Regex("""\bseason\s+(\d{1,3})\s+episode\s+(\d{1,3})\b"""),
+        )
+    private val SEASON_QUERY_KEYS = setOf("season", "s", "se", "seasonnumber")
+    private val EPISODE_QUERY_KEYS = setOf("episode", "e", "ep", "episodenumber")
+    private val SERIES_TITLE_TYPES = setOf("tvseries", "tvshow", "tvseason", "tvepisode")
+    private val MOVIE_TITLE_TYPES = setOf("movie")
     private val TitleTag =
         Regex("""<title\b[^>]*>(.*?)</title>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val MetaTag = Regex("""<meta\b[^>]*>""", RegexOption.IGNORE_CASE)
@@ -150,6 +174,8 @@ internal object OnlineProviderPageClassifier {
             Regex("""\b(?:error|http|status|code)\s+(?:404|410)\b"""),
             Regex("""\bnot\s+found\s+(?:error|page|response)\b"""),
         )
+    private val EPISODE_NOT_FOUND_PATTERNS =
+        listOf(Regex("""\bno\s+episodes?\s+match(?:es|ing)?\b"""))
     private val STANDALONE_NOT_FOUND_MARKERS = setOf("not found", "404", "410")
     private val CHALLENGE_OR_ERROR_MARKERS =
         listOf(
@@ -168,6 +194,7 @@ internal object OnlineProviderPageClassifier {
     fun classifyTitlePage(
         response: OnlineHttpResponse,
         title: String,
+        expectedKind: OnlineMediaKind? = null,
     ): PageProbeResult {
         val statusResult = statusVerdict(response.statusCode)
         if (statusResult != null) return statusResult
@@ -179,11 +206,14 @@ internal object OnlineProviderPageClassifier {
         val markers = markerTexts(evidence)
         val matched = evidence.identityCandidates.firstOrNull { ProviderText.wordsContain(it, title) }
         val errorText = extractErrorText(response.body)
+        val embeddedErrors = extractEmbeddedErrors(response.body)
         val notFound =
             markers.any { containsMediaNotFound(it) || containsPageNotFound(it) } ||
                 (matched == null && markers.any(::isStandaloneNotFoundMarker)) ||
                 containsMediaNotFound(errorText) ||
-                (matched == null && containsPageNotFound(errorText))
+                containsPageNotFound(errorText) ||
+                containsMediaNotFound(embeddedErrors) ||
+                containsPageNotFound(embeddedErrors)
         if (notFound) {
             return PageProbeResult(
                 PageProbeStatus.NOT_FOUND,
@@ -196,6 +226,13 @@ internal object OnlineProviderPageClassifier {
                 PageProbeStatus.ERROR,
                 evidence = display(observed),
                 detail = "Provider returned a challenge or error page",
+            )
+        }
+        if (expectedKind != null && evidence.declaredKinds.isNotEmpty() && expectedKind !in evidence.declaredKinds) {
+            return PageProbeResult(
+                PageProbeStatus.UNVERIFIED_TEMPLATE,
+                evidence = display(matched ?: observed),
+                detail = "Page describes a different content kind",
             )
         }
         if (matched != null) {
@@ -222,18 +259,31 @@ internal object OnlineProviderPageClassifier {
         val markers = markerTexts(evidence)
         val titleMatched = evidence.identityCandidates.firstOrNull { ProviderText.wordsContain(it, title) }
         val markerMatched = evidence.identityCandidates.firstOrNull { hasEpisodeMarker(it, request) }
-        val confirmedEpisode = titleMatched != null && markerMatched != null
+        val selectedMarker = evidence.selectedEpisodeLabels.firstOrNull { hasEpisodeMarker(it, request) }
+        val requestPair = request.season to request.episode
+        val explicitPairs = evidence.explicitEpisodePairs
+        val selectedMismatch = explicitPairs.isNotEmpty() && requestPair !in explicitPairs
+        val selectedConfirmed = requestPair in explicitPairs || selectedMarker != null
         val errorText = extractErrorText(response.body)
+        val embeddedErrors = extractEmbeddedErrors(response.body)
         val notFound =
-            markers.any { containsMediaNotFound(it) || containsPageNotFound(it) } ||
+            selectedMismatch ||
+                markers.any { containsMediaNotFound(it) || containsEpisodePageNotFound(it) } ||
                 (titleMatched == null && markers.any(::isStandaloneNotFoundMarker)) ||
                 containsMediaNotFound(errorText) ||
-                (!confirmedEpisode && containsPageNotFound(errorText))
+                containsEpisodePageNotFound(errorText) ||
+                containsMediaNotFound(embeddedErrors) ||
+                containsEpisodePageNotFound(embeddedErrors)
         if (notFound) {
             return PageProbeResult(
                 PageProbeStatus.NOT_FOUND,
                 evidence = display(evidence.observedTitle),
-                detail = "Provider reported the episode missing",
+                detail =
+                    if (selectedMismatch) {
+                        "Provider page shows a different season or episode"
+                    } else {
+                        "Provider reported the episode missing"
+                    },
             )
         }
         if (markers.any { ProviderText.containsAnyMarker(it, CHALLENGE_OR_ERROR_MARKERS) }) {
@@ -243,12 +293,22 @@ internal object OnlineProviderPageClassifier {
                 detail = "Provider returned a challenge or error page",
             )
         }
-        if (titleMatched != null && markerMatched != null) {
+        if (evidence.declaredKinds.isNotEmpty() && OnlineMediaKind.SERIES !in evidence.declaredKinds) {
+            return PageProbeResult(
+                PageProbeStatus.UNVERIFIED_TEMPLATE,
+                evidence = display(titleMatched ?: evidence.observedTitle),
+                detail = "Page describes a different content kind",
+            )
+        }
+        val confirmedEpisode = titleMatched != null && (markerMatched != null || selectedConfirmed)
+        if (confirmedEpisode) {
             val both =
                 evidence.identityCandidates.firstOrNull {
                     ProviderText.wordsContain(it, title) && hasEpisodeMarker(it, request)
                 } ?: markerMatched
-            return PageProbeResult(PageProbeStatus.CONFIRMED, evidence = display(both))
+            val confirmedEvidence =
+                both ?: selectedMarker ?: "S${request.season}E${request.episode}"
+            return PageProbeResult(PageProbeStatus.CONFIRMED, evidence = display(confirmedEvidence))
         }
         return when {
             titleMatched != null -> {
@@ -259,10 +319,10 @@ internal object OnlineProviderPageClassifier {
                 )
             }
 
-            markerMatched != null -> {
+            markerMatched != null || selectedMarker != null -> {
                 PageProbeResult(
                     PageProbeStatus.UNVERIFIED_TEMPLATE,
-                    evidence = display(markerMatched),
+                    evidence = display(markerMatched ?: selectedMarker),
                     detail = "Episode marker found, but the series title was not confirmed",
                 )
             }
@@ -291,9 +351,144 @@ internal object OnlineProviderPageClassifier {
                 .take(MAX_HEADINGS)
                 .mapNotNull { cleanText(it.groupValues[1]) }
                 .toList()
-        val structuredNames = extractStructuredNames(html)
+        val structured = extractStructuredFacts(html)
+        val selection = extractSelectionEvidence(html)
         val visibleText = extractVisibleText(html)
-        return ProviderPageEvidence(pageTitle, openGraphTitle, headings, structuredNames, visibleText)
+        return ProviderPageEvidence(
+            pageTitle = pageTitle,
+            openGraphTitle = openGraphTitle,
+            headings = headings,
+            structuredNames = structured.names,
+            visibleText = visibleText,
+            selectedEpisodeLabels = selection.labels,
+            explicitEpisodePairs = structured.pairs + selection.pairs,
+            declaredKinds = structured.kinds + selection.kinds,
+        )
+    }
+
+    private fun extractSelectionEvidence(html: String): SelectionEvidence {
+        val labels = ArrayList<String>()
+        val pairs = LinkedHashSet<Pair<Int, Int>>()
+        val kinds = LinkedHashSet<OnlineMediaKind>()
+        var selectedOptions = 0
+        for (match in OptionTag.findAll(html)) {
+            if (selectedOptions >= MAX_SELECTED_OPTIONS) break
+            val attrsText = match.groupValues[1]
+            val attrs = parseAttributes(attrsText)
+            if (!hasSelectedFlag(attrsText, attrs)) continue
+            val text = cleanText(match.groupValues[2]) ?: continue
+            selectedOptions++
+            labels += text
+            pairs += parseEpisodeMarkers(text)
+        }
+        var tags = 0
+        for (match in OpeningTag.findAll(html)) {
+            if (tags >= MAX_OPENING_TAGS) break
+            tags++
+            val attrsText = match.groupValues[1]
+            val attrs = parseAttributes(attrsText)
+            val unquotedAttrs = QuotedAttributeValue.replace(attrsText, " ")
+            val watchPage =
+                attrs.containsKey("data-watch-page") ||
+                    BareWatchPageAttribute.containsMatchIn(unquotedAttrs)
+            val selected =
+                hasSelectedFlag(attrsText, attrs) ||
+                    attrs["aria-current"].equals("true", ignoreCase = true) ||
+                    attrs["class"]
+                        ?.split(Whitespace)
+                        ?.any { token ->
+                            token.equals("selected", ignoreCase = true) ||
+                                token.equals("is-active", ignoreCase = true) ||
+                                token.equals("is-selected", ignoreCase = true)
+                        } == true
+            val season = attrs["data-season"]?.toIntOrNull()
+            val episode = attrs["data-episode"]?.toIntOrNull()
+            val hasWatchAttrs = season != null && episode != null
+            if ((watchPage || selected) && season != null && episode != null && season >= 0 && episode >= 1) {
+                pairs += season to episode
+                labels += "S${season}E${episode}"
+            }
+            if (selected) {
+                val href = attrs["data-navigation-href"] ?: attrs["href"]
+                val pair = href?.let(::pairFromHref)
+                if (pair != null) {
+                    pairs += pair
+                    labels += "S${pair.first}E${pair.second}"
+                }
+            }
+            val dataType = attrs["data-type"]?.lowercase()
+            if (dataType != null && (watchPage || hasWatchAttrs)) {
+                when (dataType) {
+                    "tv", "series", "tvseries", "show" -> kinds += OnlineMediaKind.SERIES
+                    "movie", "film" -> kinds += OnlineMediaKind.MOVIE
+                }
+            }
+        }
+        return SelectionEvidence(labels.distinct().take(MAX_SELECTED_OPTIONS), pairs, kinds)
+    }
+
+    private fun parseAttributes(text: String): Map<String, String> {
+        val attrs = LinkedHashMap<String, String>()
+        for (attribute in Attribute.findAll(text)) {
+            val name = attribute.groupValues[1].lowercase()
+            val value =
+                attribute.groupValues[2]
+                    .ifEmpty { attribute.groupValues[3] }
+                    .ifEmpty { attribute.groupValues[4] }
+            if (name !in attrs) attrs[name] = value
+        }
+        return attrs
+    }
+
+    private fun hasSelectedFlag(
+        attrsText: String,
+        attrs: Map<String, String>,
+    ): Boolean {
+        if (attrs.keys.any { it.equals("selected", ignoreCase = true) }) return true
+        val unquoted = QuotedAttributeValue.replace(attrsText, " ")
+        return BareSelectedAttribute.containsMatchIn(unquoted)
+    }
+
+    private fun pairFromHref(raw: String): Pair<Int, Int>? {
+        val decoded = raw.replace("&amp;", "&").replace("&#38;", "&")
+        val queryStart = decoded.indexOf('?')
+        if (queryStart < 0) return null
+        val query = decoded.substring(queryStart + 1).substringBefore('#')
+        var season: Int? = null
+        var episode: Int? = null
+        for (part in query.split('&')) {
+            val key = part.substringBefore('=').trim().lowercase()
+            val value = part.substringAfter('=', "").trim().toIntOrNull() ?: continue
+            when {
+                key in SEASON_QUERY_KEYS && season == null -> season = value
+                key in EPISODE_QUERY_KEYS && episode == null -> episode = value
+            }
+        }
+        return if (season != null && episode != null && season >= 0 && episode >= 1) season to episode else null
+    }
+
+    private fun parseEpisodeMarkers(text: String): Set<Pair<Int, Int>> {
+        val normalized = ProviderText.normalized(text)
+        if (normalized.isEmpty()) return emptySet()
+        val pairs = LinkedHashSet<Pair<Int, Int>>()
+        for (pattern in EpisodeMarkerPatterns) {
+            for (match in pattern.findAll(normalized)) {
+                val season = match.groupValues[1].toIntOrNull() ?: continue
+                val episode = match.groupValues[2].toIntOrNull() ?: continue
+                if (season >= 0 && episode >= 1) pairs += season to episode
+            }
+        }
+        return pairs
+    }
+
+    private fun extractEmbeddedErrors(html: String): String? {
+        val errors =
+            EmbeddedError
+                .findAll(html)
+                .mapNotNull { it.groupValues[1].trim().takeIf(String::isNotEmpty) }
+                .take(MAX_EMBEDDED_ERRORS)
+                .toList()
+        return errors.takeIf { it.isNotEmpty() }?.joinToString(" ")
     }
 
     private fun extractVisibleText(html: String): String? {
@@ -344,6 +539,9 @@ internal object OnlineProviderPageClassifier {
 
     private fun containsPageNotFound(text: String?): Boolean = matchesAnyPattern(text, PAGE_NOT_FOUND_PATTERNS)
 
+    private fun containsEpisodePageNotFound(text: String?): Boolean =
+        containsPageNotFound(text) || matchesAnyPattern(text, EPISODE_NOT_FOUND_PATTERNS)
+
     private fun matchesAnyPattern(
         text: String?,
         patterns: List<Regex>,
@@ -359,18 +557,7 @@ internal object OnlineProviderPageClassifier {
     private fun hasEpisodeMarker(
         text: String,
         request: OnlineEpisodeRequest,
-    ): Boolean {
-        val normalized = ProviderText.normalized(text)
-        val season = request.season
-        val episode = request.episode
-        val patterns =
-            listOf(
-                Regex("""\bs\s*0*$season\s*e\s*0*$episode\b"""),
-                Regex("""\b0*$season\s*x\s*0*$episode\b"""),
-                Regex("""\bseason\s+0*$season\s+episode\s+0*$episode\b"""),
-            )
-        return patterns.any { it.containsMatchIn(normalized) }
-    }
+    ): Boolean = parseEpisodeMarkers(text).contains(request.season to request.episode)
 
     private fun extractMetaTitle(
         html: String,
@@ -395,38 +582,72 @@ internal object OnlineProviderPageClassifier {
         return null
     }
 
-    private fun extractStructuredNames(html: String): List<String> {
+    private fun extractStructuredFacts(html: String): StructuredFacts {
         val names = ArrayList<String>()
+        val pairs = LinkedHashSet<Pair<Int, Int>>()
+        val kinds = LinkedHashSet<OnlineMediaKind>()
         JsonLdScript.findAll(html).take(MAX_JSON_LD_SCRIPTS).forEach { match ->
             val raw = match.groupValues[1].trim()
             if (raw.isEmpty() || raw.length > MAX_JSON_LD_CHARS) return@forEach
             val element = runCatching { json.parseToJsonElement(raw) }.getOrNull() ?: return@forEach
-            collectStructuredNames(element, names)
+            collectStructuredFacts(element, names, pairs, kinds)
         }
-        return names.distinct().take(MAX_STRUCTURED_NAMES)
+        return StructuredFacts(names.distinct().take(MAX_STRUCTURED_NAMES), pairs, kinds)
     }
 
-    private fun collectStructuredNames(
+    private fun collectStructuredFacts(
         element: JsonElement,
-        out: MutableList<String>,
+        names: MutableList<String>,
+        pairs: MutableSet<Pair<Int, Int>>,
+        kinds: MutableSet<OnlineMediaKind>,
     ) {
         when (element) {
             is JsonObject -> {
                 val types = typeNames(element["@type"])
+                val typeSet = types.toSet()
                 if (types.any { it in TITLE_TYPES }) {
                     val name = (element["name"] as? JsonPrimitive)?.contentOrNull?.trim()
-                    if (!name.isNullOrEmpty()) cleanText(name)?.let(out::add)
+                    if (!name.isNullOrEmpty()) cleanText(name)?.let(names::add)
+                    if (typeSet.any { it in SERIES_TITLE_TYPES }) kinds += OnlineMediaKind.SERIES
+                    if (typeSet.any { it in MOVIE_TITLE_TYPES }) kinds += OnlineMediaKind.MOVIE
+                    if ("tvepisode" in typeSet) {
+                        val episode = jsonInt(element["episodeNumber"])
+                        val season =
+                            jsonInt(element["seasonNumber"]) ?:
+                                jsonInt((element["partOfSeason"] as? JsonObject)?.get("seasonNumber"))
+                        if (season != null && episode != null && season >= 0 && episode >= 1) {
+                            pairs += season to episode
+                        }
+                    }
                 }
-                element.values.forEach { collectStructuredNames(it, out) }
+                element.values.forEach { collectStructuredFacts(it, names, pairs, kinds) }
             }
 
             is JsonArray -> {
-                element.forEach { collectStructuredNames(it, out) }
+                element.forEach { collectStructuredFacts(it, names, pairs, kinds) }
             }
 
             else -> {}
         }
     }
+
+    private fun jsonInt(element: JsonElement?): Int? =
+        when (element) {
+            is JsonPrimitive -> element.contentOrNull?.trim()?.toIntOrNull()
+            else -> null
+        }
+
+    private data class SelectionEvidence(
+        val labels: List<String> = emptyList(),
+        val pairs: Set<Pair<Int, Int>> = emptySet(),
+        val kinds: Set<OnlineMediaKind> = emptySet(),
+    )
+
+    private data class StructuredFacts(
+        val names: List<String>,
+        val pairs: Set<Pair<Int, Int>>,
+        val kinds: Set<OnlineMediaKind>,
+    )
 
     private fun typeNames(element: JsonElement?): List<String> =
         when (element) {
