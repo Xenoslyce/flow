@@ -25,6 +25,9 @@ says.
 
 ### Read first
 
+**Current milestone:** `docs/ultra/milestone-2.md` (algorithm and media). It says what counts as
+done, who owns which item and which files are held. Read it before picking up work.
+
 1. This section.
 2. `docs/flow-ultra.md`: the owner's brief, word for word, the decisions made since and the
    checkpoints that wait on the owner.

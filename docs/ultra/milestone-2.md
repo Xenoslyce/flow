@@ -1,0 +1,81 @@
+# Flow Ultra · Milestone 2: algorithm and media
+
+Set by the owner on 25 December 2026, word for word:
+
+> Set the goal for Milestone 2 to be algorithm and Media improvement (the movie/TV/anime/live TV side).
+
+> my lastfm import should do a LOT more than import the top 50 artists. that's real listening history
+
+Milestone 1 is `ultra` at `607ed22f4` (build 288, [CI run 51743072815](https://github.com/Xenoslyce/flow/actions/runs/51743072815), installs over 287). Milestone 2 starts there. The board is flow-relay: GitHub milestone **Milestone 2: algorithm and media** and the tracking ticket it links.
+
+## Why this milestone exists
+
+Milestone 1 closed with an audit of what actually plays (25 December, code at `607ed22f4`):
+
+- **Radio is mostly YouTube's.** Start radio and autoplay on a YouTube song play YouTube Music's own radio for that song, re-sorted by Flow's taste (`MusicRadioSession.start`, `RadioShares` default 6 of 12 on the YouTube Music lane). Flow's own station engine (`StationEngine`) runs only for device files and off-YouTube songs (`radioRouteFor`), or when the listener opens the dial next to Start radio and picks a depth. The dial itself opens on YouTube's mix.
+- **Home is mostly YouTube's.** Most music Home shelves are YouTube Music's own Home, trending, new releases and playlist searches, re-sorted by `MusicBrainEngine.rankTracks`. Re-sorting a list YouTube picked still sounds like YouTube.
+- **The research didn't reach the ranker.** The 13 December research (flow-relay `docs/music-intelligence`, `docs/video-intelligence`, `docs/unification`) became correctness fixes, test harnesses and background-only modes. Its strongest real-data result (#45: MLHD+ shard, 400 listeners, 3.44 million next-song predictions, Recall@10 song-to-song transitions 0.221, co-occurrence 0.157, ACT-R activation alone 0.026, popularity 0.013) never fed back. `MusicBrainRanker.surfaceWeights` was last changed on 7 December.
+- **Built but not switched on:** queue occurrence model (shadow only), Home coordinator (Diagnostics opt-in, off), sample graph (credits only, no ranking), evening planner and video project seam (no caller), history batch removal (constant off).
+- **Last.fm account import is thin.** `TasteImport.importTopArtists` turns the account's top 20 artists into favourites. Real listening history only arrives from an export file (`LastFmHistoryReader`).
+
+## What counts as done
+
+1. **The owner can see or hear it in an installable build.** A test, harness, fixture, shadow comparison, diagnostic log, spec, or a switch that is off by default is not done. If an item needs a switch, it ships on unless the owner says otherwise in writing.
+2. **Every item says how the owner can tell it worked within a day of normal use,** and its report repeats that line.
+3. **Tests still come first** and pass in fork CI (`.github/workflows/fork-sync.yml`), with an APK that installs over the previous build (`upgrade_from_run`).
+4. **Every existing rule still holds**: this repo's `AGENTS.md`, `docs/flow-ultra.md`, `docs/invariants.md` and the relay protocol. The ones that bite here:
+   - No Room schema change without the owner's yes first. Adding a DAO query is fine.
+   - No new preference keys unless the item says so. Never silently change a stored user setting.
+   - Never edit an existing test. New test files are fine.
+   - File size ceilings, and a file already over its hard ceiling must not grow.
+   - Every upstream file touched gets an entry in `docs/ultra/divergence-log.md`.
+   - Strings only in `values/strings.xml`. Material 3 tokens only.
+   - No upstream merges. Never build Windows or macOS. No local Android builds when CI can run them.
+   - Stored song keys and local artist keys stay byte-identical. Scrobble history must not get worse for songs without an override.
+5. **Merging into `ultra` needs the owner's yes, per merge.** Work on `relay/m2-<agent>-<topic>` branches.
+6. **Sources stay legitimate.** Movies, TV, anime and live TV come from official channels, public-domain or free-licensed catalogs, and the native providers already in `data/video/browse`. No piracy sites, no scraped paid services, no routing around a provider's sign-in or region checks.
+
+## Ownership
+
+One writer per file. Claim an item on its relay ticket before editing and name the files you will touch. If your item needs a file someone else holds, ask on their ticket and wait.
+
+| Items | Owner | Branch |
+|---|---|---|
+| A0 to A3 | Duet (dispatched by the owner on 25 December) | `relay/m2-duet-algorithm` |
+| Everything else | Unassigned until the owner dispatches it on the board | `relay/m2-<agent>-<topic>` |
+
+Files Duet holds until A0 to A3 merge: `ui/screens/music/RadioRoute.kt`, `ui/screens/music/MusicPlayerViewModel.kt`, `ui/components/music/sheet/StationPage.kt`, `player/radio/MusicRadioSession.kt`, `data/recommendation/music/MusicBrainRanker.kt`, `MusicBrainLearn.kt`, `MusicBrainStorage.kt`, `MusicBrainDiscovery.kt`, `MusicBrainModels.kt`, `data/scrobble/TasteImport.kt`, `data/scrobble/AudioscrobblerClient.kt`, `data/scrobble/Scrobbler.kt`, `data/scrobble/history/*`, `ui/screens/settings/scrobbling/*`. Paths are under `app/src/main/java/io/github/aedev/flow/`.
+
+## Track A · Algorithm
+
+| ID | Goal | How the owner tells it worked | Notes |
+|---|---|---|---|
+| A0 | **Last.fm account import brings the whole scrobble history**, not only top artists: page the account's scrobbles into the existing history import (journaled, idempotent, same dedupe as file imports), in the background with progress. | After importing, Forgotten obsessions, Rediscover and radio lean on songs from years back, and the import screen counts plays in the thousands, not artists. | Duet. Feeds A2: transitions need real history. No schema change. |
+| A1 | **Flow's own station is the default radio** for Start radio and autoplay on any song. YouTube's mix stays one tap away on the dial. | Songs in Up next say "Your station" and come from your likes, library, history and related artists. | Duet. |
+| A2 | **Ranking leans on what you play after each song** (song-to-song transitions and co-listening), per the #45 result. Checked with a new replay test against the old weights before the owner gets it. | After a song, Up next starts with what you usually play next, not just your most-played artists. | Duet. New test file only. |
+| A3 | **Forgotten obsessions keeps dormant songs** after a history import (#65). | After A0, the shelf fills with songs you used to loop. | Duet. Keeps the pinned invariant test as is. |
+| A4 | Station start and refill stop holding the station lock across network fetches (#4). | Stopping or switching a station takes effect at once, even on a slow network. | After A1 merges. `StationEngine.kt`. |
+| A5 | Bounded parallel station requests (#16, spec written). | A new station starts noticeably faster. | After A4. `StationPool.kt`. |
+| A6 | Daily mix pins (#42). | A pinned song stays in today's mix after a reopen. | `DailyMixStore.kt`. |
+| A7 | One new surface from the owner's wish list at a time, owner picks the order: Release Radar from artists you play, a weekly discovery edition, a private listening mode that learns nothing, personal Top 50 and Rising charts, smart shuffle. | Named per surface when the owner picks it. | Needs the owner's pick first. |
+
+## Track B · Media: movies, TV, anime and live TV
+
+What exists at `607ed22f4`: the Video browse screen has Movies, Anime, TV series, Live TV and Sports. Movies, Anime and TV series are YouTube searches for the words "movies", "anime" and "tv series" plus a short hand-picked recipe list (`AnantPlayRecipeCatalog`). About 20 native provider adapters sit in `data/video/browse` (Internet Archive, NASA, DVIDS, Arte, Cinemata, NFAJ, Ubu, B98, OK.ru, TokyVideo, Red Bull, Arrow TV episodes, an official episode resolver, Cinemeta metadata). Live TV is YouTube's live Explore page plus three recipe channels. Twitch and Kick live play with chat.
+
+| ID | Goal | How the owner tells it worked | Notes |
+|---|---|---|---|
+| B1 | **Real catalogs behind each category.** Movies, Anime, TV and Live TV rows come from the native providers, official channels and recipe catalogs, grouped by title, not a YouTube search for the category's name. | Opening Anime shows series with episodes, not random clips and AMVs. | Start with a written source list per category on the ticket, then code. |
+| B2 | **Series play like series:** season and episode lists, next episode starts on its own, each episode resumes where you stopped (watched intervals from #58 are already stored). | Finish an episode and the next one starts. Reopen a show and it picks up where you were. | |
+| B3 | **A Live TV guide:** one channel list (YouTube live news, recipe channels, followed Twitch and Kick channels) that opens fast, shows what is live, and switches channel without leaving the player. Live chat works the same across sources (#9). | Flip between three channels in under a minute without backing out. | #9's design is on the board. |
+| B4 | **Every result plays or says why.** A failed source falls back to the next one, and each refusal shows its reason. Includes the error retry budget from #66 item 1.3. | A week of use with no dead "can't play" that gives no reason. | |
+| B5 | **Video starts faster.** Measure first-picture time with `scripts/ultra/bench.sh` before and after (#17). | Videos visibly start sooner, and the bench numbers back it. | Measure first, change second. |
+| B6 | **Finish or remove built video pieces:** the Home coordinator (#59), evening planner (#56) and project seam (#53) each either ship on a screen, switched on, or get deleted. | Whatever ships is visible. Whatever is deleted is gone. | Owner decides ship or delete per piece. |
+
+## Out of scope for Milestone 2
+
+Room 36 (`room36-draft`, held for upstream's next release), the upstream merge, nightly publishing, desktop, and the code audits #11 to #14. They stay on the board for later.
+
+## Research
+
+The research stays in flow-relay (`docs/music-intelligence`, `docs/video-intelligence`, `docs/unification`, `docs/resolver-lab`). A readable summary of all of it is in `docs/ultra/research-summary.md` once it lands. Use the research for design. Ship what the owner can hear or see.
