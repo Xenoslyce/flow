@@ -46,6 +46,7 @@ import io.github.aedev.flow.ui.components.music.common.MusicMoodTone
 import io.github.aedev.flow.ui.components.music.common.MusicThumbnail
 import io.github.aedev.flow.ui.components.music.header.MusicSectionAction
 import io.github.aedev.flow.ui.components.music.header.MusicSectionHeader
+import io.github.aedev.flow.ui.components.music.item.MusicCardOverflowButton
 import io.github.aedev.flow.ui.components.music.item.MusicCollectionCard
 import io.github.aedev.flow.ui.components.music.item.MusicItemDensity
 import io.github.aedev.flow.ui.components.music.item.MusicTrackItem
@@ -102,6 +103,8 @@ fun MusicTrackCardShelf(
     onCollectionClick: ((MusicTrack) -> Unit)? = null,
     onCollectionMenu: ((MusicTrack) -> Unit)? = null,
     trackSubtitle: @Composable (MusicTrack) -> String = { it.artist },
+    trackSupporting: (@Composable (MusicTrack) -> String?)? = null,
+    showTrackMenuButton: Boolean = false,
 ) {
     val key: (MusicTrack) -> Any = { "$keyNamespace:${it.videoId}" }
 
@@ -122,12 +125,19 @@ fun MusicTrackCardShelf(
                 MusicCollectionCard(
                     title = track.title,
                     subtitle = trackSubtitle(track),
+                    supporting = trackSupporting?.invoke(track),
                     thumbnailUrl = track.thumbnailUrl,
                     thumbnailHeight = thumbnailHeight,
                     shape = if (isArtist) artistShape else MaterialTheme.shapes.large,
                     horizontalAlignment = if (isArtist) Alignment.CenterHorizontally else Alignment.Start,
                     mediaId = track.videoId,
                     isDownloaded = downloadedTrackIds.contains(track.videoId),
+                    trailingContent =
+                        if (showTrackMenuButton) {
+                            { MusicCardOverflowButton { track.open(onTrackMenu, onCollectionMenu) } }
+                        } else {
+                            null
+                        },
                     onClick = { track.open(onTrackClick, onCollectionClick) },
                     onLongClick = { track.open(onTrackMenu, onCollectionMenu) },
                     artworkKey = track.videoId.takeIf { track.isCollection && onCollectionClick != null },

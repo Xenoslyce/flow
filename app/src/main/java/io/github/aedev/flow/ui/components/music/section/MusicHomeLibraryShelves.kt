@@ -1,8 +1,10 @@
 package io.github.aedev.flow.ui.components.music.section
 
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.local.LikedVideoInfo
@@ -10,6 +12,7 @@ import io.github.aedev.flow.data.local.PlaylistRepository
 import io.github.aedev.flow.data.music.model.ArtistDetails
 import io.github.aedev.flow.data.music.model.MusicPlaylist
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.scrobble.LastFmDiscoveryPick
 import io.github.aedev.flow.ui.components.music.header.MusicSectionAction
 
 /** The viewer's own playlists and music subscriptions, and the sections they chose to hide. */
@@ -23,7 +26,7 @@ class MusicHomeLibrary(
     val onAllPlaylistsClick: () -> Unit = {},
     val onAllSubscriptionsClick: () -> Unit = {},
     val discoveryAvailable: Boolean = false,
-    val discovery: List<MusicTrack> = emptyList(),
+    val discovery: List<LastFmDiscoveryPick> = emptyList(),
     val onDiscoveryShown: () -> Unit = {},
 )
 
@@ -95,8 +98,10 @@ internal fun LazyListScope.lastFmDiscovery(
     if (!library.discoveryAvailable || MusicHomeShelf.LASTFM_DISCOVER in library.hidden) return
     item(key = "lastfm_discover", contentType = MusicShelfContentType.Discovery) {
         LaunchedEffect(Unit) { library.onDiscoveryShown() }
-        val tracks = library.discovery
-        if (tracks.isNotEmpty()) {
+        val picks = library.discovery
+        if (picks.isNotEmpty()) {
+            val tracks = remember(picks) { picks.map { it.track } }
+            val picksByTrack = remember(picks) { picks.associateBy { it.track.videoId } }
             val title = stringResource(R.string.music_home_lastfm_discover)
             MusicTrackCardShelf(
                 title = title,
@@ -106,7 +111,44 @@ internal fun LazyListScope.lastFmDiscovery(
                 downloadedTrackIds = downloaded,
                 onTrackClick = { onSongClick(it, tracks, title) },
                 onTrackMenu = onTrackMenu,
+                action =
+                    tracks.firstOrNull()?.let { first ->
+                        MusicSectionAction.PlayAll { onSongClick(first, tracks, title) }
+                    },
+                showTrackMenuButton = true,
+                trackSupporting = { track ->
+                    val pick = picksByTrack[track.videoId]
+                    if (pick == null) null else lastFmBecauseYouPlayed(pick)
+                },
             )
         }
     }
+}
+
+@Composable
+private fun lastFmBecauseYouPlayed(pick: LastFmDiscoveryPick): String? {
+    val labels =
+        pick.seeds
+            .map { seed ->
+                seed.title.trim().ifEmpty {
+                    seed.artists
+                        .firstOrNull()
+                        ?.name
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() } ?: seed.artist.trim()
+                }
+            }.filter { it.isNotEmpty() }
+    if (labels.isEmpty()) return null
+    val joined =
+        when (labels.size) {
+            1 -> {
+                labels[0]
+            }
+
+            else -> {
+                val and = stringResource(R.string.conjunction_and)
+                labels.dropLast(1).joinToString(", ") + " $and " + labels.last()
+            }
+        }
+    return stringResource(R.string.lastfm_because_you_played, joined)
 }

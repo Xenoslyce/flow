@@ -9,14 +9,15 @@ import io.github.aedev.flow.data.local.PlaylistRepository
 import io.github.aedev.flow.data.local.SubscriptionRepository
 import io.github.aedev.flow.data.music.model.ArtistDetails
 import io.github.aedev.flow.data.music.model.MusicPlaylist
-import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.scrobble.LastFmDiscovery
+import io.github.aedev.flow.data.scrobble.LastFmDiscoveryPick
 import io.github.aedev.flow.data.scrobble.ScrobbleService
 import io.github.aedev.flow.data.scrobble.ScrobbleStore
 import io.github.aedev.flow.ui.components.library.PlaylistOwnershipFilter
 import io.github.aedev.flow.ui.components.music.section.MusicHomeShelf
 import io.github.aedev.flow.ui.components.music.section.likedMusicCard
 import io.github.aedev.flow.ui.screens.playlists.orderedPlaylists
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -97,8 +98,8 @@ class MusicHomeLibraryViewModel
                 .distinctUntilChanged()
                 .stateIn(viewModelScope, sharing, false)
 
-        private val _discovery = MutableStateFlow<List<MusicTrack>>(emptyList())
-        val discovery: StateFlow<List<MusicTrack>> = _discovery.asStateFlow()
+        private val _discovery = MutableStateFlow<List<LastFmDiscoveryPick>>(emptyList())
+        val discovery: StateFlow<List<LastFmDiscoveryPick>> = _discovery.asStateFlow()
         private var discoveryJob: Job? = null
 
         init {
@@ -117,7 +118,17 @@ class MusicHomeLibraryViewModel
         fun loadDiscovery() {
             if (discoveryJob?.isActive == true) return
             discoveryJob =
-                viewModelScope.launch { _discovery.value = runCatching { lastFmDiscovery.tracks() }.getOrDefault(_discovery.value) }
+                viewModelScope.launch {
+                    val next =
+                        try {
+                            lastFmDiscovery.picks()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                    _discovery.value = next
+                }
         }
 
         val hiddenShelves: StateFlow<Set<MusicHomeShelf>> =
