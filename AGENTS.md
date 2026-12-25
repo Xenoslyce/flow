@@ -4,6 +4,13 @@ Flow (`io.github.aedev.flow`) is an Android music/video app written in Kotlin wi
 
 Product flavors: `github` (default, in-app updater enabled) and `foss` (no updater). Always use flavor-prefixed Gradle tasks — e.g. `assembleGithubDebug`, `compileFossDebugKotlin` — never bare `assembleDebug`/`compileDebugKotlin`.
 
+## Batched Gradle policy — standing rule
+
+- **Default worker verification:** individual workers run scoped standalone Kotlin/JUnit, lint, static and diff checks, and report any skipped or unavailable verification.
+- **No routine Gradle:** do not run Gradle per task or per worktree, and never queue duplicate builds. Run Gradle earlier only for a genuine Android-specific blocker or an explicitly required check; coordinate a single builder and explain why.
+- **One integration pass:** combine changes in one integration checkout and run one coordinated, serial Gradle pass per meaningful milestone, including required flavor builds, tests and checks. Reuse the same checkout and private incremental caches for targeted fixes; never share outputs across worktrees.
+- **Preserve gates:** these rules coordinate build execution only and preserve every mandatory check, benchmark, flavor build and owner gate required by this file.
+
 ## Flow Ultra: this fork's rules (read this first)
 
 This repository is **Flow Ultra**, a personal, unofficial fork of Flow (`Flow-Tube/Flow`). Everything
