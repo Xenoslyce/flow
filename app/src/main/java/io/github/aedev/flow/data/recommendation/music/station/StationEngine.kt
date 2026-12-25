@@ -286,8 +286,7 @@ class StationEngine
             return mutex.withLock {
                 val state = store.current()
                 if (!state.active || !state.ownsKey(track)) return@withLock false
-                store.record(key, track.videoId, ban = true)
-                store.update {
+                store.ban(key, track.videoId) {
                     it.copy(
                         pending = it.pending.filterNot { pending -> pending.songKey() == key },
                         offered = it.offered.filterNot { offered -> offered.songKey() == key },

@@ -8,6 +8,8 @@ import io.github.aedev.flow.R
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.video.DownloadBatch
 import io.github.aedev.flow.ui.components.library.PlaylistHeaderState
+import io.github.aedev.flow.ui.components.library.PlaylistResumeState
+import io.github.aedev.flow.ui.components.library.WatchLaterResume
 import io.github.aedev.flow.ui.components.shared.mediaLengthLabel
 
 /**
@@ -21,6 +23,7 @@ internal fun rememberPlaylistHeaderState(
     downloadBatch: DownloadBatch?,
     isDownloaded: Boolean,
     newSinceDownload: Int = 0,
+    resume: WatchLaterResume? = null,
 ): PlaylistHeaderState {
     val isUserCreated = uiState.isLocalPlaylist && !uiState.isSaved
     val totalSeconds = remember(videos) { videos.sumOf { it.duration.coerceAtLeast(0).toLong() } }
@@ -69,5 +72,13 @@ internal fun rememberPlaylistHeaderState(
         loadingAllOf = if (uiState.isLoadingAll) uiState.videoCount ?: 0 else null,
         newSinceDownload = newSinceDownload,
         canPickForMe = uiState.isWatchLater && videos.any { it.canPickFromWatchLater() },
+        resume =
+            resume?.let {
+                PlaylistResumeState(
+                    title = it.video.title,
+                    progress = it.progress,
+                    remainingMs = it.remainingMs,
+                )
+            },
     )
 }

@@ -73,6 +73,7 @@ fun LazyListScope.musicHomeFeed(
     // library, [discover] after the speed dial.
     mine: (LazyListScope.() -> Unit)? = null,
     discover: (LazyListScope.() -> Unit)? = null,
+    onSongAddToQueue: (List<MusicTrack>) -> Unit = {},
 ) {
     header?.invoke(this)
     val downloaded = uiState.downloadedTrackIds
@@ -225,7 +226,7 @@ fun LazyListScope.musicHomeFeed(
         }
     }
 
-    lastFmDiscovery(library, downloaded, onSongClick, onTrackMenu)
+    lastFmDiscovery(library, downloaded, onSongClick, onTrackMenu, onSongAddToQueue)
 
     sectionOrder.filter { shown(MusicHomeShelf.of(it)) }.forEach { sectionType ->
         when (sectionType) {

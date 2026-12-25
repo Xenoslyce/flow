@@ -799,8 +799,7 @@ class Media3MusicService : MediaLibraryService() {
                 override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
                     updateNotification()
                     applyLoudnessGain()
-                    // A connected app rearranges the queue it shows; without one (a media button
-                    // started the service), this order is the only one, so rearrange it here.
+                    // A connected app rearranges the queue it shows; without one (a media button started the service), rearrange it here.
                     val appConnected = io.github.aedev.flow.player.EnhancedMusicPlayerManager.playerInstance.value != null
                     if (shuffleModeEnabled && !applyingSavedShuffle && !appConnected) shuffleFromCurrentItem()
                 }
@@ -810,8 +809,9 @@ class Media3MusicService : MediaLibraryService() {
                     newPosition: Player.PositionInfo,
                     reason: Int,
                 ) {
-                    // Fork: playing a song again leans the radio toward it. A recovery restarts a song on an idle, failed player.
+                    // Fork: a seek re-times the widget; a replay leans the radio toward the song (not a recovery on an idle, failed player).
                     if (reason != Player.DISCONTINUITY_REASON_SEEK || player.playbackState == Player.STATE_IDLE) return
+                    widgetPublisher.publish(player)
                     val replayed =
                         RadioLeaning.isReplay(
                             oldPosition.mediaItemIndex,
@@ -942,6 +942,7 @@ class Media3MusicService : MediaLibraryService() {
                 override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
                     val changed = MusicOffloadState.changesPlayback(playbackParameters.speed, playbackParameters.pitch)
                     updateOffload { it.copy(playbackChanged = changed) }
+                    widgetPublisher.publish(player) // Fork: the Now Playing bar ticks at the new speed
                 }
 
                 override fun onDeviceVolumeChanged(
@@ -1113,8 +1114,7 @@ class Media3MusicService : MediaLibraryService() {
 
     private fun startListenSession(mediaId: String?) {
         learnMediaId = mediaId?.let(videoSwitch::listenId)
-        // Pin the track now: by finalize time a new playlist may have replaced the
-        // queue and the outgoing track would no longer resolve.
+        // Pin the track now: by finalize time a new playlist may have replaced the queue and the outgoing track would no longer resolve.
         learnTrack = listenTrack(mediaId)
         // Pin the genre context too — it belongs to the queue this track started in.
         learnGenre =

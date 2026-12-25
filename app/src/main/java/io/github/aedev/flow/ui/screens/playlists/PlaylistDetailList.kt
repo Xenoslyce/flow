@@ -45,6 +45,7 @@ internal class PlaylistListMode(
     val isWatchLater: Boolean,
     val isLikes: Boolean = false,
     val searchQuery: String = "",
+    val timeBudgetLabel: String? = null,
     val swipes: PlaylistSwipes = PlaylistSwipes(),
     val swipeEnabled: Boolean = false,
 )
@@ -87,6 +88,14 @@ internal fun PlaylistDetailList(
                     FlowEmptyState(
                         title = stringResource(R.string.playlist_search_no_results, mode.searchQuery.trim()),
                         icon = Icons.Outlined.SearchOff,
+                    )
+                }
+            } else if (videos.isEmpty() && mode.timeBudgetLabel != null && !hasMorePages) {
+                item(key = "watch-later-time-budget-empty", contentType = "empty") {
+                    FlowEmptyState(
+                        title = stringResource(R.string.watch_later_time_budget_empty_title, mode.timeBudgetLabel),
+                        subtitle = stringResource(R.string.watch_later_time_budget_empty_body),
+                        icon = Icons.Default.WatchLater,
                     )
                 }
             } else if (videos.isEmpty() && !hasMorePages) {

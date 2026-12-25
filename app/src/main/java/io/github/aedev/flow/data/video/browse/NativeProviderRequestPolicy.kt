@@ -145,6 +145,9 @@ object NativeProviderPolicies {
     private val eemHost = "easterneuropeanmovies.com"
     private val eemSourceHost = "vcdn.easterneuropeanmovies.com"
     private val otcsHost = "otcs.minuspoint.com"
+    private val archivePageHost = "archive.org"
+    private val nasaApiHost = "images-api.nasa.gov"
+    private val nasaAssetHost = "images-assets.nasa.gov"
 
     private val eemCategoryPrefixes =
         setOf(
@@ -340,6 +343,40 @@ object NativeProviderPolicies {
                                 host = NativePlaybackHost.Exact(otcsHost),
                                 pathPrefixes = setOf("/hls/0/"),
                                 pathSuffixes = setOf(".m3u8", ".ts"),
+                                allowQuery = false,
+                            ),
+                        ),
+                ),
+            NativeVideoProvider.INTERNET_ARCHIVE to
+                NativeProviderRequestPolicy(
+                    provider = NativeVideoProvider.INTERNET_ARCHIVE,
+                    pageHosts = setOf(archivePageHost),
+                    exactPagePaths = mapOf(archivePageHost to setOf("/advancedsearch.php")),
+                    pagePathPrefixes = mapOf(archivePageHost to setOf("/metadata/")),
+                    playbackRules =
+                        listOf(
+                            NativePlaybackUrlRule(
+                                host =
+                                    NativePlaybackHost.RegexHost(
+                                        "((?:ia|dn)[0-9]{1,8}\\.(?:us|ca)\\.archive\\.org)",
+                                    ),
+                                pathPattern = "(?i)/[0-9]{1,6}/items/[A-Za-z0-9][A-Za-z0-9._-]{0,199}/[^/]+\\.mp4",
+                                allowQuery = false,
+                            ),
+                        ),
+                ),
+            NativeVideoProvider.NASA to
+                NativeProviderRequestPolicy(
+                    provider = NativeVideoProvider.NASA,
+                    pageHosts = setOf(nasaApiHost),
+                    exactPagePaths = mapOf(nasaApiHost to setOf("/search")),
+                    pagePathPrefixes = mapOf(nasaApiHost to setOf("/asset/")),
+                    playbackRules =
+                        listOf(
+                            NativePlaybackUrlRule(
+                                host = NativePlaybackHost.Exact(nasaAssetHost),
+                                pathPrefixes = setOf("/video/"),
+                                pathPattern = "(?i)/video/[A-Za-z0-9][A-Za-z0-9._-]{0,199}/[^/]+\\.mp4",
                                 allowQuery = false,
                             ),
                         ),

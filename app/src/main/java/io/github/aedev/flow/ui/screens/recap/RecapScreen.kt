@@ -21,6 +21,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -62,6 +65,7 @@ internal fun RecapScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val locale = ConfigurationCompat.getLocales(LocalConfiguration.current)[0] ?: Locale.getDefault()
+    var hideSpoilers by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(startAt, state.months) {
         if (startAt != null && state.months.isNotEmpty()) viewModel.openAt(startAt)
     }
@@ -103,9 +107,16 @@ internal fun RecapScreen(
 
                 else -> {
                     item(key = "controls", span = StaggeredGridItemSpan.FullLine) {
-                        RecapControls(state, locale, viewModel::selectPeriod, viewModel::selectSource)
+                        RecapControls(
+                            state,
+                            locale,
+                            viewModel::selectPeriod,
+                            viewModel::selectSource,
+                            hideSpoilers = hideSpoilers,
+                            onToggleSpoilers = { hideSpoilers = !hideSpoilers },
+                        )
                     }
-                    state.summary?.let { summary -> recapCards(state, summary, locale, onPlayStory) }
+                    state.summary?.let { summary -> recapCards(state, summary, locale, onPlayStory, hideSpoilers) }
                 }
             }
         }
@@ -117,6 +128,7 @@ private fun LazyStaggeredGridScope.recapCards(
     summary: RecapSummary,
     locale: Locale,
     onPlayStory: (RecapPeriod, RecapSource) -> Unit,
+    hideSpoilers: Boolean,
 ) {
     if (summary.isEmpty) {
         item(key = "period-empty", span = StaggeredGridItemSpan.FullLine) {
@@ -149,10 +161,20 @@ private fun LazyStaggeredGridScope.recapCards(
         if (video.topChannels.isNotEmpty()) {
             item(
                 key = "channels",
-            ) { RankCard(stringResource(R.string.recap_top_channels), video.topChannels, { viewsLabel(it) }, portraits = true) }
+            ) {
+                RankCard(
+                    title = stringResource(R.string.recap_top_channels),
+                    items = video.topChannels,
+                    value = { viewsLabel(it) },
+                    portraits = true,
+                    hideSpoilers = hideSpoilers,
+                )
+            }
         }
         if (video.topVideos.isNotEmpty()) {
-            item(key = "videos") { RankCard(stringResource(R.string.recap_top_videos), video.topVideos, { timesLabel(it) }) }
+            item(key = "videos") {
+                RankCard(stringResource(R.string.recap_top_videos), video.topVideos, { timesLabel(it) }, hideSpoilers = hideSpoilers)
+            }
         }
         if (video.topTopics.isNotEmpty()) item(key = "topics") { TopicsCard(video) }
     }
@@ -161,29 +183,47 @@ private fun LazyStaggeredGridScope.recapCards(
         if (music.topArtists.isNotEmpty()) {
             item(
                 key = "artists",
-            ) { RankCard(stringResource(R.string.recap_top_artists), music.topArtists, { playsLabel(it) }, portraits = true) }
+            ) {
+                RankCard(
+                    title = stringResource(R.string.recap_top_artists),
+                    items = music.topArtists,
+                    value = { playsLabel(it) },
+                    portraits = true,
+                    hideSpoilers = hideSpoilers,
+                )
+            }
         }
         if (music.topTracks.isNotEmpty()) {
-            item(key = "tracks") { RankCard(stringResource(R.string.recap_top_tracks), music.topTracks, { playsLabel(it) }) }
+            item(key = "tracks") {
+                RankCard(stringResource(R.string.recap_top_tracks), music.topTracks, { playsLabel(it) }, hideSpoilers = hideSpoilers)
+            }
         }
         if (music.topAlbums.isNotEmpty()) {
-            item(key = "albums") { RankCard(stringResource(R.string.recap_top_albums), music.topAlbums, { playsLabel(it) }) }
+            item(key = "albums") {
+                RankCard(stringResource(R.string.recap_top_albums), music.topAlbums, { playsLabel(it) }, hideSpoilers = hideSpoilers)
+            }
         }
         if (music.topGenres.isNotEmpty()) {
-            item(key = "genres") { RankCard(stringResource(R.string.recap_top_genres), music.topGenres, { playsLabel(it) }) }
+            item(key = "genres") {
+                RankCard(stringResource(R.string.recap_top_genres), music.topGenres, { playsLabel(it) }, hideSpoilers = hideSpoilers)
+            }
         }
     }
     if (showVideo || showMusic) {
         item(key = "formats") { FormatsCard(summary.video, summary.music.takeIf { showMusic }, key = period to source) }
-        item(key = "discoveries") { DiscoveriesCard(summary.video.takeIf { showVideo }, summary.music.takeIf { showMusic }) }
-        item(key = "passed") { PassedOnCard(summary.video.takeIf { showVideo }, summary.music.takeIf { showMusic }) }
+        item(key = "discoveries") {
+            DiscoveriesCard(summary.video.takeIf { showVideo }, summary.music.takeIf { showMusic }, hideSpoilers = hideSpoilers)
+        }
+        item(key = "passed") {
+            PassedOnCard(summary.video.takeIf { showVideo }, summary.music.takeIf { showMusic }, hideSpoilers = hideSpoilers)
+        }
     }
     if (showVideo) {
-        item(key = "library") { LibraryCard(summary.video) }
+        item(key = "library") { LibraryCard(summary.video, hideSpoilers = hideSpoilers) }
         if (summary.video.sponsorSavedMs > 0L) item(key = "sponsor") { SponsorCard(summary.video) }
     }
     if (period == RecapPeriod.AllTime && state.history.isNotEmpty() && source != RecapSource.MUSIC) {
-        item(key = "history") { HistoryCard(state.history) }
+        item(key = "history") { HistoryCard(state.history, hideSpoilers = hideSpoilers) }
     }
 }
 
@@ -193,6 +233,8 @@ private fun RecapControls(
     locale: Locale,
     onPeriod: (RecapPeriod) -> Unit,
     onSource: (RecapSource) -> Unit,
+    hideSpoilers: Boolean,
+    onToggleSpoilers: () -> Unit,
 ) {
     val scope =
         when (state.period) {
@@ -250,5 +292,10 @@ private fun RecapControls(
             }
         }
         FlowConnectedToggleGroup(options = sources, selected = state.source, onSelected = onSource)
+        FlowFilterChip(
+            label = stringResource(R.string.recap_hide_spoilers),
+            selected = hideSpoilers,
+            onClick = onToggleSpoilers,
+        )
     }
 }

@@ -246,6 +246,14 @@ internal object ContentIndex {
             section = R.string.watch_later,
             destination = page,
         )
+    val hideSpoilers =
+        SettingEntry(
+            key = "content.watch_later.hide_spoilers",
+            title = R.string.content_settings_hide_spoilers_title,
+            summary = R.string.content_settings_hide_spoilers_subtitle,
+            section = R.string.watch_later,
+            destination = page,
+        )
     val hideWatchedSuggestions =
         SettingEntry(
             key = "content.watched.hide_suggestions",
@@ -370,6 +378,7 @@ internal object ContentIndex {
             searchShorts,
             hideWatchedShorts,
             removeWatchedWatchLater,
+            hideSpoilers,
             hideWatchedSuggestions,
             watchedThreshold,
             countImportedAsWatched,

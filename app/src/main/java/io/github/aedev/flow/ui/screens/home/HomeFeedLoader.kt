@@ -428,6 +428,13 @@ internal class HomeFeedLoader(
                     val holdBack = session.cachedOnScreenIds != null
                     val landedFeed = visibleFeed.filterNot(fresh::hidesFromRecommendations)
                     val landedShorts = rankedShorts?.filterNot(fresh::hidesFromRecommendations)
+                    val forgottenSubscriptions =
+                        forgottenSubscriptionPicks(
+                            storedFeed = storedFeed,
+                            currentFeed = landedFeed,
+                            watchedIds = watched,
+                            exclusions = fresh,
+                        )
                     uiState.update { state ->
                         val settled =
                             state.copy(
@@ -439,10 +446,23 @@ internal class HomeFeedLoader(
                                 lastRefreshTime = now,
                             )
                         if (holdBack) {
-                            settled.copy(pendingFeed = HomePendingFeed(landedFeed, landedShorts ?: state.shorts, origins))
+                            settled.copy(
+                                pendingFeed =
+                                    HomePendingFeed(
+                                        landedFeed,
+                                        landedShorts ?: state.shorts,
+                                        origins,
+                                        forgottenSubscriptions,
+                                    ),
+                            )
                         } else {
                             // Fork: a pull during the cold start lands its ranked shelf too.
-                            settled.copy(videos = landedFeed, shorts = landedShorts ?: state.shorts, origins = origins)
+                            settled.copy(
+                                videos = landedFeed,
+                                shorts = landedShorts ?: state.shorts,
+                                origins = origins,
+                                forgottenSubscriptions = forgottenSubscriptions,
+                            )
                         }
                     }
                     feedLanded = true

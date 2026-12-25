@@ -29,31 +29,33 @@ class NativeProviderCatalogDiscoveryTest {
             B98_CATALOG_URL to B98_CATALOG_HTML,
             EEM_CATALOG_URL to EEM_CATALOG_HTML,
             OTCS_CATALOG_URL to OTCS_SCHEDULE_JSON,
+            IA_SEARCH_URL to IA_CATALOG_JSON,
+            NASA_SEARCH_URL to NASA_CATALOG_JSON,
         )
 
     @Test
-    fun `discovery is lazy cached and loads all ten providers once`() =
+    fun `discovery is lazy cached and loads all twelve providers once`() =
         runTest(dispatcher) {
             val fetcher = NativeFakeFetcher { _, url -> catalogFixtures[url] }
             val discovery = NativeProviderCatalogDiscovery(fetcher, dispatcher) { NATIVE_FIXED_NOW }
             assertThat(fetcher.requests).isEmpty()
 
             val results = discovery.discoverAll()
-            assertThat(results).hasSize(10)
-            assertThat(results.values.filterIsInstance<NativeCatalogResult.Loaded>()).hasSize(10)
-            assertThat(fetcher.requests).hasSize(10)
+            assertThat(results).hasSize(12)
+            assertThat(results.values.filterIsInstance<NativeCatalogResult.Loaded>()).hasSize(12)
+            assertThat(fetcher.requests).hasSize(12)
             for (provider in NativeVideoProvider.entries) {
                 assertThat(discovery.cachedPage(provider)?.provider).isEqualTo(provider)
             }
 
             assertThat(discovery.discover(NativeVideoProvider.UBU))
                 .isInstanceOf(NativeCatalogResult.Loaded::class.java)
-            assertThat(discovery.discoverAll()).hasSize(10)
-            assertThat(fetcher.requests).hasSize(10)
+            assertThat(discovery.discoverAll()).hasSize(12)
+            assertThat(fetcher.requests).hasSize(12)
 
             val refreshed = discovery.refresh(NativeVideoProvider.UBU)
             assertThat(refreshed).isInstanceOf(NativeCatalogResult.Loaded::class.java)
-            assertThat(fetcher.requests).hasSize(11)
+            assertThat(fetcher.requests).hasSize(13)
         }
 
     @Test

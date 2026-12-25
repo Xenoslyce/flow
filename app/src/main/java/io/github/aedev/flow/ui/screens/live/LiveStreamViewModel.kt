@@ -28,7 +28,9 @@ import io.github.aedev.flow.data.live.LivePlatform
 import io.github.aedev.flow.data.live.LiveSources
 import io.github.aedev.flow.data.live.LiveStream
 import io.github.aedev.flow.data.live.LiveStreamError
+import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.music.sources.BROWSER_AGENT
+import io.github.aedev.flow.data.video.browse.EpisodeRouteResolver
 import io.github.aedev.flow.data.video.browse.NativeProviderCatalogDiscovery
 import io.github.aedev.flow.data.video.browse.RedBullCatalogDiscovery
 import io.github.aedev.flow.data.video.browse.VideoRecipeFailure
@@ -39,13 +41,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.io.IOException
 import javax.inject.Inject
@@ -79,6 +84,8 @@ class LiveStreamViewModel
         private val recipeResolver: VideoRecipeResolver,
         private val catalogDiscovery: RedBullCatalogDiscovery? = null,
         private val nativeDiscovery: NativeProviderCatalogDiscovery? = null,
+        private val episodeRouteResolver: EpisodeRouteResolver? = null,
+        private val playerPreferences: PlayerPreferences? = null,
     ) : ViewModel() {
         constructor(
             savedStateHandle: SavedStateHandle,
@@ -124,6 +131,9 @@ class LiveStreamViewModel
         private val emotes = MutableStateFlow(EmoteSet.EMPTY)
         private val inFront = MutableStateFlow(false)
 
+        /** Fork (Dec 12 review): the saved Live chat switch; off means no chat socket and no emote fetch. */
+        private val chatAllowed: Flow<Boolean> = playerPreferences?.liveChatEnabled ?: flowOf(true)
+
         /**
          * Whether the viewer wants playback, separate from screen visibility. A manual pause
          * sets this false and nothing auto-resumes until [playByUser]; lifecycle foregrounding
@@ -150,6 +160,7 @@ class LiveStreamViewModel
                 recipeResolver = recipeResolver,
                 catalogDiscovery = catalogDiscovery,
                 nativeDiscovery = nativeDiscovery,
+                episodeRouteResolver = episodeRouteResolver,
                 currentRevision = { loadRevision },
                 publishLoad = { _load.value = it },
                 publishRecipe = { revalidatedRecipe = it },
@@ -286,6 +297,7 @@ class LiveStreamViewModel
                     relooking = false
                     play(stream)
                     _load.value = LiveLoad.Ready(stream)
+                    if (!chatAllowed.first()) return@launch
                     val fetchedEmotes = sources.emotes(stream)
                     if (revision == loadRevision) emotes.value = fetchedEmotes
                 }
@@ -314,39 +326,26 @@ class LiveStreamViewModel
         private fun startRecipe() {
             loadJob?.cancel()
             val revision = ++loadRevision
-            when (
-                val plan =
+            val plan =
+                prepareLiveRecipeStart(
+                    rawRecipeId = recipeRoute.rawRecipeId,
+                    request = recipeRoute.request,
+                    recipe = recipe,
+                )
+            _load.value = LiveLoad.Loading
+            val fallbackPlans =
+                recipeRoute.fallbackRequests.map { fallback ->
                     prepareLiveRecipeStart(
-                        rawRecipeId = recipeRoute.rawRecipeId,
-                        request = recipeRoute.request,
-                        recipe = recipe,
+                        rawRecipeId = fallback.recipeId,
+                        request = fallback,
+                        recipe = initialLiveRecipeInfo(fallback, nativeDiscovery, catalogDiscovery),
                     )
-            ) {
-                is LiveRecipeStartPlan.Failed -> {
-                    _load.value = LiveLoad.Failed(plan.failure, isRecipe = true)
                 }
-
-                is LiveRecipeStartPlan.Native -> {
-                    _load.value = LiveLoad.Loading
-                    loadJob =
-                        viewModelScope.launch {
-                            recipeLoader.startNativeRecipe(plan.request, plan.provider, revision)
-                        }
+            val plans = listOf(plan) + fallbackPlans
+            loadJob =
+                viewModelScope.launch {
+                    recipeLoader.loadRecipePlan(plans, revision)
                 }
-
-                is LiveRecipeStartPlan.Resolved -> {
-                    _load.value = LiveLoad.Loading
-                    loadJob =
-                        viewModelScope.launch {
-                            recipeLoader.loadResolvedRecipe(
-                                request = plan.request,
-                                info = plan.info,
-                                revision = revision,
-                                isDiscovered = plan.isDiscovered,
-                            )
-                        }
-                }
-            }
         }
 
         private fun playRecipe(
@@ -359,7 +358,7 @@ class LiveStreamViewModel
                 MediaItem
                     .Builder()
                     .setUri(playlistUrl)
-                    .setMimeType(mimeType)
+                    .setMimeType(media3PlaybackMimeType(mimeType))
                     .build()
             val resumeAt = resumeRecipeAtMs.takeIf { !isLivePlayback }
             resumeRecipeAtMs = null
@@ -474,7 +473,11 @@ class LiveStreamViewModel
             val buffer = LiveChatBuffer()
             var publish: Job? = null
             viewModelScope.launch {
-                combine(_load, inFront) { load, front -> (load as? LiveLoad.Ready)?.stream?.takeIf { front } }
+                combine(
+                    _load,
+                    inFront,
+                    chatAllowed,
+                ) { load, front, allowed -> (load as? LiveLoad.Ready)?.stream?.takeIf { front && allowed } }
                     // A fresh lookup of the same channel (an automatic retry) keeps the chat socket and lines.
                     .distinctUntilChanged { old, new -> old?.channel == new?.channel && old?.chatroomId == new?.chatroomId }
                     .flatMapLatest { stream ->
@@ -521,6 +524,8 @@ class LiveStreamViewModel
             const val ARG_RECIPE_CATEGORY = "recipeCategory"
             const val ARG_RECIPE_TARGET = "recipeTarget"
             const val ARG_RECIPE_EXPECTED_CONTENT_ID = "recipeExpectedContentId"
+            const val ARG_RECIPE_EPISODE_NAME = "recipeEpisodeName"
+            const val ARG_RECIPE_FALLBACKS = "recipeFallbacks"
             private const val PUBLISH_EVERY_MS = 250L
             private const val MAX_AUTO_RETRIES = 2
             private const val RELOOK_NETWORK_TRIES = 3

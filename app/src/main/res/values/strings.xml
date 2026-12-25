@@ -5819,7 +5819,9 @@
     <string name="scrobbling_webhook_url">URL</string>
     <string name="scrobbling_webhook_url_note">An http:// or https:// address</string>
     <string name="music_home_lastfm_discover">Discover with Last.fm</string>
-    <string name="music_home_lastfm_discover_subtitle">Picked by Last.fm listeners from your on repeat</string>
+    <string name="music_home_lastfm_discover_subtitle">Picked by Last.fm listeners from songs you have played</string>
+    <string name="lastfm_because_you_played">Because you played %1$s</string>
+    <string name="queue_add_all">Add all to queue</string>
     <string name="keyboard_shortcuts_player">Player</string>
     <string name="keyboard_shortcut_play_pause">Play or pause</string>
     <string name="keyboard_shortcut_seek_back">Back</string>
@@ -6438,4 +6440,110 @@
     <string name="live_recipe_fullscreen">Fullscreen</string>
     <string name="live_recipe_exit_fullscreen">Exit fullscreen</string>
     <string name="video_browse_search_loading_more">Searching more sources…</string>
+    <!-- Watch later: resume an unfinished saved video -->
+    <string name="watch_later_continue_watching">Continue watching</string>
+    <string name="watch_later_resume_action">Resume</string>
+    <string name="watch_later_resume_hours_minutes_left">%1$d hr %2$d min left</string>
+    <plurals name="watch_later_resume_hours_left">
+        <item quantity="one">%1$d hr left</item>
+        <item quantity="other">%1$d hr left</item>
+    </plurals>
+    <plurals name="watch_later_resume_minutes_left">
+        <item quantity="one">%1$d min left</item>
+        <item quantity="other">%1$d min left</item>
+    </plurals>
+    <!-- Watch later: time-to-spare filter -->
+    <string name="watch_later_time_budget_title">Time to spare</string>
+    <string name="watch_later_time_budget_any">Any length</string>
+    <plurals name="watch_later_time_budget_minutes">
+        <item quantity="one">%1$d min</item>
+        <item quantity="other">%1$d min</item>
+    </plurals>
+    <string name="watch_later_time_budget_hour">1 hr</string>
+    <string name="watch_later_time_budget_empty_title">Nothing fits in %1$s</string>
+    <string name="watch_later_time_budget_empty_body">Try a longer time or Any length</string>
+    <!-- History progress filter -->
+    <string name="history_progress_all">All progress</string>
+    <string name="history_progress_unfinished">Unfinished</string>
+    <string name="history_progress_finished">Finished</string>
+    <!-- Spoiler-safe viewing -->
+    <string name="content_settings_hide_spoilers_title">Hide spoilers</string>
+    <string name="content_settings_hide_spoilers_subtitle">Mask titles and artwork of unstarted videos in Watch later</string>
+    <string name="spoiler_hidden_title">Hidden to avoid spoilers</string>
+    <string name="spoiler_reveal">Reveal title and artwork</string>
+    <string name="recap_hide_spoilers">Hide spoilers</string>
+    <string name="recap_show_spoilers">Show spoilers</string>
+    <!-- Home forgotten subscriptions shelf -->
+    <string name="home_forgotten_subscriptions_title">Forgotten subscriptions</string>
+    <string name="video_browse_source_online_catalog">Online movie and TV catalog</string>
+    <string name="video_browse_online_kind_movie">Movie</string>
+    <string name="video_browse_online_kind_series">Series</string>
+    <string name="video_browse_online_searching">Searching online movie and TV titles</string>
+    <string name="video_browse_online_search_error">Could not search online movie and TV titles</string>
+    <string name="video_browse_online_search_partial_failure">Some online title searches failed. Results may be incomplete.</string>
+    <string name="video_browse_online_search_empty_title">No online titles found</string>
+    <string name="video_browse_online_search_empty_subtitle">No movie or series catalog title matched \"%1$s\".</string>
+    <string name="video_browse_online_title_hint">Select a title to check provider pages and verified native playback sources.</string>
+    <string name="video_browse_online_lookup_loading">Checking providers for %1$s</string>
+    <string name="video_browse_online_lookup_partial_failure">Some catalog detail lookups failed. Provider results may be incomplete.</string>
+    <string name="video_browse_online_lookup_failed">Could not check provider pages for this title</string>
+    <string name="video_browse_online_lookup_empty">No provider page templates were checked for this title</string>
+    <string name="video_browse_online_providers_header">Provider page checks</string>
+    <string name="video_browse_online_provider_confirmed">Page confirms title</string>
+    <string name="video_browse_online_provider_unverified">Title not confirmed on page</string>
+    <string name="video_browse_online_provider_not_found">Page missing</string>
+    <string name="video_browse_online_provider_error">Page lookup failed</string>
+    <string name="video_browse_online_provider_evidence">Evidence: %1$s</string>
+    <string name="video_browse_online_provider_detail">Detail: %1$s</string>
+    <string name="video_browse_online_playback_unresolved">Page evidence only; no native playback adapter</string>
+    <string name="video_browse_online_playback_header">Verified playback sources</string>
+    <string name="video_browse_online_playback_empty">No compatible native Flow playback source was found for this selection.</string>
+    <string name="video_browse_online_capabilities_header">Missing provider capabilities</string>
+    <string name="video_browse_online_capability_no_native_adapter">No native playback adapter; Flow only checks public page evidence</string>
+    <string name="video_browse_online_capability_episode_selection_required">Select an episode before playback; whole series are not playable</string>
+    <string name="video_browse_online_capability_episode_template_missing">No episode page template</string>
+    <string name="video_browse_online_capability_episode_not_confirmed">Requested episode was not confirmed on the provider page</string>
+    <string name="video_browse_online_capability_episode_page_missing">Provider reports the requested episode page missing</string>
+    <string name="video_browse_online_capability_episode_lookup_failed">Requested episode page lookup failed</string>
+    <string name="video_browse_online_capability_content_kind_unsupported">Catalog does not support this movie or series kind</string>
+    <string name="video_browse_online_capability_live_only">Live programs only</string>
+    <string name="video_browse_online_capability_rights_review_required">Metadata only pending rights review</string>
+    <string name="video_browse_online_capability_catalog_unavailable">Catalog could not be loaded</string>
+    <string name="video_browse_online_capability_title_not_matched">No exact title match in catalog</string>
+    <string name="video_browse_online_capability_title_not_playable">Matching catalog record is not playable</string>
+    <string name="video_browse_online_capability_clip_not_full_title">Only a clip matched; clips are not offered as full movies</string>
+    <string name="video_browse_online_capability_episode_identity_missing">Matching episode record has no season or episode number</string>
+    <string name="video_browse_online_capability_episode_not_matched">No catalog record matches the selected season and episode</string>
+    <string name="video_browse_online_capability_native_unavailable">Native playback catalog service is unavailable</string>
+    <string name="video_browse_online_limit_year_unverified">Provider catalogs do not include release years; matches use exact title and episode identity only.</string>
+    <string name="video_browse_online_episode_tier_header">Episode provider checks</string>
+    <string name="video_browse_online_episode_outcome_resolved">Resolved the exact episode with verified media</string>
+    <string name="video_browse_online_episode_outcome_missing">Episode not available on this provider</string>
+    <string name="video_browse_online_episode_outcome_rejected">Candidate rejected by episode identity or media checks</string>
+    <string name="video_browse_online_episode_outcome_failed">Episode lookup failed before a verdict</string>
+    <string name="video_browse_online_episode_outcome_no_adapter">No native playback adapter</string>
+    <string name="video_browse_online_episode_source_provider">Provider stream via %1$s</string>
+    <string name="video_browse_online_episode_source_official">Official upload by %1$s</string>
+    <string name="video_browse_online_episode_fallback_header">Official upload check</string>
+    <string name="video_browse_online_episode_fallback_name">Official channels</string>
+    <string name="video_browse_online_episode_fallback_missing">No official upload of this episode</string>
+    <string name="video_browse_online_episode_fallback_rejected">Official candidates were rejected by identity or channel checks</string>
+    <string name="video_browse_online_episode_fallback_unsupported">No official channel configuration for this series</string>
+    <string name="video_browse_online_episode_fallback_error">Official upload lookup failed</string>
+    <string name="video_browse_online_episodes_header">Episodes from catalog metadata</string>
+    <string name="video_browse_online_season">Season %1$d</string>
+    <string name="video_browse_online_episode_hint">Select an episode to check its provider pages. Episode metadata is not availability.</string>
+    <string name="video_browse_online_episode_page_header">Episode page checks</string>
+    <string name="video_browse_online_episode_confirmed">Page confirms episode</string>
+    <string name="video_browse_online_episode_unverified">Episode not confirmed on page</string>
+    <string name="video_browse_online_episode_not_found">Episode page missing</string>
+    <string name="video_browse_online_episode_unsupported">Provider has no episode page pattern</string>
+    <string name="video_browse_online_episode_error">Episode page lookup failed</string>
+    <!-- Online media title detail -->
+    <string name="video_browse_online_pick_title">Select a title to see details and playback sources</string>
+    <string name="video_browse_online_back_to_results">Back to results</string>
+    <string name="video_browse_online_series_no_episodes">No episode list is available for this series. Choose an episode only when catalog metadata lists one.</string>
+    <string name="video_browse_online_play_from">Play from %1$s</string>
+    <string name="video_browse_online_provider_details_hide">Hide provider details</string>
+    <string name="video_browse_online_provider_details_show">Show provider details</string>
 </resources>

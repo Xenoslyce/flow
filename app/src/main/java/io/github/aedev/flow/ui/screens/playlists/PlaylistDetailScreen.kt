@@ -45,6 +45,11 @@ import io.github.aedev.flow.ui.components.library.PlaylistHeaderPane
 import io.github.aedev.flow.ui.components.library.PlaylistSearchBar
 import io.github.aedev.flow.ui.components.library.PlaylistSortChip
 import io.github.aedev.flow.ui.components.library.PlaylistSortOrder
+import io.github.aedev.flow.ui.components.library.WatchLaterTimeBudget
+import io.github.aedev.flow.ui.components.library.WatchLaterTimeBudgetRow
+import io.github.aedev.flow.ui.components.library.fitsWatchLaterTimeBudget
+import io.github.aedev.flow.ui.components.library.label
+import io.github.aedev.flow.ui.components.library.pickWatchLaterResume
 import io.github.aedev.flow.ui.components.shared.FlowErrorState
 import io.github.aedev.flow.ui.components.shared.FlowGoneState
 import io.github.aedev.flow.ui.components.shared.FlowLoadingIndicator
@@ -94,9 +99,21 @@ fun PlaylistDetailScreen(
     var leftOut by remember { mutableStateOf<Set<String>?>(null) }
     var displayVideos by remember { mutableStateOf(sortedVideos) }
     var searchQuery by rememberSaveable { mutableStateOf<String?>(null) }
+    var watchLaterTimeBudget by rememberSaveable { mutableStateOf(WatchLaterTimeBudget.NoLimit) }
     val isSearching = searchQuery != null
-    val shownVideos =
-        remember(displayVideos, searchQuery) { displayVideos.filterBySearch(searchQuery.orEmpty()) { "${it.title} ${it.channelName}" } }
+    val timeFiltered = uiState.isWatchLater && watchLaterTimeBudget != WatchLaterTimeBudget.NoLimit
+    val shownVideos by remember(displayVideos, searchQuery, watchLaterTimeBudget, watchProgress, uiState.isWatchLater) {
+        derivedStateOf {
+            val searched = displayVideos.filterBySearch(searchQuery.orEmpty()) { "${it.title} ${it.channelName}" }
+            if (timeFiltered) {
+                val rows = watchProgress.entriesSnapshot()
+                searched.filter { video -> video.fitsWatchLaterTimeBudget(watchLaterTimeBudget, rows[video.id]) }
+            } else {
+                searched
+            }
+        }
+    }
+    val selectedTimeBudgetLabel = if (timeFiltered) watchLaterTimeBudget.label() else null
     val positions =
         remember(displayVideos, isSearching) {
             if (isSearching) displayVideos.withIndex().associate { (index, video) -> video.id to index + 1 } else emptyMap()
@@ -112,9 +129,10 @@ fun PlaylistDetailScreen(
 
     val isUserCreated = uiState.isLocalPlaylist && !uiState.isSaved
     // A queue in the playlist's own order keeps loading it; a sorted one holds what is shown.
+    val playQueue = if (timeFiltered) shownVideos else displayVideos
     val play = { startIndex: Int, shuffle: Boolean ->
-        val more = if (sortOrder == PlaylistSortOrder.MANUAL) viewModel.queueSource(displayVideos.size) else null
-        onPlayPlaylist(displayVideos, startIndex, shuffle, uiState.playlistName, more)
+        val more = if (sortOrder == PlaylistSortOrder.MANUAL) viewModel.queueSource(playQueue.size) else null
+        onPlayPlaylist(playQueue, startIndex, shuffle, uiState.playlistName, more)
     }
     val canReorder = isUserCreated && sortOrder == PlaylistSortOrder.MANUAL && !isSearching
     // A saved YouTube playlist mirrors the original; its next sync would bring removed videos back.
@@ -186,6 +204,15 @@ fun PlaylistDetailScreen(
     BackHandler(enabled = isSearching && !selectionMode) { searchQuery = null }
 
     val showCollapsedTitle by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+    val watchLaterResume by remember(watchProgress, playQueue, uiState.isWatchLater) {
+        derivedStateOf {
+            if (uiState.isWatchLater) {
+                pickWatchLaterResume(playQueue, watchProgress.entriesSnapshot())
+            } else {
+                null
+            }
+        }
+    }
     val headerState =
         rememberPlaylistHeaderState(
             uiState,
@@ -194,11 +221,12 @@ fun PlaylistDetailScreen(
             isDownloaded =
                 downloadedCollection?.isComplete == true,
             newSinceDownload = newSinceDownload,
+            resume = watchLaterResume,
         )
     val headerActions =
         PlaylistHeaderActions(
-            onPlayAll = { if (displayVideos.isNotEmpty()) play(0, false) },
-            onShuffle = { if (displayVideos.isNotEmpty()) play(displayVideos.indices.random(), true) },
+            onPlayAll = { if (playQueue.isNotEmpty()) play(0, false) },
+            onShuffle = { if (playQueue.isNotEmpty()) play(playQueue.indices.random(), true) },
             onDownloadAll = {
                 scope.launch {
                     val left = viewModel.downloadLeftOut() ?: return@launch
@@ -240,8 +268,14 @@ fun PlaylistDetailScreen(
                 } else {
                     lastPickedVideoId = picked.id
                     // Fork: the rest of the list follows in shuffled order, as after Shuffle, not in list order.
-                    val index = displayVideos.indexOfFirst { it.id == picked.id }
+                    val index = playQueue.indexOfFirst { it.id == picked.id }
                     if (index >= 0) play(index, true)
+                }
+            },
+            onResume = {
+                watchLaterResume?.let { resume ->
+                    val index = playQueue.indexOfFirst { it.id == resume.video.id }
+                    if (index >= 0) play(index, false)
                 }
             },
         )
@@ -298,6 +332,14 @@ fun PlaylistDetailScreen(
                             default = PlaylistSortOrder.defaultFor(uiState.isLikes),
                         )
                     }
+                    val watchLaterTimeBudgetRow: @Composable () -> Unit = {
+                        if (uiState.isWatchLater && displayVideos.isNotEmpty()) {
+                            WatchLaterTimeBudgetRow(
+                                selected = watchLaterTimeBudget,
+                                onSelected = { watchLaterTimeBudget = it },
+                            )
+                        }
+                    }
                     val list: @Composable (header: (@Composable () -> Unit)?) -> Unit = { header ->
                         PlaylistDetailList(
                             videos = shownVideos,
@@ -311,6 +353,7 @@ fun PlaylistDetailScreen(
                                     isWatchLater = uiState.isWatchLater,
                                     isLikes = uiState.isLikes,
                                     searchQuery = searchQuery.orEmpty(),
+                                    timeBudgetLabel = selectedTimeBudgetLabel,
                                     swipes = swipes,
                                     swipeEnabled = !selectionMode && !reorderState.isAnyItemDragging,
                                 ),
@@ -320,6 +363,8 @@ fun PlaylistDetailScreen(
                             onVideoClick = { index, video ->
                                 if (selectionMode) {
                                     toggleSelected(setOf(video.id), video.id !in selectedIds)
+                                } else if (timeFiltered) {
+                                    play(index, false)
                                 } else {
                                     play(positions[video.id]?.minus(1) ?: index, false)
                                 }
@@ -342,10 +387,16 @@ fun PlaylistDetailScreen(
                             if (twoPane || isSearching) {
                                 Column {
                                     Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { sortChip() }
+                                    watchLaterTimeBudgetRow()
                                     list(null)
                                 }
                             } else {
-                                list { PlaylistHeader(state = headerState, actions = headerActions, sortChip = sortChip) }
+                                list {
+                                    Column {
+                                        PlaylistHeader(state = headerState, actions = headerActions, sortChip = sortChip)
+                                        watchLaterTimeBudgetRow()
+                                    }
+                                }
                             }
                         },
                     )

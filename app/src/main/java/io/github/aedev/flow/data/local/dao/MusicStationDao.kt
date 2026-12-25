@@ -58,6 +58,18 @@ abstract class MusicStationDao {
         )
     }
 
+    /** Fork (ULTRA-003, Dec 12 review): a ban and the reserve without the song commit together or not at all. */
+    @Transaction
+    open suspend fun banAndSave(
+        songKey: String,
+        videoId: String,
+        now: Long,
+        station: MusicStationEntity,
+    ) {
+        record(songKey, videoId, skip = 0, like = 0, ban = true, now = now)
+        upsertStation(station)
+    }
+
     private companion object {
         const val KEY_CHUNK = 500
     }

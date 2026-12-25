@@ -63,8 +63,11 @@ data class MediaCatalogSearchResult(
  * provider, the network, YouTube Search/Explore or a recipe resolver. Titles, channels and the
  * supplied metadata are folded with [foldForSearch], punctuation-normalized and ranked exact, then
  * prefix, word prefix, substring and finally all query words across fields; ties keep catalog
- * order. Verified [VideoCatalogIdentity] groups dedupe through [VideoCatalogGrouping], keeping all
- * selections and their original availability, format and playback.
+ * order. One-character queries only match exact fields; two- and three-character queries only
+ * match exact fields or whole words, so short needles such as "alf" cannot match inside "half" or
+ * "Alfred" unless a title actually says it. Verified [VideoCatalogIdentity] groups dedupe through
+ * [VideoCatalogGrouping], keeping all selections and their original availability, format and
+ * playback.
  */
 object MediaCatalogSearch {
     /** Builds the index from every approved recipe category and pick currently in the catalog. */
@@ -389,7 +392,8 @@ private fun bestQuality(
     if (best == null) {
         val allWordsMatch =
             forms.any { form ->
-                form.words.size > 1 &&
+                form.text.length >= MIN_PARTIAL_QUERY_LENGTH &&
+                    form.words.size > 1 &&
                     form.words.all { word -> fields.any { it.text.contains(word) && (!it.exactOnly || it.text == word) } }
             }
         if (allWordsMatch) best = QUALITY_ALL_WORDS
@@ -404,6 +408,11 @@ private fun matchQuality(
 ): Int? {
     if (needle.isEmpty() || field.isEmpty()) return null
     if (field == needle) return QUALITY_EXACT
+    if (needle.length < MIN_PARTIAL_QUERY_LENGTH) {
+        if (needle.length < 2) return null
+        val index = wholeWordIndex(field, needle) ?: return null
+        return if (index == 0) QUALITY_PREFIX else QUALITY_WORD_PREFIX
+    }
     if (field.startsWith(needle)) return QUALITY_PREFIX
     var index = field.indexOf(needle)
     if (index < 0) return null
@@ -412,6 +421,21 @@ private fun matchQuality(
         index = field.indexOf(needle, index + 1)
     }
     return QUALITY_SUBSTRING
+}
+
+private fun wholeWordIndex(
+    field: String,
+    needle: String,
+): Int? {
+    var index = field.indexOf(needle)
+    while (index >= 0) {
+        val end = index + needle.length
+        val startsWord = index == 0 || field[index - 1] == ' '
+        val endsWord = end == field.length || field[end] == ' '
+        if (startsWord && endsWord) return index
+        index = field.indexOf(needle, index + 1)
+    }
+    return null
 }
 
 private fun queryForms(query: String): List<QueryForm> {
@@ -461,6 +485,8 @@ private fun normalizeText(value: String): String {
     }
     return result.toString()
 }
+
+private const val MIN_PARTIAL_QUERY_LENGTH = 4
 
 private const val QUALITY_EXACT = 0
 private const val QUALITY_PREFIX = 1

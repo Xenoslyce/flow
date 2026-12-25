@@ -108,6 +108,8 @@ internal data class PlaylistHeaderState(
     val newSinceDownload: Int = 0,
     /** Watch Later offers a random pick when at least one saved video is playable. */
     val canPickForMe: Boolean = false,
+    /** Watch Later's most recent unfinished video, with progress and remaining time. */
+    val resume: PlaylistResumeState? = null,
 )
 
 /** What the header's buttons do; a missing capability in [PlaylistHeaderState] hides its button. */
@@ -124,6 +126,7 @@ internal class PlaylistHeaderActions(
     val onMoveLibrary: () -> Unit,
     val onDownloadNew: () -> Unit = {},
     val onPickForMe: () -> Unit = {},
+    val onResume: () -> Unit = {},
 )
 
 /** The header at the top of the list, on windows too narrow for a side pane. */
@@ -288,6 +291,7 @@ private fun PlaylistPrimaryActions(
     actions: PlaylistHeaderActions,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        state.resume?.let { WatchLaterResumeCard(resume = it, onClick = actions.onResume) }
         FlowActionButtonPair(
             primary = FlowPairAction(Icons.Filled.PlayArrow, stringResource(R.string.play_all), actions.onPlayAll),
             secondary = FlowPairAction(Icons.Filled.Shuffle, stringResource(R.string.shuffle), actions.onShuffle),

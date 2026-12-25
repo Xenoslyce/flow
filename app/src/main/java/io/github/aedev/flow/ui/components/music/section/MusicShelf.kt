@@ -57,6 +57,7 @@ fun <T> MusicShelf(
     subtitle: String? = null,
     leading: (@Composable () -> Unit)? = null,
     action: MusicSectionAction? = null,
+    secondaryAction: MusicSectionAction? = null,
     itemContent: @Composable (T) -> Unit,
 ) {
     val uniqueItems = remember(items) { items.distinctBy(key) }
@@ -69,6 +70,7 @@ fun <T> MusicShelf(
                 subtitle = subtitle,
                 leading = leading,
                 action = action,
+                secondaryAction = secondaryAction,
             )
         }
         LazyRow(
@@ -96,6 +98,7 @@ fun <T> MusicHeroLane(
     subtitle: String? = null,
     leading: (@Composable () -> Unit)? = null,
     action: MusicSectionAction? = null,
+    secondaryAction: MusicSectionAction? = null,
     artAspectRatio: Float = 1f,
     itemContent: @Composable CarouselItemScope.(item: T, captionAlpha: () -> Float) -> Unit,
 ) {
@@ -111,6 +114,7 @@ fun <T> MusicHeroLane(
                 subtitle = subtitle,
                 leading = leading,
                 action = action,
+                secondaryAction = secondaryAction,
             )
         }
         HorizontalMultiBrowseCarousel(

@@ -50,9 +50,10 @@ internal fun RankCard(
     value: @Composable (RankedItem) -> String,
     subtitle: String? = null,
     portraits: Boolean = false,
+    hideSpoilers: Boolean = false,
 ) {
     StatCard(title = title, subtitle = subtitle) {
-        RankedRows(items.take(RANKED_ROWS), portraits, value)
+        RankedRows(items.take(RANKED_ROWS), portraits, hideSpoilers, value)
     }
 }
 
@@ -60,21 +61,24 @@ internal fun RankCard(
 private fun RankedRows(
     items: List<RankedItem>,
     portraits: Boolean = false,
+    hideSpoilers: Boolean = false,
     value: @Composable (RankedItem) -> String,
 ) {
     val navigator = LocalMediaNavigator.current
+    val hiddenLabel = stringResource(R.string.spoiler_hidden_title)
+    val unnamedLabel = stringResource(R.string.recap_unnamed_item)
     Column(verticalArrangement = Arrangement.spacedBy(FlowSegmentedGap)) {
         items.forEachIndexed { index, item ->
             val link = item.link()
             StatRankRow(
                 rank = index + 1,
-                title = item.name.ifBlank { stringResource(R.string.recap_unnamed_item) },
+                title = rankRowTitle(item.name, hideSpoilers, hiddenLabel, unnamedLabel),
                 value = value(item),
-                detail = item.detail,
+                detail = rankRowDetail(item.detail, hideSpoilers),
                 shape = flowRowGroupShape(index, items.size),
-                imageUrl = item.imageUrl,
+                imageUrl = rankRowImageUrl(item.imageUrl, hideSpoilers),
                 imageShape = if (portraits) flowArtistShape() else MaterialTheme.shapes.medium,
-                onClick = link?.let { { navigator.openLink(it) } },
+                onClick = if (hideSpoilers) null else link?.let { { navigator.openLink(it) } },
             )
         }
     }
@@ -146,16 +150,17 @@ internal fun FormatsCard(
 internal fun DiscoveriesCard(
     video: VideoRecap?,
     music: MusicRecap?,
+    hideSpoilers: Boolean = false,
 ) {
     val channels = video?.discoveredChannels.orEmpty()
     val artists = music?.discoveredArtists.orEmpty()
     if (channels.isEmpty() && artists.isEmpty()) return
     StatCard(title = stringResource(R.string.recap_discoveries_title)) {
         if (channels.isNotEmpty()) {
-            NamedGroup(pluralStringResource(R.plurals.recap_new_channels, channels.size, channels.size), channels)
+            NamedGroup(pluralStringResource(R.plurals.recap_new_channels, channels.size, channels.size), channels, hideSpoilers)
         }
         if (artists.isNotEmpty()) {
-            NamedGroup(pluralStringResource(R.plurals.recap_new_artists, artists.size, artists.size), artists)
+            NamedGroup(pluralStringResource(R.plurals.recap_new_artists, artists.size, artists.size), artists, hideSpoilers)
         }
     }
 }
@@ -164,11 +169,12 @@ internal fun DiscoveriesCard(
 private fun NamedGroup(
     heading: String,
     items: List<RankedItem>,
+    hideSpoilers: Boolean,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(ChipSpacing)) {
         Text(heading, style = MaterialTheme.typography.titleSmall)
         Text(
-            text = items.take(TOP_NAMES).joinToString { it.name },
+            text = if (hideSpoilers) stringResource(R.string.spoiler_hidden_title) else items.take(TOP_NAMES).joinToString { it.name },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -182,6 +188,7 @@ private const val TOP_NAMES = 8
 internal fun PassedOnCard(
     video: VideoRecap?,
     music: MusicRecap?,
+    hideSpoilers: Boolean = false,
 ) {
     val dislikes = video?.dislikes.orEmpty()
     val notInterested = video?.actions?.get(LedgerAction.NOT_INTERESTED) ?: 0
@@ -197,17 +204,20 @@ internal fun PassedOnCard(
         }
         if (skippedVideos.isNotEmpty()) {
             Text(stringResource(R.string.recap_skipped_videos), style = MaterialTheme.typography.titleSmall)
-            RankedRows(skippedVideos.take(SHORT_LIST)) { timesLabel(it) }
+            RankedRows(skippedVideos.take(SHORT_LIST), hideSpoilers = hideSpoilers) { timesLabel(it) }
         }
         if (skippedTracks.isNotEmpty()) {
             Text(stringResource(R.string.recap_skipped_tracks), style = MaterialTheme.typography.titleSmall)
-            RankedRows(skippedTracks.take(SHORT_LIST)) { timesLabel(it) }
+            RankedRows(skippedTracks.take(SHORT_LIST), hideSpoilers = hideSpoilers) { timesLabel(it) }
         }
     }
 }
 
 @Composable
-internal fun LibraryCard(video: VideoRecap) {
+internal fun LibraryCard(
+    video: VideoRecap,
+    hideSpoilers: Boolean = false,
+) {
     val actions = video.actions
     StatCard(title = stringResource(R.string.recap_library_title)) {
         FlowRow(
@@ -221,7 +231,7 @@ internal fun LibraryCard(video: VideoRecap) {
         }
         if (video.topQueries.isNotEmpty()) {
             Text(stringResource(R.string.recap_top_searches), style = MaterialTheme.typography.titleSmall)
-            RankedRows(video.topQueries.take(SHORT_LIST)) { timesLabel(it) }
+            RankedRows(video.topQueries.take(SHORT_LIST), hideSpoilers = hideSpoilers) { timesLabel(it) }
         }
     }
 }
@@ -245,12 +255,16 @@ internal fun SponsorCard(video: VideoRecap) {
 private fun sponsorLabel(category: String): String = sponsorCategoryLabelRes(category)?.let { stringResource(it) } ?: category.readable()
 
 @Composable
-internal fun HistoryCard(channels: List<ChannelVideoCount>) {
+internal fun HistoryCard(
+    channels: List<ChannelVideoCount>,
+    hideSpoilers: Boolean = false,
+) {
     StatCard(title = stringResource(R.string.recap_history_title), subtitle = stringResource(R.string.recap_history_subtitle)) {
         RankedRows(
             channels.take(RANKED_ROWS).map {
                 RankedItem(it.channelId, it.channelName.ifBlank { it.channelId }, it.videos, kind = RankedKind.CHANNEL)
             },
+            hideSpoilers = hideSpoilers,
         ) { pluralStringResource(R.plurals.recap_videos_count, it.count, it.count) }
     }
 }

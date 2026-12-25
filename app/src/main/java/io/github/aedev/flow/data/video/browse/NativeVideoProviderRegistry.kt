@@ -21,7 +21,7 @@ sealed interface NativeProviderSearchResult {
 }
 
 /**
- * One typed entry point for the ten recovered additional native providers: catalog loading,
+ * One typed entry point for the supported public native providers: catalog loading,
  * local catalog search, playback-request construction and on-tap playback resolution.
  *
  * Every provider exposes its exact HTTPS page and playback allowlist through [policy], and the
@@ -35,7 +35,9 @@ object NativeVideoProviderRegistry {
     private val adapters: Map<NativeVideoProvider, NativeVideoProviderAdapter> =
         NativeVideoProvider.entries.associateWith(::createAdapter)
 
+    /** The twelve supported native providers in authoritative order. */
     val providers: List<NativeVideoProvider> = NativeVideoProvider.entries
+    val allProviders: List<NativeVideoProvider> = NativeVideoProvider.allProviders
     val recipeIds: Set<String> = providers.mapTo(LinkedHashSet()) { it.recipeId }
 
     fun providerForRecipeId(recipeId: String): NativeVideoProvider? = providers.firstOrNull { it.recipeId == recipeId }
@@ -99,8 +101,14 @@ object NativeVideoProviderRegistry {
             NativeVideoProvider.ARTE,
             NativeVideoProvider.TOKYVIDEO,
             NativeVideoProvider.EASTERN_EUROPEAN_MOVIES,
+            NativeVideoProvider.INTERNET_ARCHIVE,
+            NativeVideoProvider.NASA,
             -> {
                 input is VideoRecipeInput.Title && input.category == VideoBrowseCategory.MOVIES
+            }
+
+            else -> {
+                false
             }
         }
 
@@ -203,5 +211,8 @@ object NativeVideoProviderRegistry {
             NativeVideoProvider.B98 -> B98NativeAdapter()
             NativeVideoProvider.EASTERN_EUROPEAN_MOVIES -> EasternEuropeanMoviesNativeAdapter()
             NativeVideoProvider.OTCS -> OtcsNativeAdapter()
+            NativeVideoProvider.INTERNET_ARCHIVE -> InternetArchiveNativeAdapter()
+            NativeVideoProvider.NASA -> NasaNativeAdapter()
+            else -> error("Unknown native provider: ${provider.recipeId}")
         }
 }

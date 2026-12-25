@@ -57,6 +57,7 @@ class ContentSettingsViewModel
         val hideWatchedShorts = preferences.hideWatchedShorts.asState(true)
         val hideWatchedSuggestions = preferences.hideWatchedSuggestions.asState(false)
         val removeWatchedWatchLater = preferences.removeWatchedFromWatchLater.asState(false)
+        val hideSpoilers = preferences.hideSpoilers.asState(false)
         val watchedThreshold = preferences.watchedThreshold.asState(WatchedThreshold.ALMOST_FINISHED)
         val countImportedAsWatched = preferences.countImportedAsWatched.asState(false)
         val sharedLinkAction = preferences.sharedLinkAction.asState(SharedLinkAction.ASK_WHILE_PLAYING)
@@ -127,6 +128,8 @@ class ContentSettingsViewModel
         fun setHideWatchedSuggestions(value: Boolean) = write { preferences.setHideWatchedSuggestions(value) }
 
         fun setRemoveWatchedWatchLater(value: Boolean) = write { preferences.setRemoveWatchedFromWatchLater(value) }
+
+        fun setHideSpoilers(value: Boolean) = write { preferences.setHideSpoilers(value) }
 
         fun setWatchedThreshold(value: WatchedThreshold) = write { preferences.setWatchedThreshold(value) }
 

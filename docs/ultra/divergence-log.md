@@ -2406,3 +2406,604 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   - `RadioLanes`: SoundCloud and Bandcamp never search for a placeholder artist, and the twin search leaves it out.
   - New test: WildRadioPlaceholderTest.
 - **Upstream files:** strings.xml. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 127. A refresh of the same video keeps the quality you picked (Duet, #66 1.2), Dec 24
+
+- **Change:** `setStreams` runs the per-video reset even when it reloads the video already playing (a refreshed or
+  re-minted stream), and that reset dropped a manual quality pick, so Auto took over. `resetPlaybackStateForNewVideo`
+  now notes whether the video is the same one and passes `keepPin` to `QualityManager.resetForNewVideo`, which keeps
+  the pick (and fixed mode) only then; `selectSmartInitialQuality` starts a kept pick at the nearest stream at or below
+  it. A new video still starts on Auto. EnhancedPlayerManager and QualityManager kept their line counts (two KDocs
+  folded, one comment dropped). New test: QualityPinRefreshTest.
+- **Upstream files:** EnhancedPlayerManager.kt, QualityManager.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 128. Now Playing widget follows a seek (Duet, #66 8.3), Dec 24
+
+- **Change:** the widget's progress ticker runs on from the last snapshot, and a seek published no new one, so the bar
+  kept the old position until the next play, pause or song change. `Media3MusicService.onPositionDiscontinuity` now
+  republishes the widget on a seek (the publisher already debounces), and `onPlaybackParametersChanged` does the same
+  on a speed change, so the bar ticks at the new speed. The service kept its line count (two two-line comments folded).
+- **Upstream files:** Media3MusicService.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 129. Radio only remembers the picks that reached the pool (Duet, #66 R.3 rest), Dec 24
+
+- **Change:** `MusicRadioSession.publish` remembered every pick as served, including the ones the pool's artist cap
+  turned away, so those songs could never come back in a later refill. It now remembers only the picks the pool holds
+  after the append or replace. The stale-generation drop folded into one line, so the file kept its line count.
+- **Upstream files:** none (fork file). **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 130. A tag read that times out isn't saved as "untagged" (Duet, #66 4.8), Dec 24
+
+- **Change:** `DownloadTagReader.entries` turned its 10 s timeout into an empty list, which `LocalEmbeddedTags` saved as
+  "no tags" until the file changed. It now throws `DownloadTagReader.TimedOut` (an IOException), which the library's
+  read already treats as a failed read: nothing is kept and the next pass tries the file again. A read that finishes
+  with no tags is still saved as before.
+- **Upstream files:** DownloadTagReader.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 131. A Short uploaded after the cached Shorts tab read isn't filed as a video (Duet, #66 9.5), Dec 24
+
+- **Change:** `ChannelReelIndex` served its cached Shorts tab ids for six hours, so a Short uploaded after that read
+  was filed as a regular video. A cached read now only answers for uploads it could have seen: a non-Short with an
+  exact upload time after the read and not in its ids sends `markReels` and `reelIds` to a fresh lookup, and
+  `markReelsIfCached` answers null (needs a lookup). A scheduled upload, or one dated after now, never counts, so it
+  can't force a lookup on every call. Callers without videos behave as before. New test:
+  ChannelReelIndexNewUploadTest.
+- **Upstream files:** ChannelReelIndex.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 132. The Now Playing ticker only runs for a widget that draws the bar (Duet, #66 8.4), Dec 24
+
+- **Change:** the progress ticker re-rendered every placed Now Playing widget while music played, even the sizes that
+  draw no bar (small, strip, square, short card). `NowPlayingLayout.drawsProgress(size)` says which sizes draw it (the
+  poster, and a card tall enough for it), and the ticker starts only when a placed widget does, or when the launcher
+  reports no size. New test: NowPlayingDrawsProgressTest.
+- **Upstream files:** NowPlayingLayout.kt, NowPlayingProgressTicker.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 133. Watch Later resume unfinished video, Dec 24
+
+- **Change:** new pure `WatchLaterResume.kt` finds the most recently watched unfinished saved Watch Later video using
+  existing `WatchProgress` rows (excludes live, Shorts, unavailable/members-only/unknown-length videos, barely started
+  or watched rows, and entries without a known duration or 30+ seconds remaining). `PlaylistDetailScreen` derives the
+  candidate from the existing `LocalVideoWatchProgress` store and passes title, progress and remaining time to the
+  playlist header; the header shows a tappable M3 `Continue watching` card above Play all/Shuffle with a progress bar
+  and remaining-time label, and tapping it opens the video through the existing playlist play route so the player
+  resumes from saved history. Watch Later video rows also append the remaining-time label to their supporting metadata
+  when progress is shown. Adds English strings and pure/UI tests; no ViewModel, database schema, preference, player,
+  network or tracking changes.
+- **Why:** quick way to resume an unfinished Watch Later video with progress and remaining time using existing watch
+  history and resume behavior.
+- **Gain:** UX only; O(n) local selection over the loaded Watch Later list on progress changes, no background work or
+  measured perf claim.
+- **Upstream files:** `ui/components/library/PlaylistDetailHeader.kt`,
+  `ui/components/library/PlaylistVideoRow.kt`, `ui/components/shared/card/VideoCardState.kt`,
+  `ui/screens/playlists/PlaylistDetailScreen.kt`, `ui/screens/playlists/PlaylistHeaderStateMapping.kt`,
+  `res/values/strings.xml`; new `ui/components/library/WatchLaterResume.kt`, `PlaylistHeaderResumeTest.kt`,
+  `WatchLaterResumeTest.kt`. **Upstream PR:** none. **Re-apply or drop:** keep selector/card/row label/strings and
+  tests; drop removes `WatchLaterResume.kt`, header and row additions, mapping/screen wiring, strings and tests,
+  restoring the playlist screen/header/row unchanged.
+
+### 134. Watch Later "Time to spare" filter, Dec 24
+
+- **Change:** new `WatchLaterTimeBudget.kt` adds a Watch Later-only M3 filter-chip row under the header/sort area
+  with `Any length`, `5 min`, `15 min`, `30 min`, and `1 hr` budgets. Strict budgets use an unfinished video's
+  remaining time (when existing progress is resumable) and otherwise its full duration; live, upcoming/scheduled,
+  members-only, catalog-only, and unknown-duration rows are excluded from timed results. Filtered lists also drive
+  the playlist queue (Play all, Shuffle, row taps, Pick for me, resume card) and show an honest empty state when
+  nothing fits; search and existing `NoLimit` behavior stay intact. Added `WatchLaterTimeBudgetTest` and
+  `WatchLaterTimeBudgetRowTest`; no ViewModel, schema, preference, player, network or tracking changes.
+- **Why:** port of the pending Video branch's owner-requested filter feature grounded in the Flow Ultra spec's
+  "Worth Your Time / Five Minutes to Spare" and "remaining runtime for a resumed item" guidance.
+- **Gain:** UX only; O(n) local filtering with local remaining-time calculation, no background work or measured perf
+  claim.
+- **Upstream files:** `ui/screens/playlists/PlaylistDetailScreen.kt`, `ui/screens/playlists/PlaylistDetailList.kt`,
+  `res/values/strings.xml`; new `ui/components/library/WatchLaterTimeBudget.kt`; test only otherwise.
+- **Upstream PR:** none. **Re-apply or drop:** keep budget enum/filter row/screen wiring/strings/tests; drop removes
+  `WatchLaterTimeBudget.kt`, the screen/list additions and strings, restoring the playlist screen/list unchanged.
+
+### 135. History progress filter, Dec 24
+
+- **Change:** new `HistoryProgressFilter` (`All`, `Unfinished`, `Finished`) filters History by watch progress using the
+  shared `WatchedThreshold.ALMOST_FINISHED` rule; unfinished needs started progress (`position > 0` and known duration)
+  below the watched threshold. `HistoryViewModel` exposes the filter state and combines it into `displayEntries`;
+  `HistoryFilterRow` adds an M3 progress dropdown chip (All progress/Unfinished/Finished), and English strings are
+  added. No schema, preference, player or network changes.
+- **Why:** port of the pending Video branch's owner-approved visible feature supporting the spec's "Finish What You
+  Started" and honest progress distinctions.
+- **Gain:** UX only; local filtering off-main in the existing ViewModel flow.
+- **Upstream files:** `ui/screens/history/HistoryViewModel.kt`, `ui/screens/history/HistoryScreen.kt`,
+  `ui/components/library/HistoryComponents.kt`, `res/values/strings.xml`; test only otherwise.
+- **Upstream PR:** none. **Re-apply or drop:** keep enum/state/UI wiring/tests; drop removes the progress filter branch,
+  chip and strings, restoring History filters.
+
+### 136. Spoiler-safe Watch Later viewing, Dec 24
+
+- **Change:** adds profile-scoped `hide_spoilers` preference (default off), a Content > Watch later "Hide spoilers"
+  switch, and shared `LocalVideoCardPreferences.hideSpoilers`. `SpoilerGuard.kt` masks Watch Later rows whose history
+  row has no watch progress yet: title, channel line, metadata, and artwork are replaced with "Hidden to avoid
+  spoilers" and a visibility placeholder until the viewer taps reveal; tapping a masked row reveals it instead of
+  opening it. Started, finished, and imported-history rows remain visible. Adds English strings, settings index entry,
+  and `SpoilerGuardTest`/`PlaylistSpoilerGuardTest`; `DevicePreferencesSplitTest` still expects 312 profile keys, so the
+  new key needs an owner decision before that existing test can be updated (currently restored intact and failing:
+  actual inventory is 152 device keys, 313 profile keys). No schema, player, network or tracking changes.
+- **Why:** port of the pending Video branch's owner-approved visible spoiler-safe viewing; masks later saved-episode
+  titles and artwork according to the active profile.
+- **Gain:** UX only; one preference read through existing card state, no per-row collectors or background work.
+- **Upstream files:** `data/local/PlayerPreferences.kt`, `ui/components/shared/card/VideoCardState.kt`,
+  `ui/components/library/PlaylistVideoRow.kt`, `ui/screens/settings/content/ContentSettingsScreen.kt`,
+  `ui/screens/settings/content/ContentSettingsViewModel.kt`, `ui/screens/settings/index/ContentIndex.kt`,
+  `res/values/strings.xml`, `DevicePreferencesSplitTest.kt`; new `ui/components/library/SpoilerGuard.kt`; test only
+  otherwise.
+- **Upstream PR:** none. **Re-apply or drop:** keep preference/UI wiring/guard/tests; drop removes `SpoilerGuard.kt`,
+  the setting, card preference field, row masking and strings, restoring Watch Later rows and the preference count.
+
+### 137. Recap spoiler guard, Dec 24
+
+- **Change:** `RecapScreen` and `RecapStoryScreen` default to hiding spoilers with a visible `Hide spoilers` chip /
+  visibility toggle; `RecapListCards` (`RankCard`, ranked rows, discoveries, passed-on, library searches, history),
+  story pages, and the share poster mask ranked titles, art, details, and channel/artist names behind
+  `Hidden to avoid spoilers` until the viewer reveals them. Adds pure `rankRowTitle`/`rankRowImageUrl`/`rankRowDetail`
+  policy helpers, `RecapSpoilerPolicyTest`, and English `recap_hide_spoilers`/`recap_show_spoilers` strings (reusing
+  `spoiler_hidden_title`). No schema, preference, network or tracking changes.
+- **Why:** port of the pending Video branch's owner-approved visible feature implementing the spec's "avoid spoilers
+  in titles, artwork and recaps" rule.
+- **Gain:** UX only; local composition state, no new collectors or background work.
+- **Upstream files:** `ui/screens/recap/RecapScreen.kt`, `ui/screens/recap/RecapListCards.kt`,
+  `ui/screens/recap/story/RecapStoryScreen.kt`, `ui/screens/recap/story/StoryPageContent.kt`,
+  `ui/screens/recap/story/StoryShareCard.kt`, `res/values/strings.xml`; new
+  `ui/screens/recap/RecapSpoilerPolicy.kt`; test only otherwise.
+- **Upstream PR:** none. **Re-apply or drop:** keep policy, screen/story masking and strings/tests; drop removes the
+  policy file, masking parameters/controls, strings and tests, restoring Recap content.
+
+### 138. Home "Forgotten subscriptions" shelf, Dec 24
+
+- **Change:** new pure `forgottenSubscriptionPicks` reads the already-loaded local subscription feed and picks one older
+  upload (oldest first, up to 8) from each followed channel that has no card on the current Home feed, excluding
+  watched, hidden, live/upcoming/scheduled, Shorts, members-only, catalog-only and on-screen videos.
+  `HomeUiState.forgottenSubscriptions` is populated during the existing Home load (no extra network), carried with a
+  held cold-start feed and filtered when content is hidden, and `HomeFeedGrid` renders a horizontal
+  `ForgottenSubscriptionsShelf` after Continue Watching/before Shorts, opening cards through the existing video click
+  route. Adds strings and `HomeForgottenSubscriptionsTest`; no ViewModel constructor, schema, preference, player,
+  impressions or network changes.
+- **Why:** port of the pending Video branch's owner-approved visible feature from the spec's "Forgotten Subscriptions ·
+  Independent" and "While You Were Away · Catch Up" Home experiences.
+- **Gain:** UX only; one linear pass over the already-loaded subscription feed, no additional requests or ranking work.
+- **Upstream files:** `ui/screens/home/HomeUiState.kt`, `ui/screens/home/HomeFeedLoader.kt`,
+  `ui/screens/home/HomeFeedRow.kt`, `ui/screens/home/HomeFeedGrid.kt`,
+  `ui/components/home/ContinueWatchingShelf.kt`, `res/values/strings.xml`; new
+  `ui/screens/home/HomeForgottenSubscriptions.kt`, `ui/components/home/ForgottenSubscriptionsShelf.kt`; test only
+  otherwise.
+- **Upstream PR:** none. **Re-apply or drop:** keep helper/state/grid row/shelf/strings/tests; drop removes the field,
+  selection call, row enum/branch, shelf file and strings, restoring Home.
+
+### 139. Ranked Last.fm discovery seeds and pick explanations, Dec 24
+
+- **Change:** `LastFmDiscovery` plans up to three seeds from recent heavy rotation plus rediscovered dormant tracks
+  (anchor, different recent artist, dormant artist, deterministic fallback), skips hidden and rested seeds, requests
+  similar tracks per seed, ranks candidates in new `LastFmDiscoveryRanking.kt` (recent/older overlap, distinct seed
+  support, anchor retention, early artist spread, deterministic ties), resolves with bounded searches, filters
+  hidden/rested results, and caches picks by seed plan for `LAST_FM_DISCOVERY_TTL_MS` as
+  `LastFmDiscoveryPick(track, seeds)`. Adds read-only `hiddenArtistKeysNow` and `restedTrackIds` helpers on
+  `MusicBrainEngine`; discovery cards gain supporting seed explanations, play-all and an overflow menu;
+  `MusicHomeLibraryViewModel` stores picks and rethrows cancellation. Updates `music_home_lastfm_discover_subtitle` and
+  adds `lastfm_because_you_played`. New coverage lives in `LastFmDiscoveryCacheTest` and
+  `LastFmDiscoveryRankingTest`; original `LastFmDiscoveryTest` is preserved intact with `discoveryPicks` retained.
+- **Why:** stronger Last.fm discovery grounded in recent and dormant listening, with an honest explanation and no
+  extra searches per seed.
+- **Gain:** no measured performance claim; ranking and filtering are local and searches stay bounded per chunk.
+- **Upstream files:** `data/recommendation/music/MusicBrainEngine.kt`, `data/scrobble/LastFmDiscovery.kt`,
+  `ui/components/music/item/MusicCollectionCard.kt`, `ui/components/music/section/MusicHomeLibraryShelves.kt`,
+  `ui/components/music/section/MusicHomeSections.kt`, `ui/screens/music/MusicHomeLibraryViewModel.kt`,
+  `res/values/strings.xml`; new `data/scrobble/LastFmDiscoveryRanking.kt`; test only otherwise.
+- **Upstream PR:** none. **Re-apply or drop:** keep ranking, seed plan, cache, supporting text and strings/tests; drop
+  removes `LastFmDiscoveryRanking.kt`, restores the previous simple Last.fm picker and card text.
+
+### 140. Queue-all action on the Last.fm discovery shelf, Dec 24
+
+- **Change:** adds `MusicSectionAction.AddToQueue` with the PlaylistAdd icon and `queue_add_all` string, carries
+  `onSongAddToQueue` through `MusicShelf`/`MusicTrackCardShelf` secondary actions, `MusicHomeFeed`,
+  `EnhancedMusicScreen`, and both phone and TV music routes, calling `musicPlayerViewModel.addToQueue(tracks)` for the
+  discovery shelf's tracks.
+- **Why:** let the viewer queue the whole Last.fm discovery shelf from its header.
+- **Gain:** UX only; no background work or measured performance claim.
+- **Upstream files:** `ui/MusicNavigation.kt`, `ui/components/music/header/MusicSectionHeader.kt`,
+  `ui/components/music/section/MusicHomeFeed.kt`, `ui/components/music/section/MusicHomeLibraryShelves.kt`,
+  `ui/components/music/section/MusicHomeSections.kt`, `ui/components/music/section/MusicShelf.kt`,
+  `ui/screens/music/EnhancedMusicScreen.kt`, `ui/tv/navigation/TvMusicRoutes.kt`, `res/values/strings.xml`.
+- **Upstream PR:** none. **Re-apply or drop:** keep `AddToQueue`, `secondaryAction` plumbing, route handler and string;
+  drop removes the action and restores the header/shelf signatures.
+
+### 141. Honest short-query media search matching (ULTRA-075), Dec 19
+
+- **Change:** normalized media search queries shorter than four characters no longer use
+  arbitrary prefix, mid-word substring or all-words substring matching. One-character queries
+  only match an exact field; two- and three-character queries only match an exact field or a
+  whole word token; four-character and longer queries keep the existing exact, prefix, word
+  prefix, substring and all-words ranking, including stable catalog order and grouping. New
+  focused tests cover `Alf` against the Ubu artist-index names and the Red Bull
+  `Sofia: A Story of the Half-Day Ticket` record, exact and whole-word `ALF` results, metadata
+  and category filtering, long-query `McDavid` substring compatibility, and the ViewModel's
+  no-match state after both native and Red Bull discovery. No UI, provider fetch, playback or
+  schema behavior changes.
+- **Why:** after nightly 233, local search for `Alf` returned misleading matches because
+  `/film/` artist directory entries (`Pierre Alferi`, `Alfred Clah`, `Marilyn Halford`,
+  `Alfred Jarry`, `Alfred Leslie`) are indexed by the existing Ubu adapter and Red Bull's
+  `Half-Day` title matched the substring inside `Half`. The actual TV show `ALF` is absent from
+  all fixed first-page catalogs, so local filtering alone cannot make that title appear. An
+  online provider search path is still required to fetch query-specific results.
+- **Gain:** short unrelated matches no longer masquerade as `Alf` results; `Alf` stays an honest
+  empty state until a real title is supplied, and longer searches retain observed behavior. No
+  performance claim, no claim of restored provider coverage, and Ubu artist-directory entries
+  remain indexed for explicit artist-name searches until provider query search replaces them.
+- **Upstream files:** `data/video/browse/MediaCatalogSearch.kt`, new tests
+  `data/video/browse/MediaCatalogSearchRelevanceTest.kt` and
+  `ui/screens/video/MediaSearchNoMatchViewModelTest.kt`, `docs/ultra/divergence-log.md`.
+- **Upstream PR:** none. **Re-apply or drop:** keep the short-query whole-token rule and its
+  regression tests; drop restores the noisy prefix/substring matches while leaving provider
+  search architecture unchanged.
+
+### 142. Submitted online movie and TV catalog search in Media (ULTRA-075), Dec 19
+
+- **Change:** the Media (`VideoBrowse`) search field now submits to the keyless online movie and
+  series catalog when the keyboard Search action fires. Submitted online results replace the
+  local/static recipe list for that query instead of mixing with it; local filtering and
+  Red Bull/native discovery remain unchanged until a query is submitted. The online state is
+  modelled separately as idle, loading, complete empty, partial failure and failure-only with
+  retry, and stale search or provider lookups are cancelled and generation-guarded. Selecting an
+  online title lazily fetches its catalog detail and probes provider page templates; detail
+  metadata episodes populate a season/episode picker, each episode selection probes episode
+  pages separately, duplicate lookups are deduplicated/cached, and title-page evidence is shown
+  apart from episode evidence. Provider rows are informational only: every match reports
+  playback as not resolved and exposes no play action. `OnlineMediaSearch` is provided as a
+  Hilt singleton over the existing credential-free `@MetadataClient` OkHttp client; default
+  English strings and focused state, ViewModel and Compose UI tests were added.
+- **Why:** the Media search surface previously searched only fixed local/indexed catalogs, so
+  query-specific movies and TV series could not appear. The existing online search backend
+  already returns movie and series metadata and provider-page evidence, but no screen invoked it
+  and no UI separated honest empty/partial/error or episode evidence from playback availability.
+- **Gain:** a submitted Media query yields real online movie and series results with explicit
+  empty, partial and retryable failure states, lazy provider-page evidence, metadata episode
+  selection and no false play affordance. No performance or provider-coverage claim; live
+  network coverage still depends on the configured public provider templates and catalog
+  availability.
+- **Upstream files:** `di/VideoBrowseModule.kt`,
+  `ui/screens/video/{VideoBrowseViewModel,VideoBrowseScreen,VideoBrowseSearch,VideoEntryLabels}.kt`,
+  new `ui/screens/video/VideoBrowseOnlineSearch*.kt` and
+  `VideoBrowseOnlineProviderEvidence.kt`, `res/values/strings.xml`, new tests
+  `ui/screens/video/VideoBrowseOnlineSearch{ViewModel,Ui}Test.kt`, and
+  `docs/ultra/divergence-log.md`. The backend `OnlineMediaSearch` files were consumed as-is and
+  not edited here.
+- **Upstream PR:** none. **Re-apply or drop:** keep the submitted-query online path, its
+  non-playable provider evidence states and its tests; drop restores local-only Media search and
+  removes the online Hilt provider and strings.
+
+### 143. Verified native playback from online Media titles (ULTRA-075), Dec 19
+
+- **Change:** selecting a submitted online movie or episode now also resolves its exact identity
+  against the already recovered native provider catalogs. An exact normalized title/alias match
+  (case/diacritics folded, apostrophes and periods dropped, other punctuation collapsed) and, for
+  series, an exact season/episode match on a currently playable native record produces a verified
+  Play candidate carrying the typed native input and matched content id. Play reuses the existing
+  `prepareRecipePlayback` and `live/recipe` route, which revalidate the cached record and stream
+  URL through the existing native adapters. No stream URLs are stored or guessed in the browse
+  layer. Non-exact matches, clips, episodes used as movies, live-only providers, the baseline
+  `NativeVideoProvider.rightsReviewRequired` provider (Eastern European Movies, not a new blanket
+  gate), missing catalogs, missing B98 episode numbers and unavailable records never produce a Play
+  candidate; they are reported with explicit gap reasons.
+  Online providers without a native Flow adapter are listed as `NO_NATIVE_PLAYBACK_ADAPTER` with
+  episode-specific missing/unconfirmed/error gaps separately from direct native candidates.
+  Provider catalogs have no release-year field, so a title year is surfaced as an unverified-release
+  limitation instead of being matched. ArrowTV's supplied TV and episode deeplinks were added to
+  the online provider directory; it remains non-playable because it has no native adapter and no
+  verified movie URL template. 7Movies already had verified movie/series/episode page templates
+  and remains non-playable for the same reason. No YouTube fallback was added and no provider
+  probing was repeated.
+- **Why:** the online Media search added in #141 surfaced provider pages but could not start an
+  existing native Flow playback path even when a recovered native catalog carried the exact title
+  or episode. Playback had to remain honest about missing adapters, missing episode identity and
+  unverified pages rather than substituting web playback, external apps or guessed streams.
+- **Gain:** users can start native playback directly from an online movie or series/episode result
+  when an exact playable native catalog record exists, while every unresolved provider and exact
+  gap is visible. No performance claim. Native TV episode coverage remains limited to providers
+  that expose season/episode identity in their recovered catalog; B98 records currently lack those
+  fields, ArrowTV and 7Movies have no native playback adapter, and year matching remains
+  unverified.
+- **Upstream files:** `data/video/browse/{OnlineMediaPlayback,OnlineProviderDirectory}.kt`,
+  `ui/screens/video/{VideoBrowseOnlineSearchController,VideoBrowseOnlineSearchState,VideoBrowseOnlineSearch,VideoBrowseOnlinePlayback,VideoBrowseViewModel,VideoBrowseScreen,VideoEntryLabels}.kt`,
+  `res/values/strings.xml`, new
+  `data/video/browse/OnlineMediaPlaybackTest.kt`, updated
+  `ui/screens/video/{VideoBrowseOnlineSearchViewModelTest,VideoBrowseOnlineSearchUiTest}.kt`,
+  `docs/ultra/divergence-log.md`.
+- **Upstream PR:** none. **Re-apply or drop:** keep exact identity playback resolution, explicit
+  gap reporting, the Play route wiring and focused tests; drop restores informational-only online
+  provider rows with no native playback from online search.
+
+### 144. Native episode playback from online search: ArrowTV route and official fallback (ULTRA-075), Dec 19
+
+- **Change:** selecting an episode of a submitted online series now plans real playback through a
+  two-tier facade, resolved on demand at selection time and again at tap time, with no WebView.
+  Tier 1 (provider-native): providers whose page matched are looked up in a new
+  `ProviderNativeAdapterRegistry`; the one implemented adapter, `ArrowTvEpisodeAdapter`, runs the
+  b40c00b8 episode route (ArrowTV's own player family: episode-addressed JSON grant behind its
+  documented public embed referer, fMP4 HLS on the media host) and must pass every gate before
+  anything is called playable — exact-episode identity (the grant's own S/E marker or the catalog
+  episode name, a different marker is a hard reject), plausible single-episode duration, a
+  completed VOD media playlist whose summed EXTINF matches the grant duration within 10%, and a
+  first segment whose bytes are MPEG-TS or fMP4 (never content types; the route serves valid fMP4
+  as `image/jpeg`). A 404 is the route's "episode not found" and never substitutes a neighbor.
+  Tier 2 (official fallback, only when no provider resolved): `OfficialEpisodeResolver` reads
+  keyless public YouTube search/oEmbed/watch pages and resolves only a configured official
+  channel's verified full upload of the exact episode; clips, previews, compilations, fan
+  channels, unlisted/live/unplayable videos and different episodes are rejected with recorded
+  reasons, so YouTube is never offered while a native source holds and never stands in for a
+  missing episode. Identity is corrected from the earlier scratch wiring: b40c00b8 is ArrowTV's
+  route, registered under and attributed to the `arrowtv` provider id; 7Movies (2beac6d9) keeps no
+  adapter (its playback-token route is gated on browser session state the app does not hold) and is
+  never credited with an ArrowTV-route resolution. The resolved HLS master is never stored or
+  routed: the browse row carries a typed
+  `VideoRecipePlaybackRequest(b40c00b8, Episode(TV_SERIES, tmdb, s<season>e<episode>, episodeName))`
+  through the existing `prepareRecipePlayback` and transient `live/recipe` route (one new optional
+  `recipeEpisodeName` query arg, `kind=episode`), and `LiveRecipeLoader.startEpisodeRouteRecipe`
+  re-resolves the grant live on tap (12 s deadline, revision-guarded), re-runs the identity gates
+  from the request's own typed args, checks the stream URL against the recipe playback allowlist
+  and plays through the existing strict `OkHttpDataSource` factory, which now also sends the
+  b40c00b8 policy's documented public referer. The episode grant policy lives in the house
+  `VideoRecipeRequestPolicies` (page rules for the grant host, playback rules for the media host)
+  so the route fetcher (new `OkHttpEpisodeRouteFetcher` on the shared strict client builder,
+  redirect-rejecting interceptor, bounded bodies, referer and Range headers only) and the playback
+  data source share one allowlist. The official fallback resolves to the platform video id and
+  opens through Flow's existing native player path (`onVideoClick`) exactly like the existing
+  official catalog picks. The UI reports the playable row (title, explicit source attribution,
+  evidence, Play), one line per matched provider's tier outcome and the fallback's verdict; a
+  missing episode stays missing with both tiers stating why. Providers whose adapter ran are no
+  longer double-reported as `NO_NATIVE_PLAYBACK_ADAPTER` page gaps.
+- **Why:** the online Media search could show provider page evidence but never start playback for
+  a selected episode; the recovered b40c00b8 route is episode-exact, keyless and byte-verifiable,
+  and the official fallback covers series the route lacks (verified 2026-12-19: five of seven
+  priority shows' S1E1 resolve through the provider route, Haha You Clowns S1E1 through the
+  attributed official fallback, and every missing/rejected control states both tiers' reasons).
+- **Gain:** a feature and an honesty fix; no performance claim. One bounded plan per selected
+  episode (cached per title+episode like the existing lookups; the adapter's four route requests
+  and the fallback's bounded public pages run only for that cause), and tap-time re-resolution
+  only on an actual Play tap. Not yet measured on device beyond the single approved S1E1
+  acceptance run (footage, progress, attribution confirmed on the isolated API 35 AVD).
+- **Upstream files:** new
+  `data/video/browse/{OfficialEpisodeModels,EpisodeRouteFetcher,OkHttpEpisodeRouteFetcher,EpisodeRouteParsers,OfficialEpisodeMarkers,YouTubePublicPageParsers,OfficialEpisodeResolver,OfficialEpisodeDirectory,ArrowTvEpisodeAdapter,ProviderNativeAdapterRegistry,EpisodePlaybackFacade,ProviderRouteEvaluationRecords,EpisodeRoutePlayback}.kt`;
+  touched `data/video/browse/{VideoBrowseContract,VideoRecipePlayback,VideoRecipeRequestPolicy,OnlineMediaPlayback,OnlineProviderDirectory}.kt`,
+  `di/VideoBrowseModule.kt`,
+  `ui/screens/live/{LiveRecipeResolution,LiveRecipeLoader,LiveRecipeModels,LiveRecipeRouteState,LiveStreamRoute,LiveStreamViewModel}.kt`,
+  `ui/screens/video/{VideoBrowseOnlineSearchController,VideoBrowseViewModel,VideoBrowseScreen,VideoBrowseOnlineSearch,VideoBrowseOnlinePlayback,VideoEntryLabels}.kt`,
+  `res/values/strings.xml`, new tests
+  `data/video/browse/{EpisodePlaybackTestFixtures,OfficialEpisodeMarkersTest,YouTubePublicPageParsersTest,ArrowTvEpisodeAdapterTest,OfficialEpisodeResolverTest,EpisodePlaybackFacadeTest,EpisodeRoutePlaybackTest}.kt`
+  and `ui/screens/live/LiveEpisodeRouteTest.kt`, extended
+  `data/video/browse/OnlineMediaPlaybackTest.kt` and
+  `ui/screens/video/VideoBrowseOnlineSearchViewModelTest.kt`,
+  `docs/ultra/divergence-log.md`.
+- **Upstream PR:** none. **Re-apply or drop:** keep the facade, adapter, typed episode route and
+  tier reporting; drop removes the episode plan from the online lookup, the `kind=episode` route
+  branch, the b40c00b8 policy entry and the new packages, restoring informational-only provider
+  rows. No schema, storage, player ownership or media-session change is involved.
+
+### 145. Isolated resolver native lab modules, CLI and fixture harness, Dec 24
+
+- **Change:** port the resolver lab modules onto the Dec 24 integration base as isolated, opt-in
+  experimental modules only: new `:resolver-native` Kotlin/JVM shared library with the proposed
+  `io.github.aedev.flow.data.video.resolution` contracts, owner admission boundary, grant store,
+  fixture-scoped adapters and fixture runtime; new `:resolver-cli` JVM application over that
+  library; new test-only `:resolver-harness` Android app (`dev.flowtest.resolver.native`, zero
+  permissions, Media3 manifest permissions stripped) with parser, paired non-UI and silent-video
+  instrumentation suites; new owned synthetic `resolver-fixtures/`; and
+  `docs/ultra/resolver-native-lab.md`. Root changes gate the three modules in
+  `settings.gradle.kts` and the resolver Kotlin Spotless targets behind `-PflowResolverLab=true`
+  (default off), so ordinary app builds and lint do not configure or format the lab. Includes the donor
+  fixes: earliest non-negative ticket/candidate exclusive event end in `ResolutionOwner` and
+  `FixtureRuntime` with `EventEndExclusiveTest`, and the silent-video suite teardown/timeout
+  release guard. No `app/`, production player, schema, dependency catalog or production wiring
+  change.
+- **Audit:** fixtures are synthetic (`Synthetic Cartography` works, reserved `.invalid` URLs and
+  owned generated video-only MP4/HLS/DASH media verified by hashes); no private titles, captures,
+  third-party source, credentials, host paths or dependency/build binaries included. The donor's
+  host-specific build note was removed from `resolver-native/README.md`.
+- **Why:** owner-approved development-phase shared resolver library, CLI and paired fixture
+  harnesses, kept isolated for independent review without touching production resolution,
+  playback or provider access.
+- **Gain:** not measured on device; JVM fixture/CLI tests cover 60 synthetic cases forward and
+  reverse (44 candidate assets), and harness unit/instrumentation sources compile without adding
+  Android prerequisites to ordinary app builds. Device/engine results remain explicitly
+  unverified until review and supervised execution.
+- **Upstream files:** `settings.gradle.kts`, `build.gradle.kts` (plus new fork-only modules,
+  fixtures and docs).
+- **Upstream PR:** none.
+- **Re-apply or drop:** delete `resolver-native/`, `resolver-cli/`, `resolver-harness/`,
+  `resolver-fixtures/` and `docs/ultra/resolver-native-lab.md`, then revert the two root
+  property-gated includes/targets and this entry.
+
+### 146. Internet Archive and NASA native video sources, Dec 24
+
+- **Change:** added two public native media sources with strict per-provider allowlists:
+  - `InternetArchiveNativeAdapter` lists `collection:feature_films AND mediatype:movies` through
+    `archive.org/advancedsearch.php` and re-derives a direct `.mp4` from `/metadata/<id>` using the
+    item's `server` (or `d1`/`d2`) and `dir`; playback requires a matching identifier, `mediatype:movies`,
+    the `feature_films` collection, no access restriction, and a non-private MPEG-4/H.264 `.mp4`.
+  - `NasaNativeAdapter` lists NASA Image and Video Library video clips through
+    `images-api.nasa.gov/search?media_type=video&q=NASA` and re-derives a direct MP4 from
+    `/asset/<nasa_id>`, preferring `~medium.mp4` before other MP4 renditions and requiring the asset path
+    to match the requested NASA id.
+  - `NativeVideoProvider` is a class with the original ten `entries` plus an `allProviders` list that adds
+    `INTERNET_ARCHIVE` (`7f3a9c2e5b41`) and `NASA` (`2c8e4d9a6f13`); the registry exposes both lists and
+    resolves the new recipe ids, policies, formats and adapters. Production browse discovery, search-index
+    rebuilds, strict URL lookups and online title resolution iterate `allProviders`, while the legacy
+    `entries`/`registry.providers` views keep existing target tests unchanged.
+  - Added the archive/nasa request policies and offline tests in `NativeSourceExpansionTest`,
+    `NativeExpandedProviderRegistryTest` and `NativeExpandedProviderTestFixtures`.
+- **Why:** add public-domain and public-agency film sources to native browse search and playback without
+  loosening host/path allowlists or touching player wiring.
+- **Gain:** two additional public catalog providers reachable through browse discovery and native playback
+  resolution. NASA records remain clips under the existing full-title playback policy, so they appear in
+  searches and direct playback resolution but are not offered as online movie play candidates.
+- **Verification:** standalone offline native suites passed (39 tests including the expanded source and
+  registry tests) and the online media search suites passed (26 tests); live network DNS was unavailable,
+  so live HTTP responses and actual device playback remain unverified, and the existing target UI fixture
+  tests that count the old ten-provider discovery fan-out were not edited.
+- **Upstream files:** `data/video/browse/{NativeVideoProvider,NativeVideoProviderRegistry,NativeProviderRequestPolicy,NativeProviderCatalogDiscovery,OnlineMediaPlayback}.kt`,
+  new `data/video/browse/{InternetArchiveNativeAdapter,NasaNativeAdapter}.kt`,
+  `ui/screens/video/VideoBrowseViewModel.kt`, new tests
+  `data/video/browse/{NativeSourceExpansionTest,NativeExpandedProviderRegistryTest,NativeExpandedProviderTestFixtures}.kt`,
+  `docs/ultra/divergence-log.md`. **Upstream PR:** none. **Re-apply or drop:** keep; drop removes the
+  two adapters, their provider/policy/registry/discovery entries and the new tests.
+
+### 147. Online media browse detail panes and provider diagnostics, Dec 24
+
+- **Change:** integrated the online browse UI commit (`7f9b892ad`, not the donor baseline
+  `b13cafaa3`) over the Internet Archive/NASA provider work and fixed back navigation:
+  - `VideoBrowseOnlineSearch.kt` now uses `FlowSidePanes` for a list/detail layout and shared
+    Material 3 components (`FlowEmptyState`, `FlowErrorState`, `FlowLoadingIndicator`, `MediaRow`,
+    `MediaThumbnail`, `FlowFilterChip`, `FlowSelectionRow`); compact screens show the selected
+    title's detail with a Back to results action.
+  - New `VideoBrowseOnlineTitleDetail.kt` renders title metadata, season/episode selection, playback
+    actions and provider diagnostics. Provider rows are shown by default behind a
+    "Hide/Show provider details" `TextButton` (`rememberSaveable` per title), while the unresolved
+    playback notice stays visible in the playback section whenever provider evidence exists and
+    playback is not verified. `VideoBrowseOnlinePlayback.kt` uses `FlowActionButton` for the primary
+    play action and keeps tier checks in the playback section; the duplicate per-row unresolved label
+    was removed from `VideoBrowseOnlineProviderEvidence.kt`.
+  - `VideoBrowseOnlineSearchPolicy.kt` extracts pure subtitle/genre/season ordering helpers, and
+    `VideoBrowseOnlineSearchController.clearSelection()` cancels the active lookup, clears selected
+    title/episode and discovery state while keeping loaded search results; `VideoBrowseViewModel`
+    exposes `clearOnlineSelection()`.
+  - `VideoBrowseScreen.kt` shares one `handleBack` between `FlowTopBar.onBack` and `BackHandler`:
+    a selected online title returns to results, otherwise a non-empty query clears the search,
+    otherwise the route's `onBack` runs. The selected detail also passes `onBackToResults`.
+  - `NativeVideoProviderRegistry.providerForRecipeId` was wrapped to one line to satisfy ktlint on
+    the provider registry touched by entry 146.
+  - Added seven default-locale strings in `res/values/strings.xml` (list/detail placeholders, back
+    to results, series no-episodes copy, play-from label and provider disclosure labels) and four
+    tests: `VideoBrowseOnlineDetailUiTest`, `VideoBrowseOnlineCompactDetailUiTest`,
+    `VideoBrowseOnlineSearchPolicyTest`, `VideoBrowseOnlineSearchControllerSelectionTest`.
+- **Why:** give online browse a readable compact/expanded detail surface that keeps provider
+  diagnostics discoverable without duplicating every row's notice, and make top-bar back match
+  system back when a title is selected.
+- **Gain/verification:** standalone scoped ktlint passed on all 22 changed Kotlin files; offline
+  suites passed (39 native provider tests, 26 online media search tests, 4 policy tests). Compose
+  Robolectric UI tests, Hilt compile and live network/device playback were not run outside Gradle,
+  so they remain unverified. The unchanged legacy `NativeProviderSearchIntegrationTest` still
+  expects `NativeVideoProvider.entries.size` (10) while production search now requests
+  `allProviders` (12); left untouched per scope and flagged to the owner.
+- **Upstream files:** `ui/screens/video/{VideoBrowseOnlinePlayback,VideoBrowseOnlineProviderEvidence,VideoBrowseOnlineSearch,VideoBrowseOnlineSearchController,VideoBrowseOnlineSearchPolicy,VideoBrowseOnlineTitleDetail,VideoBrowseScreen,VideoBrowseViewModel}.kt`,
+  `res/values/strings.xml`, new tests in `ui/screens/video/`; `data/video/browse/NativeVideoProviderRegistry.kt`
+  (formatting only). **Upstream PR:** none. **Re-apply or drop:** keep; drop restores the inline
+  online search/playback layout, removes the detail pane, disclosure, selection-clearing helper,
+  shared back path, strings and new tests.
+
+### 148. Online episode route, tier truth and HLS wire MIME fixes, Dec 24
+
+- **Change:** integrated three follow-up playback fixes (`a1816be03`, `d0eb6871b`, `4dbed2edd`) on
+  top of entries 146 and 147:
+  - `EpisodeRoutePlayback.resolveEpisodeRoute` and `arrowTvEpisodePlaybackRequest` now reject a
+    blank or missing catalog episode name before fetching or building a route request, instead of
+    naming an episode from an empty string; added `EpisodeRouteIdentityTest`.
+  - `OnlineMediaPlayback.kt` adds `ProviderNativeTierResult.implementedProviderIds()` (only adapters
+    with `implemented = true`) and `onlineProviderCapabilityGaps()` treats only those providers as
+    adapter-backed, so unimplemented tier providers keep their missing-adapter and page-evidence
+    gaps; `VideoBrowseOnlineSearchController` uses the helper and `OnlineProviderTierTruthTest`
+    covers the ArrowTV/7Movies case.
+  - `PlaybackMimeTypes.kt` adds `HLS_WIRE_MIME_TYPE` and `media3PlaybackMimeType()`;
+    `LiveRecipeLoader` keeps passing the provider's wire HLS alias to `playRecipe`, while
+    `LiveStreamViewModel` translates the MIME alias to `MimeTypes.APPLICATION_M3U8` (plus MP4
+    mapping) on the `MediaItem`. `PlaybackMimeTypeTest` covers both HLS aliases, parameters, MP4 and
+    pass-through. The original `LiveEpisodeRouteTest` assertion that the recipe path receives
+    `application/vnd.apple.mpegurl` is unchanged.
+- **Why:** stop unnamed episode routes from issuing fetches, keep provider diagnostics honest when
+  a tier adapter is not implemented, and make Media3 play the HLS alias providers actually publish
+  without changing the wire format other callers assert.
+- **Gain/verification:** correctness only; no performance claim. Standalone playback-branch logs
+  passed the live route (4), MIME (2) and browse (131) suites; no Gradle, device or live playback
+  verification in this checkout. The resolver lab gate is opt-in and disabled by default
+  (`-PflowResolverLab=true`).
+- **Upstream files:** `data/video/browse/{EpisodeRoutePlayback,OnlineMediaPlayback}.kt`,
+  `ui/screens/video/VideoBrowseOnlineSearchController.kt`,
+  `ui/screens/live/{LiveRecipeLoader,LiveStreamViewModel,PlaybackMimeTypes}.kt`, and tests
+  `data/video/browse/{EpisodeRouteIdentityTest,OnlineProviderTierTruthTest}.kt`,
+  `ui/screens/live/PlaybackMimeTypeTest.kt`.
+- **Upstream PR:** none.
+- **Re-apply or drop:** keep; drop reverts each commit's guard, helper/caller and MIME translation,
+  restoring empty episode titles, over-claimed tier adapters and the raw HLS alias on the
+  `MediaItem`.
+
+### 149. Automatic verified native playback fallback, Dec 24
+
+- **Change:** a Play tap on online video search now carries a verified, ordered fallback plan
+  from the selected title/episode through the existing live recipe route and loader:
+  - `OnlinePlaybackFallback.kt` defines `MAX_VERIFIED_PLAYBACK_ATTEMPTS` (4 total including the
+    primary), `VerifiedPlaybackPlan` and `verifiedPlaybackRequestOrder`, mirroring the existing
+    `OnlinePlaybackSection` actionability rules. An actionable HLS episode or first candidate owns
+    the primary Play action; explicit "Play from" candidate taps stay single-request plans.
+  - `LiveRecipeFallbacks.kt` encodes and validates fallback entries in the optional
+    `recipeFallbacks` route query. Only native title requests matching the primary selection kind
+    and category are accepted, with provider support, rights-review and safe content-id checks,
+    duplicate/primary rejection, and at most three fallbacks. Routes without fallbacks keep their
+    exact existing strings.
+  - `VideoBrowseViewModel.prepareRecipePlaybackPlan` filters candidates to the current playback
+    assessment, revalidates each request through `prepareRecipePlayback`, and returns the primary
+    plus distinct verified fallbacks. `VideoBrowseScreen` passes that plan through
+    `onRecipePlayPlan` (keeping `onRecipePlay` compatible for existing tests) only when the loaded
+    title and episode still match the selection; `FlowNavigation` navigates with
+    `liveRecipeRoute(plan)`.
+  - `LiveRecipeRouteState` parses and validates the fallback argument, rejecting malformed routes.
+    `LiveStreamViewModel` starts the primary and fallback plans through
+    `LiveRecipeLoader.loadRecipePlan`, which tries them sequentially, stops on terminal failures
+    (`PLAYBACK`, `OFFLINE`, `RIGHTS_REVIEW_REQUIRED`), propagates cancellation, ignores stale
+    revisions and publishes one final `ReadyRecipe` or `Failed` result. `LiveRecipeResolution.kt`
+    adds the recoverability classification and native MIME mapping.
+  - Added focused tests `OnlinePlaybackFallbackTest`, `OnlinePlaybackFallbackViewModelTest`,
+    `LiveRecipeFallbackRouteTest` and `LiveRecipePlanFallbackTest`.
+- **Why:** failed resolution on the selected native source currently leaves the user on an error
+  screen even when another verified native source for the same title or episode is already known
+  to the playback assessment; automatic fallback recovers those taps without changing player
+  wiring or allowing manual source overrides to be replaced.
+- **Source review:** no additional genuinely usable no-WebView provider beyond the existing twelve
+  (`UBU`, `DVIDS`, `NFAJ`, `CINEMATA`, `ARTE`, `OK_RU`, `TOKYVIDEO`, `B98`, `EEM`, `OTCS`,
+  `INTERNET_ARCHIVE`, `NASA`) was added. The reviewed candidates fail the strict native policy:
+  ArrowTV (`b40c00b8`) is already represented by its episode adapter; 7Movies (`2beac6d9`) is
+  token/browser-session gated (observed 403) and remains an implementation gap; the other reviewed
+  candidates lack eligible general-audience native routes or violate the no-bypass policy. Provider
+  inventory counts and defaults are unchanged.
+- **Verification:** standalone focused runners passed all 25 new tests (6 fallback ordering,
+  1 ViewModel plan, 7 route encoding/parsing with Robolectric, 11 loader/selection), and scoped
+  ktlint passed on all touched/new Kotlin files. Actual device playback and live network
+  resolution were not run outside Gradle, so those remain unverified.
+- **Upstream files:** `ui/FlowNavigation.kt`,
+  `ui/screens/live/{LiveRecipeLoader,LiveRecipeResolution,LiveRecipeRouteState,LiveStreamRoute,LiveStreamViewModel}.kt`,
+  `ui/screens/video/{VideoBrowseScreen,VideoBrowseViewModel}.kt`; new fork files
+  `data/video/browse/OnlinePlaybackFallback.kt`,
+  `ui/screens/live/LiveRecipeFallbacks.kt` and the four new tests above; `docs/ultra/divergence-log.md`.
+  **Upstream PR:** none. **Re-apply or drop:** keep; drop removes the plan/fallback helpers,
+  route query, loader loop and new tests and restores the single-request Play path.
+
+### 150. Station saves never start from an unread row, and a ban saves whole (Duet, ULTRA-003 from the Dec 12 review), Dec 25
+
+- **Change:** ported from the Dec 12 review branch (`ultra-review`, e0b35035d), which never landed. `StationStore.update`
+  read the row, and when that read failed it went on with an empty station and wrote it over the real row. Now a cold
+  read and its write hold the store's own lock (so an older read can't replace a newer commit), an update over a row
+  that couldn't be read writes nothing, and a write that failed or was cut short leaves the cache empty so the next
+  read asks Room. `MusicStationDao.banAndSave` (a `@Transaction` method, no schema change) saves a ban and the reserve
+  without the song together; `StationEngine.banIfStationSong` uses it through `StationStore.ban`. The review's
+  cancellation part had already landed as ULTRA-002; its throwing `bannedKeys` was not ported, because
+  StationCancellationTest pins an empty set on an ordinary failure. New test: StationDurabilityTest.
+- **Upstream files:** none (fork files). **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 151. Twitch and Kick chat follow the Live chat switch (Duet, from the Dec 12 review), Dec 25
+
+- **Change:** the saved Live chat switch hid YouTube's live chat, but a Twitch or Kick stream still opened its chat
+  socket and fetched emotes with it off. `LiveStreamViewModel` takes `PlayerPreferences` (nullable, so the existing
+  constructors stand) and reads chat only while the screen is in front and the switch is on; emotes are fetched only
+  when it is on at load. Turning it on mid-stream opens the chat; emotes then wait for the next load.
+- **Upstream files:** none (fork file). **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 152. Start-up work that fails is logged instead of escaping (Duet), Dec 25
+
+- **Change:** `FlowApplication.onCreate` starts its background work (the neuro engine's AI list, profile work, auto
+  backup, the Now Playing repair and `BackgroundCheckScheduler.follow`) on a plain IO scope. When WorkManager isn't
+  ready, `SubscriptionCheckWorker.schedulePeriodicCheck` throws, and on that scope an uncaught failure ends the process.
+  Under Robolectric it leaked into the next test instead (NativeProviderFailureStateTest's stalled okru test failed
+  with UncaughtExceptionsBeforeTest once tonight's new tests changed the timing). The scope now carries a
+  `CoroutineExceptionHandler` that logs the failure; nothing else about start-up changes.
+- **Upstream files:** FlowApplication.kt. **Upstream PR:** none. **Re-apply or drop:** keep.

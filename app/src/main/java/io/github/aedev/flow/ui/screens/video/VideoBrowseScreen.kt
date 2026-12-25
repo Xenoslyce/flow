@@ -37,6 +37,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.model.Video
+import io.github.aedev.flow.data.video.browse.VerifiedPlaybackPlan
 import io.github.aedev.flow.data.video.browse.VideoBrowseCategory
 import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
 import io.github.aedev.flow.ui.components.layout.topbar.FlowTopBar
@@ -57,6 +58,7 @@ fun VideoBrowseScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onRecipePlay: ((VideoRecipePlaybackRequest) -> Unit)? = null,
+    onRecipePlayPlan: ((VerifiedPlaybackPlan) -> Unit)? = null,
     viewModel: VideoBrowseViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -64,29 +66,48 @@ fun VideoBrowseScreen(
     val scope = rememberCoroutineScope()
     val notPlayable = stringResource(R.string.live_stream_recipe_unavailable)
     val recipePlaybackHandler: ((VideoRecipePlaybackRequest) -> Unit)? =
-        if (onRecipePlay == null) {
+        if (onRecipePlay == null && onRecipePlayPlan == null) {
             null
         } else {
             { request ->
-                val prepared = viewModel.prepareRecipePlayback(request)
+                val current = viewModel.uiState.value
+                val loaded = current.onlineDiscoveryState as? OnlineProviderLookupUiState.Loaded
+                val playback =
+                    loaded
+                        ?.takeIf {
+                            it.result.title.catalogKey == current.selectedOnlineTitleKey &&
+                                it.episode == current.selectedOnlineEpisode
+                        }?.playback
+                val plan = viewModel.prepareRecipePlaybackPlan(request, playback)
                 // A tap that does nothing reads as a broken screen; say why instead. A request the
                 // playback page has no route for is one too.
-                if (prepared != null && liveRecipeRoute(prepared) != null) {
-                    onRecipePlay(prepared)
+                if (plan != null && liveRecipeRoute(plan) != null) {
+                    onRecipePlayPlan?.invoke(plan) ?: onRecipePlay?.invoke(plan.primary)
                 } else {
                     scope.launch { snackbarHostState.showSnackbar(notPlayable) }
                 }
             }
         }
-    // Back clears a search before it leaves the page.
-    BackHandler(enabled = uiState.query.isNotEmpty(), onBack = viewModel::clearQuery)
+    val hasOnlineSelection =
+        uiState.selectedOnlineTitleKey != null &&
+            uiState.onlineSearchState !is OnlineTitleSearchUiState.Idle
+    // Top-bar back and system back share one path: leave a selected title to its results,
+    // otherwise clear an active search query, otherwise leave the screen.
+    val handleBack: () -> Unit = {
+        when {
+            hasOnlineSelection -> viewModel.clearOnlineSelection()
+            uiState.query.isNotEmpty() -> viewModel.clearQuery()
+            else -> onBack()
+        }
+    }
+    BackHandler(enabled = hasOnlineSelection || uiState.query.isNotEmpty(), onBack = handleBack)
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             FlowTopBar(
                 title = stringResource(R.string.video_browse_title),
-                onBack = onBack,
+                onBack = handleBack,
             )
         },
         containerColor = MaterialTheme.colorScheme.background,
@@ -106,27 +127,48 @@ fun VideoBrowseScreen(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
+                onSearch = viewModel::submitSearch,
             )
             if (uiState.isSearching) {
-                VideoBrowseSearchFilterBar(
-                    selected = uiState.searchCategory,
-                    onSelect = viewModel::setSearchCategory,
-                )
-                VideoBrowseSearchBody(
-                    results = uiState.searchResults,
-                    onVideoClick = onVideoClick,
-                    onPlaylistClick = onPlaylistClick,
-                    onRecipePlay = recipePlaybackHandler,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                    source = uiState.searchSource,
-                    partialFailure = uiState.searchPartialFailure,
-                    onRetry = viewModel::retrySearchDiscovery,
-                    loadingMore = uiState.searchLoadingMore,
-                    resetKey = uiState.query to uiState.searchCategory,
-                )
+                if (uiState.onlineSearchState !is OnlineTitleSearchUiState.Idle) {
+                    VideoBrowseOnlineSearchBody(
+                        state = uiState.onlineSearchState,
+                        selectedTitleKey = uiState.selectedOnlineTitleKey,
+                        selectedEpisode = uiState.selectedOnlineEpisode,
+                        discovery = uiState.onlineDiscoveryState,
+                        onTitleClick = viewModel::selectOnlineTitle,
+                        onEpisodeClick = viewModel::selectOnlineEpisode,
+                        onRetrySearch = viewModel::retryOnlineSearch,
+                        onRetryDiscovery = viewModel::retryOnlineDiscovery,
+                        onVideoClick = onVideoClick,
+                        onRecipePlay = recipePlaybackHandler,
+                        onBackToResults = viewModel::clearOnlineSelection,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                    )
+                } else {
+                    VideoBrowseSearchFilterBar(
+                        selected = uiState.searchCategory,
+                        onSelect = viewModel::setSearchCategory,
+                    )
+                    VideoBrowseSearchBody(
+                        results = uiState.searchResults,
+                        onVideoClick = onVideoClick,
+                        onPlaylistClick = onPlaylistClick,
+                        onRecipePlay = recipePlaybackHandler,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                        source = uiState.searchSource,
+                        partialFailure = uiState.searchPartialFailure,
+                        onRetry = viewModel::retrySearchDiscovery,
+                        loadingMore = uiState.searchLoadingMore,
+                        resetKey = uiState.query to uiState.searchCategory,
+                    )
+                }
             } else {
                 VideoBrowseCategoryBar(
                     selected = uiState.selected,

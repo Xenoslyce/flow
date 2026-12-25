@@ -62,6 +62,7 @@ import io.github.aedev.flow.utils.contentYouTubeLocale
 import io.github.aedev.flow.utils.potoken.VisitorIdentityStore
 import io.github.aedev.flow.utils.potoken.WebPoTokenSession
 import io.github.aedev.flow.widget.nowplaying.NowPlayingWidgetPublisher
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -245,7 +246,8 @@ class FlowApplication :
             PendingSlice.await()
             if (syncAtStart(linkedProfiles.get().catchingUp(), linkedSync.get().lastRunUnfinished())) linkedSync.get().syncNow()
         }
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        // Fork: work scheduling here can fail (WorkManager not ready yet); that logs instead of taking the process down.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO + StartupWorkErrors).launch {
             FlowNeuroEngine.getInstance(this@FlowApplication).aiListMatcher = aiList::currentMatcher
             launch { profileWorkReconciler.reconcile() }
             launch { AutoBackupWorker.keepScheduled(this@FlowApplication) }
@@ -385,3 +387,6 @@ class FlowApplication :
         YouTube.trimMemory()
     }
 }
+
+/** Fork: start-up work that throws is logged; an uncaught failure on this scope would end the process. */
+private val StartupWorkErrors = CoroutineExceptionHandler { _, error -> Log.w("FlowApplication", "Start-up work failed", error) }

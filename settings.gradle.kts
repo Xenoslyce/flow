@@ -33,3 +33,8 @@ dependencyResolutionManagement {
 rootProject.name = "Flow"
 include(":app")
 include(":benchmark")
+if (providers.gradleProperty("flowResolverLab").orNull == "true") {
+    include(":resolver-native")
+    include(":resolver-cli")
+    include(":resolver-harness")
+}

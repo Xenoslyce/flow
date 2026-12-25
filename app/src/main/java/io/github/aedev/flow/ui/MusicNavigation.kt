@@ -38,6 +38,7 @@ internal fun NavGraphBuilder.musicRoutes(
                 // Navigate to player
                 onMusicStarted()
             },
+            onSongAddToQueue = { tracks -> musicPlayerViewModel.addToQueue(tracks) },
             onVideoClick = { track ->
                 playerViewModel.playVideo(track.toVideo())
             },

@@ -59,6 +59,8 @@ sealed interface VideoRecipeInput {
         override val category: VideoBrowseCategory,
         val titleId: String,
         val episodeId: String,
+        /** The catalog episode name, carried so a tap can re-confirm the exact episode identity. */
+        val episodeName: String? = null,
     ) : VideoRecipeInput
 
     data class Live(

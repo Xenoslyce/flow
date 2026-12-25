@@ -10,6 +10,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -21,8 +23,10 @@ import javax.inject.Singleton
 
 /**
  * The station row and its feedback, kept in Room (OMEGA 10.5, 10.6) in the running profile's
- * database. Writes are serialised by the station engine's lock, so a plain read and write is enough
- * here; a row that fails to read comes back as no station rather than an error.
+ * database. A row that fails to read comes back as no station rather than an error, but never as the
+ * starting point of a write (ULTRA-003, from the Dec 12 review): an update over an unread row writes
+ * nothing. Cold reads and writes hold the store's own lock, so an older read can't replace a newer
+ * commit, and a write that failed or was cut short leaves the cache empty so the next read asks Room.
  *
  * This store is the row's only writer, so after the first read it keeps the row in memory: a skip,
  * a like or a refill no longer decodes the row's JSON (about 70 KB for a full reserve) to read it.
@@ -38,11 +42,24 @@ class StationStore
             get() = dao.activeFlow().map { it == true }.catch { emit(false) }
 
         @Volatile private var cached: StationState? = null
+        private val lock = Mutex()
+
+        /** Fork (ULTRA-003): the row could not be read, so nothing may be written on top of it. */
+        private class Unreadable : Exception()
 
         /** The cached row's update stamp, readable without suspension for delayed-stop targeting. */
         fun cachedUpdatedAtOrNull(): Long? = cached?.updatedAt
 
         suspend fun current(): StationState {
+            cached?.let { return it }
+            return try {
+                lock.withLock { readLocked() }
+            } catch (_: Unreadable) {
+                StationState()
+            }
+        }
+
+        private suspend fun readLocked(): StationState {
             cached?.let { return it }
             val read =
                 try {
@@ -52,7 +69,7 @@ class StationStore
                 } catch (e: Exception) {
                     // Not kept: a read that failed once may work next time.
                     Log.w(TAG, "Station row was not read: ${e.message}")
-                    return StationState()
+                    throw Unreadable()
                 }
             // A caller cancelled while the row was read does not get to cache it (ULTRA-002).
             currentCoroutineContext().ensureActive()
@@ -66,20 +83,41 @@ class StationStore
          * it never goes on to a second mutation (ULTRA-002). What the cache holds after a write that
          * failed or was cut short is ULTRA-003's to settle.
          */
-        suspend fun update(transform: (StationState) -> StationState): StationState {
-            val next = transform(current())
-            currentCoroutineContext().ensureActive()
-            cached = next
-            try {
-                dao.upsertStation(next.toEntity())
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Station row was not saved: ${e.message}")
+        suspend fun update(transform: (StationState) -> StationState): StationState = commit(transform) { dao.upsertStation(it) }
+
+        /** Fork (ULTRA-003): bans [songKey] and saves [transform]'s station in one transaction. */
+        suspend fun ban(
+            songKey: String,
+            videoId: String,
+            transform: (StationState) -> StationState,
+        ): StationState = commit(transform) { dao.banAndSave(songKey, videoId, System.currentTimeMillis(), it) }
+
+        private suspend fun commit(
+            transform: (StationState) -> StationState,
+            write: suspend (MusicStationEntity) -> Unit,
+        ): StationState =
+            lock.withLock {
+                val previous =
+                    try {
+                        readLocked()
+                    } catch (_: Unreadable) {
+                        return@withLock StationState()
+                    }
+                val next = transform(previous)
+                currentCoroutineContext().ensureActive()
+                // Room may commit just before a cancel reaches here; until the write is known, the next read asks Room.
+                cached = null
+                try {
+                    write(next.toEntity())
+                    cached = next
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Station row was not saved: ${e.message}")
+                }
+                currentCoroutineContext().ensureActive()
+                next
             }
-            currentCoroutineContext().ensureActive()
-            return next
-        }
 
         /** Song keys banned from every station. */
         suspend fun bannedKeys(): Set<String> = runSuspendCatching { dao.bannedKeys().toHashSet() }.getOrDefault(emptySet())

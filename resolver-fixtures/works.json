@@ -1,0 +1,165 @@
+{
+  "schema": 1,
+  "works": [
+    {
+      "scenario": "title_collision_partner",
+      "synthetic": true,
+      "title": "Synthetic Cartography 1000",
+      "titleCollisionWith": null,
+      "workKey": "work-00",
+      "year": 2000
+    },
+    {
+      "scenario": "wrong_edition_provider",
+      "synthetic": true,
+      "title": "Synthetic Cartography 1001",
+      "titleCollisionWith": null,
+      "workKey": "work-01",
+      "year": 2001
+    },
+    {
+      "scenario": "episode_switch",
+      "synthetic": true,
+      "title": "Synthetic Cartography 1002",
+      "titleCollisionWith": null,
+      "workKey": "work-02",
+      "year": 2002
+    },
+    {
+      "scenario": "changed_dub",
+      "synthetic": true,
+      "title": "Synthetic Cartography 1003",
+      "titleCollisionWith": null,
+      "workKey": "work-03",
+      "year": 2003
+    },
+    {
+      "scenario": "changed_cut_5s_insertion",
+      "synthetic": true,
+      "title": "Synthetic Cartography 1004",
+      "titleCollisionWith": null,
+      "workKey": "work-04",
+      "year": 2004
+    },
+    {
+      "scenario": "unplayable_listing",
+      "synthetic": true,
+      "title": "Synthetic Cartography 1005",
+      "titleCollisionWith": null,
+      "workKey": "work-05",
+      "year": 2005
+    },
+    {
+      "scenario": "challenge",
+      "synthetic": true,
+      "title": "Synthetic Cartography 1006",
+      "titleCollisionWith": null,
+      "workKey": "work-06",
+      "year": 2006
+    },
+    {
+      "scenario": "delayed_a_after_b",
+      "synthetic": true,
+      "title": "Synthetic Cartography 1007",
+      "titleCollisionWith": null,
+      "workKey": "work-07",
+      "year": 2007
+    },
+    {
+      "scenario": "exclusive_live_end_time",
+      "synthetic": true,
+      "title": "Synthetic Cartography 1008",
+      "titleCollisionWith": null,
+      "workKey": "work-08",
+      "year": 2008
+    },
+    {
+      "scenario": "malformed_schema",
+      "synthetic": true,
+      "title": "Synthetic Cartography 1009",
+      "titleCollisionWith": null,
+      "workKey": "work-09",
+      "year": 2009
+    },
+    {
+      "scenario": "unknown_future_schema",
+      "synthetic": true,
+      "title": "Synthetic Cartography 1010",
+      "titleCollisionWith": null,
+      "workKey": "work-10",
+      "year": 2010
+    },
+    {
+      "scenario": "duplicate_source_ambiguous",
+      "synthetic": true,
+      "title": "Synthetic Cartography 1011",
+      "titleCollisionWith": null,
+      "workKey": "work-11",
+      "year": 2011
+    },
+    {
+      "scenario": "unsupported_js_only",
+      "synthetic": true,
+      "title": "Synthetic Cartography 1012",
+      "titleCollisionWith": null,
+      "workKey": "work-12",
+      "year": 2012
+    },
+    {
+      "scenario": "duplicate_callbacks",
+      "synthetic": true,
+      "title": "Synthetic Cartography 1013",
+      "titleCollisionWith": null,
+      "workKey": "work-13",
+      "year": 2013
+    },
+    {
+      "scenario": "revoked_permission",
+      "synthetic": true,
+      "title": "Synthetic Cartography 1014",
+      "titleCollisionWith": null,
+      "workKey": "work-14",
+      "year": 2014
+    },
+    {
+      "scenario": "missing_edition",
+      "synthetic": true,
+      "title": "Synthetic Cartography 1015",
+      "titleCollisionWith": null,
+      "workKey": "work-15",
+      "year": 2015
+    },
+    {
+      "scenario": "stale_subtitles",
+      "synthetic": true,
+      "title": "Synthetic Cartography 1016",
+      "titleCollisionWith": null,
+      "workKey": "work-16",
+      "year": 2016
+    },
+    {
+      "scenario": "grant_expiry",
+      "synthetic": true,
+      "title": "Synthetic Cartography 1017",
+      "titleCollisionWith": null,
+      "workKey": "work-17",
+      "year": 2017
+    },
+    {
+      "scenario": "unsupported_drm",
+      "synthetic": true,
+      "title": "Synthetic Cartography 1018",
+      "titleCollisionWith": null,
+      "workKey": "work-18",
+      "year": 2018
+    },
+    {
+      "scenario": "title_collision_partner",
+      "synthetic": true,
+      "title": "Synthetic Cartography 1000",
+      "titleCollisionWith": "work-00",
+      "workKey": "work-19",
+      "year": 1999
+    }
+  ]
+}

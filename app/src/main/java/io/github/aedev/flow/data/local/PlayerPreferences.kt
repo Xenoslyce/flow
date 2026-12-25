@@ -402,6 +402,7 @@ class PlayerPreferences(
         val SHOW_SHORTS_PLAYER_PROMPT = booleanPreferencesKey("show_shorts_player_prompt")
         val SHARE_WITHOUT_TEXT = booleanPreferencesKey("share_without_text")
         val REMOVE_WATCHED_FROM_WATCH_LATER = booleanPreferencesKey("remove_watched_from_watch_later")
+        val HIDE_SPOILERS = booleanPreferencesKey("hide_spoilers")
 
         val SHORTS_PIP_ENABLED = booleanPreferencesKey("shorts_pip_enabled")
 
@@ -4506,6 +4507,19 @@ class PlayerPreferences(
     suspend fun setRemoveWatchedFromWatchLater(enabled: Boolean) {
         context.playerPreferencesDataStore.edit { preferences ->
             preferences[Keys.REMOVE_WATCHED_FROM_WATCH_LATER] = enabled
+        }
+    }
+
+    /** When ON, Watch later masks titles and artwork of unstarted saved videos until each is revealed. */
+    val hideSpoilers: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences ->
+                preferences[Keys.HIDE_SPOILERS] ?: false
+            }
+
+    suspend fun setHideSpoilers(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.HIDE_SPOILERS] = enabled
         }
     }
 

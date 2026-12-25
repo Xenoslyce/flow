@@ -10,6 +10,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.aedev.flow.data.video.browse.AnantPlayRecipeCatalog
+import io.github.aedev.flow.data.video.browse.ArrowTvEpisodeRoute
+import io.github.aedev.flow.data.video.browse.EpisodePlaybackFacade
 import io.github.aedev.flow.data.video.browse.MediaCatalogEntryMetadata
 import io.github.aedev.flow.data.video.browse.MediaCatalogItem
 import io.github.aedev.flow.data.video.browse.MediaCatalogMetadata
@@ -22,12 +24,17 @@ import io.github.aedev.flow.data.video.browse.NativeProviderCatalogDiscovery
 import io.github.aedev.flow.data.video.browse.NativeProviderCatalogMapping
 import io.github.aedev.flow.data.video.browse.NativeVideoProvider
 import io.github.aedev.flow.data.video.browse.NativeVideoProviderRegistry
+import io.github.aedev.flow.data.video.browse.OnlineEpisodeRequest
+import io.github.aedev.flow.data.video.browse.OnlineMediaSearch
+import io.github.aedev.flow.data.video.browse.OnlinePlaybackAssessment
+import io.github.aedev.flow.data.video.browse.OnlineTitle
 import io.github.aedev.flow.data.video.browse.ProviderCatalogDiscoveryResult
 import io.github.aedev.flow.data.video.browse.ProviderCatalogFailure
 import io.github.aedev.flow.data.video.browse.ProviderCatalogMapping
 import io.github.aedev.flow.data.video.browse.ProviderCatalogPage
 import io.github.aedev.flow.data.video.browse.ProviderCatalogRecord
 import io.github.aedev.flow.data.video.browse.RedBullCatalogDiscovery
+import io.github.aedev.flow.data.video.browse.VerifiedPlaybackPlan
 import io.github.aedev.flow.data.video.browse.VideoBrowseCategory
 import io.github.aedev.flow.data.video.browse.VideoCatalogEntry
 import io.github.aedev.flow.data.video.browse.VideoCatalogGroup
@@ -40,6 +47,8 @@ import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
 import io.github.aedev.flow.data.video.browse.isRedBullContentId
 import io.github.aedev.flow.data.video.browse.isSafeRedBullStableId
 import io.github.aedev.flow.data.video.browse.isSupportedRedBullCategory
+import io.github.aedev.flow.data.video.browse.ownsPlaybackRequest
+import io.github.aedev.flow.data.video.browse.verifiedPlaybackRequestOrder
 import io.github.aedev.flow.utils.LoadErrorKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -83,6 +92,10 @@ data class VideoBrowseUiState(
     val searchPartialFailure: LoadErrorKind? = null,
     /** True while provider catalogs are still being fetched for the current search. */
     val searchLoadingMore: Boolean = false,
+    val onlineSearchState: OnlineTitleSearchUiState = OnlineTitleSearchUiState.Idle,
+    val selectedOnlineTitleKey: String? = null,
+    val selectedOnlineEpisode: OnlineEpisodeRequest? = null,
+    val onlineDiscoveryState: OnlineProviderLookupUiState = OnlineProviderLookupUiState.Idle,
 ) {
     val isSearching: Boolean get() = query.isNotBlank()
 }
@@ -94,9 +107,13 @@ class VideoBrowseViewModel
         private val provider: VideoCatalogProvider,
         private val discovery: RedBullCatalogDiscovery? = null,
         private val nativeDiscovery: NativeProviderCatalogDiscovery? = null,
+        private val onlineSearch: OnlineMediaSearch? = null,
+        private val episodePlayback: EpisodePlaybackFacade? = null,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(VideoBrowseUiState())
         val uiState: StateFlow<VideoBrowseUiState> = _uiState.asStateFlow()
+        private val onlineSearchController =
+            VideoBrowseOnlineSearchController(onlineSearch, nativeDiscovery, episodePlayback, viewModelScope, _uiState)
         private var loadJob: Job? = null
         private var discoveryJob: Job? = null
         private var discoveriesRunning = 0
@@ -140,6 +157,7 @@ class VideoBrowseViewModel
         fun updateQuery(query: String) {
             val current = _uiState.value
             if (query.isBlank()) {
+                onlineSearchController.cancel()
                 _uiState.value =
                     current.copy(
                         query = query,
@@ -147,19 +165,49 @@ class VideoBrowseViewModel
                         searchResults = emptyList(),
                         searchSource = VideoCatalogSource.ANANTPLAY_RECIPE,
                         searchPartialFailure = null,
+                        onlineSearchState = OnlineTitleSearchUiState.Idle,
+                        selectedOnlineTitleKey = null,
+                        selectedOnlineEpisode = null,
+                        onlineDiscoveryState = OnlineProviderLookupUiState.Idle,
                     )
                 return
             }
             if (current.query == query) return
-            val results = activeSearchIndex().search(query, current.searchCategory)
+            onlineSearchController.onQueryChanged(query)
+            val updated = _uiState.value
+            val results = activeSearchIndex().search(query, updated.searchCategory)
             _uiState.value =
-                current.copy(
+                updated.copy(
                     query = query,
                     searchResults = results,
                     searchSource = searchSourceFor(results),
-                    searchPartialFailure = currentSearchFailure(current.searchCategory),
+                    searchPartialFailure = currentSearchFailure(updated.searchCategory),
                 )
             maybeLoadDiscovery()
+        }
+
+        fun submitSearch() {
+            onlineSearchController.submitSearch()
+        }
+
+        fun retryOnlineSearch() {
+            onlineSearchController.retrySearch()
+        }
+
+        fun selectOnlineTitle(title: OnlineTitle) {
+            onlineSearchController.selectTitle(title)
+        }
+
+        fun selectOnlineEpisode(episode: OnlineEpisodeRequest) {
+            onlineSearchController.selectEpisode(episode)
+        }
+
+        fun retryOnlineDiscovery() {
+            onlineSearchController.retryLookup()
+        }
+
+        fun clearOnlineSelection() {
+            onlineSearchController.clearSelection()
         }
 
         fun clearQuery() {
@@ -207,6 +255,9 @@ class VideoBrowseViewModel
         internal fun prepareRecipePlayback(request: VideoRecipePlaybackRequest): VideoRecipePlaybackRequest? {
             val input = request.input
             if (AnantPlayRecipeCatalog.playableStreamFor(request.recipeId, input) != null) return request
+            if (request.recipeId == ArrowTvEpisodeRoute.RECIPE_ID) {
+                return onlineSearchController.prepareEpisodeRouteRequest(request)
+            }
             val nativeProvider = NativeVideoProviderRegistry.providerForRecipeId(request.recipeId)
             if (nativeProvider != null) {
                 val catalogDiscovery = nativeDiscovery ?: return null
@@ -234,6 +285,25 @@ class VideoBrowseViewModel
             val expected = request.expectedContentId?.takeIf(String::isNotBlank)
             if (expected != null && expected != record.providerContentId) return null
             return request.copy(expectedContentId = record.providerContentId)
+        }
+
+        internal fun prepareRecipePlaybackPlan(
+            request: VideoRecipePlaybackRequest,
+            playback: OnlinePlaybackAssessment?,
+        ): VerifiedPlaybackPlan? {
+            val ordered = verifiedPlaybackRequestOrder(request, playback)
+            val primary = prepareRecipePlayback(ordered.first()) ?: return null
+            val fallbacks =
+                ordered
+                    .drop(1)
+                    .mapNotNull { candidate ->
+                        if (playback == null || !playback.ownsPlaybackRequest(candidate)) {
+                            null
+                        } else {
+                            prepareRecipePlayback(candidate)?.takeIf { it != primary }
+                        }
+                    }.distinct()
+            return VerifiedPlaybackPlan(listOf(primary) + fallbacks)
         }
 
         private fun maybeLoadDiscovery() {
@@ -353,7 +423,7 @@ class VideoBrowseViewModel
 
         private fun publishSearchResults() {
             val current = _uiState.value
-            if (current.query.isBlank()) return
+            if (current.query.isBlank() || current.onlineSearchState !is OnlineTitleSearchUiState.Idle) return
             val results = activeSearchIndex().search(current.query, current.searchCategory)
             _uiState.update { state ->
                 if (state.query == current.query && state.searchCategory == current.searchCategory) {

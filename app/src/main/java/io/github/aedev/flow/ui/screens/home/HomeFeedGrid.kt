@@ -20,6 +20,7 @@ import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.ui.components.FeedGridLayout
 import io.github.aedev.flow.ui.components.home.ContinueWatchingShelf
 import io.github.aedev.flow.ui.components.home.ContinueWatchingShelfDefaults
+import io.github.aedev.flow.ui.components.home.ForgottenSubscriptionsShelf
 import io.github.aedev.flow.ui.components.layout.flowBottomContentPadding
 import io.github.aedev.flow.ui.components.shared.FlowFeedProgress
 import io.github.aedev.flow.ui.components.shared.MediaShortsShelf
@@ -54,13 +55,26 @@ internal fun HomeFeedGrid(
 ) {
     val videos = uiState.videos
     val channelMemoryReason = stringResource(R.string.home_reason_channel_memory)
+    val forgottenSubscriptions =
+        remember(uiState.forgottenSubscriptions, videos) {
+            val onScreenIds = videos.mapTo(HashSet()) { it.id }
+            val onScreenChannels = videos.mapTo(HashSet()) { it.channelId }
+            uiState.forgottenSubscriptions.filterNot { it.id in onScreenIds || it.channelId in onScreenChannels }
+        }
     val rows =
-        remember(videos, feedLayout.columns, uiState.continueWatchingVideos.isNotEmpty(), showShorts && uiState.shorts.isNotEmpty()) {
+        remember(
+            videos,
+            feedLayout.columns,
+            uiState.continueWatchingVideos.isNotEmpty(),
+            showShorts && uiState.shorts.isNotEmpty(),
+            forgottenSubscriptions.isNotEmpty(),
+        ) {
             homeFeedRows(
                 videos = videos,
                 columns = feedLayout.columns,
                 showContinueWatching = uiState.continueWatchingVideos.isNotEmpty(),
                 showShorts = showShorts && uiState.shorts.isNotEmpty(),
+                showForgottenSubscriptions = forgottenSubscriptions.isNotEmpty(),
             )
         }
     val plan =
@@ -92,6 +106,7 @@ internal fun HomeFeedGrid(
                 when (row) {
                     is HomeFeedRow.VideoCard -> if (plan.isListCard(index)) HomeContentType.VideoRow else HomeContentType.VideoStacked
                     HomeFeedRow.ContinueWatching -> HomeContentType.ContinueWatching
+                    HomeFeedRow.ForgottenSubscriptions -> HomeContentType.ForgottenSubscriptions
                     HomeFeedRow.Shorts -> HomeContentType.Shorts
                 }
             },
@@ -126,6 +141,15 @@ internal fun HomeFeedGrid(
                         onSeeAllClick = onSeeAllHistory,
                         cardWidth = stripCardWidth,
                         modifier = Modifier.testTag("home_continue_watching_shelf"),
+                    )
+                }
+
+                HomeFeedRow.ForgottenSubscriptions -> {
+                    ForgottenSubscriptionsShelf(
+                        videos = forgottenSubscriptions,
+                        onVideoClick = onVideoClick,
+                        cardWidth = stripCardWidth,
+                        modifier = Modifier.testTag("home_forgotten_subscriptions_shelf"),
                     )
                 }
 
@@ -177,4 +201,13 @@ internal fun HomeFeedGrid(
 }
 
 // A row-layout card and a stacked one have different trees, so each gets its own reuse pool.
-private enum class HomeContentType { VideoRow, VideoStacked, ContinueWatching, Shorts, LoadingMore, LoadMoreFailed, EndFooter }
+private enum class HomeContentType {
+    VideoRow,
+    VideoStacked,
+    ContinueWatching,
+    ForgottenSubscriptions,
+    Shorts,
+    LoadingMore,
+    LoadMoreFailed,
+    EndFooter,
+}

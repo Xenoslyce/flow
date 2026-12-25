@@ -61,7 +61,9 @@ internal fun StoryShareCard(
     periodLabel: String,
     tint: StoryTint,
     modifier: Modifier = Modifier,
+    hideSpoilers: Boolean = false,
 ) {
+    val hidden = stringResource(R.string.spoiler_hidden_title)
     val channel = summary.video.topChannels.firstOrNull()
     val artist = summary.music.topArtists.firstOrNull()
     val ground = tint.accent
@@ -81,18 +83,20 @@ internal fun StoryShareCard(
                 fontWeight = FontWeight.Bold,
             )
             Text(periodLabel, style = MaterialTheme.typography.headlineMedium, color = ink, fontWeight = FontWeight.Black)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                channel?.let { FlowMorphingPortrait(it.imageUrl, it.name, PortraitSize, tint.raised, tint.onContainer) }
-                artist?.let {
-                    FlowMorphingPortrait(
-                        imageUrl = it.imageUrl,
-                        fallback = it.name,
-                        diameter = PortraitSize,
-                        accent = ink,
-                        onAccent = ground,
-                        modifier = Modifier.offset(x = if (channel != null) PortraitOverlap else 0.dp),
-                        delayIndex = 2,
-                    )
+            if (!hideSpoilers) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    channel?.let { FlowMorphingPortrait(it.imageUrl, it.name, PortraitSize, tint.raised, tint.onContainer) }
+                    artist?.let {
+                        FlowMorphingPortrait(
+                            imageUrl = it.imageUrl,
+                            fallback = it.name,
+                            diameter = PortraitSize,
+                            accent = ink,
+                            onAccent = ground,
+                            modifier = Modifier.offset(x = if (channel != null) PortraitOverlap else 0.dp),
+                            delayIndex = 2,
+                        )
+                    }
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -113,8 +117,8 @@ internal fun StoryShareCard(
                 Tile(summary.combined.activeDays.toString(), stringResource(R.string.recap_active_days), tint, Modifier.weight(1f))
                 Tile(summary.combined.longestStreak.toString(), stringResource(R.string.recap_streak), tint, Modifier.weight(1f))
             }
-            NamedLine(stringResource(R.string.recap_summary_top_channel), channel?.name, ink)
-            NamedLine(stringResource(R.string.recap_summary_top_artist), artist?.name, ink)
+            NamedLine(stringResource(R.string.recap_summary_top_channel), channel?.name?.let { if (hideSpoilers) hidden else it }, ink)
+            NamedLine(stringResource(R.string.recap_summary_top_artist), artist?.name?.let { if (hideSpoilers) hidden else it }, ink)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TileSpacing)) {
                 summary.insights.firstOrNull()?.let { insight ->
                     Surface(
