@@ -318,6 +318,7 @@ private fun SettingsListScope.music(
             }
         }
     }
+    nextSongModel(music.nextSong)
 }
 
 private fun musicStageLabel(maturity: String): Int =

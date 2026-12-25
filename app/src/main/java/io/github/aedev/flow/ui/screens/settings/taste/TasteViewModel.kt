@@ -20,6 +20,7 @@ import io.github.aedev.flow.data.recommendation.NeighbourChannelsRepository
 import io.github.aedev.flow.data.recommendation.TimeBucket
 import io.github.aedev.flow.data.recommendation.UserBrain
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
+import io.github.aedev.flow.data.recommendation.music.nextsong.NextSongMemory
 import io.github.aedev.flow.data.recommendation.snapshot.HomeSnapshotStore
 import io.github.aedev.flow.data.stats.VideoStatsRecorder
 import io.github.aedev.flow.ui.components.shared.DeepFlowState
@@ -98,6 +99,8 @@ data class MusicTaste(
     /** Negative means Auto: the learned appetite decides the blend. */
     val blendDiscovery: Float = -1f,
     val blendWild: Float = 0.35f,
+    /** Fork (Milestone 2, A9): the next-song model's last check; null before it first trains. */
+    val nextSong: NextSongSummary? = null,
 )
 
 @Immutable
@@ -152,6 +155,7 @@ class TasteViewModel
         private val blockedNames: BlockedChannelNames,
         private val aiList: AiListRepository,
         private val hiddenContent: HiddenContentStore,
+        private val nextSongs: NextSongMemory,
     ) : SettingsViewModel() {
         private val _state = MutableStateFlow(TasteState())
         private var resolveJob: Job? = null
@@ -333,6 +337,16 @@ class TasteViewModel
                             restingTracks = taste.restingTracks,
                             blendDiscovery = taste.blendDiscovery.toFloat(),
                             blendWild = taste.blendWild.toFloat(),
+                            nextSong =
+                                nextSongs.verdict()?.let {
+                                    NextSongSummary(
+                                        it.on,
+                                        it.modelHits,
+                                        it.transitionHits,
+                                        it.tested,
+                                        it.trainedAtMs,
+                                    )
+                                },
                         )
                     },
                 hidden = hidden(brain, names),

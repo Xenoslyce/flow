@@ -21,6 +21,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
@@ -43,8 +44,11 @@ class NextSongMemory
         @Volatile private var model: NextSongModel? = null
 
         @Volatile private var fittedAt = -1
+
+        @Volatile private var verdict: NextSongVerdict? = null
         private val listens = AtomicInteger(0)
         private val recentKeys = ArrayDeque<Long>()
+        private val recentArtists = ArrayDeque<Long>()
         private val recentAt = ArrayDeque<Long>()
         private val started = AtomicBoolean(false)
         private var fitting: Job? = null
@@ -58,7 +62,14 @@ class NextSongMemory
         ): NextSongView {
             start()
             val current = model ?: return NextSongView.NONE
-            return current.view(sessionKeys(anchorKey, nowMs))
+            val (songs, artists) = sessionKeys(anchorKey, nowMs)
+            return current.view(songs, artists, NextSongTime.bucket(nowMs, ZoneId.systemDefault()))
+        }
+
+        /** The last training's verdict, for settings; null until the first training. */
+        internal suspend fun verdict(): NextSongVerdict? {
+            start()
+            return verdict ?: withContext(Dispatchers.IO) { runCatching { NextSongFile.read(file)?.first }.getOrNull() }
         }
 
         /** A listen the music brain just counted. */
@@ -72,12 +83,14 @@ class NextSongMemory
             synchronized(recentKeys) {
                 if (recentKeys.lastOrNull() != key) {
                     recentKeys.addLast(key)
+                    recentArtists.addLast(HistoryKeys.hash(HistoryKeys.artistKey(artist)))
                     recentAt.addLast(atMs)
                 } else {
                     recentAt[recentAt.size - 1] = atMs
                 }
                 while (recentKeys.size > NextSongNet.WINDOW) {
                     recentKeys.removeFirst()
+                    recentArtists.removeFirst()
                     recentAt.removeFirst()
                 }
             }
@@ -98,9 +111,10 @@ class NextSongMemory
             if (!started.compareAndSet(false, true)) return
             scope.launch(Dispatchers.IO) {
                 try {
-                    NextSongFile.read(file)?.let { (verdict, saved) ->
-                        fittedAt = verdict.listens
-                        model = saved
+                    NextSongFile.read(file)?.let { (saved, savedModel) ->
+                        verdict = saved
+                        fittedAt = saved.listens
+                        model = savedModel
                     }
                     ledger.latestListens(NextSongNet.WINDOW).asReversed().forEach { onListen(it.artist, it.title, it.atMs) }
                     listens.set(ledger.countListens())
@@ -118,23 +132,30 @@ class NextSongMemory
             return count >= MIN_LISTENS && (fittedAt < 0 || count - fittedAt >= RETRAIN_LISTENS)
         }
 
+        /** This session's plays and their artists, oldest first, ending with [anchorKey] when it isn't the last play already. */
         private fun sessionKeys(
             anchorKey: String,
             nowMs: Long,
-        ): LongArray {
+        ): Pair<LongArray, LongArray> {
             val keys = ArrayList<Long>()
+            val artists = ArrayList<Long>()
             synchronized(recentKeys) {
                 var later = nowMs
                 for (i in recentKeys.indices.reversed()) {
                     if (later - recentAt[i] > MusicBrainParams.SESSION_GAP_MS) break
                     keys += recentKeys[i]
+                    artists += recentArtists[i]
                     later = recentAt[i]
                 }
             }
             keys.reverse()
+            artists.reverse()
             val anchor = anchorKey.takeIf { it.isNotEmpty() }?.let(HistoryKeys::hash)
-            if (anchor != null && keys.lastOrNull() != anchor) keys += anchor
-            return keys.toLongArray()
+            if (anchor != null && keys.lastOrNull() != anchor) {
+                keys += anchor
+                artists += HistoryKeys.hash(anchorKey.substringBefore(KEY_SEPARATOR))
+            }
+            return keys.toLongArray() to artists.toLongArray()
         }
 
         @Synchronized
@@ -175,11 +196,20 @@ class NextSongMemory
             val replay = fit.replay
             val net = fit.net
             val kept = if (replay.wins && net != null) NextSongModel(fit.vocab, net, replay.scale) else null
-            val verdict = NextSongVerdict(count, replay.tested, replay.transitionHits, replay.modelHits, on = kept != null)
-            withContext(Dispatchers.IO) { runCatching { NextSongFile.write(file, verdict, kept) } }
+            val result =
+                NextSongVerdict(
+                    count,
+                    replay.tested,
+                    replay.transitionHits,
+                    replay.modelHits,
+                    on = kept != null,
+                    System.currentTimeMillis(),
+                )
+            withContext(Dispatchers.IO) { runCatching { NextSongFile.write(file, result, kept) } }
             model = kept
+            verdict = result
             fittedAt = count
-            Log.i(TAG, "next-song model ${if (kept != null) "on" else "off"}: $verdict")
+            Log.i(TAG, "next-song model ${if (kept != null) "on" else "off"}: $result")
             return true
         }
 
@@ -187,10 +217,15 @@ class NextSongMemory
             val builder = NextSongPlays.Builder()
             var offset = 0
             while (true) {
-                val rows = ledger.listens(PAGE, offset)
+                val rows = ledger.listensAndSkips(PAGE, offset)
                 for (row in rows) {
                     if (row.artist.isBlank() || row.title.isBlank()) continue
-                    builder.add(HistoryKeys.hash(HistoryKeys.trackKey(row.artist, row.title)), row.atMs)
+                    val key = HistoryKeys.hash(HistoryKeys.trackKey(row.artist, row.title))
+                    if (row.kind == SKIP) {
+                        builder.skip(key, row.atMs)
+                    } else {
+                        builder.add(key, HistoryKeys.hash(HistoryKeys.artistKey(row.artist)), row.atMs)
+                    }
                 }
                 if (rows.size < PAGE) break
                 offset += PAGE
@@ -205,5 +240,9 @@ class NextSongMemory
             const val MIN_LISTENS = 1_000
             const val RETRAIN_LISTENS = 300
             const val QUIET_MS = 30_000L
+            const val SKIP = "SKIP"
+
+            /** Where [HistoryKeys.trackKey] ends the artist. */
+            const val KEY_SEPARATOR = '\u0001'
         }
     }

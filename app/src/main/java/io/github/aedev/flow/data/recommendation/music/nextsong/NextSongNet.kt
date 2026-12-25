@@ -7,19 +7,26 @@ import kotlin.random.Random
 
 /**
  * Fork (Milestone 2, A9): a small next-song model, after SASRec (Kang and McAuley, 2018), trained on the phone from the
- * owner's own ordered plays. One self-attention block reads the last [window] songs, a small feed-forward layer follows,
- * and the guess is scored against the same song table it reads from, so the whole model is a few megabytes of plain
- * float arrays that train, save and score without a library. Row 0 stands for any song the model doesn't know.
+ * owner's own ordered plays. One self-attention block reads the last [window] songs, the time of day joins the query, a
+ * small feed-forward layer follows, and the guess is scored against the same tables it reads from, so the whole model is
+ * a few megabytes of plain float arrays that train, save and score without a library. A song reads as its own row plus its
+ * artist's, so a song the model never learned still means something through its artist. Row 0 of each table stands for
+ * any song or artist the model doesn't know.
  */
 internal class NextSongNet(
     val songs: Int,
+    val artists: Int,
+    /** Each song row's artist row. */
+    val songArtist: IntArray,
     val dim: Int = DIM,
     val window: Int = WINDOW,
     val hidden: Int = HIDDEN,
 ) {
     val embed = FloatArray(songs * dim)
     val bias = FloatArray(songs)
+    val artist = FloatArray(artists * dim)
     val pos = FloatArray(window * dim)
+    val time = FloatArray(NextSongTime.BUCKETS * dim)
     val wq = FloatArray(dim * dim)
     val wk = FloatArray(dim * dim)
     val wv = FloatArray(dim * dim)
@@ -29,15 +36,17 @@ internal class NextSongNet(
     val b2 = FloatArray(dim)
 
     /** Every weight, in the order they are saved. */
-    val weights: List<FloatArray> get() = listOf(embed, bias, pos, wq, wk, wv, w1, b1, w2, b2)
+    val weights: List<FloatArray> get() = listOf(embed, bias, artist, pos, time, wq, wk, wv, w1, b1, w2, b2)
 
-    /** The weights that every training step touches; [embed] and [bias] change only in the rows a step used. */
-    val dense: List<FloatArray> get() = listOf(pos, wq, wk, wv, w1, b1, w2, b2)
+    /** The weights every step touches; the song and artist tables change only in the rows a step used. */
+    val dense: List<FloatArray> get() = listOf(pos, time, wq, wk, wv, w1, b1, w2, b2)
 
     // One pass's working state, kept so a training step allocates nothing.
     private var count = 0
     private var shift = 0
+    private var bucket = 0
     private val ctx = IntArray(window)
+    private val ctxArtist = IntArray(window)
     private val x = FloatArray(window * dim)
     private val q = FloatArray(dim)
     private val k = FloatArray(window * dim)
@@ -58,7 +67,9 @@ internal class NextSongNet(
             for (i in array.indices) array[i] = (random.nextFloat() * 2f - 1f) * range
         }
         fill(embed, EMBED_INIT)
+        fill(artist, EMBED_INIT)
         fill(pos, EMBED_INIT)
+        fill(time, EMBED_INIT)
         val square = sqrt(3f / dim)
         fill(wq, square)
         fill(wk, square)
@@ -67,21 +78,30 @@ internal class NextSongNet(
         fill(w2, sqrt(6f / (dim + hidden)) * OUT_INIT)
     }
 
-    /** Reads up to [window] songs of [seq], oldest first, ending just before [end]; the newest always sits in the last slot. */
+    /**
+     * Reads up to [window] plays of [seq] (song rows) and [seqArtists] (their artist rows), oldest first, ending just before
+     * [end], for a guess made in time-of-day [timeBucket]; the newest play always sits in the last slot.
+     */
     fun encode(
         seq: IntArray,
+        seqArtists: IntArray,
         start: Int,
         end: Int,
+        timeBucket: Int,
     ) {
         count = minOf(window, end - start)
         shift = window - count
+        bucket = timeBucket
         val first = end - count
         for (i in 0 until count) {
             val song = seq[first + i]
+            val by = seqArtists[first + i]
             ctx[i] = song
+            ctxArtist[i] = by
             val row = song * dim
+            val aRow = by * dim
             val at = (shift + i) * dim
-            for (d in 0 until dim) x[i * dim + d] = embed[row + d] + pos[at + d]
+            for (d in 0 until dim) x[i * dim + d] = embed[row + d] + artist[aRow + d] + pos[at + d]
         }
         val last = (count - 1) * dim
         project(x, last, wq, q, 0)
@@ -102,10 +122,11 @@ internal class NextSongNet(
             sum += att[i]
         }
         for (i in 0 until count) att[i] /= sum
+        val tRow = bucket * dim
         for (d in 0 until dim) {
             var c = 0f
             for (i in 0 until count) c += att[i] * v[i * dim + d]
-            z[d] = x[last + d] + c
+            z[d] = x[last + d] + c + time[tRow + d]
         }
         for (h in 0 until hidden) pre[h] = b1[h]
         for (d in 0 until dim) {
@@ -126,12 +147,27 @@ internal class NextSongNet(
     fun logit(song: Int): Float {
         var s = bias[song]
         val row = song * dim
-        for (d in 0 until dim) s += u[d] * embed[row + d]
+        val aRow = songArtist[song] * dim
+        for (d in 0 until dim) s += u[d] * (embed[row + d] + artist[aRow + d])
         return s
     }
 
-    /** Chances for every song after the last [encode], into [out]; the unknown row gets none. */
-    fun chances(out: FloatArray) {
+    /** The score for "a song by [artistRow] the model has no row for", after the last [encode]: the artist's share of a song's. */
+    fun artistLogit(artistRow: Int): Float {
+        var s = 0f
+        val row = artistRow * dim
+        for (d in 0 until dim) s += u[d] * artist[row + d]
+        return s
+    }
+
+    /**
+     * Chances after the last [encode]: every known song into [out], and for each artist one unknown song of theirs into
+     * [byArtist], both against the known songs' total. The unknown rows get none.
+     */
+    fun chances(
+        out: FloatArray,
+        byArtist: FloatArray,
+    ) {
         var max = Float.NEGATIVE_INFINITY
         for (song in 1 until songs) {
             out[song] = logit(song)
@@ -144,6 +180,8 @@ internal class NextSongNet(
         }
         out[0] = 0f
         for (song in 1 until songs) out[song] = (out[song] / sum).toFloat()
+        byArtist[0] = 0f
+        for (a in 1 until artists) byArtist[a] = (exp((artistLogit(a) - max).toDouble()) / sum).toFloat()
     }
 
     /**
@@ -175,11 +213,14 @@ internal class NextSongNet(
             val g = logits[c] / sum - if (c == 0) 1f else 0f
             val song = if (c == 0) target else negatives[c - 1]
             val slot = grads.slot(song)
+            val aSlot = grads.artistSlot(songArtist[song])
             grads.biasRows[slot] += g
             val row = song * dim
+            val aRow = songArtist[song] * dim
             for (d in 0 until dim) {
-                du[d] += g * embed[row + d]
+                du[d] += g * (embed[row + d] + artist[aRow + d])
                 grads.rows[slot * dim + d] += g * u[d]
+                grads.artistRows[aSlot * dim + d] += g * u[d]
             }
         }
         backThroughBlock(du, grads)
@@ -218,6 +259,8 @@ internal class NextSongNet(
             }
             dz[d] += s
         }
+        val tRow = bucket * dim
+        for (d in 0 until dim) grads.time[tRow + d] += dz[d]
         val dx = grads.dx
         dx.fill(0f, 0, count * dim)
         val last = (count - 1) * dim
@@ -246,10 +289,13 @@ internal class NextSongNet(
         back(x, last, wq, dq, grads.wq, dx)
         for (i in 0 until count) {
             val slot = grads.slot(ctx[i])
+            val aSlot = grads.artistSlot(ctxArtist[i])
             val at = (shift + i) * dim
             for (d in 0 until dim) {
-                grads.rows[slot * dim + d] += dx[i * dim + d]
-                grads.pos[at + d] += dx[i * dim + d]
+                val g = dx[i * dim + d]
+                grads.rows[slot * dim + d] += g
+                grads.artistRows[aSlot * dim + d] += g
+                grads.pos[at + d] += g
             }
         }
     }
@@ -298,5 +344,23 @@ internal class NextSongNet(
         const val UNKNOWN = 0
         private const val EMBED_INIT = 0.05f
         private const val OUT_INIT = 0.1f
+    }
+}
+
+/** Time of day in three-hour steps, split by weekday and weekend: the model's sense of when. */
+internal object NextSongTime {
+    const val BUCKETS = 16
+    private const val HOURS_PER_BUCKET = 3
+
+    fun bucket(
+        atMs: Long,
+        zone: java.time.ZoneId,
+    ): Int {
+        val local =
+            java.time.Instant
+                .ofEpochMilli(atMs)
+                .atZone(zone)
+        val weekend = local.dayOfWeek == java.time.DayOfWeek.SATURDAY || local.dayOfWeek == java.time.DayOfWeek.SUNDAY
+        return local.hour / HOURS_PER_BUCKET + if (weekend) BUCKETS / 2 else 0
     }
 }

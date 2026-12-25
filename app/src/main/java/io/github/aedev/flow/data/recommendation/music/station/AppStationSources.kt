@@ -22,6 +22,9 @@ import io.github.aedev.flow.data.music.model.RelatedMusic
 import io.github.aedev.flow.data.newmusic.InnertubeMusicService
 import io.github.aedev.flow.data.recommendation.music.graph.MusicGraphStore
 import io.github.aedev.flow.data.recommendation.music.graph.MusicRelatedGraph
+import io.github.aedev.flow.data.recommendation.music.nextsong.NextSongMemory
+import io.github.aedev.flow.data.recommendation.music.nextsong.NextSongView
+import io.github.aedev.flow.data.recommendation.music.songKey
 import io.github.aedev.flow.utils.NetworkState
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -46,6 +49,7 @@ class AppStationSources
         private val origins: LocalSongOrigins,
         private val downloads: DownloadManager,
         private val localPreferences: LocalMediaPreferences,
+        private val nextSongs: NextSongMemory? = null,
     ) : StationSources {
         /**
          * The device's songs the library shows, without Flow's own downloads, which the station knows
@@ -63,6 +67,11 @@ class AppStationSources
         }
 
         override suspend fun liked(): List<MusicTrack> = likes.getLikedMusicFlow().first().map { it.toMusicTrack() }
+
+        override suspend fun nextSongOdds(seed: MusicTrack?): ((MusicTrack) -> Double)? {
+            val view = nextSongs?.view(seed?.songKey().orEmpty(), System.currentTimeMillis()) ?: return null
+            return if (view === NextSongView.NONE) null else { track -> view.score(track.songKey()) }
+        }
 
         override suspend fun history(): List<MusicTrack> = playlists.history.first()
 

@@ -38,6 +38,9 @@ interface StationSources {
      * graph: the one a download's tags name, else one the app has seen. Null when none is known.
      */
     suspend fun youTubeTwin(seed: StationSeed): String? = null
+
+    /** Fork (Milestone 2, A9): how strongly the next-song model expects each song right after [seed], 0..1; null while it's off. */
+    suspend fun nextSongOdds(seed: MusicTrack?): ((MusicTrack) -> Double)? = null
 }
 
 /** A step a station could not fill, and why: what the UI names as needing something extra. */
@@ -137,6 +140,19 @@ internal class StationPoolBuilder(
                         .filter { it.stationArtistKey() in seedArtists }
                         .forEach { sightings += StationSighting(it, 0, StationSource.ARTIST_SEARCH) }
                 }
+            }
+        }
+
+        // Fork (Milestone 2, A9): your own songs the next-song model expects after the seed join the first ring.
+        if (depth.hop >= 1) {
+            runSuspendCatching { sources.nextSongOdds(plan.seedTracks.firstOrNull()) }.getOrNull()?.let { odds ->
+                (liked + history + local.map { it.toMusicTrack() })
+                    .distinctBy { it.videoId }
+                    .map { it to odds(it) }
+                    .filter { it.second > 0.0 }
+                    .sortedByDescending { it.second }
+                    .take(StationParams.NEXT_SONG_PICKS)
+                    .forEach { sightings += StationSighting(it.first, 1, StationSource.NEXT_SONG) }
             }
         }
 
