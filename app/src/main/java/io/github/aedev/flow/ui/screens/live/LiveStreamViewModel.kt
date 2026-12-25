@@ -370,7 +370,7 @@ class LiveStreamViewModel
                 MediaItem
                     .Builder()
                     .setUri(playlistUrl)
-                    .setMimeType(mimeType)
+                    .setMimeType(media3PlaybackMimeType(mimeType))
                     .build()
             val resumeAt = resumeRecipeAtMs.takeIf { !isLivePlayback }
             resumeRecipeAtMs = null

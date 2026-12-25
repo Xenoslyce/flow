@@ -6,7 +6,6 @@
 
 package io.github.aedev.flow.ui.screens.live
 
-import androidx.media3.common.MimeTypes
 import io.github.aedev.flow.data.video.browse.EpisodeRouteResolver
 import io.github.aedev.flow.data.video.browse.NativeCatalogRevalidation
 import io.github.aedev.flow.data.video.browse.NativePlaybackFailure
@@ -69,7 +68,7 @@ internal class LiveRecipeLoader(
                 }
                 if (revision != currentRevision()) return
                 try {
-                    playRecipe(request.recipeId, resolution.playlistUrl, MimeTypes.APPLICATION_M3U8)
+                    playRecipe(request.recipeId, resolution.playlistUrl, HLS_WIRE_MIME_TYPE)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
@@ -146,7 +145,7 @@ internal class LiveRecipeLoader(
                     )
                 publishRecipe(info)
                 try {
-                    playRecipe(request.recipeId, episode.playbackUrl, MimeTypes.APPLICATION_M3U8)
+                    playRecipe(request.recipeId, episode.playbackUrl, HLS_WIRE_MIME_TYPE)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
@@ -366,7 +365,7 @@ internal class LiveRecipeLoader(
                     )
                 publishRecipe(discoveredInfo)
                 try {
-                    playRecipe(request.recipeId, revalidation.manifestUrl, MimeTypes.APPLICATION_M3U8)
+                    playRecipe(request.recipeId, revalidation.manifestUrl, HLS_WIRE_MIME_TYPE)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
