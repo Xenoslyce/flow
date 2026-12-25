@@ -78,4 +78,4 @@ Room 36 (`room36-draft`, held for upstream's next release), the upstream merge, 
 
 ## Research
 
-The research stays in flow-relay (`docs/music-intelligence`, `docs/video-intelligence`, `docs/unification`, `docs/resolver-lab`). A readable summary of all of it is in `docs/ultra/research-summary.md` once it lands. Use the research for design. Ship what the owner can hear or see.
+The research stays in flow-relay (`docs/music-intelligence`, `docs/video-intelligence`, `docs/unification`, `docs/resolver-lab`). A readable summary of all of it, with each platform, paper and experiment on its own card, is a comment on tracking ticket #74. Use the research for design. Ship what the owner can hear or see.
