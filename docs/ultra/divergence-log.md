@@ -3109,3 +3109,18 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   owner's own 98k-scrobble export: about 9.4% of next songs in the top 10 against 9.0% for transitions alone. New test:
   NextSongModelTest (learns album order, round-trips the file).
 - **Upstream files:** MusicBrainRanker.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 161. Title details and episode evidence stage ahead of resolution (Astra, Milestone 2 media, media-perf), Dec 25
+
+- **Change:** Selecting an online series title no longer waits for every provider page probe before showing catalog
+  detail: `OnlineMediaSearch.discoverProviders` reports the enriched title through an optional `onTitleResolved`
+  callback as soon as Cinemeta detail resolves, and the controller publishes it as the existing `Loading` title while
+  probes continue. When provider discovery finishes, the controller publishes the provider rows and episode evidence
+  immediately as `OnlineProviderLookupUiState.Loaded(isPlaybackResolving = true)` with a blank assessment, starts
+  episode planning right away alongside native catalog resolution instead of after it, and then replaces the pending
+  state with the final assessment. The detail screen keeps the playback section hidden while playback is resolving, so
+  the visible result matches the previous from-loading-to-final transition. Cache writes and `prepareEpisodeRouteRequest`
+  still happen only after the completed lookup, and generation/selection guards cover every staged emission. No extra
+  requests, no new polling, no schema change. New test: VideoBrowseOnlineLookupStagingTest.
+- **Upstream files:** OnlineMediaSearch.kt, VideoBrowseOnlineSearchController.kt, VideoBrowseOnlineSearchState.kt,
+  VideoBrowseOnlineTitleDetail.kt. **Upstream PR:** none. **Re-apply or drop:** keep.

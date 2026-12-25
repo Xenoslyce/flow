@@ -51,6 +51,7 @@ sealed interface OnlineProviderLookupUiState {
         val result: OnlineProviderDiscoveryResult,
         val episode: OnlineEpisodeRequest? = null,
         val playback: OnlinePlaybackAssessment = OnlinePlaybackAssessment(),
+        val isPlaybackResolving: Boolean = false,
     ) : OnlineProviderLookupUiState {
         val providers get() = result.providers
 
