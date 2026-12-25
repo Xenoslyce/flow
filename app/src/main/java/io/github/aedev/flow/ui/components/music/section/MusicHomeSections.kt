@@ -98,6 +98,7 @@ fun MusicTrackCardShelf(
     subtitle: String? = null,
     leading: (@Composable () -> Unit)? = null,
     action: MusicSectionAction? = null,
+    secondaryAction: MusicSectionAction? = null,
     lane: MusicLane = MusicLane.Cards,
     downloadedTrackIds: Set<String> = emptySet(),
     onCollectionClick: ((MusicTrack) -> Unit)? = null,
@@ -120,6 +121,7 @@ fun MusicTrackCardShelf(
                 subtitle = subtitle,
                 leading = leading,
                 action = action,
+                secondaryAction = secondaryAction,
             ) { track ->
                 val isArtist = track.itemType == MusicItemType.ARTIST
                 MusicCollectionCard(
@@ -154,6 +156,7 @@ fun MusicTrackCardShelf(
                 subtitle = subtitle,
                 leading = leading,
                 action = action,
+                secondaryAction = secondaryAction,
             ) { track, captionAlpha ->
                 MusicHeroCard(
                     title = track.title,

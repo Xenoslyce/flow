@@ -94,6 +94,7 @@ internal fun LazyListScope.lastFmDiscovery(
     downloaded: Set<String>,
     onSongClick: (MusicTrack, List<MusicTrack>, String?) -> Unit,
     onTrackMenu: (MusicTrack) -> Unit,
+    onSongAddToQueue: (List<MusicTrack>) -> Unit = {},
 ) {
     if (!library.discoveryAvailable || MusicHomeShelf.LASTFM_DISCOVER in library.hidden) return
     item(key = "lastfm_discover", contentType = MusicShelfContentType.Discovery) {
@@ -115,6 +116,7 @@ internal fun LazyListScope.lastFmDiscovery(
                     tracks.firstOrNull()?.let { first ->
                         MusicSectionAction.PlayAll { onSongClick(first, tracks, title) }
                     },
+                secondaryAction = MusicSectionAction.AddToQueue { onSongAddToQueue(tracks) },
                 showTrackMenuButton = true,
                 trackSupporting = { track ->
                     val pick = picksByTrack[track.videoId]

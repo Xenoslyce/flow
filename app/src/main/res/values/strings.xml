@@ -5821,6 +5821,7 @@
     <string name="music_home_lastfm_discover">Discover with Last.fm</string>
     <string name="music_home_lastfm_discover_subtitle">Picked by Last.fm listeners from songs you have played</string>
     <string name="lastfm_because_you_played">Because you played %1$s</string>
+    <string name="queue_add_all">Add all to queue</string>
     <string name="keyboard_shortcuts_player">Player</string>
     <string name="keyboard_shortcut_play_pause">Play or pause</string>
     <string name="keyboard_shortcut_seek_back">Back</string>

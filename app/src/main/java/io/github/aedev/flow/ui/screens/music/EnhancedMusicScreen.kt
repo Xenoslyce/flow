@@ -74,6 +74,7 @@ private val FeedBottomClearance = 96.dp
 @Composable
 fun EnhancedMusicScreen(
     onSongClick: (MusicTrack, List<MusicTrack>, String?) -> Unit,
+    onSongAddToQueue: (List<MusicTrack>) -> Unit = {},
     onVideoClick: (MusicTrack) -> Unit = {},
     onArtistClick: (String) -> Unit = {},
     onSearchClick: () -> Unit = {},
@@ -365,6 +366,7 @@ fun EnhancedMusicScreen(
                                 onChipLoadMore = { viewModel.loadMoreHomeChip() },
                                 mine = { deviceShelf(sourceShelves, uiState.downloadedTrackIds, onSongClick, musicMenus::openSong) },
                                 discover = { webSourceShelves(sourceShelves, onSongClick, musicMenus::openSong) },
+                                onSongAddToQueue = onSongAddToQueue,
                             )
                         }
                     }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
@@ -63,6 +64,10 @@ sealed interface MusicSectionAction {
     ) : MusicSectionAction
 
     data class Refresh(
+        override val onClick: () -> Unit,
+    ) : MusicSectionAction
+
+    data class AddToQueue(
         override val onClick: () -> Unit,
     ) : MusicSectionAction
 
@@ -173,6 +178,19 @@ private fun SectionAction(action: MusicSectionAction) {
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
                     contentDescription = stringResource(R.string.action_refresh),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        is MusicSectionAction.AddToQueue -> {
+            IconButton(
+                onClick = action.onClick,
+                shapes = IconButtonDefaults.shapes(),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.PlaylistAdd,
+                    contentDescription = stringResource(R.string.queue_add_all),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
