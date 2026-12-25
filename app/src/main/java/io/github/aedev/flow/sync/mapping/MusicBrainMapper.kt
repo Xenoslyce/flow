@@ -110,6 +110,7 @@ internal object MusicBrainMapper {
                     )
                 },
             trackHistory = local.trackHistory,
+            historyMeta = local.historyMeta,
             recentRotation = merged.recentRotation,
             artistCooc = merged.artistCooc,
             artistRelated = local.artistRelated,

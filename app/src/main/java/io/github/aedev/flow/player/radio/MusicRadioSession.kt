@@ -22,19 +22,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Collections
 
 /**
- * What plays when the queue runs out: one owner for endless radio and stations.
- *
- * Every queue is seeded once, when it is new. The seed decides the main feed: a station the
- * listener started, a station a relaunch restored, or YouTube Music's own mix for the song or
- * playlist. The other sources' own radios ([RadioLanes]: YouTube's up next, the files on the
- * device, SoundCloud, Bandcamp) join it by the shares on the radio dials ([RadioShares]), mixed
- * by [RadioBlend] so a song comes once and its best copy plays. Each song carries why it was
- * picked. Everything fills the same up-next pool, which the queue takes from the head as it runs
- * short, so the queue only ever grows and nothing the listener sees is replaced. Songs the radio
- * already served never come back, matched by song rather than upload.
- *
- * The service hands this its player events; nothing here touches playback except appending to
- * the queue and resuming a queue that ended while songs were on their way.
+ * What plays when the queue runs out: one owner for endless radio and stations. Every queue is seeded once, when it is new. The seed
+ * decides the main feed: a station the listener started, a station a relaunch restored, Flow's own station for a new queue's autoplay
+ * (fork, Milestone 2), or YouTube Music's own mix for the song or playlist. The other sources' own radios ([RadioLanes]: YouTube's up
+ * next, the files on the device, SoundCloud, Bandcamp) join it by the shares on the radio dials ([RadioShares]), mixed by [RadioBlend]
+ * so a song comes once and its best copy plays. Each song carries why it was picked. Everything fills the same up-next pool, which the
+ * queue takes from the head as it runs short, so the queue only ever grows and nothing the listener sees is replaced. Songs the radio
+ * already served never come back, matched by song rather than upload. The service hands this its player events; nothing here touches
+ * playback except appending to the queue and resuming a queue that ended while songs were on their way.
  */
 internal class MusicRadioSession(
     private val scope: CoroutineScope,
@@ -67,9 +62,8 @@ internal class MusicRadioSession(
     private val served: MutableSet<String> = Collections.synchronizedSet(LinkedHashSet())
 
     /**
-     * Queue entries the radio put there itself, so a tune chip can swap its own picks out.
-     * A multiset (ULTRA-024): one entry per appended occurrence, so a manual duplicate of the
-     * same song is not mistaken for the radio's copy.
+     * Queue entries the radio put there itself, so a tune chip can swap its own picks out. A multiset (ULTRA-024): one entry per
+     * appended occurrence, so a manual duplicate of the same song is not mistaken for the radio's copy.
      */
     private val addedIds = ArrayList<String>()
 
@@ -167,8 +161,8 @@ internal class MusicRadioSession(
     }
 
     /**
-     * Decides whether this queue is new (seed the radio) or the same one rebuilt by a skip
-     * (extend only). [newQueue] is a swap the player marked as a new queue around the song playing.
+     * Decides whether this queue is new (seed the radio) or the same one rebuilt by a skip (extend only). [newQueue] is a swap the
+     * player marked as a new queue around the song playing.
      */
     fun onQueueContextChanged(
         playingId: String,
@@ -220,7 +214,7 @@ internal class MusicRadioSession(
 
             context.explicit -> {
                 endStation()
-                start(currentId, explicitPlaylistId)
+                start(currentId, explicitPlaylistId, own = false)
             }
 
             // A saved queue loaded around the song playing: never the station's, whatever it holds.
@@ -295,8 +289,8 @@ internal class MusicRadioSession(
     }
 
     /**
-     * Next on the last radio entry. The player cannot advance by itself there, so the next pool
-     * picks go into the queue first and the timeline listener starts the first of them.
+     * Next on the last radio entry. The player cannot advance by itself there, so the next pool picks go into the queue first and the
+     * timeline listener starts the first of them.
      */
     fun next() {
         val player = host.player ?: return
@@ -318,10 +312,9 @@ internal class MusicRadioSession(
     }
 
     /**
-     * Retunes the radio from a tune chip. The songs the radio queued are swapped for the tuned
-     * ones, so the change shows in Up Next; everything else in the queue stays. YouTube Music
-     * tunes its own songs; the other sources follow the chip's idea ([RadioTune], read from
-     * [title]) and are mixed in by the dials, the same on every tap as on the radio's first load.
+     * Retunes the radio from a tune chip. The songs the radio queued are swapped for the tuned ones, so the change shows in Up Next;
+     * everything else in the queue stays. YouTube Music tunes its own songs; the other sources follow the chip's idea ([RadioTune],
+     * read from [title]) and are mixed in by the dials, the same on every tap as on the radio's first load.
      */
     fun tune(
         playlistId: String,
@@ -398,10 +391,11 @@ internal class MusicRadioSession(
         if (append(batch) > 0) Log.d(TAG, "Tune chip queued ${batch.size} tracks")
     }
 
-    /** A radio for the song [seedId], or for [playlistId]'s mix: YouTube Music's own, with the other lanes mixed in. */
+    /** A radio for [seedId] or [playlistId]'s mix; a song's autoplay tries Flow's own station first unless [own] is off (fork, M2 A1). */
     private fun start(
         seedId: String,
         playlistId: String? = null,
+        own: Boolean = true,
     ) {
         runs.launch(
             RadioRunKind.START,
@@ -411,6 +405,8 @@ internal class MusicRadioSession(
             try {
                 val seed = manager.currentTrack.value?.takeIf { host.listenId(it.videoId) == seedId }
                 seedTrack = seed
+                val opening = if (own && autoplay && playlistId == null && seed != null) stations.ownRadio(seed) else null
+                if (opening != null) return@launch withContext(Dispatchers.Main) { claimStation(resumed = false, opening) }
                 val gathered =
                     gather(seed, START_BATCH) {
                         val page = feed.start(seedId, playlistId, manager.currentTrack.value, served)
@@ -482,11 +478,10 @@ internal class MusicRadioSession(
     )
 
     /**
-     * One batch for the pool. Each lane on the dials tops up its backlog when it holds less than its
-     * share of [batch], the lanes asking in parallel, then [RadioBlend] mixes the backlogs. [primary]
-     * is the YouTube Music lane: YouTube's radio or the station. The other lanes start from [seed]
-     * and get [LANE_WAIT_MS] past it; a slower one still fills its backlog for the next batch, so a
-     * slow site never holds the radio up.
+     * One batch for the pool. Each lane on the dials tops up its backlog when it holds less than its share of [batch], the lanes asking
+     * in parallel, then [RadioBlend] mixes the backlogs. [primary] is the YouTube Music lane: YouTube's radio or the station. The other
+     * lanes start from [seed] and get [LANE_WAIT_MS] past it; a slower one still fills its backlog for the next batch, so a slow site
+     * never holds the radio up.
      */
     private suspend fun gather(
         seed: MusicTrack?,
@@ -582,8 +577,9 @@ internal class MusicRadioSession(
     private suspend fun youTubeMusic(page: List<MusicTrack>): List<RadioPick> =
         tasteOrder(RadioEdits.page(page, seedTitle).map { RadioPick(it, RadioWhy(RadioLane.YOUTUBE_MUSIC, RadioSignal.RADIO, seedTitle)) })
 
-    private suspend fun stationPicks(count: Int): List<RadioPick> =
-        stations.refill(count).map { RadioPick(it, RadioWhy(RadioLane.YOUTUBE_MUSIC, RadioSignal.STATION, seedTitle)) }
+    private suspend fun stationPicks(count: Int): List<RadioPick> = stations.refill(count).map(::stationPick)
+
+    private fun stationPick(track: MusicTrack) = RadioPick(track, RadioWhy(RadioLane.YOUTUBE_MUSIC, RadioSignal.STATION, seedTitle))
 
     /** A lane's picks in the music brain's order for radio (Flow's taste), the ones it hides left out. */
     private suspend fun tasteOrder(picks: List<RadioPick>): List<RadioPick> {
@@ -633,11 +629,14 @@ internal class MusicRadioSession(
     }
 
     /**
-     * The queue is a station's: no YouTube radio, no tune chips, and the pool fed from the
-     * station's reserve. A fresh station replaces the previous radio's pool; a restored one keeps
-     * the pool the queue came back with, which the station already handed to that queue.
+     * The queue is a station's: no YouTube radio, no tune chips, and the pool fed from the station's reserve. A fresh station replaces
+     * the previous radio's pool; a restored one keeps the pool the queue came back with, which the station already handed to that
+     * queue.
      */
-    private fun claimStation(resumed: Boolean) {
+    private fun claimStation(
+        resumed: Boolean,
+        opening: List<MusicTrack> = emptyList(),
+    ) {
         stationMode = true
         tuning = RadioTune.ALL
         manager.setRadioStationActive(true)
@@ -651,7 +650,7 @@ internal class MusicRadioSession(
             try {
                 val seed = manager.currentTrack.value
                 seedTrack = seed
-                val gathered = gather(seed, StationParams.BATCH, ::stationPicks)
+                val gathered = gather(seed, StationParams.BATCH) { opening.ifEmpty { null }?.map(::stationPick) ?: stationPicks(it) }
                 Log.d(TAG, "Station claimed the queue (resumed=$resumed): ${gathered.picks.size} songs in the pool")
                 publish(
                     gathered.picks,

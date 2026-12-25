@@ -352,7 +352,10 @@ internal object MusicBrainLearn {
                     .mapTo(HashSet()) { it.key }
             brain.trackHistory.keys.retainAll(survivors)
         }
+        // Fork (#65): a song whose ring goes keeps its name while its imported history stays.
+        brain.trackMeta.forEach { (id, meta) -> if (id !in brain.trackPlays && id in brain.trackHistory) brain.historyMeta[id] = meta }
         brain.trackMeta.keys.retainAll(brain.trackPlays.keys)
+        brain.historyMeta.keys.retainAll(brain.trackHistory.keys)
         keepTopBy(brain.recentRotation, MusicBrainParams.RECENT_ROTATION_MAX, MusicBrainParams.RECENT_ROTATION_KEEP) {
             brain.recentRotation[it] ?: 0.0
         }

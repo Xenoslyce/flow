@@ -26,6 +26,9 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Whether the service can page an account's whole history (fork, Milestone 2 A0). */
+val ScrobbleService.hasHistoryPages: Boolean get() = this != ScrobbleService.LISTENBRAINZ
+
 /**
  * Sends what the music player plays to every signed-in service and webhook. Finished listens are queued on the
  * device first and sent by [ScrobbleWorker], so listening offline loses nothing. During Deep Flow
@@ -255,6 +258,30 @@ class Scrobbler
             if (ScrobbleService.LASTFM !in settings.accounts) return Result.failure(IllegalStateException("Not signed in"))
             val keys = lastFmKeys(settings) ?: return Result.failure(IllegalStateException("No API key"))
             return lastFm.similarTracks(artist, title, keys, limit)
+        }
+
+        /** A page of the account's whole history (fork, Milestone 2 A0); ListenBrainz has no Audioscrobbler history to page. */
+        suspend fun historyPage(
+            service: ScrobbleService,
+            loved: Boolean,
+            page: Int,
+        ): Result<AccountHistoryPage> {
+            val settings = store.current()
+            val account = settings.accounts[service] ?: return Result.failure(IllegalStateException("Not signed in"))
+            return when (service) {
+                ScrobbleService.LASTFM -> {
+                    val keys = lastFmKeys(settings) ?: return Result.failure(IllegalStateException("No API key"))
+                    lastFm.historyPage(account.userName, keys, loved, page, account.secret)
+                }
+
+                ScrobbleService.LIBREFM -> {
+                    libreFm.historyPage(account.userName, AudioscrobblerClient.LibreFmKeys, loved, page)
+                }
+
+                ScrobbleService.LISTENBRAINZ -> {
+                    Result.failure(UnsupportedOperationException("No history paging"))
+                }
+            }
         }
 
         suspend fun topArtists(

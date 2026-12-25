@@ -76,6 +76,7 @@ internal class MusicBrainStorage(
         val trackPlays: Map<String, List<Long>> = emptyMap(),
         val trackMeta: Map<String, SerializableTrackMeta> = emptyMap(),
         val trackHistory: Map<String, SerializableTrackHistory> = emptyMap(),
+        val historyMeta: Map<String, SerializableTrackMeta> = emptyMap(),
         val recentRotation: Map<String, Double> = emptyMap(),
         val artistCooc: Map<String, Double> = emptyMap(),
         val artistRelated: Map<String, List<String>> = emptyMap(),
@@ -223,6 +224,14 @@ internal fun MusicBrain.toSerializable(): MusicBrainStorage.SerializableMusicBra
                     burstStartMs = history.burstStartMs,
                 )
             },
+        // Fork (#65): a history-only song keeps its name, from the live meta while its ring lasts.
+        historyMeta =
+            (
+                historyMeta +
+                    trackMeta.filterKeys {
+                        it !in rings
+                    }
+            ).filterKeys { it in trackHistory }.mapValues { it.value.stored() },
         recentRotation = recentRotation.toMap(),
         artistCooc = artistCooc.toMap(),
         artistRelated = artistRelated.mapValues { it.value.toList() },
@@ -279,6 +288,7 @@ internal fun MusicBrainStorage.SerializableMusicBrain.toMusicBrain(): MusicBrain
                 burstStartMs = history.burstStartMs,
             )
     }
+    historyMeta.forEach { (k, m) -> if (k in brain.trackHistory) brain.historyMeta[k] = m.resident() }
     brain.recentRotation.putAll(recentRotation)
     brain.artistCooc.putAll(artistCooc)
     artistRelated.forEach { (k, v) -> brain.artistRelated[k] = v.toMutableList() }
@@ -302,3 +312,25 @@ internal fun MusicBrainStorage.SerializableMusicBrain.toMusicBrain(): MusicBrain
     brain.backfilled = backfilled
     return brain
 }
+
+private fun MusicTrackMeta.stored() =
+    MusicBrainStorage.SerializableTrackMeta(
+        title = title,
+        artist = artist,
+        artistKey = artistKey,
+        thumbnail = thumbnail,
+        album = album,
+        albumId = albumId,
+        year = year,
+    )
+
+private fun MusicBrainStorage.SerializableTrackMeta.resident() =
+    MusicTrackMeta(
+        title = title,
+        artist = artist,
+        artistKey = artistKey,
+        thumbnail = thumbnail,
+        album = album,
+        albumId = albumId,
+        year = year,
+    )

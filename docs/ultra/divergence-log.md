@@ -3007,3 +3007,78 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   with UncaughtExceptionsBeforeTest once tonight's new tests changed the timing). The scope now carries a
   `CoroutineExceptionHandler` that logs the failure; nothing else about start-up changes.
 - **Upstream files:** FlowApplication.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 153. Flow's own station is the default radio (Duet, Milestone 2 A1, relay #68), Dec 25
+
+- **Change:** Start radio on any song starts Flow's own station (`defaultRadioRouteFor`), not YouTube Music's mix. A
+  song whose station can't start (too small, or an error) falls back to its YouTube mix, or plays alone when it has
+  none. The Start radio dial opens on the station's default depth; its YouTube mix button calls
+  `startRadio(track, youTubeMix = true)`. A new queue's autoplay does the same in `MusicRadioSession.start`: with
+  autoplay on and no playlist mix asked for, it starts a station from the song playing (`StationEngine.ownRadio`,
+  new file `OwnStation.kt`) and claims the queue with the station's opening window, falling back to YouTube's mix.
+  An explicit YouTube radio (`own = false`) is unchanged. `radioRouteFor` keeps its meaning (RadioRouteTest).
+  MusicPlayerViewModel and MusicRadioSession stay under their old line counts. New test: DefaultRadioRouteTest.
+- **Upstream files:** MusicPlayerViewModel.kt, MusicQuickActionsSheet.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 154. Radio leans on the song you usually play next (Duet, Milestone 2 A2, relay #69), Dec 25
+
+- **Change:** `MusicSurfaceWeights` gains `trans` (default 0, so other surfaces are unchanged). On radio it is 0.60:
+  the directed transition score from the last counted song is added on its own, not only inside the `cooc` max at
+  0.75. Basis: the #45 replay of real listening (MLHD+, 400 listeners, 3.44 million predictions), where song-to-song
+  transitions reached Recall@10 0.221 against 0.026 for play-recency activation alone. New test:
+  RadioTransitionRankTest.
+- **Upstream files:** MusicBrainRanker.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 155. Forgotten obsessions keeps a dormant song's name (Duet, relay #65), Dec 25
+
+- **Change:** `trackMeta` drops a song when its play ring is pruned, and the ring keeps only the newest-played songs,
+  so the dormant songs Forgotten obsessions is built for lost their names and the shelf came up empty after a long
+  history import. `MusicBrain.historyMeta` keeps the name of a song that still has a `trackHistory` entry: prune moves
+  it there, save and load carry it (`SerializableMusicBrain.historyMeta`, optional, so older files still read), an
+  imported brain's names merge in, and desktop sync writes the local map back. `forgottenObsessions` and
+  `trackFromMeta` read it after `trackMeta`. The pinned rule that `trackMeta` only holds songs with a ring still holds
+  (MusicBrainInvariantCompatibilityTest unchanged). No Room schema change. New test: ForgottenObsessionNameTest.
+- **Upstream files:** MusicBrainEngine.kt, MusicBrainLearn.kt, MusicBrainModels.kt, MusicBrainStorage.kt,
+  MusicBrainMapper.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 156. Last.fm account import brings the whole history (Duet, Milestone 2 A0, relay #67), Dec 25
+
+- **Change:** On a Last.fm or Libre.fm account, the import row is now "Import your listening history". It still adds
+  the top 20 artists as favourites (TasteImport), and it also pages every scrobble (`user.getRecentTracks`, 200 a
+  page) and loved track (`user.getLovedTracks`) through `AudioscrobblerClient.historyPage` and
+  `fetchAccountHistory` (new file `AccountFetch.kt`) into `ListeningHistoryImport.startAccount`. Pages go through the
+  export reader (`LastFmHistoryReader.read(JsonElement)`) and learn exactly like an export file: deduped against
+  earlier imports and Flow's own scrobbles, top and loved songs matched, raw plays kept in the ledger. A profile that
+  hides its listening (error 17) is asked again as a signed call with the session key. A page that fails three times
+  ends paging early, keeps what arrived and says so (`HistoryImportResult.partial`); importing again fetches the
+  rest. The row shows progress (`HistoryImportState.Fetching`). ListenBrainz keeps the top-artists import. New
+  strings only; the old ones keep their translations. New test: AccountHistoryFetchTest.
+- **Upstream files:** AudioscrobblerClient.kt, Scrobbler.kt, ScrobblingIndex.kt, ScrobblingDialogs.kt,
+  ScrobblingScreen.kt, ScrobblingViewModel.kt, values/strings.xml. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 157. Imported plays are recalled by artist and title for any source (Duet, Milestone 2 A0, relay #67), Dec 25
+
+- **Change:** Imported plays that never got a YouTube id used to teach only the artist. `ImportedSongRecall` (new
+  file) reads them from the ledger (new DAO query `textOnlyListens`, no schema change), keyed by
+  `HistoryKeys.trackKey`, into a compact read-only index: each song's newest play times and which song came next
+  within a session. `MusicRankInput.songKey` carries a candidate's artist and title as Flow scrobbles them
+  (`ScrobbleRules.artistAndTitle`), so a YouTube song, a local file's tags, SoundCloud or Bandcamp all match. The
+  ranker takes the stronger of the brain's and the import's play activation and transition score, so nothing counts
+  twice and nothing is written into the brain. The index builds in the background on first use and again after each
+  import. MusicBrainEngine's candidate mapping moved to `MusicTrack.rankInput`, so the engine shrank. New test:
+  ImportedSongRecallTest.
+- **Upstream files:** MusicBrainRanker.kt, MusicBrainEngine.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 158. Replays, restarts, queue adds and every source teach the music engine (Duet, Milestone 2 A8, relay #75), Dec 25
+
+- **Change:** A restart, or a seek back of 8 seconds or more inside the playing song (`PlayerIntent.rewind`, new file),
+  counts as one more full listen. Play next and Add to queue, single or bulk, lean the artist's affinity as a full
+  listen would (no play count or stamp, since nothing played yet) and add song co-listening with the song playing.
+  `MusicIntentLearn` (new file) applies these under the engine lock through `MusicBrainEngine.onIntentAsync`, once a
+  session per song (and per artist for queue adds), so scrubbing or queueing a whole album doesn't pile up. A-B loop
+  seeks are ignored, and Deep Flow learns nothing, as for listens. A local, SoundCloud or Bandcamp play with no known
+  YouTube copy now teaches its artist by name, the way an unmatched imported play does, instead of only Recap. Skip
+  timing is unchanged. These intents write no ledger row; ledger removal stays disabled. MusicBrainEngine and
+  Media3MusicService stay under their old line counts (comments reflowed). New test: MusicIntentLearnTest.
+- **Upstream files:** MusicBrainEngine.kt, Media3MusicService.kt, MusicPlayerTrackActions.kt. **Upstream PR:** none.
+  **Re-apply or drop:** keep.

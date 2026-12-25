@@ -14,10 +14,12 @@ import io.github.aedev.flow.data.local.dao.LedgerGenerationDao
 import io.github.aedev.flow.data.local.entity.ImportLedgerOperationEntity
 import io.github.aedev.flow.data.recommendation.music.FavouriteArtistCatalog
 import io.github.aedev.flow.data.recommendation.music.ImportedPlay
+import io.github.aedev.flow.data.recommendation.music.ImportedSongRecall
 import io.github.aedev.flow.data.recommendation.music.ImportedTrack
 import io.github.aedev.flow.data.recommendation.music.MusicBrain
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
 import io.github.aedev.flow.data.recommendation.music.MusicBrainImport
+import io.github.aedev.flow.data.scrobble.AccountHistoryPage
 import io.github.aedev.flow.data.scrobble.exactArtist
 import io.github.aedev.flow.data.scrobble.findScrobbledSong
 import io.github.aedev.flow.data.scrobble.matchKey
@@ -49,6 +51,12 @@ sealed interface HistoryImportState {
 
     data object Reading : HistoryImportState
 
+    /** Paging a signed-in account's scrobbles (fork, Milestone 2 A0). */
+    data class Fetching(
+        val page: Int,
+        val pages: Int,
+    ) : HistoryImportState
+
     data class Matching(
         val done: Int,
         val total: Int,
@@ -69,6 +77,8 @@ data class HistoryImportResult(
     val artists: Int,
     val loved: Int,
     val unreadable: Int,
+    /** Some account pages never arrived; importing again fetches the rest. */
+    val partial: Boolean = false,
 )
 
 /**
@@ -85,6 +95,7 @@ class ListeningHistoryImport
         private val catalog: FavouriteArtistCatalog,
         private val ledgerDao: io.github.aedev.flow.data.local.dao.ImportedListenDao,
         private val generationDao: LedgerGenerationDao,
+        private val songRecall: ImportedSongRecall? = null,
     ) {
         private val prints = ListenFingerprintStore(context)
         private val generationWriter = LedgerGenerationWriter(generationDao, prints.generationFiles())
@@ -98,21 +109,37 @@ class ListeningHistoryImport
             scope.launch { importLastFm(uris) }
         }
 
-        private suspend fun importLastFm(uris: List<Uri>) =
-            lock.withLock {
-                _state.value = HistoryImportState.Reading
-                _state.value =
-                    try {
-                        val batch = withContext(Dispatchers.IO) { readLastFm(uris) }
-                        HistoryImportState.Done(learn(batch, searchSongs = true))
-                    } catch (e: CancellationException) {
-                        _state.value = HistoryImportState.Idle
-                        throw e
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Last.fm history import failed", e)
-                        HistoryImportState.Failed
-                    }
+        /** A signed-in account's whole history, paged from the service (fork, Milestone 2 A0). */
+        fun startAccount(pageOf: suspend (loved: Boolean, page: Int) -> Result<AccountHistoryPage>) {
+            if (lock.isLocked) return
+            scope.launch {
+                importWith(HistoryImportState.Fetching(0, 0)) {
+                    val fetched = fetchAccountHistory(pageOf, { page, pages -> _state.value = HistoryImportState.Fetching(page, pages) })
+                    if (fetched.batch.listens.isEmpty() && fetched.batch.likes.isEmpty()) throw IllegalStateException("Nothing read")
+                    learn(fetched.batch, searchSongs = true).copy(partial = !fetched.complete)
+                }
             }
+        }
+
+        private suspend fun importLastFm(uris: List<Uri>) =
+            importWith(HistoryImportState.Reading) { learn(withContext(Dispatchers.IO) { readLastFm(uris) }, searchSongs = true) }
+
+        private suspend fun importWith(
+            first: HistoryImportState,
+            run: suspend () -> HistoryImportResult,
+        ) = lock.withLock {
+            _state.value = first
+            _state.value =
+                try {
+                    HistoryImportState.Done(run())
+                } catch (e: CancellationException) {
+                    _state.value = HistoryImportState.Idle
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Last.fm history import failed", e)
+                    HistoryImportState.Failed
+                }
+        }
 
         /** YouTube Music plays and likes from a Takeout; returns how many plays the engine learned. */
         internal suspend fun learnTakeout(
@@ -314,6 +341,7 @@ class ListeningHistoryImport
                 if (it is CancellationException) throw it
                 Log.w(TAG, "ledger generation not committed", it)
             }
+            songRecall?.rebuild()
             return HistoryImportResult(history.listens.size, history.known, songs, artists, batch.likes.size, batch.unreadable)
         }
 

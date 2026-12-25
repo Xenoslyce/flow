@@ -46,6 +46,13 @@ internal class LastFmHistoryReader(
         if (batch.listens.size + batch.likes.size == before) batch.unreadable++
     }
 
+    /** One page from the Last.fm API (fork, Milestone 2 A0), shaped like the export files; false when it held nothing. */
+    fun read(page: JsonElement): Boolean {
+        val before = batch.listens.size + batch.likes.size
+        walk(page, 0, loved = false)
+        return batch.listens.size + batch.likes.size > before
+    }
+
     fun finish() = batch.clearPool()
 
     /** The first character past a byte order mark and whitespace; the stream is left after the mark. */

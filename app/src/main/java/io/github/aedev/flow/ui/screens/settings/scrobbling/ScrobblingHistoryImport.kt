@@ -50,21 +50,50 @@ private fun HistoryImportRow(
         supportingText = state.summary(),
         leadingIcon = Icons.Outlined.History,
         showChevron = false,
-        enabled = state !is HistoryImportState.Reading && state !is HistoryImportState.Matching,
+        enabled = !state.running,
         shape = shape,
         titleBadge = ScrobblingIndex.historyImport.isNew(),
         onClick = { picker.launch(arrayOf("*/*")) },
     )
 }
 
+internal val HistoryImportState.running: Boolean
+    get() = this is HistoryImportState.Reading || this is HistoryImportState.Fetching || this is HistoryImportState.Matching
+
+/** Where the last import stands, or null before any import ran. */
+@Composable
+internal fun HistoryImportState.progress(): String? = if (this == HistoryImportState.Idle) null else summary()
+
 @Composable
 private fun HistoryImportState.summary(): String =
     when (this) {
-        HistoryImportState.Idle -> stringResource(R.string.scrobbling_history_import_summary)
-        HistoryImportState.Reading -> stringResource(R.string.scrobbling_history_import_reading)
-        is HistoryImportState.Matching -> pluralStringResource(R.plurals.scrobbling_history_import_matching, total, done, total)
-        is HistoryImportState.Done -> result.summary()
-        HistoryImportState.Failed -> stringResource(R.string.scrobbling_history_import_failed)
+        HistoryImportState.Idle -> {
+            stringResource(R.string.scrobbling_history_import_summary)
+        }
+
+        HistoryImportState.Reading -> {
+            stringResource(R.string.scrobbling_history_import_reading)
+        }
+
+        is HistoryImportState.Fetching -> {
+            if (pages == 0) {
+                stringResource(R.string.scrobbling_history_import_connecting)
+            } else {
+                stringResource(R.string.scrobbling_history_import_fetching, page, pages)
+            }
+        }
+
+        is HistoryImportState.Matching -> {
+            pluralStringResource(R.plurals.scrobbling_history_import_matching, total, done, total)
+        }
+
+        is HistoryImportState.Done -> {
+            result.summary()
+        }
+
+        HistoryImportState.Failed -> {
+            stringResource(R.string.scrobbling_history_import_failed)
+        }
     }
 
 @Composable
@@ -77,6 +106,7 @@ private fun HistoryImportResult.summary(): String {
             if (loved > 0) add(pluralStringResource(R.plurals.scrobbling_history_import_loved, loved, loved))
             if (known > 0) add(pluralStringResource(R.plurals.scrobbling_history_import_known, known, known))
             if (unreadable > 0) add(pluralStringResource(R.plurals.scrobbling_history_import_unreadable, unreadable, unreadable))
+            if (partial) add(stringResource(R.string.scrobbling_history_import_partial))
         }
     return parts.joinToString().ifEmpty { stringResource(R.string.scrobbling_history_import_nothing) }
 }
