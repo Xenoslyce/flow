@@ -97,6 +97,16 @@ class NativeProviderFailureStateTest {
 
     @Test
     fun `okru stalled resolution times out with network failure and keeps cached title`() =
+        try {
+            stalledBody()
+        } catch (e: Throwable) {
+            throw AssertionError(
+                "DIAG leaked: " + e.suppressedExceptions.joinToString("\n=====\n") { it.stackTraceToString().take(4000) },
+                e,
+            )
+        }
+
+    private fun stalledBody() =
         runTest(dispatcher) {
             val fetcher =
                 object : RecipePageFetcher {
