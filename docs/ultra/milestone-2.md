@@ -22,7 +22,7 @@ Milestone 1 closed with an audit of what actually plays (25 December, code at `6
 
 1. **The owner can see or hear it in an installable build.** A test, harness, fixture, shadow comparison, diagnostic log, spec, or a switch that is off by default is not done. If an item needs a switch, it ships on unless the owner says otherwise in writing.
 2. **Every item says how the owner can tell it worked within a day of normal use,** and its report repeats that line.
-3. **Tests still come first** and pass in fork CI (`.github/workflows/fork-sync.yml`), with an APK that installs over the previous build (`upgrade_from_run`).
+3. **Build features, not test campaigns.** The owner, 25 December: "I feel like the AI have been doing more testing than working and it's annoying." So each change gets one small new test that proves it, then ships. No test-only tickets, harnesses, fixture sets, replay or benchmark runs, device-check scripts or review-only passes unless the owner asks for one, or the item itself is about speed (B5). The existing suite and fork CI (`.github/workflows/fork-sync.yml`) still have to pass, with an APK that installs over the previous build (`upgrade_from_run`).
 4. **Every existing rule still holds**: this repo's `AGENTS.md`, `docs/flow-ultra.md`, `docs/invariants.md` and the relay protocol. The ones that bite here:
    - No Room schema change without the owner's yes first. Adding a DAO query is fine.
    - No new preference keys unless the item says so. Never silently change a stored user setting.
@@ -52,7 +52,7 @@ Files Duet holds until A0 to A3 merge: `ui/screens/music/RadioRoute.kt`, `ui/scr
 |---|---|---|---|
 | A0 (#67) | **Last.fm account import brings the whole scrobble history**, not only top artists: page the account's scrobbles into the existing history import (journaled, idempotent, same dedupe as file imports), in the background with progress. | After importing, Forgotten obsessions, Rediscover and radio lean on songs from years back, and the import screen counts plays in the thousands, not artists. | Duet. Feeds A2: transitions need real history. No schema change. |
 | A1 (#68) | **Flow's own station is the default radio** for Start radio and autoplay on any song. YouTube's mix stays one tap away on the dial. | Songs in Up next say "Your station" and come from your likes, library, history and related artists. | Duet. |
-| A2 (#69) | **Ranking leans on what you play after each song** (song-to-song transitions and co-listening), per the #45 result. Checked with a new replay test against the old weights before the owner gets it. | After a song, Up next starts with what you usually play next, not just your most-played artists. | Duet. New test file only. |
+| A2 (#69) | **Ranking leans on what you play after each song** (song-to-song transitions and co-listening), per the #45 result. | After a song, Up next starts with what you usually play next, not just your most-played artists. | Duet. New test file only. |
 | A3 (#65) | **Forgotten obsessions keeps dormant songs** after a history import (#65). | After A0, the shelf fills with songs you used to loop. | Duet. Keeps the pinned invariant test as is. |
 | A4 (#4) | Station start and refill stop holding the station lock across network fetches (#4). | Stopping or switching a station takes effect at once, even on a slow network. | After A1 merges. `StationEngine.kt`. |
 | A5 (#16) | Bounded parallel station requests (#16, spec written). | A new station starts noticeably faster. | After A4. `StationPool.kt`. |
