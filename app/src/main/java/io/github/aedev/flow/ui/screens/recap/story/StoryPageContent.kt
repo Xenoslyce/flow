@@ -45,6 +45,7 @@ import io.github.aedev.flow.ui.components.stats.rememberStatEntrance
 import io.github.aedev.flow.ui.components.stats.spentTimeLabel
 import io.github.aedev.flow.ui.screens.recap.labels
 import io.github.aedev.flow.ui.screens.recap.playsLabel
+import io.github.aedev.flow.ui.screens.recap.rankRowTitle
 import io.github.aedev.flow.ui.screens.recap.readable
 import io.github.aedev.flow.ui.screens.recap.timesLabel
 import io.github.aedev.flow.ui.screens.recap.viewsLabel
@@ -74,8 +75,10 @@ internal fun StoryPageContent(
     periodLabel: String,
     tint: StoryTint,
     locale: Locale,
+    hideSpoilers: Boolean = false,
 ) {
     val pop = rememberPagePop()
+    val hidden = stringResource(R.string.spoiler_hidden_title)
     Column(
         modifier = Modifier.widthIn(max = StoryMaxWidth).fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(StorySpacing),
@@ -99,19 +102,25 @@ internal fun StoryPageContent(
             }
 
             is StoryPage.TopChannel -> {
-                FlowMorphingPortrait(page.channel.imageUrl, page.channel.name, HeroPortrait, tint.accent, tint.container)
+                FlowMorphingPortrait(
+                    imageUrl = if (hideSpoilers) "" else page.channel.imageUrl,
+                    fallback = if (hideSpoilers) "" else page.channel.name,
+                    diameter = HeroPortrait,
+                    accent = tint.accent,
+                    onAccent = tint.container,
+                )
                 Eyebrow(stringResource(R.string.recap_story_top_channel), tint)
-                Headline(page.channel.name)
+                Headline(if (hideSpoilers) hidden else page.channel.name)
                 val watched = spentTimeLabel(page.channel.durationMs)
                 Body(stringResource(R.string.recap_story_top_channel_body, viewsLabel(page.channel), watched))
-                FaceRow(page.runnersUp, tint)
+                FaceRow(page.runnersUp, tint, hideSpoilers)
             }
 
             is StoryPage.OnRepeat -> {
-                RepeatArtwork(page.video, tint)
+                RepeatArtwork(page.video, tint, hideSpoilers)
                 Eyebrow(stringResource(R.string.recap_story_repeat), tint)
-                Headline(page.video.name.ifBlank { stringResource(R.string.recap_unnamed_item) })
-                if (page.video.detail.isNotBlank()) Body(page.video.detail)
+                Headline(rankRowTitle(page.video.name, hideSpoilers, hidden, stringResource(R.string.recap_unnamed_item)))
+                if (!hideSpoilers && page.video.detail.isNotBlank()) Body(page.video.detail)
             }
 
             StoryPage.Topics -> {
@@ -134,23 +143,29 @@ internal fun StoryPageContent(
             }
 
             is StoryPage.TopArtist -> {
-                FlowMorphingPortrait(page.artist.imageUrl, page.artist.name, HeroPortrait, tint.accent, tint.container)
+                FlowMorphingPortrait(
+                    imageUrl = if (hideSpoilers) "" else page.artist.imageUrl,
+                    fallback = if (hideSpoilers) "" else page.artist.name,
+                    diameter = HeroPortrait,
+                    accent = tint.accent,
+                    onAccent = tint.container,
+                )
                 Eyebrow(stringResource(R.string.recap_story_artist), tint)
-                Headline(page.artist.name)
+                Headline(if (hideSpoilers) hidden else page.artist.name)
                 Body(stringResource(R.string.recap_story_artist_body, playsLabel(page.artist), page.sharePercent))
             }
 
             StoryPage.Songs -> {
                 Eyebrow(stringResource(R.string.recap_story_songs), tint)
-                ArtworkList(summary.music.topTracks.take(STORY_LIST), tint) { playsLabel(it) }
+                ArtworkList(summary.music.topTracks.take(STORY_LIST), tint, hideSpoilers) { playsLabel(it) }
             }
 
             StoryPage.NewToYou -> {
-                NewToYou(summary, tint)
+                NewToYou(summary, tint, hideSpoilers)
             }
 
             StoryPage.PassedOn -> {
-                PassedOn(summary, tint)
+                PassedOn(summary, tint, hideSpoilers)
             }
 
             StoryPage.Formats -> {
@@ -194,13 +209,27 @@ private fun StatPill(
 private fun FaceRow(
     items: List<RankedItem>,
     tint: StoryTint,
+    hideSpoilers: Boolean,
 ) {
     if (items.isEmpty()) return
+    val hidden = stringResource(R.string.spoiler_hidden_title)
     Row(horizontalArrangement = Arrangement.spacedBy(SmallSpacing), verticalAlignment = Alignment.Top) {
         items.forEachIndexed { index, item ->
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(max = SmallPortrait * 1.6f)) {
-                FlowMorphingPortrait(item.imageUrl, item.name, SmallPortrait, tint.accent, tint.container, delayIndex = index + 2)
-                Text(item.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                FlowMorphingPortrait(
+                    imageUrl = if (hideSpoilers) "" else item.imageUrl,
+                    fallback = if (hideSpoilers) "" else item.name,
+                    diameter = SmallPortrait,
+                    accent = tint.accent,
+                    onAccent = tint.container,
+                    delayIndex = index + 2,
+                )
+                Text(
+                    text = if (hideSpoilers) hidden else item.name,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -211,15 +240,30 @@ private fun FaceRow(
 private fun RepeatArtwork(
     video: RankedItem,
     tint: StoryTint,
+    hideSpoilers: Boolean,
 ) {
+    val hidden = stringResource(R.string.spoiler_hidden_title)
     Box(Modifier.widthIn(max = StoryMaxWidth).fillMaxWidth()) {
         FlowPopIn(0) {
-            AsyncImage(
-                model = video.imageUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().aspectRatio(VIDEO_ASPECT).clip(MaterialTheme.shapes.extraLarge),
-            )
+            if (hideSpoilers) {
+                Surface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = tint.raised,
+                    contentColor = tint.onContainer,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(VIDEO_ASPECT),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(hidden, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            } else {
+                AsyncImage(
+                    model = video.imageUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(VIDEO_ASPECT).clip(MaterialTheme.shapes.extraLarge),
+                )
+            }
         }
         FlowPopIn(3, Modifier.align(Alignment.TopEnd).offset(x = SmallSpacing, y = -SmallSpacing)) {
             Surface(
@@ -306,7 +350,9 @@ private fun Streak(
 private fun NewToYou(
     summary: RecapSummary,
     tint: StoryTint,
+    hideSpoilers: Boolean,
 ) {
+    val hidden = stringResource(R.string.spoiler_hidden_title)
     val channels = summary.video.discoveredChannels
     val artists = summary.music.discoveredArtists
     Eyebrow(stringResource(R.string.recap_story_new), tint)
@@ -318,8 +364,20 @@ private fun NewToYou(
     ) {
         (channels + artists).take(NEW_FACES).forEachIndexed { index, item ->
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(max = SmallPortrait * 1.6f)) {
-                FlowMorphingPortrait(item.imageUrl, item.name, SmallPortrait, tint.accent, tint.container, delayIndex = index)
-                Text(item.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                FlowMorphingPortrait(
+                    imageUrl = if (hideSpoilers) "" else item.imageUrl,
+                    fallback = if (hideSpoilers) "" else item.name,
+                    diameter = SmallPortrait,
+                    accent = tint.accent,
+                    onAccent = tint.container,
+                    delayIndex = index,
+                )
+                Text(
+                    text = if (hideSpoilers) hidden else item.name,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -329,6 +387,7 @@ private fun NewToYou(
 private fun PassedOn(
     summary: RecapSummary,
     tint: StoryTint,
+    hideSpoilers: Boolean,
 ) {
     val video = summary.video
     Eyebrow(stringResource(R.string.recap_story_passed), tint)
@@ -337,7 +396,7 @@ private fun PassedOn(
         StatPill((video.actions[LedgerAction.NOT_INTERESTED] ?: 0).toString(), stringResource(R.string.recap_not_interested), tint, 1)
     }
     val skipped = video.skippedVideos.ifEmpty { summary.music.skippedTracks }
-    if (skipped.isNotEmpty()) ArtworkList(skipped.take(SHORT_LIST), tint) { timesLabel(it) }
+    if (skipped.isNotEmpty()) ArtworkList(skipped.take(SHORT_LIST), tint, hideSpoilers) { timesLabel(it) }
 }
 
 private const val SHORT_LIST = 3
@@ -366,8 +425,10 @@ private fun Formats(summary: RecapSummary) {
 private fun ArtworkList(
     items: List<RankedItem>,
     tint: StoryTint,
+    hideSpoilers: Boolean,
     value: @Composable (RankedItem) -> String,
 ) {
+    val hidden = stringResource(R.string.spoiler_hidden_title)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(SmallSpacing)) {
         items.forEachIndexed { index, item ->
             FlowPopIn(index) {
@@ -378,14 +439,16 @@ private fun ArtworkList(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("${index + 1}", style = MaterialTheme.typography.titleLarge, color = tint.accent, fontWeight = FontWeight.Bold)
-                        AsyncImage(
-                            model = item.imageUrl,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(ArtworkSize).clip(MaterialTheme.shapes.medium),
-                        )
+                        if (!hideSpoilers) {
+                            AsyncImage(
+                                model = item.imageUrl,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(ArtworkSize).clip(MaterialTheme.shapes.medium),
+                            )
+                        }
                         Text(
-                            text = item.name.ifBlank { stringResource(R.string.recap_unnamed_item) },
+                            text = rankRowTitle(item.name, hideSpoilers, hidden, stringResource(R.string.recap_unnamed_item)),
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,

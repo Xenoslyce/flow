@@ -2533,3 +2533,21 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   otherwise.
 - **Upstream PR:** none. **Re-apply or drop:** keep preference/UI wiring/guard/tests; drop removes `SpoilerGuard.kt`,
   the setting, card preference field, row masking and strings, restoring Watch Later rows and the preference count.
+
+### 137. Recap spoiler guard, Dec 24
+
+- **Change:** `RecapScreen` and `RecapStoryScreen` default to hiding spoilers with a visible `Hide spoilers` chip /
+  visibility toggle; `RecapListCards` (`RankCard`, ranked rows, discoveries, passed-on, library searches, history),
+  story pages, and the share poster mask ranked titles, art, details, and channel/artist names behind
+  `Hidden to avoid spoilers` until the viewer reveals them. Adds pure `rankRowTitle`/`rankRowImageUrl`/`rankRowDetail`
+  policy helpers, `RecapSpoilerPolicyTest`, and English `recap_hide_spoilers`/`recap_show_spoilers` strings (reusing
+  `spoiler_hidden_title`). No schema, preference, network or tracking changes.
+- **Why:** port of the pending Video branch's owner-approved visible feature implementing the spec's "avoid spoilers
+  in titles, artwork and recaps" rule.
+- **Gain:** UX only; local composition state, no new collectors or background work.
+- **Upstream files:** `ui/screens/recap/RecapScreen.kt`, `ui/screens/recap/RecapListCards.kt`,
+  `ui/screens/recap/story/RecapStoryScreen.kt`, `ui/screens/recap/story/StoryPageContent.kt`,
+  `ui/screens/recap/story/StoryShareCard.kt`, `res/values/strings.xml`; new
+  `ui/screens/recap/RecapSpoilerPolicy.kt`; test only otherwise.
+- **Upstream PR:** none. **Re-apply or drop:** keep policy, screen/story masking and strings/tests; drop removes the
+  policy file, masking parameters/controls, strings and tests, restoring Recap content.

@@ -6469,4 +6469,6 @@
     <string name="content_settings_hide_spoilers_subtitle">Mask titles and artwork of unstarted videos in Watch later</string>
     <string name="spoiler_hidden_title">Hidden to avoid spoilers</string>
     <string name="spoiler_reveal">Reveal title and artwork</string>
+    <string name="recap_hide_spoilers">Hide spoilers</string>
+    <string name="recap_show_spoilers">Show spoilers</string>
 </resources>

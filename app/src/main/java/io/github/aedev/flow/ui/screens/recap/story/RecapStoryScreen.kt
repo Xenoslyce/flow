@@ -20,6 +20,8 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
@@ -33,8 +35,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -117,6 +122,7 @@ private fun StoryPager(
 ) {
     val pages = remember(summary) { storyPages(summary) }
     val tints = rememberStoryTints(pages, summary)
+    var hideSpoilers by rememberSaveable { mutableStateOf(true) }
     val pager = rememberPagerState { pages.size }
     val autoplay = rememberStoryAutoplay(pager)
     val scope = rememberCoroutineScope()
@@ -177,10 +183,12 @@ private fun StoryPager(
             ) {
                 CompositionLocalProvider(LocalContentColor provides tint.onContainer) {
                     if (pages[index] == StoryPage.Summary) {
-                        FittedShareCard { StoryShareCard(summary, periodLabel, tint, Modifier.captureInto(shareLayer)) }
+                        FittedShareCard {
+                            StoryShareCard(summary, periodLabel, tint, Modifier.captureInto(shareLayer), hideSpoilers = hideSpoilers)
+                        }
                     } else {
                         Box(Modifier.verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
-                            StoryPageContent(pages[index], summary, periodLabel, tint, locale)
+                            StoryPageContent(pages[index], summary, periodLabel, tint, locale, hideSpoilers = hideSpoilers)
                         }
                     }
                 }
@@ -198,6 +206,13 @@ private fun StoryPager(
             horizontalArrangement = Arrangement.spacedBy(ControlSpacing, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            FilledTonalIconButton(onClick = { hideSpoilers = !hideSpoilers }) {
+                Icon(
+                    imageVector = if (hideSpoilers) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                    contentDescription =
+                        stringResource(if (hideSpoilers) R.string.recap_show_spoilers else R.string.recap_hide_spoilers),
+                )
+            }
             val paused = autoplay.pausedByUser
             FilledTonalIconButton(onClick = { autoplay.pausedByUser = !paused }) {
                 Icon(
