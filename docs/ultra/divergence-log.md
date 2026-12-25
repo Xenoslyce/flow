@@ -2997,3 +2997,13 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   constructors stand) and reads chat only while the screen is in front and the switch is on; emotes are fetched only
   when it is on at load. Turning it on mid-stream opens the chat; emotes then wait for the next load.
 - **Upstream files:** none (fork file). **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 152. Start-up work that fails is logged instead of escaping (Duet), Dec 25
+
+- **Change:** `FlowApplication.onCreate` starts its background work (the neuro engine's AI list, profile work, auto
+  backup, the Now Playing repair and `BackgroundCheckScheduler.follow`) on a plain IO scope. When WorkManager isn't
+  ready, `SubscriptionCheckWorker.schedulePeriodicCheck` throws, and on that scope an uncaught failure ends the process.
+  Under Robolectric it leaked into the next test instead (NativeProviderFailureStateTest's stalled okru test failed
+  with UncaughtExceptionsBeforeTest once tonight's new tests changed the timing). The scope now carries a
+  `CoroutineExceptionHandler` that logs the failure; nothing else about start-up changes.
+- **Upstream files:** FlowApplication.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
