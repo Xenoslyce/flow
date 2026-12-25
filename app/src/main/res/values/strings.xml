@@ -6539,4 +6539,11 @@
     <string name="video_browse_online_episode_not_found">Episode page missing</string>
     <string name="video_browse_online_episode_unsupported">Provider has no episode page pattern</string>
     <string name="video_browse_online_episode_error">Episode page lookup failed</string>
+    <!-- Online media title detail -->
+    <string name="video_browse_online_pick_title">Select a title to see details and playback sources</string>
+    <string name="video_browse_online_back_to_results">Back to results</string>
+    <string name="video_browse_online_series_no_episodes">No episode list is available for this series. Choose an episode only when catalog metadata lists one.</string>
+    <string name="video_browse_online_play_from">Play from %1$s</string>
+    <string name="video_browse_online_provider_details_hide">Hide provider details</string>
+    <string name="video_browse_online_provider_details_show">Show provider details</string>
 </resources>

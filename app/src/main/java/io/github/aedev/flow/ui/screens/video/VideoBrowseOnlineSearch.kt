@@ -6,16 +6,16 @@
 
 package io.github.aedev.flow.ui.screens.video
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.VideoLibrary
@@ -23,28 +23,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.model.Video
-import io.github.aedev.flow.data.video.browse.OnlineEpisode
 import io.github.aedev.flow.data.video.browse.OnlineEpisodeRequest
 import io.github.aedev.flow.data.video.browse.OnlineTitle
 import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
 import io.github.aedev.flow.ui.components.shared.FlowEmptyState
 import io.github.aedev.flow.ui.components.shared.FlowErrorState
-import io.github.aedev.flow.ui.components.shared.FlowFeedProgress
-import io.github.aedev.flow.ui.components.shared.FlowFilterChip
 import io.github.aedev.flow.ui.components.shared.FlowLoadingIndicator
+import io.github.aedev.flow.ui.components.shared.FlowSidePanes
 import io.github.aedev.flow.ui.components.shared.MediaRow
 import io.github.aedev.flow.ui.components.shared.MediaThumbnail
 import io.github.aedev.flow.ui.components.shared.MediaThumbnailDefaults
+import io.github.aedev.flow.ui.components.shared.rememberFlowPaneState
+
+private val OnlineListPaneWidth = 360.dp
 
 @Composable
 internal fun VideoBrowseOnlineSearchBody(
@@ -58,8 +55,10 @@ internal fun VideoBrowseOnlineSearchBody(
     onRetryDiscovery: () -> Unit,
     onVideoClick: ((Video) -> Unit)? = null,
     onRecipePlay: ((VideoRecipePlaybackRequest) -> Unit)? = null,
+    onBackToResults: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val listState = rememberLazyListState()
     when (state) {
         OnlineTitleSearchUiState.Idle -> {
             FlowEmptyState(
@@ -106,64 +105,203 @@ internal fun VideoBrowseOnlineSearchBody(
                     )
                 }
             } else {
-                LazyColumn(
-                    modifier = modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                ) {
-                    item(key = "online-source", contentType = "status") {
-                        Column {
-                            OnlineSourceStatus()
-                            Text(
-                                text = stringResource(R.string.video_browse_online_title_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                            )
-                        }
-                    }
-                    if (state.isPartialFailure) {
-                        item(key = "online-partial-failure", contentType = "notice") {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                VideoGroupNotice(
-                                    text =
-                                        stringResource(
-                                            R.string.video_browse_online_search_partial_failure,
-                                        ),
-                                )
-                                TextButton(
-                                    onClick = onRetrySearch,
-                                    modifier = Modifier.padding(horizontal = 8.dp),
-                                ) {
-                                    Text(stringResource(R.string.retry))
-                                }
-                            }
-                        }
-                    }
-                    itemsIndexed(
-                        items = state.titles,
-                        key = { _, title -> title.catalogKey },
-                        contentType = { _, _ -> "online-title" },
-                    ) { _, title ->
-                        val selected = title.catalogKey == selectedTitleKey
-                        OnlineTitleRow(
-                            title = title,
-                            selected = selected,
-                            onClick = { onTitleClick(title) },
+                OnlineSearchPanes(
+                    state = state,
+                    selectedTitleKey = selectedTitleKey,
+                    selectedEpisode = selectedEpisode,
+                    discovery = discovery,
+                    listState = listState,
+                    onTitleClick = onTitleClick,
+                    onEpisodeClick = onEpisodeClick,
+                    onRetrySearch = onRetrySearch,
+                    onRetryDiscovery = onRetryDiscovery,
+                    onVideoClick = onVideoClick,
+                    onRecipePlay = onRecipePlay,
+                    onBackToResults = onBackToResults,
+                    modifier = modifier,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnlineSearchPanes(
+    state: OnlineTitleSearchUiState.Loaded,
+    selectedTitleKey: String?,
+    selectedEpisode: OnlineEpisodeRequest?,
+    discovery: OnlineProviderLookupUiState,
+    listState: LazyListState,
+    onTitleClick: (OnlineTitle) -> Unit,
+    onEpisodeClick: (OnlineEpisodeRequest) -> Unit,
+    onRetrySearch: () -> Unit,
+    onRetryDiscovery: () -> Unit,
+    onVideoClick: ((Video) -> Unit)?,
+    onRecipePlay: ((VideoRecipePlaybackRequest) -> Unit)?,
+    onBackToResults: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val panes = rememberFlowPaneState()
+    val twoPane = panes.showsSidePane
+    val selectedTitle = state.titles.firstOrNull { it.catalogKey == selectedTitleKey }
+    Box(modifier = modifier.fillMaxSize()) {
+        FlowSidePanes(
+            panes = panes,
+            sidePaneWidth = OnlineListPaneWidth,
+            sidePane = {
+                OnlineTitleList(
+                    state = state,
+                    selectedTitleKey = selectedTitleKey,
+                    listState = listState,
+                    onTitleClick = onTitleClick,
+                    onRetrySearch = onRetrySearch,
+                )
+            },
+            mainPane = {
+                when {
+                    twoPane -> {
+                        OnlineDetailPane(
+                            selectedTitle = selectedTitle,
+                            selectedEpisode = selectedEpisode,
+                            discovery = discovery,
+                            onEpisodeClick = onEpisodeClick,
+                            onRetryDiscovery = onRetryDiscovery,
+                            onVideoClick = onVideoClick,
+                            onRecipePlay = onRecipePlay,
+                            onBackToResults = onBackToResults,
+                            showBackToResults = false,
+                            showSearchPartialFailure = false,
+                            onRetrySearch = onRetrySearch,
                         )
-                        if (selected) {
-                            OnlineTitleDetail(
-                                title = title,
+                    }
+
+                    selectedTitle != null -> {
+                        key(selectedTitle.catalogKey) {
+                            OnlineDetailPane(
+                                selectedTitle = selectedTitle,
                                 selectedEpisode = selectedEpisode,
                                 discovery = discovery,
                                 onEpisodeClick = onEpisodeClick,
                                 onRetryDiscovery = onRetryDiscovery,
                                 onVideoClick = onVideoClick,
                                 onRecipePlay = onRecipePlay,
+                                onBackToResults = onBackToResults,
+                                showBackToResults = true,
+                                showSearchPartialFailure = state.isPartialFailure,
+                                onRetrySearch = onRetrySearch,
                             )
                         }
                     }
+
+                    else -> {
+                        OnlineTitleList(
+                            state = state,
+                            selectedTitleKey = selectedTitleKey,
+                            listState = listState,
+                            onTitleClick = onTitleClick,
+                            onRetrySearch = onRetrySearch,
+                        )
+                    }
                 }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+@Composable
+private fun OnlineDetailPane(
+    selectedTitle: OnlineTitle?,
+    selectedEpisode: OnlineEpisodeRequest?,
+    discovery: OnlineProviderLookupUiState,
+    onEpisodeClick: (OnlineEpisodeRequest) -> Unit,
+    onRetryDiscovery: () -> Unit,
+    onVideoClick: ((Video) -> Unit)?,
+    onRecipePlay: ((VideoRecipePlaybackRequest) -> Unit)?,
+    onBackToResults: (() -> Unit)?,
+    showBackToResults: Boolean,
+    showSearchPartialFailure: Boolean,
+    onRetrySearch: () -> Unit,
+) {
+    if (selectedTitle == null) {
+        FlowEmptyState(
+            title = stringResource(R.string.video_browse_online_pick_title),
+            icon = Icons.Outlined.VideoLibrary,
+            modifier = Modifier.fillMaxSize(),
+        )
+    } else {
+        OnlineTitleDetail(
+            title = selectedTitle,
+            selectedEpisode = selectedEpisode,
+            discovery = discovery,
+            onEpisodeClick = onEpisodeClick,
+            onRetryDiscovery = onRetryDiscovery,
+            onVideoClick = onVideoClick,
+            onRecipePlay = onRecipePlay,
+            onBackToResults = onBackToResults,
+            showBackToResults = showBackToResults,
+            showSearchPartialFailure = showSearchPartialFailure,
+            onRetrySearch = onRetrySearch,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+@Composable
+private fun OnlineTitleList(
+    state: OnlineTitleSearchUiState.Loaded,
+    selectedTitleKey: String?,
+    listState: LazyListState,
+    onTitleClick: (OnlineTitle) -> Unit,
+    onRetrySearch: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp),
+    ) {
+        item(key = "online-source", contentType = "status") {
+            Column {
+                OnlineSourceStatus()
+                Text(
+                    text = stringResource(R.string.video_browse_online_title_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
             }
+        }
+        if (state.isPartialFailure) {
+            item(key = "online-partial-failure", contentType = "notice") {
+                OnlineSearchPartialFailure(onRetrySearch)
+            }
+        }
+        itemsIndexed(
+            items = state.titles,
+            key = { _, title -> title.catalogKey },
+            contentType = { _, _ -> "online-title" },
+        ) { _, title ->
+            OnlineTitleRow(
+                title = title,
+                selected = title.catalogKey == selectedTitleKey,
+                onClick = { onTitleClick(title) },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun OnlineSearchPartialFailure(onRetrySearch: () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        VideoGroupNotice(
+            text = stringResource(R.string.video_browse_online_search_partial_failure),
+        )
+        TextButton(
+            onClick = onRetrySearch,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        ) {
+            Text(stringResource(R.string.retry))
         }
     }
 }
@@ -189,19 +327,11 @@ private fun OnlineTitleRow(
     onClick: () -> Unit,
 ) {
     val subtitle =
-        listOfNotNull(
-            stringResource(title.kind.labelRes()),
-            title.year?.toString(),
-        ).joinToString(" · ")
-    val supporting =
-        listOfNotNull(
-            title.genres
-                .take(MAX_GENRES)
-                .joinToString(", ")
-                .takeIf(String::isNotBlank),
-            title.runtime,
-            title.status,
-        ).joinToString(" · ").takeIf(String::isNotBlank)
+        onlineTitleListSubtitle(
+            kindLabel = stringResource(title.kind.labelRes()),
+            year = title.year,
+        )
+    val supporting = onlineTitleSupporting(title)?.takeIf(String::isNotBlank)
     MediaRow(
         title = title.title,
         subtitle = subtitle,
@@ -218,145 +348,3 @@ private fun OnlineTitleRow(
         },
     )
 }
-
-@Composable
-private fun OnlineTitleDetail(
-    title: OnlineTitle,
-    selectedEpisode: OnlineEpisodeRequest?,
-    discovery: OnlineProviderLookupUiState,
-    onEpisodeClick: (OnlineEpisodeRequest) -> Unit,
-    onRetryDiscovery: () -> Unit,
-    onVideoClick: ((Video) -> Unit)?,
-    onRecipePlay: ((VideoRecipePlaybackRequest) -> Unit)?,
-) {
-    val activeTitle =
-        when (discovery) {
-            is OnlineProviderLookupUiState.Loading -> discovery.title
-            is OnlineProviderLookupUiState.Loaded -> discovery.result.title
-            OnlineProviderLookupUiState.Idle -> title
-        }
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (activeTitle.episodes.isNotEmpty()) {
-            OnlineEpisodePicker(
-                title = activeTitle,
-                selectedEpisode = selectedEpisode,
-                onEpisodeClick = onEpisodeClick,
-            )
-        }
-        if (discovery is OnlineProviderLookupUiState.Loaded) {
-            OnlinePlaybackSection(
-                playback = discovery.playback,
-                onRecipePlay = onRecipePlay,
-                onVideoClick = onVideoClick,
-            )
-        }
-        Text(
-            text = stringResource(R.string.video_browse_online_providers_header),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        when (discovery) {
-            OnlineProviderLookupUiState.Idle -> {}
-
-            is OnlineProviderLookupUiState.Loading -> {
-                Text(
-                    text =
-                        stringResource(
-                            R.string.video_browse_online_lookup_loading,
-                            discovery.title.title,
-                        ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                FlowFeedProgress()
-            }
-
-            is OnlineProviderLookupUiState.Loaded -> {
-                if (discovery.isPartialFailure) {
-                    VideoGroupNotice(
-                        text = stringResource(R.string.video_browse_online_lookup_partial_failure),
-                    )
-                    OnlineRetryButton(onRetryDiscovery)
-                }
-                if (discovery.isFailureOnly) {
-                    OnlineFailureNotice(
-                        message = stringResource(R.string.video_browse_online_lookup_failed),
-                        detail = discovery.failures.firstOrNull()?.message,
-                        onRetry = onRetryDiscovery,
-                    )
-                } else if (discovery.isEmpty) {
-                    Text(
-                        text = stringResource(R.string.video_browse_online_lookup_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                discovery.providers.forEach { match ->
-                    OnlineProviderMatchRow(match)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OnlineEpisodePicker(
-    title: OnlineTitle,
-    selectedEpisode: OnlineEpisodeRequest?,
-    onEpisodeClick: (OnlineEpisodeRequest) -> Unit,
-) {
-    val seasons =
-        title.episodes
-            .map(OnlineEpisode::season)
-            .distinct()
-            .sorted()
-    var chosenSeason by rememberSaveable(title.catalogKey) {
-        mutableStateOf(selectedEpisode?.season ?: seasons.first())
-    }
-    LaunchedEffect(selectedEpisode) {
-        if (selectedEpisode != null) chosenSeason = selectedEpisode.season
-    }
-    val episodes = title.episodes.filter { it.season == chosenSeason }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = stringResource(R.string.video_browse_online_episodes_header),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = stringResource(R.string.video_browse_online_episode_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(seasons, key = { it }) { season ->
-                FlowFilterChip(
-                    label = stringResource(R.string.video_browse_online_season, season),
-                    selected = season == chosenSeason,
-                    onClick = { chosenSeason = season },
-                )
-            }
-        }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(episodes, key = { "${it.season}:${it.episode}" }) { episode ->
-                val label =
-                    listOf(
-                        stringResource(R.string.video_browse_episode_season, episode.season, episode.episode),
-                        episode.title,
-                    ).joinToString(" · ")
-                FlowFilterChip(
-                    label = label,
-                    selected =
-                        selectedEpisode?.season == episode.season &&
-                            selectedEpisode.episode == episode.episode,
-                    onClick = { onEpisodeClick(OnlineEpisodeRequest(episode.season, episode.episode)) },
-                )
-            }
-        }
-    }
-}
-
-private const val MAX_GENRES = 3

@@ -78,8 +78,17 @@ fun VideoBrowseScreen(
                 }
             }
         }
-    // Back clears a search before it leaves the page.
-    BackHandler(enabled = uiState.query.isNotEmpty(), onBack = viewModel::clearQuery)
+    val hasOnlineSelection =
+        uiState.selectedOnlineTitleKey != null &&
+            uiState.onlineSearchState !is OnlineTitleSearchUiState.Idle
+    // Back returns from a selected title to the results before it clears the search.
+    BackHandler(enabled = hasOnlineSelection || uiState.query.isNotEmpty()) {
+        if (hasOnlineSelection) {
+            viewModel.clearOnlineSelection()
+        } else {
+            viewModel.clearQuery()
+        }
+    }
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -121,6 +130,7 @@ fun VideoBrowseScreen(
                         onRetryDiscovery = viewModel::retryOnlineDiscovery,
                         onVideoClick = onVideoClick,
                         onRecipePlay = recipePlaybackHandler,
+                        onBackToResults = viewModel::clearOnlineSelection,
                         modifier =
                             Modifier
                                 .fillMaxWidth()

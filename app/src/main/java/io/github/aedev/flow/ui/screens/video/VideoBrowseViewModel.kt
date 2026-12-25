@@ -202,6 +202,10 @@ class VideoBrowseViewModel
             onlineSearchController.retryLookup()
         }
 
+        fun clearOnlineSelection() {
+            onlineSearchController.clearSelection()
+        }
+
         fun clearQuery() {
             updateQuery("")
         }

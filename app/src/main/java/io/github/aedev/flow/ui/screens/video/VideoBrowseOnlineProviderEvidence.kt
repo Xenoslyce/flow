@@ -76,11 +76,6 @@ internal fun OnlineProviderMatchRow(match: OnlineProviderMatch) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Text(
-                text = stringResource(R.string.video_browse_online_playback_unresolved),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             match.episode?.let { episode ->
                 HorizontalDivider(
                     modifier = Modifier.padding(vertical = 4.dp),

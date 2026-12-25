@@ -29,8 +29,8 @@ import io.github.aedev.flow.data.video.browse.ProviderMatchStatus
 import io.github.aedev.flow.data.video.browse.VideoBrowseCategory
 import io.github.aedev.flow.data.video.browse.VideoRecipeInput
 import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
-import io.github.aedev.flow.data.video.browse.assessOnlinePlayback
 import io.github.aedev.flow.data.video.browse.arrowTvEpisodePlaybackRequest
+import io.github.aedev.flow.data.video.browse.assessOnlinePlayback
 import io.github.aedev.flow.data.video.browse.isArrowTvEpisodePosition
 import io.github.aedev.flow.data.video.browse.isSafeArrowTvEpisodeName
 import io.github.aedev.flow.data.video.browse.isSafeArrowTvTmdbId
@@ -159,6 +159,21 @@ internal class VideoBrowseOnlineSearchController(
             )
         }
         runLookup(title, episode, force = true)
+    }
+
+    fun clearSelection() {
+        if (state.value.selectedOnlineTitleKey == null) return
+        lookupJob?.cancel()
+        lookupJob = null
+        lookupGeneration++
+        selectedTitle = null
+        state.update { current ->
+            current.copy(
+                selectedOnlineTitleKey = null,
+                selectedOnlineEpisode = null,
+                onlineDiscoveryState = OnlineProviderLookupUiState.Idle,
+            )
+        }
     }
 
     fun cancel() {
@@ -335,7 +350,9 @@ internal class VideoBrowseOnlineSearchController(
                         native = native,
                         adaptedProviderIds = episodePlayback?.adaptedProviderIds ?: emptySet(),
                         tierProviderIds =
-                            episodePlan?.providerNative?.adapters
+                            episodePlan
+                                ?.providerNative
+                                ?.adapters
                                 ?.map { it.providerId }
                                 ?.toSet()
                                 ?: emptySet(),
