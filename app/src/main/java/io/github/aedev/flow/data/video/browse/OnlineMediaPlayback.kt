@@ -378,9 +378,12 @@ internal fun normalizePlaybackIdentity(raw: String): String {
  * Capability gaps for the probed provider pages. [adaptedProviderIds] are the providers with an
  * implemented native episode adapter (their playback verdict comes from the episode plan's
  * provider tier, so the no-adapter gap never applies to them), and [tierProviderIds] are the
- * providers whose adapter actually ran for this selection (the tier outcome supersedes the
- * page-template evidence gaps for them).
+ * providers whose adapter actually ran for this selection (they therefore have an adapter, and
+ * the tier outcome supersedes the page-template evidence gaps for them).
  */
+internal fun ProviderNativeTierResult.implementedProviderIds(): Set<String> =
+    adapters.filter { it.implemented }.map { it.providerId }.toSet()
+
 internal fun onlineProviderCapabilityGaps(
     title: OnlineTitle,
     episode: OnlineEpisodeRequest?,
@@ -390,7 +393,7 @@ internal fun onlineProviderCapabilityGaps(
 ): List<OnlineProviderCapabilityGap> {
     val gaps = ArrayList<OnlineProviderCapabilityGap>()
     for (match in result.providers) {
-        if (match.providerId !in adaptedProviderIds) {
+        if (match.providerId !in adaptedProviderIds && match.providerId !in tierProviderIds) {
             gaps +=
                 OnlineProviderCapabilityGap(
                     providerName = match.providerName,

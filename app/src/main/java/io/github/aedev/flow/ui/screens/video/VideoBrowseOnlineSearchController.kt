@@ -31,6 +31,7 @@ import io.github.aedev.flow.data.video.browse.VideoRecipeInput
 import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
 import io.github.aedev.flow.data.video.browse.arrowTvEpisodePlaybackRequest
 import io.github.aedev.flow.data.video.browse.assessOnlinePlayback
+import io.github.aedev.flow.data.video.browse.implementedProviderIds
 import io.github.aedev.flow.data.video.browse.isArrowTvEpisodePosition
 import io.github.aedev.flow.data.video.browse.isSafeArrowTvEpisodeName
 import io.github.aedev.flow.data.video.browse.isSafeArrowTvTmdbId
@@ -349,13 +350,7 @@ internal class VideoBrowseOnlineSearchController(
                         providerResult = result,
                         native = native,
                         adaptedProviderIds = episodePlayback?.adaptedProviderIds ?: emptySet(),
-                        tierProviderIds =
-                            episodePlan
-                                ?.providerNative
-                                ?.adapters
-                                ?.map { it.providerId }
-                                ?.toSet()
-                                ?: emptySet(),
+                        tierProviderIds = episodePlan?.providerNative?.implementedProviderIds() ?: emptySet(),
                     ).let { assessment ->
                         assessment.copy(episodePlan = episodePlan, episodeRequest = episodeRequest)
                     }
