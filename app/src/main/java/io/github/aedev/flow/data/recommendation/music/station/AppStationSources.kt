@@ -22,6 +22,7 @@ import io.github.aedev.flow.data.music.model.RelatedMusic
 import io.github.aedev.flow.data.newmusic.InnertubeMusicService
 import io.github.aedev.flow.data.recommendation.music.graph.MusicGraphStore
 import io.github.aedev.flow.data.recommendation.music.graph.MusicRelatedGraph
+import io.github.aedev.flow.data.recommendation.music.mood.MoodMemory
 import io.github.aedev.flow.data.recommendation.music.nextsong.NextSongMemory
 import io.github.aedev.flow.data.recommendation.music.nextsong.NextSongView
 import io.github.aedev.flow.data.recommendation.music.songKey
@@ -51,6 +52,7 @@ class AppStationSources
         private val downloads: DownloadManager,
         private val localPreferences: LocalMediaPreferences,
         private val nextSongs: NextSongMemory? = null,
+        private val moods: MoodMemory? = null,
     ) : StationSources {
         /**
          * The device's songs the library shows, without Flow's own downloads, which the station knows
@@ -86,6 +88,12 @@ class AppStationSources
         }
 
         private val historyCopies = StationHistoryCopies(::search)
+
+        override suspend fun soundAlike(seed: MusicTrack?): ((MusicTrack) -> Double)? {
+            val heard = moods ?: return null
+            if (seed == null || !heard.heard(seed)) return null
+            return { track -> heard.alike(seed, track) }
+        }
 
         override suspend fun history(): List<MusicTrack> = playlists.history.first()
 

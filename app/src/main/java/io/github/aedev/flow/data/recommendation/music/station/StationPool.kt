@@ -51,6 +51,9 @@ interface StationSources {
         known: Set<String>,
         limit: Int,
     ): List<MusicTrack> = emptyList()
+
+    /** Fork (Milestone 2): how alike each song sounds to [seed], 0..1, from the mood model; null while it hasn't heard the seed. */
+    suspend fun soundAlike(seed: MusicTrack?): ((MusicTrack) -> Double)? = null
 }
 
 /** A step a station could not fill, and why: what the UI names as needing something extra. */

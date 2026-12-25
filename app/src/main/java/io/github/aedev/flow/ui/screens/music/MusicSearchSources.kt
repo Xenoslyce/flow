@@ -31,6 +31,18 @@ internal fun LazyListScope.sourcesLeadResults(
             )
         }
     }
+    if (results.aboutIt.isNotEmpty()) {
+        item(key = "sources_meaning", contentType = MusicShelfContentType.TrackCards) {
+            val name = stringResource(R.string.meaning_search_title)
+            MusicTrackCardShelf(
+                title = name,
+                tracks = results.aboutIt,
+                keyNamespace = "sources_meaning",
+                onTrackClick = { onPlay(it, listOf(it), name) },
+                onTrackMenu = onTrackMenu,
+            )
+        }
+    }
     if (results.isLink) webShelves(results, onPlay, onTrackMenu)
 }
 

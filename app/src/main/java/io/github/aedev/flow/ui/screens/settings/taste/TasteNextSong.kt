@@ -45,6 +45,8 @@ internal fun SettingsListScope.nextSongModel(summary: NextSongSummary?) {
             TasteMeterRow(title = stringResource(R.string.next_song_model_title), value = null, shape = shape, detail = detail)
         }
     }
+    onDeviceModels()
+    flowDj()
 }
 
 /** The replay's own floor: fewer later plays than this can't show a win either way. */
