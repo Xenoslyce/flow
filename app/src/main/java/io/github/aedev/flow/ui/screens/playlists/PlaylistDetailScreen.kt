@@ -45,6 +45,7 @@ import io.github.aedev.flow.ui.components.library.PlaylistHeaderPane
 import io.github.aedev.flow.ui.components.library.PlaylistSearchBar
 import io.github.aedev.flow.ui.components.library.PlaylistSortChip
 import io.github.aedev.flow.ui.components.library.PlaylistSortOrder
+import io.github.aedev.flow.ui.components.library.pickWatchLaterResume
 import io.github.aedev.flow.ui.components.shared.FlowErrorState
 import io.github.aedev.flow.ui.components.shared.FlowGoneState
 import io.github.aedev.flow.ui.components.shared.FlowLoadingIndicator
@@ -186,6 +187,15 @@ fun PlaylistDetailScreen(
     BackHandler(enabled = isSearching && !selectionMode) { searchQuery = null }
 
     val showCollapsedTitle by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+    val watchLaterResume by remember(watchProgress, displayVideos, uiState.isWatchLater) {
+        derivedStateOf {
+            if (uiState.isWatchLater) {
+                pickWatchLaterResume(displayVideos, watchProgress.entriesSnapshot())
+            } else {
+                null
+            }
+        }
+    }
     val headerState =
         rememberPlaylistHeaderState(
             uiState,
@@ -194,6 +204,7 @@ fun PlaylistDetailScreen(
             isDownloaded =
                 downloadedCollection?.isComplete == true,
             newSinceDownload = newSinceDownload,
+            resume = watchLaterResume,
         )
     val headerActions =
         PlaylistHeaderActions(
@@ -242,6 +253,12 @@ fun PlaylistDetailScreen(
                     // Fork: the rest of the list follows in shuffled order, as after Shuffle, not in list order.
                     val index = displayVideos.indexOfFirst { it.id == picked.id }
                     if (index >= 0) play(index, true)
+                }
+            },
+            onResume = {
+                watchLaterResume?.let { resume ->
+                    val index = displayVideos.indexOfFirst { it.id == resume.video.id }
+                    if (index >= 0) play(index, false)
                 }
             },
         )

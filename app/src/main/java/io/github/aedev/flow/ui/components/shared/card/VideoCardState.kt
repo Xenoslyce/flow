@@ -78,6 +78,10 @@ class VideoWatchProgressStore internal constructor(
 ) {
     internal fun progressFor(videoId: String): Float? = entries.value.let { it.rows[videoId]?.cardProgress(it.countImported) }
 
+    internal fun entryFor(videoId: String): WatchProgress? = entries.value.rows[videoId]
+
+    internal fun entriesSnapshot(): Map<String, WatchProgress> = entries.value.rows
+
     internal companion object {
         val Empty = VideoWatchProgressStore(mutableStateOf(CardProgressRows()))
     }
@@ -107,6 +111,14 @@ fun rememberWatchProgress(videoId: String): Float? {
     val store = LocalVideoWatchProgress.current
     val progress = remember(store, videoId) { derivedStateOf { store.progressFor(videoId) } }
     return progress.value
+}
+
+/** The history row behind a video's progress, or null when it has none. */
+@Composable
+fun rememberWatchProgressEntry(videoId: String): WatchProgress? {
+    val store = LocalVideoWatchProgress.current
+    val entry = remember(store, videoId) { derivedStateOf { store.entryFor(videoId) } }
+    return entry.value
 }
 
 internal const val WATCHED_PROGRESS_THRESHOLD = 0.90f

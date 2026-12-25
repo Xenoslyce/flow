@@ -22,8 +22,10 @@ import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.ui.components.shared.MediaRow
 import io.github.aedev.flow.ui.components.shared.MediaThumbnailDefaults
 import io.github.aedev.flow.ui.components.shared.ReorderHandleCell
+import io.github.aedev.flow.ui.components.shared.card.LocalVideoCardPreferences
 import io.github.aedev.flow.ui.components.shared.card.VideoCardThumbnail
 import io.github.aedev.flow.ui.components.shared.card.rememberVideoCardState
+import io.github.aedev.flow.ui.components.shared.card.rememberWatchProgressEntry
 import io.github.aedev.flow.ui.components.shared.quickactions.VideoQuickActionsBottomSheet
 import io.github.aedev.flow.ui.components.shared.videoMetadataLine
 import io.github.aedev.flow.ui.theme.cardTitle
@@ -94,6 +96,7 @@ internal fun PlaylistVideoRow(
             showDragHandle = showDragHandle,
             showAddedDate = showAddedDate,
             isLikes = isLikes,
+            isWatchLater = isWatchLater,
             onClick = onClick,
             onLongClick = { showQuickActions = true },
             thumbnailWidth = thumbnailWidth,
@@ -140,18 +143,34 @@ private fun PlaylistVideoRowContent(
     showDragHandle: Boolean,
     showAddedDate: Boolean,
     isLikes: Boolean,
+    isWatchLater: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     thumbnailWidth: Dp,
     modifier: Modifier = Modifier,
 ) {
     val state = rememberVideoCardState(video)
+    val resume =
+        if (isWatchLater && LocalVideoCardPreferences.current.showWatchProgress) {
+            watchLaterResumeFor(video, rememberWatchProgressEntry(video.id))
+        } else {
+            null
+        }
+    val metadata = video.playlistMetadataLine(showAddedDate, isLikes)
+    val resumeRemaining = resume?.let { watchLaterRemainingLabel(it.remainingMs) }
+    val supporting =
+        if (resumeRemaining != null) {
+            val separator = stringResource(R.string.metadata_separator)
+            listOf(resumeRemaining, metadata).filter(String::isNotBlank).joinToString(" $separator ")
+        } else {
+            metadata
+        }
     MediaRow(
         title = state.title,
         modifier = modifier,
         titleStyle = MaterialTheme.typography.cardTitle,
         subtitle = video.channelName,
-        supporting = video.playlistMetadataLine(showAddedDate, isLikes),
+        supporting = supporting,
         supportingColor =
             if (video.viewCount < 0L && !showAddedDate) {
                 MaterialTheme.colorScheme.primary

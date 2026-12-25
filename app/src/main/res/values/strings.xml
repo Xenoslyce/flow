@@ -6438,4 +6438,16 @@
     <string name="live_recipe_fullscreen">Fullscreen</string>
     <string name="live_recipe_exit_fullscreen">Exit fullscreen</string>
     <string name="video_browse_search_loading_more">Searching more sources…</string>
+    <!-- Watch later: resume an unfinished saved video -->
+    <string name="watch_later_continue_watching">Continue watching</string>
+    <string name="watch_later_resume_action">Resume</string>
+    <string name="watch_later_resume_hours_minutes_left">%1$d hr %2$d min left</string>
+    <plurals name="watch_later_resume_hours_left">
+        <item quantity="one">%1$d hr left</item>
+        <item quantity="other">%1$d hr left</item>
+    </plurals>
+    <plurals name="watch_later_resume_minutes_left">
+        <item quantity="one">%1$d min left</item>
+        <item quantity="other">%1$d min left</item>
+    </plurals>
 </resources>

@@ -2457,3 +2457,26 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   poster, and a card tall enough for it), and the ticker starts only when a placed widget does, or when the launcher
   reports no size. New test: NowPlayingDrawsProgressTest.
 - **Upstream files:** NowPlayingLayout.kt, NowPlayingProgressTicker.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 133. Watch Later resume unfinished video, Dec 24
+
+- **Change:** new pure `WatchLaterResume.kt` finds the most recently watched unfinished saved Watch Later video using
+  existing `WatchProgress` rows (excludes live, Shorts, unavailable/members-only/unknown-length videos, barely started
+  or watched rows, and entries without a known duration or 30+ seconds remaining). `PlaylistDetailScreen` derives the
+  candidate from the existing `LocalVideoWatchProgress` store and passes title, progress and remaining time to the
+  playlist header; the header shows a tappable M3 `Continue watching` card above Play all/Shuffle with a progress bar
+  and remaining-time label, and tapping it opens the video through the existing playlist play route so the player
+  resumes from saved history. Watch Later video rows also append the remaining-time label to their supporting metadata
+  when progress is shown. Adds English strings and pure/UI tests; no ViewModel, database schema, preference, player,
+  network or tracking changes.
+- **Why:** quick way to resume an unfinished Watch Later video with progress and remaining time using existing watch
+  history and resume behavior.
+- **Gain:** UX only; O(n) local selection over the loaded Watch Later list on progress changes, no background work or
+  measured perf claim.
+- **Upstream files:** `ui/components/library/PlaylistDetailHeader.kt`,
+  `ui/components/library/PlaylistVideoRow.kt`, `ui/components/shared/card/VideoCardState.kt`,
+  `ui/screens/playlists/PlaylistDetailScreen.kt`, `ui/screens/playlists/PlaylistHeaderStateMapping.kt`,
+  `res/values/strings.xml`; new `ui/components/library/WatchLaterResume.kt`, `PlaylistHeaderResumeTest.kt`,
+  `WatchLaterResumeTest.kt`. **Upstream PR:** none. **Re-apply or drop:** keep selector/card/row label/strings and
+  tests; drop removes `WatchLaterResume.kt`, header and row additions, mapping/screen wiring, strings and tests,
+  restoring the playlist screen/header/row unchanged.
