@@ -38,6 +38,19 @@ interface StationSources {
      * graph: the one a download's tags name, else one the app has seen. Null when none is known.
      */
     suspend fun youTubeTwin(seed: StationSeed): String? = null
+
+    /** Fork (Milestone 2, A9): how strongly the next-song model expects each song right after [seed], 0..1; null while it's off. */
+    suspend fun nextSongOdds(seed: MusicTrack?): ((MusicTrack) -> Double)? = null
+
+    /**
+     * Fork (Milestone 2, A9): songs from anywhere in your listening history, Last.fm imports included, that the next-song
+     * model expects after [seed], as playable YouTube songs: at most [limit], none whose song key is in [known].
+     */
+    suspend fun historyPicks(
+        seed: MusicTrack?,
+        known: Set<String>,
+        limit: Int,
+    ): List<MusicTrack> = emptyList()
 }
 
 /** A step a station could not fill, and why: what the UI names as needing something extra. */
@@ -139,6 +152,9 @@ internal class StationPoolBuilder(
                 }
             }
         }
+
+        // Fork (Milestone 2, A9): songs the next-song model expects after the seed join the first ring.
+        if (depth.hop >= 1) sightings += nextSongSightings(sources, plan.seedTracks.firstOrNull(), liked, history, local)
 
         // Ring 1: what the seed's related graph lists directly, and the artists its fans also like.
         val ring1Anchors = ArrayList<String>()
