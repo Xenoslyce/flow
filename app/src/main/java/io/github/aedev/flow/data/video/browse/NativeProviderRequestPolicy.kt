@@ -386,7 +386,7 @@ object NativeProviderPolicies {
     fun forProvider(provider: NativeVideoProvider): NativeProviderRequestPolicy = policies.getValue(provider)
 
     fun forRecipeId(recipeId: String): NativeProviderRequestPolicy? =
-        NativeVideoProvider.allProviders.firstOrNull { it.recipeId == recipeId }?.let { policies[it] }
+        NativeVideoProvider.entries.firstOrNull { it.recipeId == recipeId }?.let { policies[it] }
 }
 
 /**
@@ -445,7 +445,7 @@ class StrictNativeProviderPageFetcher : RecipePageFetcher {
         url: String,
     ): Pair<OkHttpClient, Request> {
         val provider =
-            NativeVideoProvider.allProviders.firstOrNull { it.recipeId == recipeId }
+            NativeVideoProvider.entries.firstOrNull { it.recipeId == recipeId }
                 ?: throw RecipePageInvalidException()
         val policy = NativeProviderPolicies.forProvider(provider)
         val parsed = url.toHttpUrlOrNull() ?: throw RecipePageInvalidException()

@@ -21,7 +21,7 @@ sealed interface NativeProviderSearchResult {
 }
 
 /**
- * One typed entry point for the additional public native providers: catalog loading,
+ * One typed entry point for the supported public native providers: catalog loading,
  * local catalog search, playback-request construction and on-tap playback resolution.
  *
  * Every provider exposes its exact HTTPS page and playback allowlist through [policy], and the
@@ -33,14 +33,14 @@ object NativeVideoProviderRegistry {
     val strictPageFetcher: RecipePageFetcher = StrictNativeProviderPageFetcher()
 
     private val adapters: Map<NativeVideoProvider, NativeVideoProviderAdapter> =
-        NativeVideoProvider.allProviders.associateWith(::createAdapter)
+        NativeVideoProvider.entries.associateWith(::createAdapter)
 
-    /** The original ten-provider inventory; [allProviders] adds the expanded public sources. */
+    /** The twelve supported native providers in authoritative order. */
     val providers: List<NativeVideoProvider> = NativeVideoProvider.entries
     val allProviders: List<NativeVideoProvider> = NativeVideoProvider.allProviders
     val recipeIds: Set<String> = providers.mapTo(LinkedHashSet()) { it.recipeId }
 
-    fun providerForRecipeId(recipeId: String): NativeVideoProvider? = allProviders.firstOrNull { it.recipeId == recipeId }
+    fun providerForRecipeId(recipeId: String): NativeVideoProvider? = providers.firstOrNull { it.recipeId == recipeId }
 
     fun policy(provider: NativeVideoProvider): NativeProviderRequestPolicy = NativeProviderPolicies.forProvider(provider)
 
