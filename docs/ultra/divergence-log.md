@@ -2406,3 +2406,13 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   - `RadioLanes`: SoundCloud and Bandcamp never search for a placeholder artist, and the twin search leaves it out.
   - New test: WildRadioPlaceholderTest.
 - **Upstream files:** strings.xml. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 127. A refresh of the same video keeps the quality you picked (Duet, #66 1.2), Dec 24
+
+- **Change:** `setStreams` runs the per-video reset even when it reloads the video already playing (a refreshed or
+  re-minted stream), and that reset dropped a manual quality pick, so Auto took over. `resetPlaybackStateForNewVideo`
+  now notes whether the video is the same one and passes `keepPin` to `QualityManager.resetForNewVideo`, which keeps
+  the pick (and fixed mode) only then; `selectSmartInitialQuality` starts a kept pick at the nearest stream at or below
+  it. A new video still starts on Auto. EnhancedPlayerManager and QualityManager kept their line counts (two KDocs
+  folded, one comment dropped). New test: QualityPinRefreshTest.
+- **Upstream files:** EnhancedPlayerManager.kt, QualityManager.kt. **Upstream PR:** none. **Re-apply or drop:** keep.

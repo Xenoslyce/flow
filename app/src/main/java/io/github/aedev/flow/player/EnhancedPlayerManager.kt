@@ -1405,7 +1405,6 @@ class EnhancedPlayerManager private constructor() {
             Log.w(TAG, "setStreams: no separate audio stream for $videoId; attempting video-only/muxed playback")
         }
 
-        // Ensure playback tracker is running
         startPlaybackTracker()
 
         // Update quality manager with available streams
@@ -1483,12 +1482,13 @@ class EnhancedPlayerManager private constructor() {
         if (startPausedVideoId != videoId) startPausedVideoId = null
         pendingReloadJob?.cancel() // Fork: the last video's retry never reloads this one
         clearAutoplayCountdownInternal()
+        val sameVideo = currentVideoId == videoId
         currentVideoId = videoId
         liveQualityHeights = emptyList()
         liveIsPortrait = false
         pendingLiveQualityHeight = 0
         lastLiveEdgeRecoveryMs = 0L
-        qualityManager?.resetForNewVideo()
+        qualityManager?.resetForNewVideo(keepPin = sameVideo) // Fork: a refresh keeps the quality you picked
         playbackTracker?.reset()
         errorHandler?.resetForNewVideo()
         mediaLoader?.releaseSabr()
