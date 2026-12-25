@@ -1,0 +1,1786 @@
+{
+  "cases": [
+    {
+      "callback": null,
+      "case": "w00-A",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w00-A.html",
+      "episode": 1,
+      "method": "declared_media",
+      "provider": "A",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-01",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w00-A",
+        "playbackId": "play-w00-A",
+        "profile": "phone",
+        "providerId": "A",
+        "requestId": "req-w00-A",
+        "subtitleLanguage": "en",
+        "workId": "work-00"
+      },
+      "workKey": "work-00"
+    },
+    {
+      "callback": null,
+      "case": "w00-B",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w00-B.json",
+      "episode": 1,
+      "method": "provider_api",
+      "provider": "B",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-01",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w00-B",
+        "playbackId": "play-w00-B",
+        "profile": "phone",
+        "providerId": "B",
+        "requestId": "req-w00-B",
+        "subtitleLanguage": "en",
+        "workId": "work-00"
+      },
+      "workKey": "work-00"
+    },
+    {
+      "callback": {
+        "mode": "single",
+        "tokens": [
+          "cb-w00-C"
+        ]
+      },
+      "case": "w00-C",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w00-C.json",
+      "episode": 1,
+      "method": "provider_callback",
+      "provider": "C",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-01",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w00-C",
+        "playbackId": "play-w00-C",
+        "profile": "phone",
+        "providerId": "C",
+        "requestId": "req-w00-C",
+        "subtitleLanguage": "en",
+        "workId": "work-00"
+      },
+      "workKey": "work-00"
+    },
+    {
+      "callback": null,
+      "case": "w01-A",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w01-A.html",
+      "episode": 2,
+      "method": "declared_media",
+      "provider": "A",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-02",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w01-A",
+        "playbackId": "play-w01-A",
+        "profile": "tv",
+        "providerId": "A",
+        "requestId": "req-w01-A",
+        "subtitleLanguage": "en",
+        "workId": "work-01"
+      },
+      "workKey": "work-01"
+    },
+    {
+      "callback": null,
+      "case": "w01-B",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w01-B.json",
+      "episode": 2,
+      "method": "provider_api",
+      "provider": "B",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-02",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w01-B",
+        "playbackId": "play-w01-B",
+        "profile": "tv",
+        "providerId": "B",
+        "requestId": "req-w01-B",
+        "subtitleLanguage": "en",
+        "workId": "work-01"
+      },
+      "workKey": "work-01"
+    },
+    {
+      "callback": {
+        "mode": "single",
+        "tokens": [
+          "cb-w01-C"
+        ]
+      },
+      "case": "w01-C",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w01-C.json",
+      "episode": 2,
+      "method": "provider_callback",
+      "provider": "C",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-02",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w01-C",
+        "playbackId": "play-w01-C",
+        "profile": "tv",
+        "providerId": "C",
+        "requestId": "req-w01-C",
+        "subtitleLanguage": "en",
+        "workId": "work-01"
+      },
+      "workKey": "work-01"
+    },
+    {
+      "callback": null,
+      "case": "w02-A",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w02-A.html",
+      "episode": 3,
+      "method": "declared_media",
+      "provider": "A",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-03",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w02-A",
+        "playbackId": "play-w02-A",
+        "profile": "phone",
+        "providerId": "A",
+        "requestId": "req-w02-A",
+        "subtitleLanguage": "en",
+        "workId": "work-02"
+      },
+      "workKey": "work-02"
+    },
+    {
+      "callback": null,
+      "case": "w02-B",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w02-B.json",
+      "episode": 3,
+      "method": "provider_api",
+      "provider": "B",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-03",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w02-B",
+        "playbackId": "play-w02-B",
+        "profile": "phone",
+        "providerId": "B",
+        "requestId": "req-w02-B",
+        "subtitleLanguage": "en",
+        "workId": "work-02"
+      },
+      "workKey": "work-02"
+    },
+    {
+      "callback": {
+        "mode": "single",
+        "tokens": [
+          "cb-w02-C"
+        ]
+      },
+      "case": "w02-C",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w02-C.json",
+      "episode": 3,
+      "method": "provider_callback",
+      "provider": "C",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-03",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w02-C",
+        "playbackId": "play-w02-C",
+        "profile": "phone",
+        "providerId": "C",
+        "requestId": "req-w02-C",
+        "subtitleLanguage": "en",
+        "workId": "work-02"
+      },
+      "workKey": "work-02"
+    },
+    {
+      "callback": null,
+      "case": "w03-A",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w03-A.html",
+      "episode": 4,
+      "method": "declared_media",
+      "provider": "A",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-04",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w03-A",
+        "playbackId": "play-w03-A",
+        "profile": "tv",
+        "providerId": "A",
+        "requestId": "req-w03-A",
+        "subtitleLanguage": "en",
+        "workId": "work-03"
+      },
+      "workKey": "work-03"
+    },
+    {
+      "callback": null,
+      "case": "w03-B",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w03-B.json",
+      "episode": 4,
+      "method": "provider_api",
+      "provider": "B",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-04",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w03-B",
+        "playbackId": "play-w03-B",
+        "profile": "tv",
+        "providerId": "B",
+        "requestId": "req-w03-B",
+        "subtitleLanguage": "en",
+        "workId": "work-03"
+      },
+      "workKey": "work-03"
+    },
+    {
+      "callback": {
+        "mode": "single",
+        "tokens": [
+          "cb-w03-C"
+        ]
+      },
+      "case": "w03-C",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w03-C.json",
+      "episode": 4,
+      "method": "provider_callback",
+      "provider": "C",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-04",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w03-C",
+        "playbackId": "play-w03-C",
+        "profile": "tv",
+        "providerId": "C",
+        "requestId": "req-w03-C",
+        "subtitleLanguage": "en",
+        "workId": "work-03"
+      },
+      "workKey": "work-03"
+    },
+    {
+      "callback": null,
+      "case": "w04-A",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w04-A.html",
+      "episode": 5,
+      "method": "declared_media",
+      "provider": "A",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-05",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w04-A",
+        "playbackId": "play-w04-A",
+        "profile": "phone",
+        "providerId": "A",
+        "requestId": "req-w04-A",
+        "subtitleLanguage": "en",
+        "workId": "work-04"
+      },
+      "workKey": "work-04"
+    },
+    {
+      "callback": null,
+      "case": "w04-B",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w04-B.json",
+      "episode": 5,
+      "method": "provider_api",
+      "provider": "B",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-05",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w04-B",
+        "playbackId": "play-w04-B",
+        "profile": "phone",
+        "providerId": "B",
+        "requestId": "req-w04-B",
+        "subtitleLanguage": "en",
+        "workId": "work-04"
+      },
+      "workKey": "work-04"
+    },
+    {
+      "callback": {
+        "mode": "single",
+        "tokens": [
+          "cb-w04-C"
+        ]
+      },
+      "case": "w04-C",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w04-C.json",
+      "episode": 5,
+      "method": "provider_callback",
+      "provider": "C",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-05",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w04-C",
+        "playbackId": "play-w04-C",
+        "profile": "phone",
+        "providerId": "C",
+        "requestId": "req-w04-C",
+        "subtitleLanguage": "en",
+        "workId": "work-04"
+      },
+      "workKey": "work-04"
+    },
+    {
+      "callback": null,
+      "case": "w05-A",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w05-A.html",
+      "episode": 6,
+      "method": "declared_media",
+      "provider": "A",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-06",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w05-A",
+        "playbackId": "play-w05-A",
+        "profile": "tv",
+        "providerId": "A",
+        "requestId": "req-w05-A",
+        "subtitleLanguage": "en",
+        "workId": "work-05"
+      },
+      "workKey": "work-05"
+    },
+    {
+      "callback": null,
+      "case": "w05-B",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w05-B.json",
+      "episode": 6,
+      "method": "provider_api",
+      "provider": "B",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-06",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w05-B",
+        "playbackId": "play-w05-B",
+        "profile": "tv",
+        "providerId": "B",
+        "requestId": "req-w05-B",
+        "subtitleLanguage": "en",
+        "workId": "work-05"
+      },
+      "workKey": "work-05"
+    },
+    {
+      "callback": {
+        "mode": "single",
+        "tokens": [
+          "cb-w05-C"
+        ]
+      },
+      "case": "w05-C",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w05-C.json",
+      "episode": 6,
+      "method": "provider_callback",
+      "provider": "C",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-06",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w05-C",
+        "playbackId": "play-w05-C",
+        "profile": "tv",
+        "providerId": "C",
+        "requestId": "req-w05-C",
+        "subtitleLanguage": "en",
+        "workId": "work-05"
+      },
+      "workKey": "work-05"
+    },
+    {
+      "callback": null,
+      "case": "w06-A",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w06-A.html",
+      "episode": 7,
+      "method": "declared_media",
+      "provider": "A",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-07",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w06-A",
+        "playbackId": "play-w06-A",
+        "profile": "phone",
+        "providerId": "A",
+        "requestId": "req-w06-A",
+        "subtitleLanguage": "en",
+        "workId": "work-06"
+      },
+      "workKey": "work-06"
+    },
+    {
+      "callback": null,
+      "case": "w06-B",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w06-B.json",
+      "episode": 7,
+      "method": "provider_api",
+      "provider": "B",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-07",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w06-B",
+        "playbackId": "play-w06-B",
+        "profile": "phone",
+        "providerId": "B",
+        "requestId": "req-w06-B",
+        "subtitleLanguage": "en",
+        "workId": "work-06"
+      },
+      "workKey": "work-06"
+    },
+    {
+      "callback": {
+        "mode": "single",
+        "tokens": [
+          "cb-w06-C"
+        ]
+      },
+      "case": "w06-C",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w06-C.json",
+      "episode": 7,
+      "method": "provider_callback",
+      "provider": "C",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-07",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w06-C",
+        "playbackId": "play-w06-C",
+        "profile": "phone",
+        "providerId": "C",
+        "requestId": "req-w06-C",
+        "subtitleLanguage": "en",
+        "workId": "work-06"
+      },
+      "workKey": "work-06"
+    },
+    {
+      "callback": null,
+      "case": "w07-A",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w07-A.html",
+      "episode": 8,
+      "method": "declared_media",
+      "provider": "A",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-08",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w07-A",
+        "playbackId": "play-w07-A",
+        "profile": "tv",
+        "providerId": "A",
+        "requestId": "req-w07-A",
+        "subtitleLanguage": "en",
+        "workId": "work-07"
+      },
+      "workKey": "work-07"
+    },
+    {
+      "callback": null,
+      "case": "w07-B",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w07-B.json",
+      "episode": 8,
+      "method": "provider_api",
+      "provider": "B",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-08",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w07-B",
+        "playbackId": "play-w07-B",
+        "profile": "tv",
+        "providerId": "B",
+        "requestId": "req-w07-B",
+        "subtitleLanguage": "en",
+        "workId": "work-07"
+      },
+      "workKey": "work-07"
+    },
+    {
+      "callback": {
+        "mode": "delayed",
+        "tokens": [
+          "cb-w07-C-old",
+          "cb-w07-C-new"
+        ]
+      },
+      "case": "w07-C",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w07-C.json",
+      "episode": 8,
+      "method": "provider_callback",
+      "provider": "C",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-08",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w07-C",
+        "playbackId": "play-w07-C",
+        "profile": "tv",
+        "providerId": "C",
+        "requestId": "req-w07-C",
+        "subtitleLanguage": "en",
+        "workId": "work-07"
+      },
+      "workKey": "work-07"
+    },
+    {
+      "callback": null,
+      "case": "w08-A",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w08-A.html",
+      "episode": 9,
+      "method": "declared_media",
+      "provider": "A",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-09",
+        "eventEndExclusiveUtcMs": 1800000000000,
+        "generation": 1,
+        "occurrenceId": "occ-w08-A",
+        "playbackId": "play-w08-A",
+        "profile": "phone",
+        "providerId": "A",
+        "requestId": "req-w08-A",
+        "subtitleLanguage": "en",
+        "workId": "work-08"
+      },
+      "workKey": "work-08"
+    },
+    {
+      "callback": null,
+      "case": "w08-B",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w08-B.json",
+      "episode": 9,
+      "method": "provider_api",
+      "provider": "B",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-09",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w08-B",
+        "playbackId": "play-w08-B",
+        "profile": "phone",
+        "providerId": "B",
+        "requestId": "req-w08-B",
+        "subtitleLanguage": "en",
+        "workId": "work-08"
+      },
+      "workKey": "work-08"
+    },
+    {
+      "callback": {
+        "mode": "single",
+        "tokens": [
+          "cb-w08-C"
+        ]
+      },
+      "case": "w08-C",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w08-C.json",
+      "episode": 9,
+      "method": "provider_callback",
+      "provider": "C",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-09",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w08-C",
+        "playbackId": "play-w08-C",
+        "profile": "phone",
+        "providerId": "C",
+        "requestId": "req-w08-C",
+        "subtitleLanguage": "en",
+        "workId": "work-08"
+      },
+      "workKey": "work-08"
+    },
+    {
+      "callback": null,
+      "case": "w09-A",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w09-A.html",
+      "episode": 10,
+      "method": "declared_media",
+      "provider": "A",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-10",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w09-A",
+        "playbackId": "play-w09-A",
+        "profile": "tv",
+        "providerId": "A",
+        "requestId": "req-w09-A",
+        "subtitleLanguage": "en",
+        "workId": "work-09"
+      },
+      "workKey": "work-09"
+    },
+    {
+      "callback": null,
+      "case": "w09-B",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w09-B.json",
+      "episode": 10,
+      "method": "provider_api",
+      "provider": "B",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-10",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w09-B",
+        "playbackId": "play-w09-B",
+        "profile": "tv",
+        "providerId": "B",
+        "requestId": "req-w09-B",
+        "subtitleLanguage": "en",
+        "workId": "work-09"
+      },
+      "workKey": "work-09"
+    },
+    {
+      "callback": {
+        "mode": "single",
+        "tokens": [
+          "cb-w09-C"
+        ]
+      },
+      "case": "w09-C",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w09-C.json",
+      "episode": 10,
+      "method": "provider_callback",
+      "provider": "C",
+      "season": 1,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-10",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w09-C",
+        "playbackId": "play-w09-C",
+        "profile": "tv",
+        "providerId": "C",
+        "requestId": "req-w09-C",
+        "subtitleLanguage": "en",
+        "workId": "work-09"
+      },
+      "workKey": "work-09"
+    },
+    {
+      "callback": null,
+      "case": "w10-A",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w10-A.html",
+      "episode": 11,
+      "method": "declared_media",
+      "provider": "A",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-11",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w10-A",
+        "playbackId": "play-w10-A",
+        "profile": "phone",
+        "providerId": "A",
+        "requestId": "req-w10-A",
+        "subtitleLanguage": "en",
+        "workId": "work-10"
+      },
+      "workKey": "work-10"
+    },
+    {
+      "callback": null,
+      "case": "w10-B",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w10-B.json",
+      "episode": 11,
+      "method": "provider_api",
+      "provider": "B",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-11",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w10-B",
+        "playbackId": "play-w10-B",
+        "profile": "phone",
+        "providerId": "B",
+        "requestId": "req-w10-B",
+        "subtitleLanguage": "en",
+        "workId": "work-10"
+      },
+      "workKey": "work-10"
+    },
+    {
+      "callback": {
+        "mode": "single",
+        "tokens": [
+          "cb-w10-C"
+        ]
+      },
+      "case": "w10-C",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w10-C.json",
+      "episode": 11,
+      "method": "provider_callback",
+      "provider": "C",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-11",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w10-C",
+        "playbackId": "play-w10-C",
+        "profile": "phone",
+        "providerId": "C",
+        "requestId": "req-w10-C",
+        "subtitleLanguage": "en",
+        "workId": "work-10"
+      },
+      "workKey": "work-10"
+    },
+    {
+      "callback": null,
+      "case": "w11-A",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w11-A.html",
+      "episode": 12,
+      "method": "declared_media",
+      "provider": "A",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-12",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w11-A",
+        "playbackId": "play-w11-A",
+        "profile": "tv",
+        "providerId": "A",
+        "requestId": "req-w11-A",
+        "subtitleLanguage": "en",
+        "workId": "work-11"
+      },
+      "workKey": "work-11"
+    },
+    {
+      "callback": null,
+      "case": "w11-B",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w11-B.json",
+      "episode": 12,
+      "method": "provider_api",
+      "provider": "B",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-12",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w11-B",
+        "playbackId": "play-w11-B",
+        "profile": "tv",
+        "providerId": "B",
+        "requestId": "req-w11-B",
+        "subtitleLanguage": "en",
+        "workId": "work-11"
+      },
+      "workKey": "work-11"
+    },
+    {
+      "callback": {
+        "mode": "single",
+        "tokens": [
+          "cb-w11-C"
+        ]
+      },
+      "case": "w11-C",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w11-C.json",
+      "episode": 12,
+      "method": "provider_callback",
+      "provider": "C",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-12",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w11-C",
+        "playbackId": "play-w11-C",
+        "profile": "tv",
+        "providerId": "C",
+        "requestId": "req-w11-C",
+        "subtitleLanguage": "en",
+        "workId": "work-11"
+      },
+      "workKey": "work-11"
+    },
+    {
+      "callback": null,
+      "case": "w12-A",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w12-A.html",
+      "episode": 13,
+      "method": "declared_media",
+      "provider": "A",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-13",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w12-A",
+        "playbackId": "play-w12-A",
+        "profile": "phone",
+        "providerId": "A",
+        "requestId": "req-w12-A",
+        "subtitleLanguage": "en",
+        "workId": "work-12"
+      },
+      "workKey": "work-12"
+    },
+    {
+      "callback": null,
+      "case": "w12-B",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w12-B.json",
+      "episode": 13,
+      "method": "provider_api",
+      "provider": "B",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-13",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w12-B",
+        "playbackId": "play-w12-B",
+        "profile": "phone",
+        "providerId": "B",
+        "requestId": "req-w12-B",
+        "subtitleLanguage": "en",
+        "workId": "work-12"
+      },
+      "workKey": "work-12"
+    },
+    {
+      "callback": {
+        "mode": "single",
+        "tokens": [
+          "cb-w12-C"
+        ]
+      },
+      "case": "w12-C",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w12-C.json",
+      "episode": 13,
+      "method": "provider_callback",
+      "provider": "C",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-13",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w12-C",
+        "playbackId": "play-w12-C",
+        "profile": "phone",
+        "providerId": "C",
+        "requestId": "req-w12-C",
+        "subtitleLanguage": "en",
+        "workId": "work-12"
+      },
+      "workKey": "work-12"
+    },
+    {
+      "callback": null,
+      "case": "w13-A",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w13-A.html",
+      "episode": 14,
+      "method": "declared_media",
+      "provider": "A",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-14",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w13-A",
+        "playbackId": "play-w13-A",
+        "profile": "tv",
+        "providerId": "A",
+        "requestId": "req-w13-A",
+        "subtitleLanguage": "en",
+        "workId": "work-13"
+      },
+      "workKey": "work-13"
+    },
+    {
+      "callback": null,
+      "case": "w13-B",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w13-B.json",
+      "episode": 14,
+      "method": "provider_api",
+      "provider": "B",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-14",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w13-B",
+        "playbackId": "play-w13-B",
+        "profile": "tv",
+        "providerId": "B",
+        "requestId": "req-w13-B",
+        "subtitleLanguage": "en",
+        "workId": "work-13"
+      },
+      "workKey": "work-13"
+    },
+    {
+      "callback": {
+        "mode": "duplicate",
+        "tokens": [
+          "cb-w13-C"
+        ]
+      },
+      "case": "w13-C",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w13-C.json",
+      "episode": 14,
+      "method": "provider_callback",
+      "provider": "C",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-14",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w13-C",
+        "playbackId": "play-w13-C",
+        "profile": "tv",
+        "providerId": "C",
+        "requestId": "req-w13-C",
+        "subtitleLanguage": "en",
+        "workId": "work-13"
+      },
+      "workKey": "work-13"
+    },
+    {
+      "callback": null,
+      "case": "w14-A",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w14-A.html",
+      "episode": 15,
+      "method": "declared_media",
+      "provider": "A",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-15",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w14-A",
+        "playbackId": "play-w14-A",
+        "profile": "phone",
+        "providerId": "A",
+        "requestId": "req-w14-A",
+        "subtitleLanguage": "en",
+        "workId": "work-14"
+      },
+      "workKey": "work-14"
+    },
+    {
+      "callback": null,
+      "case": "w14-B",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w14-B.json",
+      "episode": 15,
+      "method": "provider_api",
+      "provider": "B",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-15",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w14-B",
+        "playbackId": "play-w14-B",
+        "profile": "phone",
+        "providerId": "B",
+        "requestId": "req-w14-B",
+        "subtitleLanguage": "en",
+        "workId": "work-14"
+      },
+      "workKey": "work-14"
+    },
+    {
+      "callback": {
+        "mode": "single",
+        "tokens": [
+          "cb-w14-C"
+        ]
+      },
+      "case": "w14-C",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w14-C.json",
+      "episode": 15,
+      "method": "provider_callback",
+      "provider": "C",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-15",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w14-C",
+        "playbackId": "play-w14-C",
+        "profile": "phone",
+        "providerId": "C",
+        "requestId": "req-w14-C",
+        "subtitleLanguage": "en",
+        "workId": "work-14"
+      },
+      "workKey": "work-14"
+    },
+    {
+      "callback": null,
+      "case": "w15-A",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w15-A.html",
+      "episode": 16,
+      "method": "declared_media",
+      "provider": "A",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-16",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w15-A",
+        "playbackId": "play-w15-A",
+        "profile": "tv",
+        "providerId": "A",
+        "requestId": "req-w15-A",
+        "subtitleLanguage": "en",
+        "workId": "work-15"
+      },
+      "workKey": "work-15"
+    },
+    {
+      "callback": null,
+      "case": "w15-B",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w15-B.json",
+      "episode": 16,
+      "method": "provider_api",
+      "provider": "B",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-16",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w15-B",
+        "playbackId": "play-w15-B",
+        "profile": "tv",
+        "providerId": "B",
+        "requestId": "req-w15-B",
+        "subtitleLanguage": "en",
+        "workId": "work-15"
+      },
+      "workKey": "work-15"
+    },
+    {
+      "callback": {
+        "mode": "single",
+        "tokens": [
+          "cb-w15-C"
+        ]
+      },
+      "case": "w15-C",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w15-C.json",
+      "episode": 16,
+      "method": "provider_callback",
+      "provider": "C",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-16",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w15-C",
+        "playbackId": "play-w15-C",
+        "profile": "tv",
+        "providerId": "C",
+        "requestId": "req-w15-C",
+        "subtitleLanguage": "en",
+        "workId": "work-15"
+      },
+      "workKey": "work-15"
+    },
+    {
+      "callback": null,
+      "case": "w16-A",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w16-A.html",
+      "episode": 17,
+      "method": "declared_media",
+      "provider": "A",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-17",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w16-A",
+        "playbackId": "play-w16-A",
+        "profile": "phone",
+        "providerId": "A",
+        "requestId": "req-w16-A",
+        "subtitleLanguage": "en",
+        "workId": "work-16"
+      },
+      "workKey": "work-16"
+    },
+    {
+      "callback": null,
+      "case": "w16-B",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w16-B.json",
+      "episode": 17,
+      "method": "provider_api",
+      "provider": "B",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-17",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w16-B",
+        "playbackId": "play-w16-B",
+        "profile": "phone",
+        "providerId": "B",
+        "requestId": "req-w16-B",
+        "subtitleLanguage": "en",
+        "workId": "work-16"
+      },
+      "workKey": "work-16"
+    },
+    {
+      "callback": {
+        "mode": "single",
+        "tokens": [
+          "cb-w16-C"
+        ]
+      },
+      "case": "w16-C",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w16-C.json",
+      "episode": 17,
+      "method": "provider_callback",
+      "provider": "C",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-17",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w16-C",
+        "playbackId": "play-w16-C",
+        "profile": "phone",
+        "providerId": "C",
+        "requestId": "req-w16-C",
+        "subtitleLanguage": "en",
+        "workId": "work-16"
+      },
+      "workKey": "work-16"
+    },
+    {
+      "callback": null,
+      "case": "w17-A",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w17-A.html",
+      "episode": 18,
+      "method": "declared_media",
+      "provider": "A",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-18",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w17-A",
+        "playbackId": "play-w17-A",
+        "profile": "tv",
+        "providerId": "A",
+        "requestId": "req-w17-A",
+        "subtitleLanguage": "en",
+        "workId": "work-17"
+      },
+      "workKey": "work-17"
+    },
+    {
+      "callback": null,
+      "case": "w17-B",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w17-B.json",
+      "episode": 18,
+      "method": "provider_api",
+      "provider": "B",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-18",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w17-B",
+        "playbackId": "play-w17-B",
+        "profile": "tv",
+        "providerId": "B",
+        "requestId": "req-w17-B",
+        "subtitleLanguage": "en",
+        "workId": "work-17"
+      },
+      "workKey": "work-17"
+    },
+    {
+      "callback": {
+        "mode": "single",
+        "tokens": [
+          "cb-w17-C"
+        ]
+      },
+      "case": "w17-C",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w17-C.json",
+      "episode": 18,
+      "method": "provider_callback",
+      "provider": "C",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-18",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w17-C",
+        "playbackId": "play-w17-C",
+        "profile": "tv",
+        "providerId": "C",
+        "requestId": "req-w17-C",
+        "subtitleLanguage": "en",
+        "workId": "work-17"
+      },
+      "workKey": "work-17"
+    },
+    {
+      "callback": null,
+      "case": "w18-A",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w18-A.html",
+      "episode": 19,
+      "method": "declared_media",
+      "provider": "A",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-19",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w18-A",
+        "playbackId": "play-w18-A",
+        "profile": "phone",
+        "providerId": "A",
+        "requestId": "req-w18-A",
+        "subtitleLanguage": "en",
+        "workId": "work-18"
+      },
+      "workKey": "work-18"
+    },
+    {
+      "callback": null,
+      "case": "w18-B",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w18-B.json",
+      "episode": 19,
+      "method": "provider_api",
+      "provider": "B",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-19",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w18-B",
+        "playbackId": "play-w18-B",
+        "profile": "phone",
+        "providerId": "B",
+        "requestId": "req-w18-B",
+        "subtitleLanguage": "en",
+        "workId": "work-18"
+      },
+      "workKey": "work-18"
+    },
+    {
+      "callback": {
+        "mode": "single",
+        "tokens": [
+          "cb-w18-C"
+        ]
+      },
+      "case": "w18-C",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w18-C.json",
+      "episode": 19,
+      "method": "provider_callback",
+      "provider": "C",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-19",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w18-C",
+        "playbackId": "play-w18-C",
+        "profile": "phone",
+        "providerId": "C",
+        "requestId": "req-w18-C",
+        "subtitleLanguage": "en",
+        "workId": "work-18"
+      },
+      "workKey": "work-18"
+    },
+    {
+      "callback": null,
+      "case": "w19-A",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w19-A.html",
+      "episode": 20,
+      "method": "declared_media",
+      "provider": "A",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-20",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w19-A",
+        "playbackId": "play-w19-A",
+        "profile": "tv",
+        "providerId": "A",
+        "requestId": "req-w19-A",
+        "subtitleLanguage": "en",
+        "workId": "work-19"
+      },
+      "workKey": "work-19"
+    },
+    {
+      "callback": null,
+      "case": "w19-B",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w19-B.json",
+      "episode": 20,
+      "method": "provider_api",
+      "provider": "B",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-20",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w19-B",
+        "playbackId": "play-w19-B",
+        "profile": "tv",
+        "providerId": "B",
+        "requestId": "req-w19-B",
+        "subtitleLanguage": "en",
+        "workId": "work-19"
+      },
+      "workKey": "work-19"
+    },
+    {
+      "callback": {
+        "mode": "single",
+        "tokens": [
+          "cb-w19-C"
+        ]
+      },
+      "case": "w19-C",
+      "clock": {
+        "nowElapsedMs": 1000,
+        "nowUtcMs": 1800000000000
+      },
+      "doc": "docs/w19-C.json",
+      "episode": 20,
+      "method": "provider_callback",
+      "provider": "C",
+      "season": 2,
+      "ticket": {
+        "audioEdition": "ja",
+        "editionId": "cut-a",
+        "episodeId": "ep-20",
+        "eventEndExclusiveUtcMs": null,
+        "generation": 1,
+        "occurrenceId": "occ-w19-C",
+        "playbackId": "play-w19-C",
+        "profile": "tv",
+        "providerId": "C",
+        "requestId": "req-w19-C",
+        "subtitleLanguage": "en",
+        "workId": "work-19"
+      },
+      "workKey": "work-19"
+    }
+  ],
+  "schema": 1
+}

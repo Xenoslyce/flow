@@ -1,0 +1,16 @@
+{
+  "audioEdition": "ja",
+  "authorized": true,
+  "capabilities": [
+    "PLAY",
+    "SEEK"
+  ],
+  "edition": "cut-b",
+  "episode": "ep-02",
+  "expiresElapsedExclusiveMs": 60000,
+  "language": "en",
+  "media": "https://fixture.invalid/media/manifest.mpd",
+  "mime": "application/dash+xml",
+  "schema": 1,
+  "subtitleLanguage": "en"
+}
