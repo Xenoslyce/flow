@@ -2431,3 +2431,11 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   turned away, so those songs could never come back in a later refill. It now remembers only the picks the pool holds
   after the append or replace. The stale-generation drop folded into one line, so the file kept its line count.
 - **Upstream files:** none (fork file). **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 130. A tag read that times out isn't saved as "untagged" (Duet, #66 4.8), Dec 24
+
+- **Change:** `DownloadTagReader.entries` turned its 10 s timeout into an empty list, which `LocalEmbeddedTags` saved as
+  "no tags" until the file changed. It now throws `DownloadTagReader.TimedOut` (an IOException), which the library's
+  read already treats as a failed read: nothing is kept and the next pass tries the file again. A read that finishes
+  with no tags is still saved as before.
+- **Upstream files:** DownloadTagReader.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
