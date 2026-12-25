@@ -2421,8 +2421,8 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
 
 - **Change:** the widget's progress ticker runs on from the last snapshot, and a seek published no new one, so the bar
   kept the old position until the next play, pause or song change. `Media3MusicService.onPositionDiscontinuity` now
-  republishes the widget on a seek (the publisher already debounces). The service kept its line count (a two-line
-  comment folded into one).
+  republishes the widget on a seek (the publisher already debounces), and `onPlaybackParametersChanged` does the same
+  on a speed change, so the bar ticks at the new speed. The service kept its line count (two two-line comments folded).
 - **Upstream files:** Media3MusicService.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
 
 ### 129. Radio only remembers the picks that reached the pool (Duet, #66 R.3 rest), Dec 24

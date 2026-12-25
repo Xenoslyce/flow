@@ -942,6 +942,7 @@ class Media3MusicService : MediaLibraryService() {
                 override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
                     val changed = MusicOffloadState.changesPlayback(playbackParameters.speed, playbackParameters.pitch)
                     updateOffload { it.copy(playbackChanged = changed) }
+                    widgetPublisher.publish(player) // Fork: the Now Playing bar ticks at the new speed
                 }
 
                 override fun onDeviceVolumeChanged(
@@ -1113,8 +1114,7 @@ class Media3MusicService : MediaLibraryService() {
 
     private fun startListenSession(mediaId: String?) {
         learnMediaId = mediaId?.let(videoSwitch::listenId)
-        // Pin the track now: by finalize time a new playlist may have replaced the
-        // queue and the outgoing track would no longer resolve.
+        // Pin the track now: by finalize time a new playlist may have replaced the queue and the outgoing track would no longer resolve.
         learnTrack = listenTrack(mediaId)
         // Pin the genre context too — it belongs to the queue this track started in.
         learnGenre =
