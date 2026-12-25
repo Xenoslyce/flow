@@ -33,7 +33,6 @@ Milestone 1 closed with an audit of what actually plays (25 December, code at `6
    - No upstream merges. Never build Windows or macOS. No local Android builds when CI can run them.
    - Stored song keys and local artist keys stay byte-identical. Scrobble history must not get worse for songs without an override.
 5. **Merging into `ultra` needs the owner's yes, per merge.** Work on `relay/m2-<agent>-<topic>` branches.
-6. **Sources stay legitimate.** Movies, TV, anime and live TV come from official channels, public-domain or free-licensed catalogs, and the native providers already in `data/video/browse`. No piracy sites, no scraped paid services, no routing around a provider's sign-in or region checks.
 
 ## Ownership
 
@@ -59,6 +58,7 @@ Files Duet holds until A0 to A3 merge: `ui/screens/music/RadioRoute.kt`, `ui/scr
 | A6 (#42) | Daily mix pins (#42). | A pinned song stays in today's mix after a reopen. | `DailyMixStore.kt`. |
 | A7 | One new surface from the owner's wish list at a time, owner picks the order: Release Radar from artists you play, a weekly discovery edition, a private listening mode that learns nothing, personal Top 50 and Rising charts, smart shuffle. | Named per surface when the owner picks it. | Needs the owner's pick first. |
 | A8 (#75) | Every action in the player teaches the music engine, from every source. Owner: "Flow should take into consideration all my actions in the app. For example, from replays of certain sections, restarts, skips, manual queue adds". | Local files, SoundCloud and Bandcamp plays teach taste, not only Recap. Play next and Add to queue count as a strong yes. A restart or a replayed section counts as a strong yes and never as a skip. Skip timing stays as it is (under 5 seconds is a mis-tap; a well-played song's skip rests the song only). | Duet holds it. `MusicBrainEngine.kt`, `MusicBrainLearn.kt`, `EnhancedMusicPlayerManager.kt` queue calls. |
+| A9 (#76) | **A small next-song model trained on the phone from the owner's own plays** (SASRec-sized: a few attention layers over the recent play sequence), now that the whole Last.fm history is imported. It feeds radio ranking beside the transition signal, through the same "take the stronger signal" rule. | Radio after a song feels more like the owner's own sessions than build 292 does. | Duet. Trains and runs on the phone, no data leaves it. Ships switched on only if it beats the transition signal on a replay of the owner's own later plays (one comparison, not a harness), since #45 found simple transitions hard to beat. |
 
 ## Track B · Media: movies, TV, anime and live TV
 
