@@ -73,6 +73,8 @@ What exists at `607ed22f4`: the Video browse screen has Movies, Anime, TV series
 | B5 (#17) | **Video starts faster.** Measure first-picture time with `scripts/ultra/bench.sh` before and after (#17). | Videos visibly start sooner, and the bench numbers back it. | Measure first, change second. |
 | B6 (#59, #56, #53) | **Finish or remove built video pieces:** the Home coordinator (#59), evening planner (#56) and project seam (#53) each either ship on a screen, switched on, or get deleted. | Whatever ships is visible. Whatever is deleted is gone. | Owner decides ship or delete per piece. |
 
+**Video feed rules.** Track B ranks and lays out video by the nine rules in Part 3b of the research summary on #74 (comment 8072272701), taken from the owner's video platform research: fixed format shares, completion over raw watch time, pinned series state, playable-or-says-why, a favorites-first live guide, reversible "show less", an honest cold start, spread with a discovery share, and plainly named feed modes. Where the research says "don't copy", the summary marks which items are phone limits and which are the owner's call; ask the owner before shutting off an owner's-call item.
+
 ## Out of scope for Milestone 2
 
 Room 36 (`room36-draft`, held for upstream's next release), the upstream merge, nightly publishing, desktop, and the code audits #11 to #14. They stay on the board for later.
