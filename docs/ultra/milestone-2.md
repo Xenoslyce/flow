@@ -44,7 +44,7 @@ One writer per file. Claim an item on its relay ticket before editing and name t
 | A0 to A3 | Duet (dispatched by the owner on 25 December) | `relay/m2-duet-algorithm` |
 | Everything else | Unassigned until the owner dispatches it on the board | `relay/m2-<agent>-<topic>` |
 
-Files Duet holds until A0 to A3 merge: `ui/screens/music/RadioRoute.kt`, `ui/screens/music/MusicPlayerViewModel.kt`, `ui/components/music/sheet/StationPage.kt`, `player/radio/MusicRadioSession.kt`, `data/recommendation/music/MusicBrainRanker.kt`, `MusicBrainLearn.kt`, `MusicBrainStorage.kt`, `MusicBrainDiscovery.kt`, `MusicBrainModels.kt`, `data/scrobble/TasteImport.kt`, `data/scrobble/AudioscrobblerClient.kt`, `data/scrobble/Scrobbler.kt`, `data/scrobble/history/*`, `ui/screens/settings/scrobbling/*`. Paths are under `app/src/main/java/io/github/aedev/flow/`.
+Files Duet holds until A0 to A3 merge: `ui/screens/music/RadioRoute.kt`, `ui/screens/music/MusicPlayerViewModel.kt`, `ui/components/music/sheet/StationPage.kt`, `ui/components/music/sheet/MusicQuickActionsSheet.kt`, `player/radio/MusicRadioSession.kt`, `player/radio/OwnStation.kt`, `sync/mapping/MusicBrainMapper.kt`, `data/recommendation/music/MusicBrainRanker.kt`, `MusicBrainEngine.kt`, `MusicBrainImport.kt`, `MusicBrainLearn.kt`, `MusicBrainStorage.kt`, `MusicBrainDiscovery.kt`, `MusicBrainModels.kt`, `data/scrobble/TasteImport.kt`, `data/scrobble/AudioscrobblerClient.kt`, `data/scrobble/Scrobbler.kt`, `data/scrobble/history/*`, `ui/screens/settings/scrobbling/*`. Paths are under `app/src/main/java/io/github/aedev/flow/`.
 
 ## Track A · Algorithm
 
