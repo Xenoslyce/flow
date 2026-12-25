@@ -2424,3 +2424,10 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   republishes the widget on a seek (the publisher already debounces). The service kept its line count (a two-line
   comment folded into one).
 - **Upstream files:** Media3MusicService.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 129. Radio only remembers the picks that reached the pool (Duet, #66 R.3 rest), Dec 24
+
+- **Change:** `MusicRadioSession.publish` remembered every pick as served, including the ones the pool's artist cap
+  turned away, so those songs could never come back in a later refill. It now remembers only the picks the pool holds
+  after the append or replace. The stale-generation drop folded into one line, so the file kept its line count.
+- **Upstream files:** none (fork file). **Upstream PR:** none. **Re-apply or drop:** keep.
