@@ -45,7 +45,7 @@ internal fun SettingsListScope.nextSongModel(summary: NextSongSummary?) {
             TasteMeterRow(title = stringResource(R.string.next_song_model_title), value = null, shape = shape, detail = detail)
         }
     }
-    moodModel()
+    onDeviceModels()
     flowDj()
 }
 

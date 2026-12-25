@@ -329,6 +329,10 @@ class Media3MusicService : MediaLibraryService() {
     @Inject
     lateinit var moods: io.github.aedev.flow.data.recommendation.music.mood.MoodMemory
 
+    // Fork (Milestone 2): the lyrics meaning model, started with the player so it reads the songs that play.
+    @Inject
+    lateinit var meanings: io.github.aedev.flow.data.recommendation.meaning.MeaningMemory
+
     // Fork (Milestone 2): the Flow DJ's switch; the DJ talks over the start of a radio song, with the music dipped.
     @Inject
     lateinit var djSettings: io.github.aedev.flow.player.dj.FlowDjSettings
@@ -405,6 +409,7 @@ class Media3MusicService : MediaLibraryService() {
         super.onCreate()
         MusicServiceState.isRunning = true
         moods.start()
+        meanings.start()
         radio =
             MusicRadioSession(
                 scope = lifecycleScope,

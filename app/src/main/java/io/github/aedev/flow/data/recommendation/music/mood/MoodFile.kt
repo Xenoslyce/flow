@@ -1,5 +1,7 @@
 package io.github.aedev.flow.data.recommendation.music.mood
 
+import io.github.aedev.flow.data.recommendation.models.ModelPart
+
 /**
  * Fork (Milestone 2): where the mood model comes from. It's Google's YAMNet (Apache License 2.0), downloaded once
  * from Google's own copy the first time you turn it on, and checked byte for byte against [SHA256] before it's used.
@@ -10,6 +12,7 @@ internal object MoodFile {
     const val URL = "https://storage.googleapis.com/audioset/yamnet.h5"
     const val SHA256 = "13c3308955bbfaef262f175ac9c40e47b134573a93984f009220dd7cc12a1744"
     const val SIZE = 15_296_092L
+    val PART = ModelPart(URL, SIZE, SHA256)
 
     /**
      * Byte offsets of the 110 float arrays, in the order [MoodNet] reads them: layer 1's kernel and batch norm (beta,

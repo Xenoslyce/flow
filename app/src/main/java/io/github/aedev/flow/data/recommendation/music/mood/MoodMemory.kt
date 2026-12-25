@@ -6,6 +6,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.profile.ProfileFiles
 import io.github.aedev.flow.data.profile.StoreScope
+import io.github.aedev.flow.data.recommendation.models.ModelDownload
+import io.github.aedev.flow.data.recommendation.models.ModelState
 import io.github.aedev.flow.data.recommendation.music.songKey
 import io.github.aedev.flow.data.scrobble.history.HistoryKeys
 import io.github.aedev.flow.di.ApplicationScope
@@ -24,29 +26,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.yield
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import java.io.File
-import java.io.IOException
-import java.security.MessageDigest
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
-
-/** Where the mood model stands, for its settings switch. */
-sealed interface MoodModelState {
-    data object Off : MoodModelState
-
-    data class Downloading(
-        val percent: Int,
-    ) : MoodModelState
-
-    data class On(
-        val songs: Int,
-    ) : MoodModelState
-
-    data object Failed : MoodModelState
-}
 
 /**
  * Fork (Milestone 2): the mood model. Off until you turn it on; then it downloads YAMNet once from Google, checks it,
@@ -63,8 +45,8 @@ class MoodMemory
     ) {
         private val profiles = MoodProfiles()
         private val started = AtomicBoolean(false)
-        private val _state = MutableStateFlow<MoodModelState>(MoodModelState.Off)
-        val state: StateFlow<MoodModelState> = _state.asStateFlow()
+        private val _state = MutableStateFlow<ModelState>(ModelState.Off)
+        val state: StateFlow<ModelState> = _state.asStateFlow()
         private val working = Mutex()
         private val pending = HashSet<Long>()
         private var net: MoodNet? = null
@@ -77,7 +59,7 @@ class MoodMemory
         /** Starts with the music service: loads what was heard before and, if the model is here, starts listening. */
         fun start() {
             if (!started.compareAndSet(false, true)) return
-            MoodCapture.enabled = modelFile.length() == MoodFile.SIZE
+            MoodCapture.enabled = ModelDownload.present(MoodFile.PART, modelFile)
             MoodCapture.receiver = ::received
             scope.launch(Dispatchers.IO) {
                 runCatching { profiles.read(profileFile) }.onFailure { Log.w(TAG, "Mood profiles not read", it) }
@@ -88,16 +70,16 @@ class MoodMemory
         /** Turns the model on, downloading it first if this phone doesn't have it. */
         fun turnOn() {
             start()
-            if (_state.value is MoodModelState.Downloading) return
+            if (_state.value is ModelState.Downloading) return
             scope.launch(Dispatchers.IO) {
                 try {
-                    if (modelFile.length() != MoodFile.SIZE) download()
+                    if (!ModelDownload.present(MoodFile.PART, modelFile)) download()
                     on()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     Log.w(TAG, "Mood model download failed", e)
-                    _state.value = MoodModelState.Failed
+                    _state.value = ModelState.Failed
                 }
             }
         }
@@ -110,7 +92,7 @@ class MoodMemory
             scope.launch(Dispatchers.IO) {
                 working.withLock { net = null }
                 modelFile.delete()
-                _state.value = MoodModelState.Off
+                _state.value = ModelState.Off
             }
         }
 
@@ -125,7 +107,7 @@ class MoodMemory
 
         private fun on() {
             MoodCapture.enabled = true
-            _state.value = MoodModelState.On(profiles.size)
+            _state.value = ModelState.On(profiles.size)
             if (listening?.isActive == true) return
             listening =
                 scope.launch {
@@ -187,7 +169,7 @@ class MoodMemory
             }
             profiles.put(hash, sum)
             runCatching { profiles.write(profileFile) }.onFailure { Log.w(TAG, "Mood profiles not saved", it) }
-            if (_state.value is MoodModelState.On) _state.value = MoodModelState.On(profiles.size)
+            if (_state.value is ModelState.On) _state.value = ModelState.On(profiles.size)
             unload?.cancel()
             unload =
                 scope.launch {
@@ -196,44 +178,12 @@ class MoodMemory
                 }
         }
 
-        /** YAMNet from Google, into a temporary file, checked against its size and SHA-256 before it takes the model's place. */
+        /** YAMNet from Google, checked against its size and SHA-256 before it takes the model's place. */
         private fun download() {
-            _state.value = MoodModelState.Downloading(0)
-            val target = modelFile.apply { parentFile?.mkdirs() }
-            val temp = File(target.parentFile, target.name + ".part")
-            val request = Request.Builder().url(MoodFile.URL).build()
-            val longCalls =
-                client
-                    .newBuilder()
-                    .cache(null)
-                    .callTimeout(0, TimeUnit.MILLISECONDS)
-                    .build()
-            val digest = MessageDigest.getInstance("SHA-256")
-            longCalls.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-                var read = 0L
-                response.body.byteStream().use { input ->
-                    temp.outputStream().use { output ->
-                        val buffer = ByteArray(BUFFER)
-                        while (true) {
-                            val n = input.read(buffer)
-                            if (n < 0) break
-                            if (read + n > MoodFile.SIZE) throw IOException("mood model is larger than expected")
-                            output.write(buffer, 0, n)
-                            digest.update(buffer, 0, n)
-                            read += n
-                            _state.value = MoodModelState.Downloading((read * PERCENT / MoodFile.SIZE).toInt())
-                        }
-                    }
-                }
-                if (read != MoodFile.SIZE) throw IOException("mood model is $read bytes, not ${MoodFile.SIZE}")
+            _state.value = ModelState.Downloading(0)
+            ModelDownload.fetch(client, MoodFile.PART, modelFile) { read ->
+                _state.value = ModelState.Downloading((read * PERCENT / MoodFile.SIZE).toInt())
             }
-            val sha = digest.digest().joinToString("") { "%02x".format(it) }
-            if (sha != MoodFile.SHA256) {
-                temp.delete()
-                throw IOException("mood model checksum mismatch")
-            }
-            if (!temp.renameTo(target)) throw IOException("could not save the mood model")
         }
 
         private fun hash(track: MusicTrack) = HistoryKeys.hash(track.songKey())
@@ -246,7 +196,6 @@ class MoodMemory
             const val LISTEN_UNTIL_MS = 60_000L
             const val MIN_LENGTH_MS = 75_000L
             const val UNLOAD_AFTER_MS = 120_000L
-            const val BUFFER = 64 * 1024
             const val PERCENT = 100
         }
     }

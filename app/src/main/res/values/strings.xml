@@ -314,11 +314,18 @@
     <string name="next_song_model_off">Off. Last trained %4$s. On your recent plays it had the real next song in its top 10 %1$d times out of %3$d, against %2$d for what you usually play after a song, so radio doesn\'t use it yet.</string>
     <string name="mood_model_title">Mood from sound</string>
     <string name="mood_model_off">Off. Turn it on to download Google\'s YAMNet sound model once (15 MB). It listens to 12 seconds of each song you play, on this phone, and radio leans toward songs that sound like the one it started from.</string>
-    <string name="mood_model_downloading">Downloading the sound model, %1$d%%</string>
+    <string name="mood_model_downloading">Downloading the model, %1$d%%</string>
     <plurals name="mood_model_on">
         <item quantity="one">On. It has heard %1$d song so far, and hears each new one the first time you play it.</item>
         <item quantity="other">On. It has heard %1$d songs so far, and hears each new one the first time you play it.</item>
     </plurals>
+    <string name="meaning_model_title">Lyrics meaning</string>
+    <string name="meaning_model_off">Off. Turn it on to download a small meaning model once (31 MB, Minish Lab\'s potion-base-8M). It reads the lyrics of songs you play, on this phone, so music search can also find your songs by what they\'re about.</string>
+    <plurals name="meaning_model_on">
+        <item quantity="one">On. It has read the lyrics of %1$d song so far. Search a phrase like \"songs about leaving home\" to use it.</item>
+        <item quantity="other">On. It has read the lyrics of %1$d songs so far. Search a phrase like \"songs about leaving home\" to use it.</item>
+    </plurals>
+    <string name="meaning_search_title">About this, from songs you\'ve played</string>
     <string name="mood_model_failed">The download didn\'t finish. Turn it on again to try once more.</string>
     <string name="dj_title">Flow DJ</string>
     <string name="dj_detail">Every few radio songs, it says what just played, what\'s next and why, in your phone\'s own text-to-speech voice, while the music dips under it. Nothing leaves the phone.</string>
