@@ -296,6 +296,7 @@ internal object MusicBrainImport {
         imported.trackHistory.forEach { (trackId, history) ->
             mergeTrackHistory(live.trackHistory[trackId], history)?.let { live.trackHistory[trackId] = it }
         }
+        imported.historyMeta.forEach { (trackId, meta) -> if (trackId in live.trackHistory) live.historyMeta.putIfAbsent(trackId, meta) }
         imported.recentRotation.forEach { (key, value) -> live.recentRotation[key] = maxOf(live.recentRotation[key] ?: 0.0, value) }
         imported.artistCooc.forEach { (key, value) -> live.artistCooc[key] = (live.artistCooc[key] ?: 0.0) + value }
         live.seenArtists.addAll(imported.seenArtists)

@@ -56,7 +56,7 @@ internal object MusicBrainDiscovery {
             val history = historyOf(brain, trackId) ?: continue
             if (history.plays < MusicBrainParams.HISTORY_OBSESSION_MIN_PLAYS) continue
             if (history.lastPlayedMs <= 0L || history.lastPlayedMs >= staleBefore) continue
-            val meta = brain.trackMeta[trackId] ?: continue
+            val meta = brain.trackMeta[trackId] ?: brain.historyMeta[trackId] ?: continue
             if (meta.title.isBlank() || meta.artist.isBlank()) continue
             if (meta.artistKey in hidden || meta.artist.trim().lowercase() in hidden) continue
             if (brain.isArtistBlocked(meta.artistKey)) continue

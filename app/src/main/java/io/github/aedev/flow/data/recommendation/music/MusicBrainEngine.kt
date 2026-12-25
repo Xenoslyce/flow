@@ -713,7 +713,7 @@ class MusicBrainEngine
 
         /** Must run with the mutex held. */
         private fun trackFromMeta(trackId: String): MusicTrack? {
-            val meta = brain.trackMeta[trackId] ?: return null
+            val meta = brain.trackMeta[trackId] ?: brain.historyMeta[trackId] ?: return null
             return MusicTrack(
                 videoId = trackId,
                 title = meta.title,

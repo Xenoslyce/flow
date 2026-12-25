@@ -33,6 +33,8 @@ internal data class MusicSurfaceWeights(
     val discovery: Double,
     val album: Double = 0.0,
     val fresh: Double = 0.0,
+    /** Fork (Milestone 2, A2): how strongly "what you usually play after the last song" leads, on its own rather than inside [cooc]. */
+    val trans: Double = 0.0,
 )
 
 /**
@@ -119,6 +121,9 @@ internal object MusicBrainRanker {
                     ctx = 0.20,
                     discovery = 0.25,
                     album = 0.06,
+                    // Replay of real listening (#45): the song that followed the last one predicts the next far better than
+                    // artist familiarity or play recency (Recall@10 0.221 against 0.026 for activation alone).
+                    trans = 0.60,
                 )
             }
 
@@ -260,9 +265,10 @@ internal object MusicBrainRanker {
                 0.0
             }
 
+        val trans = if (w.trans > 0.0) w.trans * transitionScore(brain, input.trackId, trackAnchors) else 0.0
         val base =
             w.fam * fam + w.act * act + w.rot * rot + w.prox * prox +
-                w.cooc * cooc + w.ctx * ctx + w.album * album + fresh + discovery + wildReach
+                w.cooc * cooc + w.ctx * ctx + w.album * album + fresh + discovery + wildReach + trans
         val cooldown = if (isInDislikeCooldown(brain, artist, nowMs)) MusicBrainParams.DISLIKE_COOLDOWN_MULTIPLIER else 1.0
         return base * cooldown
     }

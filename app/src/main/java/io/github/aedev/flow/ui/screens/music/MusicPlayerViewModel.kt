@@ -37,6 +37,7 @@ import io.github.aedev.flow.data.recommendation.music.station.StationEngine
 import io.github.aedev.flow.data.recommendation.music.station.StationReach
 import io.github.aedev.flow.data.recommendation.music.station.StationSeed
 import io.github.aedev.flow.data.recommendation.music.station.StationStart
+import io.github.aedev.flow.data.recommendation.music.station.runSuspendCatching
 import io.github.aedev.flow.data.scrobble.Scrobbler
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.player.PlaybackTarget
@@ -496,21 +497,19 @@ class MusicPlayerViewModel
             loadAndPlayTrack(tracks.firstOrNull() ?: return, tracks, sourceName)
         }
 
-        /**
-         * Starts a station seeded from this track alone. The seed is flagged for the service,
-         * which would otherwise read a track taken from the playing queue as an in-queue skip
-         * and leave the previous station running.
-         */
-        fun startRadio(track: MusicTrack) {
-            if (radioRouteFor(track) == RadioRoute.STATION) {
-                // Cleared first, so no stale seed from an earlier request can be claimed while the
-                // station gathers, or left behind when it comes back too small to start.
+        /** Flow's own station from [track] (fork, Milestone 2 A1), or YouTube Music's mix when [youTubeMix]. */
+        fun startRadio(
+            track: MusicTrack,
+            youTubeMix: Boolean = false,
+        ) {
+            if (!youTubeMix && defaultRadioRouteFor(track) == RadioRoute.STATION) {
+                // Cleared first, so no stale seed can be claimed while the station gathers, or left behind when it can't start.
                 EnhancedMusicPlayerManager.pendingRadioSeedId = null
                 EnhancedMusicPlayerManager.pendingStationSeedId = null
                 viewModelScope.launch {
-                    val result = startStation(listOf(StationSeed.track(track)), StationDepth.DEFAULT, track)
-                    // Too small for a station: the song itself still plays, without a radio claim.
-                    if (result is StationStart.TooSmall) loadAndPlayTrack(track)
+                    val result = runSuspendCatching { startStation(listOf(StationSeed.track(track)), StationDepth.DEFAULT, track) }
+                    // No station (too small, or no answer): a YouTube song plays its mix, a file plays alone.
+                    if (result.getOrNull() !is StationStart.Started) loadAndPlayTrack(track, asRadio = hasYouTubeMix(track))
                 }
                 return
             }

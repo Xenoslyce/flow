@@ -167,7 +167,7 @@ fun MusicQuickActionsSheet(
                     viewModel = viewModel,
                     onBack = toActions,
                     onClose = close,
-                    mixRadio = { viewModel.startRadio(track) }.takeIf { viewModel.canStartRadio(track) },
+                    mixRadio = { viewModel.startRadio(track, youTubeMix = true) }.takeIf { viewModel.canStartRadio(track) },
                 )
             }
 

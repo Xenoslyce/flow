@@ -139,6 +139,12 @@ class MusicBrain {
     /** Imported history summaries, kept for imported tracks even after their latest timestamps age out. */
     val trackHistory: MutableMap<String, MusicTrackHistory> = HashMap()
 
+    /**
+     * Fork (#65): what a history-only song is called. [trackMeta] goes with a song's ring when the ring is pruned, which is exactly
+     * when a dormant favourite needs its name; this keeps it for as long as its [trackHistory] entry lasts.
+     */
+    val historyMeta: MutableMap<String, MusicTrackMeta> = HashMap()
+
     /** Medium-term "into it lately" overlay, decayed daily. */
     val recentRotation: MutableMap<String, Double> = HashMap()
 

@@ -3007,3 +3007,36 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   with UncaughtExceptionsBeforeTest once tonight's new tests changed the timing). The scope now carries a
   `CoroutineExceptionHandler` that logs the failure; nothing else about start-up changes.
 - **Upstream files:** FlowApplication.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 153. Flow's own station is the default radio (Duet, Milestone 2 A1, relay #68), Dec 25
+
+- **Change:** Start radio on any song starts Flow's own station (`defaultRadioRouteFor`), not YouTube Music's mix. A
+  song whose station can't start (too small, or an error) falls back to its YouTube mix, or plays alone when it has
+  none. The Start radio dial opens on the station's default depth; its YouTube mix button calls
+  `startRadio(track, youTubeMix = true)`. A new queue's autoplay does the same in `MusicRadioSession.start`: with
+  autoplay on and no playlist mix asked for, it starts a station from the song playing (`StationEngine.ownRadio`,
+  new file `OwnStation.kt`) and claims the queue with the station's opening window, falling back to YouTube's mix.
+  An explicit YouTube radio (`own = false`) is unchanged. `radioRouteFor` keeps its meaning (RadioRouteTest).
+  MusicPlayerViewModel and MusicRadioSession stay under their old line counts. New test: DefaultRadioRouteTest.
+- **Upstream files:** MusicPlayerViewModel.kt, MusicQuickActionsSheet.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 154. Radio leans on the song you usually play next (Duet, Milestone 2 A2, relay #69), Dec 25
+
+- **Change:** `MusicSurfaceWeights` gains `trans` (default 0, so other surfaces are unchanged). On radio it is 0.60:
+  the directed transition score from the last counted song is added on its own, not only inside the `cooc` max at
+  0.75. Basis: the #45 replay of real listening (MLHD+, 400 listeners, 3.44 million predictions), where song-to-song
+  transitions reached Recall@10 0.221 against 0.026 for play-recency activation alone. New test:
+  RadioTransitionRankTest.
+- **Upstream files:** MusicBrainRanker.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 155. Forgotten obsessions keeps a dormant song's name (Duet, relay #65), Dec 25
+
+- **Change:** `trackMeta` drops a song when its play ring is pruned, and the ring keeps only the newest-played songs,
+  so the dormant songs Forgotten obsessions is built for lost their names and the shelf came up empty after a long
+  history import. `MusicBrain.historyMeta` keeps the name of a song that still has a `trackHistory` entry: prune moves
+  it there, save and load carry it (`SerializableMusicBrain.historyMeta`, optional, so older files still read), an
+  imported brain's names merge in, and desktop sync writes the local map back. `forgottenObsessions` and
+  `trackFromMeta` read it after `trackMeta`. The pinned rule that `trackMeta` only holds songs with a ring still holds
+  (MusicBrainInvariantCompatibilityTest unchanged). No Room schema change. New test: ForgottenObsessionNameTest.
+- **Upstream files:** MusicBrainEngine.kt, MusicBrainLearn.kt, MusicBrainModels.kt, MusicBrainStorage.kt,
+  MusicBrainMapper.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
