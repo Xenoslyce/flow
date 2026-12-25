@@ -67,6 +67,7 @@ fun MusicCollectionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    supporting: String? = null,
     thumbnailUrl: String? = null,
     thumbnailHeight: Dp = currentGridThumbnailHeight(),
     aspectRatio: Float = 1f,
@@ -146,6 +147,17 @@ fun MusicCollectionCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = textAlign,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        if (!supporting.isNullOrBlank()) {
+            Text(
+                text = supporting,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = textAlign,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }

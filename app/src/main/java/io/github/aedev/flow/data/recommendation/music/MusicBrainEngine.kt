@@ -535,6 +535,22 @@ class MusicBrainEngine
         suspend fun timeOfDayTracks(limit: Int): List<MusicTrack> =
             localShelf(limit) { now, cap -> MusicLocalShelves.timeOfDayRotation(brain, now, cap) }
 
+        /** Read-only snapshot of blocked and dislike-cooldown keys for discovery filters. */
+        suspend fun hiddenArtistKeysNow(): Set<String> {
+            ensureInitialized()
+            return mutex.withLock { MusicBrainLearn.hiddenArtistKeys(brain, System.currentTimeMillis()) }
+        }
+
+        /** Read-only: which of [trackIds] are resting from skips or "Not interested" at [nowMs]. */
+        suspend fun restedTrackIds(
+            trackIds: Collection<String>,
+            nowMs: Long = System.currentTimeMillis(),
+        ): Set<String> {
+            if (trackIds.isEmpty()) return emptySet()
+            ensureInitialized()
+            return mutex.withLock { trackIds.filterTo(HashSet()) { MusicBrainSkips.isRested(brain, it, nowMs) } }
+        }
+
         /** Imported tracks that were once replayed heavily and have been dormant for a while. */
         suspend fun forgottenObsessionTracks(limit: Int): List<ForgottenObsessionTrack> {
             if (limit <= 0) return emptyList()

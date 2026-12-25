@@ -31,6 +31,7 @@ internal fun NavGraphBuilder.tvMusicRoutes(
         TvScreenFrame {
             EnhancedMusicScreen(
                 onSongClick = musicPlayerViewModel::loadAndPlayTrack,
+                onSongAddToQueue = { tracks -> musicPlayerViewModel.addToQueue(tracks) },
                 onVideoClick = { track -> onPlayVideo(track.toVideo()) },
                 onArtistClick = { navController.navigate(TvRoutes.musicArtist(it)) },
                 onSearchClick = { onSelectRoot(FlowTab.Search.route) },
