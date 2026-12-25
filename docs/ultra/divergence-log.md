@@ -2457,3 +2457,36 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   poster, and a card tall enough for it), and the ticker starts only when a placed widget does, or when the launcher
   reports no size. New test: NowPlayingDrawsProgressTest.
 - **Upstream files:** NowPlayingLayout.kt, NowPlayingProgressTicker.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 133. Isolated resolver native lab modules, CLI and fixture harness, Dec 24
+
+- **Change:** port the resolver lab modules onto the Dec 24 integration base as isolated, opt-in
+  experimental modules only: new `:resolver-native` Kotlin/JVM shared library with the proposed
+  `io.github.aedev.flow.data.video.resolution` contracts, owner admission boundary, grant store,
+  fixture-scoped adapters and fixture runtime; new `:resolver-cli` JVM application over that
+  library; new test-only `:resolver-harness` Android app (`dev.flowtest.resolver.native`, zero
+  permissions, Media3 manifest permissions stripped) with parser, paired non-UI and silent-video
+  instrumentation suites; new owned synthetic `resolver-fixtures/`; and
+  `docs/ultra/resolver-native-lab.md`. Root changes only add the three modules to
+  `settings.gradle.kts` and the resolver Kotlin sources to Spotless targets. Includes the donor
+  fixes: earliest non-negative ticket/candidate exclusive event end in `ResolutionOwner` and
+  `FixtureRuntime` with `EventEndExclusiveTest`, and the silent-video suite teardown/timeout
+  release guard. No `app/`, production player, schema, dependency catalog or production wiring
+  change.
+- **Audit:** fixtures are synthetic (`Synthetic Cartography` works, reserved `.invalid` URLs and
+  owned generated video-only MP4/HLS/DASH media verified by hashes); no private titles, captures,
+  third-party source, credentials, host paths or dependency/build binaries included. The donor's
+  host-specific build note was removed from `resolver-native/README.md`.
+- **Why:** owner-approved development-phase shared resolver library, CLI and paired fixture
+  harnesses, kept isolated for independent review without touching production resolution,
+  playback or provider access.
+- **Gain:** not measured on device; JVM fixture/CLI tests cover 60 synthetic cases forward and
+  reverse (44 candidate assets), and harness unit/instrumentation sources compile without adding
+  Android prerequisites to ordinary app builds. Device/engine results remain explicitly
+  unverified until review and supervised execution.
+- **Upstream files:** `settings.gradle.kts`, `build.gradle.kts` (plus new fork-only modules,
+  fixtures and docs).
+- **Upstream PR:** none.
+- **Re-apply or drop:** delete `resolver-native/`, `resolver-cli/`, `resolver-harness/`,
+  `resolver-fixtures/` and `docs/ultra/resolver-native-lab.md`, then revert the two root
+  includes/targets and this entry.

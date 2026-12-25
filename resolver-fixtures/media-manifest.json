@@ -1,0 +1,72 @@
+{
+  "description": "Owned synthetic video-only media generated offline by build_media.sh",
+  "expected": {
+    "audioTracks": 0,
+    "codec": "h264",
+    "decodedVideoFrames": 72,
+    "durationSeconds": 3.0,
+    "height": 90,
+    "videoTracks": 1,
+    "width": 160
+  },
+  "files": {
+    "media/chunk-stream0-00001.m4s": {
+      "bytes": 16448,
+      "sha256": "db6fa150982927326a7c0d2be9b9a29d7345b62f66e166f920c7d94da9547ff1"
+    },
+    "media/chunk-stream0-00002.m4s": {
+      "bytes": 15979,
+      "sha256": "4b1b4e9e79e4cc89ace2674e987b794b94cca079004737a2cb9c62d849911036"
+    },
+    "media/chunk-stream0-00003.m4s": {
+      "bytes": 18293,
+      "sha256": "2d730da4b54703a584de83b29b93a2b62aeb98712de61298c244ab87ead3c0dd"
+    },
+    "media/clip.mp4": {
+      "bytes": 51287,
+      "sha256": "fb38de1a83d852f463e85dfe30699fc395f00cbb1484d2904c6ae59682679ffa"
+    },
+    "media/init-stream0.m4s": {
+      "bytes": 835,
+      "sha256": "9c0d4d915b27117ebec253326720a2e516cac034b5c3689a1fe31554bd92260d"
+    },
+    "media/manifest.mpd": {
+      "bytes": 1238,
+      "sha256": "4297e77f1c695fe0faf46c7df9d058dd3cd7c1318b222c74469f973fc5a584c7"
+    },
+    "media/master.m3u8": {
+      "bytes": 175,
+      "sha256": "27735d5d549fb54530368c5abe625677c0c316f588a405275d3f5be9644bd8a8"
+    },
+    "media/master0.ts": {
+      "bytes": 20116,
+      "sha256": "159bbc55915a53ef3c430d672eb93968b71daae9d2717656cf7824672057b677"
+    },
+    "media/master1.ts": {
+      "bytes": 19552,
+      "sha256": "6dede63c71ffa3cac7358b7a9274e44ac2bbfb145021e9d20792aba1f1e6fd2b"
+    },
+    "media/master2.ts": {
+      "bytes": 21808,
+      "sha256": "ef3fe5f956321bc8090b1ed912b68ac5c330c60df56b8882659194713554d8ce"
+    }
+  },
+  "renditions": {
+    "dash": [
+      "media/manifest.mpd",
+      "media/init-stream0.m4s",
+      "media/chunk-stream0-00001.m4s",
+      "media/chunk-stream0-00002.m4s",
+      "media/chunk-stream0-00003.m4s"
+    ],
+    "hls": [
+      "media/master.m3u8",
+      "media/master0.ts",
+      "media/master1.ts",
+      "media/master2.ts"
+    ],
+    "mp4": [
+      "media/clip.mp4"
+    ]
+  }
+}

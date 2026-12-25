@@ -1,0 +1,23 @@
+{
+  "audioEdition": "ja",
+  "authorized": false,
+  "capabilities": [
+    "PLAY",
+    "SEEK"
+  ],
+  "deliveries": [
+    {
+      "delayRank": 1,
+      "token": "cb-w14-C"
+    }
+  ],
+  "drm": null,
+  "edition": "cut-a",
+  "episode": "ep-15",
+  "expiresElapsedExclusiveMs": 60000,
+  "language": "en",
+  "media": "https://fixture.invalid/media/clip.mp4",
+  "mime": "video/mp4",
+  "schema": 1,
+  "subtitleLanguage": "en"
+}

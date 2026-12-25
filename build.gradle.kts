@@ -34,6 +34,8 @@ spotless {
         target(
             "app/src/**/*.kt",
             "benchmark/src/**/*.kt",
+            "resolver-native/src/**/*.kt",
+            "resolver-cli/src/**/*.kt",
         )
         targetExclude(
             "**/build/**",
