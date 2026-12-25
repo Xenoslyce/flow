@@ -2791,8 +2791,9 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   library; new test-only `:resolver-harness` Android app (`dev.flowtest.resolver.native`, zero
   permissions, Media3 manifest permissions stripped) with parser, paired non-UI and silent-video
   instrumentation suites; new owned synthetic `resolver-fixtures/`; and
-  `docs/ultra/resolver-native-lab.md`. Root changes only add the three modules to
-  `settings.gradle.kts` and the resolver Kotlin sources to Spotless targets. Includes the donor
+  `docs/ultra/resolver-native-lab.md`. Root changes gate the three modules in
+  `settings.gradle.kts` and the resolver Kotlin Spotless targets behind `-PflowResolverLab=true`
+  (default off), so ordinary app builds and lint do not configure or format the lab. Includes the donor
   fixes: earliest non-negative ticket/candidate exclusive event end in `ResolutionOwner` and
   `FixtureRuntime` with `EventEndExclusiveTest`, and the silent-video suite teardown/timeout
   release guard. No `app/`, production player, schema, dependency catalog or production wiring
@@ -2813,7 +2814,7 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
 - **Upstream PR:** none.
 - **Re-apply or drop:** delete `resolver-native/`, `resolver-cli/`, `resolver-harness/`,
   `resolver-fixtures/` and `docs/ultra/resolver-native-lab.md`, then revert the two root
-  includes/targets and this entry.
+  property-gated includes/targets and this entry.
 
 ### 146. Internet Archive and NASA native video sources, Dec 24
 
@@ -2891,3 +2892,38 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   (formatting only). **Upstream PR:** none. **Re-apply or drop:** keep; drop restores the inline
   online search/playback layout, removes the detail pane, disclosure, selection-clearing helper,
   shared back path, strings and new tests.
+
+### 148. Online episode route, tier truth and HLS wire MIME fixes, Dec 24
+
+- **Change:** integrated three follow-up playback fixes (`a1816be03`, `d0eb6871b`, `4dbed2edd`) on
+  top of entries 146 and 147:
+  - `EpisodeRoutePlayback.resolveEpisodeRoute` and `arrowTvEpisodePlaybackRequest` now reject a
+    blank or missing catalog episode name before fetching or building a route request, instead of
+    naming an episode from an empty string; added `EpisodeRouteIdentityTest`.
+  - `OnlineMediaPlayback.kt` adds `ProviderNativeTierResult.implementedProviderIds()` (only adapters
+    with `implemented = true`) and `onlineProviderCapabilityGaps()` treats only those providers as
+    adapter-backed, so unimplemented tier providers keep their missing-adapter and page-evidence
+    gaps; `VideoBrowseOnlineSearchController` uses the helper and `OnlineProviderTierTruthTest`
+    covers the ArrowTV/7Movies case.
+  - `PlaybackMimeTypes.kt` adds `HLS_WIRE_MIME_TYPE` and `media3PlaybackMimeType()`;
+    `LiveRecipeLoader` keeps passing the provider's wire HLS alias to `playRecipe`, while
+    `LiveStreamViewModel` translates the MIME alias to `MimeTypes.APPLICATION_M3U8` (plus MP4
+    mapping) on the `MediaItem`. `PlaybackMimeTypeTest` covers both HLS aliases, parameters, MP4 and
+    pass-through. The original `LiveEpisodeRouteTest` assertion that the recipe path receives
+    `application/vnd.apple.mpegurl` is unchanged.
+- **Why:** stop unnamed episode routes from issuing fetches, keep provider diagnostics honest when
+  a tier adapter is not implemented, and make Media3 play the HLS alias providers actually publish
+  without changing the wire format other callers assert.
+- **Gain/verification:** correctness only; no performance claim. Standalone playback-branch logs
+  passed the live route (4), MIME (2) and browse (131) suites; no Gradle, device or live playback
+  verification in this checkout. The resolver lab gate is opt-in and disabled by default
+  (`-PflowResolverLab=true`).
+- **Upstream files:** `data/video/browse/{EpisodeRoutePlayback,OnlineMediaPlayback}.kt`,
+  `ui/screens/video/VideoBrowseOnlineSearchController.kt`,
+  `ui/screens/live/{LiveRecipeLoader,LiveStreamViewModel,PlaybackMimeTypes}.kt`, and tests
+  `data/video/browse/{EpisodeRouteIdentityTest,OnlineProviderTierTruthTest}.kt`,
+  `ui/screens/live/PlaybackMimeTypeTest.kt`.
+- **Upstream PR:** none.
+- **Re-apply or drop:** keep; drop reverts each commit's guard, helper/caller and MIME translation,
+  restoring empty episode titles, over-claimed tier adapters and the raw HLS alias on the
+  `MediaItem`.

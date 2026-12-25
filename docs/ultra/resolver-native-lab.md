@@ -6,7 +6,8 @@ results are unverified until independent review and real device execution.
 
 ## Base and scope
 
-- Base: `623802b229618aa297642c208bf0c32e8bc901d3` on the Flow Ultra integration branch.
+- Donor base: `be53be43d6dab8cb80d412c1f95ec94c31e1371b` (`relay/resolver-native-lab`);
+  ported onto the Flow Ultra integration base `623802b229618aa297642c208bf0c32e8bc901d3`.
 - New modules: `:resolver-native` (pure Kotlin/JVM shared resolver library),
   `:resolver-cli` (JVM CLI over the exact library), `:resolver-harness` (test-only Android app
   `dev.flowtest.resolver.native`, no permissions) and `resolver-fixtures/` (owned synthetic
@@ -33,16 +34,31 @@ or request and redacted in `toString()`.
 to independent truth; CLI and Android instrumentation call the same shared implementation.
 Provider adapters are fixture-scoped; live provider fetchers/auth remain owner-reviewed work.
 
+## Opt-in isolation
+
+The lab stays out of ordinary Gradle projects, builds and formatting unless
+`-PflowResolverLab=true` is passed. The property defaults to off: without it,
+`settings.gradle.kts` includes only `:app` and `:benchmark`, and root Spotless covers only
+`app/` and `benchmark/` Kotlin sources. With it, all three lab modules are included and the
+resolver-native and resolver-cli Kotlin sources join Spotless.
+
 ## Build / verification
 
-- `:resolver-native:test` — core barrier/fixture tests.
-- `:resolver-cli:test` and CLI `installDist` — 60/60 synthetic truth, forward/reverse order.
-- `:resolver-harness:assembleDebug` / `assembleDebugAndroidTest` — test-only APK builds; no
-  emulator/device execution in this phase. Offline lab builds pin Media3/Guava/test transitives
-  to versions already present in the local Gradle cache via `resolutionStrategy.force`; these
-  overrides only affect the test-only harness module. App APK merged manifest declares zero
-  permissions and one non-exported activity; the test APK's `REORDER_TASKS` and AndroidX Test
-  bootstrap activities come from `androidx.test:core`.
+Prepend `-PflowResolverLab=true` to every lab command:
+
+- `./gradlew -PflowResolverLab=true :resolver-native:test` — core barrier/fixture tests.
+- `./gradlew -PflowResolverLab=true :resolver-cli:test` and
+  `./gradlew -PflowResolverLab=true :resolver-cli:installDist` — 60/60 synthetic truth,
+  forward/reverse order.
+- `./gradlew -PflowResolverLab=true :resolver-harness:assembleDebug` and
+  `./gradlew -PflowResolverLab=true :resolver-harness:assembleDebugAndroidTest` — test-only APK
+  builds; no emulator/device execution in this phase. Offline lab builds pin Media3/Guava/test
+  transitives to versions already present in the local Gradle cache via
+  `resolutionStrategy.force`; these overrides only affect the test-only harness module. App APK
+  merged manifest declares zero permissions and one non-exported activity; the test APK's
+  `REORDER_TASKS` and AndroidX Test bootstrap activities come from `androidx.test:core`.
+- `./gradlew -PflowResolverLab=true spotlessCheck` — formatting and lint including the lab Kotlin
+  sources; without the property the normal app/benchmark checks run unchanged.
 - Reference app is maintained separately under the private lab workspace (third-party material is
   not committed here).
 

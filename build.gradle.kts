@@ -20,6 +20,8 @@ plugins {
     alias(libs.plugins.room) apply false
 }
 
+val resolverLab = providers.gradleProperty("flowResolverLab").orNull == "true"
+
 spotless {
     // Adopt formatting incrementally from the main commit that introduced linting.
     ratchetFrom("52c4928e5af05141080f46f6c1e41cbf9c457023")
@@ -31,12 +33,16 @@ spotless {
         )
 
     kotlin {
-        target(
-            "app/src/**/*.kt",
-            "benchmark/src/**/*.kt",
-            "resolver-native/src/**/*.kt",
-            "resolver-cli/src/**/*.kt",
-        )
+        val targets =
+            buildList {
+                add("app/src/**/*.kt")
+                add("benchmark/src/**/*.kt")
+                if (resolverLab) {
+                    add("resolver-native/src/**/*.kt")
+                    add("resolver-cli/src/**/*.kt")
+                }
+            }
+        target(*targets.toTypedArray())
         targetExclude(
             "**/build/**",
             "**/generated/**",
