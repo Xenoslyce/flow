@@ -45,6 +45,22 @@ interface ImportedListenDao {
     @Query("SELECT COUNT(*) FROM imported_listen_events")
     suspend fun countAll(): Int
 
+    /** Fork (Milestone 2, A9): every listen, imported or played here, oldest first, for the next-song model. */
+    @Query(
+        "SELECT artist, title, atMs FROM imported_listen_events WHERE kind = 'LISTEN' ORDER BY atMs ASC, id ASC LIMIT :limit OFFSET :offset",
+    )
+    suspend fun listens(
+        limit: Int,
+        offset: Int,
+    ): List<TextOnlyListen>
+
+    /** The newest [limit] listens, newest first. */
+    @Query("SELECT artist, title, atMs FROM imported_listen_events WHERE kind = 'LISTEN' ORDER BY atMs DESC, id DESC LIMIT :limit")
+    suspend fun latestListens(limit: Int): List<TextOnlyListen>
+
+    @Query("SELECT COUNT(*) FROM imported_listen_events WHERE kind = 'LISTEN'")
+    suspend fun countListens(): Int
+
     @Query(
         "SELECT batchId, COUNT(*) AS count, MIN(atMs) AS firstAtMs, MAX(atMs) AS lastAtMs " +
             "FROM imported_listen_events GROUP BY batchId ORDER BY firstAtMs ASC",

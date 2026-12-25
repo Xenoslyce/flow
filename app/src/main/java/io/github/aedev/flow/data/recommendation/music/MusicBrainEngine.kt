@@ -291,7 +291,7 @@ class MusicBrainEngine
         fun onIntentAsync(intent: PlayerIntent) {
             saveScope.launch {
                 try {
-                    if (playerPreferences.isDeepFlowCurrentlyActive()) return@launch
+                    if (intent !is PlayerIntent.Disliked && playerPreferences.isDeepFlowCurrentlyActive()) return@launch
                     ensureInitialized()
                     val track = sameSong(intent.track)
                     mutex.withLock { MusicIntentLearn.apply(brain, intent, track, System.currentTimeMillis()) }

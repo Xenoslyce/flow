@@ -245,7 +245,7 @@ internal object MusicBrainRanker {
         val fam = brain.artistAffinity[artist]?.score ?: 0.0
         val act = squash(maxOf(baseLevelActivation(brain, input.trackId, nowMs), recall.index.activation(input.songKey, nowMs)))
         val transition =
-            maxOf(transitionScore(brain, input.trackId, trackAnchors), recall.index.transition(recall.anchorKey, input.songKey))
+            maxOf(transitionScore(brain, input.trackId, trackAnchors), recall.transition(input.songKey))
         val rot = (brain.recentRotation[artist] ?: 0.0).coerceIn(0.0, 1.0)
         val prox = (input.genre?.let { brain.genreAffinity[it] } ?: 0.0).coerceIn(0.0, 1.0)
         // Song co-listening is the stronger of the two when both exist: it is the

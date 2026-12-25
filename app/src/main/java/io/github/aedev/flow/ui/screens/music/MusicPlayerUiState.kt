@@ -25,6 +25,8 @@ data class MusicPlayerUiState(
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val isLiked: Boolean = false,
+    /** Fork (Milestone 2): the playing song has the player's thumbs-down. */
+    val isDisliked: Boolean = false,
     val isLoading: Boolean = false,
     val error: String? = null,
     val lyrics: String? = null,

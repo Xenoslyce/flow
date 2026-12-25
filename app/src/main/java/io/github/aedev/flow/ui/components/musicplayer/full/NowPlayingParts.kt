@@ -67,6 +67,8 @@ internal fun PlayerTrackHeader(
     onAddToPlaylist: () -> Unit,
     modifier: Modifier = Modifier,
     titleAlign: MusicPlayerTitleAlign = MusicPlayerTitleAlign.START,
+    isDisliked: Boolean = false,
+    onDislikeClick: (() -> Unit)? = null,
 ) {
     // Fork: every song can be liked; only a YouTube song ([showLibraryActions]) downloads or goes in a playlist.
     val actions: @Composable () -> Unit = {
@@ -76,6 +78,8 @@ internal fun PlayerTrackHeader(
             onLikeClick = onLikeClick,
             onDownloadClick = onDownloadClick.takeIf { showLibraryActions },
             onAddToPlaylist = onAddToPlaylist.takeIf { showLibraryActions },
+            isDisliked = isDisliked,
+            onDislikeClick = onDislikeClick,
         )
     }
     if (titleAlign == MusicPlayerTitleAlign.CENTER) {

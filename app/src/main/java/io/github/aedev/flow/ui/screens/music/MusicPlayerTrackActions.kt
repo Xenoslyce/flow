@@ -116,6 +116,41 @@ internal class MusicPlayerTrackActions(
         }
     }
 
+    /**
+     * Fork (Milestone 2): the player's thumbs-down on the playing song, or a second tap to take it back. Down means no: the
+     * song leaves likes and favorites, sits out of radio and every mix until it's taken back, its artist takes one skip's
+     * strike, and playback moves on to the next song.
+     */
+    fun toggleDislike() {
+        val track = uiState.value.currentTrack ?: return
+        val undo = uiState.value.isDisliked
+        val wasLiked = uiState.value.isLiked
+        uiState.update { it.copy(isDisliked = !undo, isLiked = it.isLiked && undo) }
+        if (!undo) EnhancedMusicPlayerManager.playNext()
+        scope.launch(PerformanceDispatcher.diskIO) {
+            try {
+                if (undo) {
+                    likedVideosRepository.removeLikeState(track.videoId)
+                } else {
+                    likedVideosRepository.dislikeVideo(track.videoId)
+                    if (wasLiked) unlikeEverywhere(track)
+                }
+                musicBrain.onIntentAsync(PlayerIntent.Disliked(track, on = !undo))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("MusicDislike", "Dislike toggle failed", e)
+                announceToggleLikeFailed()
+            }
+        }
+    }
+
+    private suspend fun unlikeEverywhere(track: MusicTrack) {
+        runLikeSideEffect { playlistRepository.removeFromFavorites(track.videoId) }
+        if (!LocalMediaIds.isLocal(track.videoId)) runLikeSideEffect { scrobbler.onLikeChanged(track, false) }
+        runLikeSideEffect { stationEngine?.recordLike(track, false) }
+    }
+
     /** A side effect of a landed like: logged on failure, so it never flips the UI back over the store. */
     private suspend fun runLikeSideEffect(block: suspend () -> Unit) {
         try {

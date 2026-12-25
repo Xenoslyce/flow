@@ -3082,3 +3082,30 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   Media3MusicService stay under their old line counts (comments reflowed). New test: MusicIntentLearnTest.
 - **Upstream files:** MusicBrainEngine.kt, Media3MusicService.kt, MusicPlayerTrackActions.kt. **Upstream PR:** none.
   **Re-apply or drop:** keep.
+
+### 159. A thumbs-down on the music player (Duet, Milestone 2, owner's ask), Dec 25
+
+- **Change:** The full music player's action capsule gains a thumbs-down between download and the heart (owner, 25 Dec:
+  "Just add both like/heart and dislike buttons to the player. A dislike is a better heuristic than a skip"). A tap
+  stores the song as disliked in the same like store the video player uses, takes back its like (favorites, Last.fm love,
+  station like), moves playback to the next song, and, through a new `PlayerIntent.Disliked` on the existing intent path,
+  rests the song (and its YouTube copy) wherever Flow ranks songs until the thumbs-down is taken back, with one skip's
+  strike toward its artist's usual cooldown. A second tap takes it back and lifts the rest. A dislike is learned even in
+  Deep Flow, since it was asked for. Skip timing is unchanged. New string `dislike`. New test: SongDislikeTest.
+- **Upstream files:** PlayerSecondaryActions.kt, NowPlayingParts.kt, NowPlayingSlotContent.kt, MusicPlayerTrackActions.kt,
+  MusicPlayerUiState.kt, MusicPlayerViewModel.kt, MusicBrainEngine.kt, strings.xml. **Upstream PR:** none.
+  **Re-apply or drop:** keep.
+
+### 160. An on-device next-song model feeds radio (Duet, Milestone 2 A9, relay #76), Dec 25
+
+- **Change:** A small next-song model after SASRec (one self-attention block over the last 16 plays of the session, a
+  feed-forward layer, a 32-wide song table shared by input and output) is written in plain Kotlin under
+  `recommendation/music/nextsong` and trained on the phone from every listen in the ledger (new DAO queries `listens`,
+  `latestListens`, `countListens`; no schema change). `NextSongMemory` trains only after 30 seconds with nothing playing
+  and stops the moment playback starts, again after 300 new listens, and keeps the model in the profile's private files.
+  It trains on the earlier 90% of plays, replays the later 10% against "what came right after this song", and feeds radio
+  only if it puts the real next song in its top 10 more often; then it trains on the rest too. `ImportedRecall.transition`
+  takes the stronger of the imported transition and the model's score, so nothing counts twice. Checked offline on the
+  owner's own 98k-scrobble export: about 9.4% of next songs in the top 10 against 9.0% for transitions alone. New test:
+  NextSongModelTest (learns album order, round-trips the file).
+- **Upstream files:** MusicBrainRanker.kt. **Upstream PR:** none. **Re-apply or drop:** keep.

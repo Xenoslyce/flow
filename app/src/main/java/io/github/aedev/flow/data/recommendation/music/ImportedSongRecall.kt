@@ -3,6 +3,8 @@ package io.github.aedev.flow.data.recommendation.music
 import android.util.Log
 import io.github.aedev.flow.data.local.dao.ImportedListenDao
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.recommendation.music.nextsong.NextSongMemory
+import io.github.aedev.flow.data.recommendation.music.nextsong.NextSongView
 import io.github.aedev.flow.data.scrobble.ScrobbleRules
 import io.github.aedev.flow.data.scrobble.history.HistoryKeys
 import io.github.aedev.flow.di.ApplicationScope
@@ -108,11 +110,18 @@ internal class ImportedSongIndex private constructor(
     }
 }
 
-/** What a ranking can recall from imported history: the index and the song that just played, by artist and title. */
+/**
+ * What a ranking can recall from imported history: the index, the song that just played by artist and title, and, when it
+ * won its replay, the next-song model's read of this session (Milestone 2, A9).
+ */
 internal class ImportedRecall(
     val index: ImportedSongIndex,
     val anchorKey: String,
+    private val next: NextSongView = NextSongView.NONE,
 ) {
+    /** The stronger of "came right after the song that just played" and the model's guess, so the same habit never counts twice. */
+    fun transition(songKey: String): Double = maxOf(index.transition(anchorKey, songKey), next.score(songKey))
+
     companion object {
         val NONE = ImportedRecall(ImportedSongIndex.EMPTY, "")
     }
@@ -125,6 +134,7 @@ class ImportedSongRecall
     constructor(
         private val ledger: ImportedListenDao,
         @ApplicationScope private val scope: CoroutineScope,
+        private val nextSongs: NextSongMemory,
     ) {
         @Volatile private var index: ImportedSongIndex? = null
         private val started = AtomicBoolean(false)
@@ -141,11 +151,13 @@ class ImportedSongRecall
                 return ImportedRecall.NONE
             }
             val anchor = anchorId?.let { brain.trackMeta[it] ?: brain.historyMeta[it] }
-            return ImportedRecall(current, anchor?.let { HistoryKeys.trackKey(it.artist, it.title) }.orEmpty())
+            val anchorKey = anchor?.let { HistoryKeys.trackKey(it.artist, it.title) }.orEmpty()
+            return ImportedRecall(current, anchorKey, nextSongs.view(anchorKey, System.currentTimeMillis()))
         }
 
         /** Reads the ledger again; called after an import adds plays. */
         fun rebuild() {
+            if (started.get()) nextSongs.refresh()
             started.set(true)
             scope.launch(Dispatchers.IO) {
                 building.withLock {

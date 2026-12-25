@@ -223,6 +223,7 @@ class MusicPlayerViewModel
                             lyrics = null,
                             syncedLyrics = emptyList(),
                             isLiked = it.isLiked && it.currentTrack?.videoId == track?.videoId,
+                            isDisliked = it.isDisliked && it.currentTrack?.videoId == track?.videoId,
                             duration = if (track != null) track.duration * 1000L else 0L,
                         )
                     }
@@ -305,7 +306,7 @@ class MusicPlayerViewModel
                 viewModelScope.launch {
                     likedVideosRepository.getLikeState(videoId).collect { state ->
                         val isLiked = state == "LIKED"
-                        _uiState.update { it.copy(isLiked = isLiked) }
+                        _uiState.update { it.copy(isLiked = isLiked, isDisliked = state == "DISLIKED") }
                         EnhancedMusicPlayerManager.setLiked(isLiked)
                     }
                 }
@@ -659,13 +660,9 @@ class MusicPlayerViewModel
             _currentPositionMs.value = target
         }
 
-        fun skipToNext() {
-            EnhancedMusicPlayerManager.playNext()
-        }
+        fun skipToNext() = EnhancedMusicPlayerManager.playNext()
 
-        fun skipToPrevious() {
-            EnhancedMusicPlayerManager.playPrevious()
-        }
+        fun skipToPrevious() = EnhancedMusicPlayerManager.playPrevious()
 
         fun playFromQueue(index: Int) {
             EnhancedMusicPlayerManager.playFromQueue(index)
@@ -724,6 +721,8 @@ class MusicPlayerViewModel
         }
 
         fun toggleLike() = trackActions.toggleLike()
+
+        fun toggleDislike() = trackActions.toggleDislike()
 
         fun toggleLike(track: MusicTrack) = trackActions.toggleLike(track)
 

@@ -306,6 +306,7 @@
     <string name="close">Close</string>
     <string name="more_options">More options</string>
     <string name="like">Like</string>
+    <string name="dislike">Dislike</string>
     <string name="shuffle">Shuffle</string>
     <string name="previous">Previous</string>
     <string name="pause">Pause</string>
