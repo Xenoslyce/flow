@@ -40,8 +40,7 @@ object NativeVideoProviderRegistry {
     val allProviders: List<NativeVideoProvider> = NativeVideoProvider.allProviders
     val recipeIds: Set<String> = providers.mapTo(LinkedHashSet()) { it.recipeId }
 
-    fun providerForRecipeId(recipeId: String): NativeVideoProvider? =
-        allProviders.firstOrNull { it.recipeId == recipeId }
+    fun providerForRecipeId(recipeId: String): NativeVideoProvider? = allProviders.firstOrNull { it.recipeId == recipeId }
 
     fun policy(provider: NativeVideoProvider): NativeProviderRequestPolicy = NativeProviderPolicies.forProvider(provider)
 
