@@ -81,21 +81,23 @@ fun VideoBrowseScreen(
     val hasOnlineSelection =
         uiState.selectedOnlineTitleKey != null &&
             uiState.onlineSearchState !is OnlineTitleSearchUiState.Idle
-    // Back returns from a selected title to the results before it clears the search.
-    BackHandler(enabled = hasOnlineSelection || uiState.query.isNotEmpty()) {
-        if (hasOnlineSelection) {
-            viewModel.clearOnlineSelection()
-        } else {
-            viewModel.clearQuery()
+    // Top-bar back and system back share one path: leave a selected title to its results,
+    // otherwise clear an active search query, otherwise leave the screen.
+    val handleBack: () -> Unit = {
+        when {
+            hasOnlineSelection -> viewModel.clearOnlineSelection()
+            uiState.query.isNotEmpty() -> viewModel.clearQuery()
+            else -> onBack()
         }
     }
+    BackHandler(enabled = hasOnlineSelection || uiState.query.isNotEmpty(), onBack = handleBack)
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             FlowTopBar(
                 title = stringResource(R.string.video_browse_title),
-                onBack = onBack,
+                onBack = handleBack,
             )
         },
         containerColor = MaterialTheme.colorScheme.background,
