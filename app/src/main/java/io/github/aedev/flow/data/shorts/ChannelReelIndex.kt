@@ -19,9 +19,15 @@ class ChannelReelIndex
             val reelIds: Set<String>,
             val fetchedAtMillis: Long,
         ) {
-            /** Fork (#66 9.5): an upload dated after this read may be a Short the read never saw. */
-            fun knows(videos: List<Video>): Boolean =
-                videos.none { !it.isShort && it.timestampIsExact && it.timestamp > fetchedAtMillis && it.id !in reelIds }
+            /** Fork (#66 9.5): an upload dated after this read may be a Short it never saw; a scheduled or future one can't be one yet. */
+            fun knows(
+                videos: List<Video>,
+                nowMillis: Long,
+            ): Boolean =
+                videos.none {
+                    !it.isShort && !it.isUpcoming && it.timestampIsExact && it.timestamp in (fetchedAtMillis + 1)..nowMillis &&
+                        it.id !in reelIds
+                }
         }
 
         private val lock = Mutex()
@@ -54,7 +60,7 @@ class ChannelReelIndex
             if (videos.all { it.isShort }) return videos
             val reelIds =
                 lock.withLock {
-                    cache[channelId]?.takeIf { nowMillis - it.fetchedAtMillis < CACHE_TTL_MS && it.knows(videos) }?.reelIds
+                    cache[channelId]?.takeIf { nowMillis - it.fetchedAtMillis < CACHE_TTL_MS && it.knows(videos, nowMillis) }?.reelIds
                 } ?: return null
             return videos.markedWith(reelIds)
         }
@@ -73,7 +79,7 @@ class ChannelReelIndex
         ): Set<String>? {
             lock
                 .withLock {
-                    cache[channelId]?.takeIf { nowMillis - it.fetchedAtMillis < CACHE_TTL_MS && it.knows(videos) }
+                    cache[channelId]?.takeIf { nowMillis - it.fetchedAtMillis < CACHE_TTL_MS && it.knows(videos, nowMillis) }
                 }?.let { return it.reelIds }
 
             // The wait for a slot counts against the timeout, so a queue behind slow lookups cannot

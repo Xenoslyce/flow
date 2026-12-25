@@ -2445,7 +2445,8 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
 - **Change:** `ChannelReelIndex` served its cached Shorts tab ids for six hours, so a Short uploaded after that read
   was filed as a regular video. A cached read now only answers for uploads it could have seen: a non-Short with an
   exact upload time after the read and not in its ids sends `markReels` and `reelIds` to a fresh lookup, and
-  `markReelsIfCached` answers null (needs a lookup). Callers without videos behave as before. New test:
+  `markReelsIfCached` answers null (needs a lookup). A scheduled upload, or one dated after now, never counts, so it
+  can't force a lookup on every call. Callers without videos behave as before. New test:
   ChannelReelIndexNewUploadTest.
 - **Upstream files:** ChannelReelIndex.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
 
