@@ -198,3 +198,23 @@ internal fun filterLastFmPicks(
         if (seeds.isEmpty()) null else pick.copy(seeds = seeds)
     }
 }
+
+/**
+ * Takes from each seed in turn, so one song's neighbourhood cannot fill the shelf, and leaves out
+ * the seeds themselves and any artist the viewer hid.
+ */
+internal fun discoveryPicks(
+    similar: List<List<Pair<String, String>>>,
+    seeds: List<Pair<String, String>>,
+    hiddenArtists: Set<String>,
+    limit: Int,
+): List<Pair<String, String>> {
+    val seedKeys = seeds.mapTo(HashSet()) { (artist, title) -> artist.matchKey() to title.matchKey() }
+    val hidden = hiddenArtists.mapTo(HashSet()) { it.matchKey() }
+    val longest = similar.maxOfOrNull { it.size } ?: 0
+    return (0 until longest)
+        .flatMap { index -> similar.mapNotNull { it.getOrNull(index) } }
+        .filterNot { (artist, title) -> (artist.matchKey() to title.matchKey()) in seedKeys || artist.matchKey() in hidden }
+        .distinctBy { (artist, title) -> artist.matchKey() to title.matchKey() }
+        .take(limit)
+}

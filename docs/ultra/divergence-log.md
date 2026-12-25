@@ -2521,8 +2521,9 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   row has no watch progress yet: title, channel line, metadata, and artwork are replaced with "Hidden to avoid
   spoilers" and a visibility placeholder until the viewer taps reveal; tapping a masked row reveals it instead of
   opening it. Started, finished, and imported-history rows remain visible. Adds English strings, settings index entry,
-  and `SpoilerGuardTest`/`PlaylistSpoilerGuardTest`; updates `DevicePreferencesSplitTest` key count for the new profile
-  key. No schema, player, network or tracking changes.
+  and `SpoilerGuardTest`/`PlaylistSpoilerGuardTest`; `DevicePreferencesSplitTest` still expects 312 profile keys, so the
+  new key needs an owner decision before that existing test can be updated (currently restored intact and failing:
+  actual inventory is 152 device keys, 313 profile keys). No schema, player, network or tracking changes.
 - **Why:** port of the pending Video branch's owner-approved visible spoiler-safe viewing; masks later saved-episode
   titles and artwork according to the active profile.
 - **Gain:** UX only; one preference read through existing card state, no per-row collectors or background work.
@@ -2572,3 +2573,40 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   otherwise.
 - **Upstream PR:** none. **Re-apply or drop:** keep helper/state/grid row/shelf/strings/tests; drop removes the field,
   selection call, row enum/branch, shelf file and strings, restoring Home.
+
+### 139. Ranked Last.fm discovery seeds and pick explanations, Dec 24
+
+- **Change:** `LastFmDiscovery` plans up to three seeds from recent heavy rotation plus rediscovered dormant tracks
+  (anchor, different recent artist, dormant artist, deterministic fallback), skips hidden and rested seeds, requests
+  similar tracks per seed, ranks candidates in new `LastFmDiscoveryRanking.kt` (recent/older overlap, distinct seed
+  support, anchor retention, early artist spread, deterministic ties), resolves with bounded searches, filters
+  hidden/rested results, and caches picks by seed plan for `LAST_FM_DISCOVERY_TTL_MS` as
+  `LastFmDiscoveryPick(track, seeds)`. Adds read-only `hiddenArtistKeysNow` and `restedTrackIds` helpers on
+  `MusicBrainEngine`; discovery cards gain supporting seed explanations, play-all and an overflow menu;
+  `MusicHomeLibraryViewModel` stores picks and rethrows cancellation. Updates `music_home_lastfm_discover_subtitle` and
+  adds `lastfm_because_you_played`. New coverage lives in `LastFmDiscoveryCacheTest` and
+  `LastFmDiscoveryRankingTest`; original `LastFmDiscoveryTest` is preserved intact with `discoveryPicks` retained.
+- **Why:** stronger Last.fm discovery grounded in recent and dormant listening, with an honest explanation and no
+  extra searches per seed.
+- **Gain:** no measured performance claim; ranking and filtering are local and searches stay bounded per chunk.
+- **Upstream files:** `data/recommendation/music/MusicBrainEngine.kt`, `data/scrobble/LastFmDiscovery.kt`,
+  `ui/components/music/item/MusicCollectionCard.kt`, `ui/components/music/section/MusicHomeLibraryShelves.kt`,
+  `ui/components/music/section/MusicHomeSections.kt`, `ui/screens/music/MusicHomeLibraryViewModel.kt`,
+  `res/values/strings.xml`; new `data/scrobble/LastFmDiscoveryRanking.kt`; test only otherwise.
+- **Upstream PR:** none. **Re-apply or drop:** keep ranking, seed plan, cache, supporting text and strings/tests; drop
+  removes `LastFmDiscoveryRanking.kt`, restores the previous simple Last.fm picker and card text.
+
+### 140. Queue-all action on the Last.fm discovery shelf, Dec 24
+
+- **Change:** adds `MusicSectionAction.AddToQueue` with the PlaylistAdd icon and `queue_add_all` string, carries
+  `onSongAddToQueue` through `MusicShelf`/`MusicTrackCardShelf` secondary actions, `MusicHomeFeed`,
+  `EnhancedMusicScreen`, and both phone and TV music routes, calling `musicPlayerViewModel.addToQueue(tracks)` for the
+  discovery shelf's tracks.
+- **Why:** let the viewer queue the whole Last.fm discovery shelf from its header.
+- **Gain:** UX only; no background work or measured performance claim.
+- **Upstream files:** `ui/MusicNavigation.kt`, `ui/components/music/header/MusicSectionHeader.kt`,
+  `ui/components/music/section/MusicHomeFeed.kt`, `ui/components/music/section/MusicHomeLibraryShelves.kt`,
+  `ui/components/music/section/MusicHomeSections.kt`, `ui/components/music/section/MusicShelf.kt`,
+  `ui/screens/music/EnhancedMusicScreen.kt`, `ui/tv/navigation/TvMusicRoutes.kt`, `res/values/strings.xml`.
+- **Upstream PR:** none. **Re-apply or drop:** keep `AddToQueue`, `secondaryAction` plumbing, route handler and string;
+  drop removes the action and restores the header/shelf signatures.
