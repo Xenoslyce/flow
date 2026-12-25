@@ -123,6 +123,8 @@ internal fun NowPlayingHeader(
             onAddToPlaylist = { sheets.save = true },
             modifier = modifier,
             titleAlign = titleAlign,
+            isDisliked = uiState.isDisliked,
+            onDislikeClick = { viewModel.toggleDislike() },
         )
     }
 }

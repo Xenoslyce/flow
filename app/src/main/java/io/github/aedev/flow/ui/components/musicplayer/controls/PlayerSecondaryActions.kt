@@ -178,6 +178,8 @@ fun PlayerMainActionButtons(
     onDownloadClick: (() -> Unit)?,
     onAddToPlaylist: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    isDisliked: Boolean = false,
+    onDislikeClick: (() -> Unit)? = null,
 ) {
     val hapticFeedback = LocalHapticFeedback.current
     Row(
@@ -202,7 +204,18 @@ fun PlayerMainActionButtons(
             )
         }
         val outer = 50.dp
-        val inner = if (onDownloadClick != null) 6.dp else outer
+        // Fork (Milestone 2): the thumbs-down sits between download and the heart, so the group stays one capsule.
+        if (onDislikeClick != null) {
+            val start = if (onDownloadClick != null) 6.dp else outer
+            SplitCapsuleButton(
+                active = isDisliked,
+                shape = RoundedCornerShape(topStart = start, bottomStart = start, topEnd = 6.dp, bottomEnd = 6.dp),
+                icon = if (isDisliked) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
+                contentDescription = stringResource(R.string.dislike),
+                onClick = onDislikeClick,
+            )
+        }
+        val inner = if (onDownloadClick != null || onDislikeClick != null) 6.dp else outer
         SplitCapsuleButton(
             active = isLiked,
             shape =

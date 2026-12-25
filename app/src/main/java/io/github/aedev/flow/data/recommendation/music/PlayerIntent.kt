@@ -18,6 +18,12 @@ sealed interface PlayerIntent {
         override val track: MusicTrack,
     ) : PlayerIntent
 
+    /** The player's thumbs-down on the song, or, with [on] false, taking it back. Learned even in Deep Flow: it was asked for. */
+    data class Disliked(
+        override val track: MusicTrack,
+        val on: Boolean,
+    ) : PlayerIntent
+
     companion object {
         /** A seek inside [track] that went back at least [REWIND_MS]: to its start, or to a part worth hearing again. */
         fun rewind(

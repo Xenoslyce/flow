@@ -19,6 +19,11 @@ internal object MusicIntentLearn {
         nowMs: Long,
     ) {
         val signal = track.toMusicSignal(1.0).let { if (MusicIds.isOffYouTube(track.videoId)) it.copy(trackId = "") else it }
+        if (intent is PlayerIntent.Disliked) {
+            val ids = listOf(intent.track.videoId, track.videoId).distinct()
+            MusicBrainSkips.dislikeSong(brain, ids, signal.artistKey, nowMs, intent.on)
+            return
+        }
         if (signal.artistKey.isEmpty()) return
         taught.entries.removeIf { nowMs - it.value >= MusicBrainParams.SESSION_GAP_MS }
         when (intent) {
@@ -35,6 +40,10 @@ internal object MusicIntentLearn {
                     val pair = musicPairKey(after, signal.trackId)
                     brain.trackCooc[pair] = (brain.trackCooc[pair] ?: 0.0) + 1.0
                 }
+            }
+
+            is PlayerIntent.Disliked -> {
+                Unit
             }
         }
     }

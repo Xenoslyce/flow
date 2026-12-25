@@ -185,6 +185,28 @@ internal object MusicBrainSkips {
         restTrack(brain, trackId, nowMs + MusicBrainParams.NOT_INTERESTED_REST_MS)
     }
 
+    /**
+     * Fork (Milestone 2): the player's thumbs-down. The song rests until the thumbs-down is taken back, wherever Flow ranks
+     * songs, and its artist takes one skip's strike toward the usual cooldown, so one song never sinks a loved artist alone.
+     * Taking it back lifts the rest; the strike ages out on its own.
+     */
+    fun dislikeSong(
+        brain: MusicBrain,
+        trackIds: List<String>,
+        artistKey: String,
+        nowMs: Long,
+        on: Boolean,
+    ) {
+        for (id in trackIds) {
+            if (id.isEmpty()) continue
+            if (on) brain.restedTracks[id] = DISLIKED_UNTIL else brain.restedTracks.remove(id)
+        }
+        if (on && artistKey.isNotEmpty() && canCoolDown(brain, artistKey)) recordArtistSkip(brain, artistKey, nowMs)
+    }
+
+    /** A thumbs-down's rest: never ends by itself, and outlasts every other rest when the list is trimmed. */
+    private const val DISLIKED_UNTIL = Long.MAX_VALUE
+
     private fun restTrack(
         brain: MusicBrain,
         trackId: String,

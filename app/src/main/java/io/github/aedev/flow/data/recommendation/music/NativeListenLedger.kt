@@ -4,6 +4,7 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.local.dao.ImportedListenDao
 import io.github.aedev.flow.data.local.entity.ImportedListenEntity
+import io.github.aedev.flow.data.recommendation.music.nextsong.NextSongMemory
 import io.github.aedev.flow.data.scrobble.history.ListenFingerprintStore
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -20,6 +21,7 @@ class NativeListenLedger
     constructor(
         @ApplicationContext context: Context,
         private val dao: ImportedListenDao,
+        private val nextSongs: NextSongMemory,
     ) {
         private val prints = ListenFingerprintStore(context)
 
@@ -29,7 +31,10 @@ class NativeListenLedger
 
         suspend fun baseSnapshot(): ByteArray? = prints.baseSnapshot()
 
-        suspend fun record(event: ImportedListenEntity) = dao.insertAll(listOf(event))
+        suspend fun record(event: ImportedListenEntity) {
+            dao.insertAll(listOf(event))
+            if (event.kind == KIND_LISTEN) nextSongs.onListen(event.artist, event.title, event.atMs)
+        }
 
         companion object {
             const val NATIVE_BATCH = "native"

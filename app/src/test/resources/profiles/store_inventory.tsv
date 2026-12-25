@@ -151,6 +151,7 @@ profile_file	flow_neuro_watch_intervals_v1.json	main:data/recommendation/WatchIn
 profile_file	flow_neuro_neighbours_v1.json	main:data/recommendation/NeuroNeighbourStore.kt	PROFILE	private	Engine state.
 profile_file	flow_blocked_channel_names_v1.json	main:data/recommendation/BlockedChannelNameStore.kt	PROFILE	private	Names for the profile's blocked channels.
 profile_file	flow_music_brain_v1.json	main:data/recommendation/music/MusicBrainStorage.kt	PROFILE	private	The music brain.
+profile_file	next_song_model.bin	main:data/recommendation/music/nextsong/NextSongMemory.kt	PROFILE	private	The next-song model trained on this profile's listens, with its last replay verdict; rebuilt from the ledger, never backed up.
 profile_file	flow_podcasts_v1.json	main:data/podcasts/PodcastStore.kt	PROFILE	private	Podcast follows and resume positions for this profile; never backed up or synced.
 profile_file	flow_listen_imports_v1.bin	main:data/scrobble/history/ListenFingerprintStore.kt	PROFILE	private	Fork only: which imported plays the music brain already learned, so an export picked twice teaches nothing twice.
 profile_file	neuro_brain_before_v<N>.json	main:data/recommendation/NeuroStorage.kt	PROFILE	private	Brain copy before a migration; the delete is prefix-wide, so it needs the profile's own folder.
