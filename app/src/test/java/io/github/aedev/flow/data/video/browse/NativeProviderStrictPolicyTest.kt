@@ -87,6 +87,16 @@ class NativeProviderStrictPolicyTest {
                         OTCS_STREAM_URL,
                         "https://otcs.minuspoint.com/hls/0/segment-1.ts",
                     ),
+                NativeVideoProvider.INTERNET_ARCHIVE to
+                    listOf(
+                        IA_MEDIA_URL,
+                        "https://dn790007.ca.archive.org/7/items/another_film/another_film.mp4",
+                    ),
+                NativeVideoProvider.NASA to
+                    listOf(
+                        NASA_MEDIA_URL,
+                        "https://images-assets.nasa.gov/video/$NASA_ID/${NASA_ID}~orig.mp4",
+                    ),
             )
         val denied =
             mapOf(
@@ -140,6 +150,16 @@ class NativeProviderStrictPolicyTest {
                     listOf(
                         "https://otcs.minuspoint.com/hls/1/stream.m3u8",
                         "http://otcs.minuspoint.com/hls/0/stream.m3u8",
+                    ),
+                NativeVideoProvider.INTERNET_ARCHIVE to
+                    listOf(
+                        "https://archive.org/download/$IA_ID/$IA_FILE_NAME",
+                        "https://ia801604.us.archive.org/12/items/$IA_ID/$IA_FILE_NAME?token=1",
+                    ),
+                NativeVideoProvider.NASA to
+                    listOf(
+                        "https://images-assets.nasa.gov/image/$NASA_ID/${NASA_ID}~medium.mp4",
+                        "https://evil.example/video/$NASA_ID/${NASA_ID}~medium.mp4",
                     ),
             )
         for (provider in NativeVideoProvider.entries) {

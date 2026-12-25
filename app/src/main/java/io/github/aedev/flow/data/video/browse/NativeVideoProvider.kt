@@ -20,9 +20,8 @@ enum class NativeVideoFormat {
  * provider namespace used in catalog keys and metadata identities. [rightsReviewRequired] marks
  * a recovered route that must stay metadata-only until the owner explicitly approves it.
  *
- * [entries] keeps the original ten-provider inventory for existing defaults and tests;
- * [allProviders] is the full inventory including the expanded public sources. Production paths
- * that must expose every source use [allProviders].
+ * [entries] is the single authoritative inventory of all twelve supported providers in stable
+ * order; [allProviders] is kept as an alias of the same list.
  */
 class NativeVideoProvider private constructor(
     val recipeId: String,
@@ -161,8 +160,10 @@ class NativeVideoProvider private constructor(
                 B98,
                 EASTERN_EUROPEAN_MOVIES,
                 OTCS,
+                INTERNET_ARCHIVE,
+                NASA,
             )
 
-        val allProviders: List<NativeVideoProvider> = entries + listOf(INTERNET_ARCHIVE, NASA)
+        val allProviders: List<NativeVideoProvider> = entries
     }
 }
