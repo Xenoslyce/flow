@@ -40,7 +40,7 @@ class AccountHistoryFetchTest {
 
     @Test
     fun `every page and the loved tracks are read`() =
-        runBlocking {
+        runBlocking<Unit> {
             val fetched =
                 fetchAccountHistory({ isLoved, page ->
                     Result.success(
@@ -59,7 +59,7 @@ class AccountHistoryFetchTest {
 
     @Test
     fun `a page that never arrives keeps the plays already read`() =
-        runBlocking {
+        runBlocking<Unit> {
             val fetched =
                 fetchAccountHistory({ isLoved, page ->
                     when {
