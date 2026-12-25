@@ -78,8 +78,9 @@ internal fun prepareLiveRecipeStart(
 
 /** An episode-route request is valid only in its exact typed shape; anything else is refused. */
 private fun prepareEpisodeRouteStart(request: VideoRecipePlaybackRequest): LiveRecipeStartPlan {
-    val input = request.input as? VideoRecipeInput.Episode
-        ?: return LiveRecipeStartPlan.Failed(LiveFailure.UNAVAILABLE)
+    val input =
+        request.input as? VideoRecipeInput.Episode
+            ?: return LiveRecipeStartPlan.Failed(LiveFailure.UNAVAILABLE)
     if (input.category != VideoBrowseCategory.TV_SERIES) {
         return LiveRecipeStartPlan.Failed(LiveFailure.UNAVAILABLE)
     }
@@ -94,6 +95,22 @@ private fun prepareEpisodeRouteStart(request: VideoRecipePlaybackRequest): LiveR
     }
     return LiveRecipeStartPlan.EpisodeRoute(request)
 }
+
+internal fun LiveFailure.isRecoverableRecipeFailure(): Boolean =
+    when (this) {
+        LiveFailure.PLAYBACK,
+        LiveFailure.OFFLINE,
+        LiveFailure.RIGHTS_REVIEW_REQUIRED,
+        -> false
+
+        LiveFailure.NOT_FOUND,
+        LiveFailure.REFUSED,
+        LiveFailure.NETWORK,
+        LiveFailure.UNAVAILABLE,
+        LiveFailure.LOGIN_REQUIRED,
+        LiveFailure.INVALID_RESPONSE,
+        -> true
+    }
 
 internal fun recipeFailure(reason: VideoRecipeFailure): LiveFailure =
     when (reason) {

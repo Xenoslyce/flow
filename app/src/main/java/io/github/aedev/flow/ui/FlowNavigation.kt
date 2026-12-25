@@ -274,8 +274,8 @@ fun NavGraphBuilder.flowAppGraph(
                 navController.navigate("playlist/$playlistId")
             },
             onBack = { navController.popBackStack() },
-            onRecipePlay = { request ->
-                liveRecipeRoute(request)?.let { navController.navigate(it) { launchSingleTop = true } }
+            onRecipePlayPlan = { plan ->
+                liveRecipeRoute(plan)?.let { navController.navigate(it) { launchSingleTop = true } }
             },
         )
     }

@@ -10,14 +10,15 @@ import io.github.aedev.flow.data.video.browse.AnantPlayRecipeCatalog
 import io.github.aedev.flow.data.video.browse.ArrowTvEpisodeRoute
 import io.github.aedev.flow.data.video.browse.NativeVideoProviderRegistry
 import io.github.aedev.flow.data.video.browse.RECIPE_KIND_EPISODE
+import io.github.aedev.flow.data.video.browse.VerifiedPlaybackPlan
 import io.github.aedev.flow.data.video.browse.VideoBrowseCategory
 import io.github.aedev.flow.data.video.browse.VideoCatalogPlayback
 import io.github.aedev.flow.data.video.browse.VideoRecipeInput
 import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
 import io.github.aedev.flow.data.video.browse.isArrowTvEpisodePosition
+import io.github.aedev.flow.data.video.browse.isRedBullContentId
 import io.github.aedev.flow.data.video.browse.isSafeArrowTvEpisodeName
 import io.github.aedev.flow.data.video.browse.isSafeArrowTvTmdbId
-import io.github.aedev.flow.data.video.browse.isRedBullContentId
 import io.github.aedev.flow.data.video.browse.isSafeNativeExpectedContentId
 import io.github.aedev.flow.data.video.browse.isSafeNativeTargetId
 import io.github.aedev.flow.data.video.browse.isSafeRedBullStableId
@@ -36,9 +37,25 @@ private const val LIVE_RECIPE_ROUTE =
     "live/recipe/{${LiveStreamViewModel.ARG_RECIPE_ID}}/{${LiveStreamViewModel.ARG_RECIPE_KIND}}/" +
         "{${LiveStreamViewModel.ARG_RECIPE_CATEGORY}}/{${LiveStreamViewModel.ARG_RECIPE_TARGET}}" +
         "?${LiveStreamViewModel.ARG_RECIPE_EXPECTED_CONTENT_ID}={${LiveStreamViewModel.ARG_RECIPE_EXPECTED_CONTENT_ID}}" +
-        "&${LiveStreamViewModel.ARG_RECIPE_EPISODE_NAME}={${LiveStreamViewModel.ARG_RECIPE_EPISODE_NAME}}"
+        "&${LiveStreamViewModel.ARG_RECIPE_EPISODE_NAME}={${LiveStreamViewModel.ARG_RECIPE_EPISODE_NAME}}" +
+        "&${LiveStreamViewModel.ARG_RECIPE_FALLBACKS}={${LiveStreamViewModel.ARG_RECIPE_FALLBACKS}}"
 
-internal fun liveRecipeRoute(request: VideoRecipePlaybackRequest): String? {
+internal fun liveRecipeRoute(plan: VerifiedPlaybackPlan): String? = liveRecipeRoute(plan.primary, plan.fallbacks)
+
+internal fun liveRecipeRoute(
+    request: VideoRecipePlaybackRequest,
+    fallbacks: List<VideoRecipePlaybackRequest>,
+): String? {
+    val base = buildLiveRecipeRoute(request) ?: return null
+    if (fallbacks.isEmpty()) return base
+    val encoded = encodeLiveRecipeFallbacks(request, fallbacks) ?: return null
+    val separator = if ('?' in base) '&' else '?'
+    return "$base$separator${LiveStreamViewModel.ARG_RECIPE_FALLBACKS}=${Uri.encode(encoded)}"
+}
+
+internal fun liveRecipeRoute(request: VideoRecipePlaybackRequest): String? = liveRecipeRoute(request, emptyList())
+
+private fun buildLiveRecipeRoute(request: VideoRecipePlaybackRequest): String? {
     if (request.recipeId == ArrowTvEpisodeRoute.RECIPE_ID) {
         return arrowTvEpisodeRoute(request)
     }
@@ -137,6 +154,11 @@ internal fun NavGraphBuilder.liveStreamRoutes(
                     defaultValue = null
                 },
                 navArgument(LiveStreamViewModel.ARG_RECIPE_EPISODE_NAME) {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument(LiveStreamViewModel.ARG_RECIPE_FALLBACKS) {
                     type = NavType.StringType
                     nullable = true
                     defaultValue = null

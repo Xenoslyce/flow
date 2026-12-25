@@ -26,6 +26,7 @@ import io.github.aedev.flow.data.video.browse.NativeVideoProvider
 import io.github.aedev.flow.data.video.browse.NativeVideoProviderRegistry
 import io.github.aedev.flow.data.video.browse.OnlineEpisodeRequest
 import io.github.aedev.flow.data.video.browse.OnlineMediaSearch
+import io.github.aedev.flow.data.video.browse.OnlinePlaybackAssessment
 import io.github.aedev.flow.data.video.browse.OnlineTitle
 import io.github.aedev.flow.data.video.browse.ProviderCatalogDiscoveryResult
 import io.github.aedev.flow.data.video.browse.ProviderCatalogFailure
@@ -33,6 +34,7 @@ import io.github.aedev.flow.data.video.browse.ProviderCatalogMapping
 import io.github.aedev.flow.data.video.browse.ProviderCatalogPage
 import io.github.aedev.flow.data.video.browse.ProviderCatalogRecord
 import io.github.aedev.flow.data.video.browse.RedBullCatalogDiscovery
+import io.github.aedev.flow.data.video.browse.VerifiedPlaybackPlan
 import io.github.aedev.flow.data.video.browse.VideoBrowseCategory
 import io.github.aedev.flow.data.video.browse.VideoCatalogEntry
 import io.github.aedev.flow.data.video.browse.VideoCatalogGroup
@@ -45,6 +47,8 @@ import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
 import io.github.aedev.flow.data.video.browse.isRedBullContentId
 import io.github.aedev.flow.data.video.browse.isSafeRedBullStableId
 import io.github.aedev.flow.data.video.browse.isSupportedRedBullCategory
+import io.github.aedev.flow.data.video.browse.ownsPlaybackRequest
+import io.github.aedev.flow.data.video.browse.verifiedPlaybackRequestOrder
 import io.github.aedev.flow.utils.LoadErrorKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -281,6 +285,25 @@ class VideoBrowseViewModel
             val expected = request.expectedContentId?.takeIf(String::isNotBlank)
             if (expected != null && expected != record.providerContentId) return null
             return request.copy(expectedContentId = record.providerContentId)
+        }
+
+        internal fun prepareRecipePlaybackPlan(
+            request: VideoRecipePlaybackRequest,
+            playback: OnlinePlaybackAssessment?,
+        ): VerifiedPlaybackPlan? {
+            val ordered = verifiedPlaybackRequestOrder(request, playback)
+            val primary = prepareRecipePlayback(ordered.first()) ?: return null
+            val fallbacks =
+                ordered
+                    .drop(1)
+                    .mapNotNull { candidate ->
+                        if (playback == null || !playback.ownsPlaybackRequest(candidate)) {
+                            null
+                        } else {
+                            prepareRecipePlayback(candidate)?.takeIf { it != primary }
+                        }
+                    }.distinct()
+            return VerifiedPlaybackPlan(listOf(primary) + fallbacks)
         }
 
         private fun maybeLoadDiscovery() {

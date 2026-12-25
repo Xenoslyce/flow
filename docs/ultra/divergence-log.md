@@ -2891,3 +2891,53 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   (formatting only). **Upstream PR:** none. **Re-apply or drop:** keep; drop restores the inline
   online search/playback layout, removes the detail pane, disclosure, selection-clearing helper,
   shared back path, strings and new tests.
+
+### 148. Automatic verified native playback fallback, Dec 24
+
+- **Change:** a Play tap on online video search now carries a verified, ordered fallback plan
+  from the selected title/episode through the existing live recipe route and loader:
+  - `OnlinePlaybackFallback.kt` defines `MAX_VERIFIED_PLAYBACK_ATTEMPTS` (4 total including the
+    primary), `VerifiedPlaybackPlan` and `verifiedPlaybackRequestOrder`, mirroring the existing
+    `OnlinePlaybackSection` actionability rules. An actionable HLS episode or first candidate owns
+    the primary Play action; explicit "Play from" candidate taps stay single-request plans.
+  - `LiveRecipeFallbacks.kt` encodes and validates fallback entries in the optional
+    `recipeFallbacks` route query. Only native title requests matching the primary selection kind
+    and category are accepted, with provider support, rights-review and safe content-id checks,
+    duplicate/primary rejection, and at most three fallbacks. Routes without fallbacks keep their
+    exact existing strings.
+  - `VideoBrowseViewModel.prepareRecipePlaybackPlan` filters candidates to the current playback
+    assessment, revalidates each request through `prepareRecipePlayback`, and returns the primary
+    plus distinct verified fallbacks. `VideoBrowseScreen` passes that plan through
+    `onRecipePlayPlan` (keeping `onRecipePlay` compatible for existing tests) only when the loaded
+    title and episode still match the selection; `FlowNavigation` navigates with
+    `liveRecipeRoute(plan)`.
+  - `LiveRecipeRouteState` parses and validates the fallback argument, rejecting malformed routes.
+    `LiveStreamViewModel` starts the primary and fallback plans through
+    `LiveRecipeLoader.loadRecipePlan`, which tries them sequentially, stops on terminal failures
+    (`PLAYBACK`, `OFFLINE`, `RIGHTS_REVIEW_REQUIRED`), propagates cancellation, ignores stale
+    revisions and publishes one final `ReadyRecipe` or `Failed` result. `LiveRecipeResolution.kt`
+    adds the recoverability classification and native MIME mapping.
+  - Added focused tests `OnlinePlaybackFallbackTest`, `OnlinePlaybackFallbackViewModelTest`,
+    `LiveRecipeFallbackRouteTest` and `LiveRecipePlanFallbackTest`.
+- **Why:** failed resolution on the selected native source currently leaves the user on an error
+  screen even when another verified native source for the same title or episode is already known
+  to the playback assessment; automatic fallback recovers those taps without changing player
+  wiring or allowing manual source overrides to be replaced.
+- **Source review:** no additional genuinely usable no-WebView provider beyond the existing twelve
+  (`UBU`, `DVIDS`, `NFAJ`, `CINEMATA`, `ARTE`, `OK_RU`, `TOKYVIDEO`, `B98`, `EEM`, `OTCS`,
+  `INTERNET_ARCHIVE`, `NASA`) was added. The reviewed candidates fail the strict native policy:
+  ArrowTV (`b40c00b8`) is already represented by its episode adapter; 7Movies (`2beac6d9`) is
+  token/browser-session gated (observed 403) and remains an implementation gap; the other reviewed
+  candidates lack eligible general-audience native routes or violate the no-bypass policy. Provider
+  inventory counts and defaults are unchanged.
+- **Verification:** standalone focused runners passed all 25 new tests (6 fallback ordering,
+  1 ViewModel plan, 7 route encoding/parsing with Robolectric, 11 loader/selection), and scoped
+  ktlint passed on all touched/new Kotlin files. Actual device playback and live network
+  resolution were not run outside Gradle, so those remain unverified.
+- **Upstream files:** `ui/FlowNavigation.kt`,
+  `ui/screens/live/{LiveRecipeLoader,LiveRecipeResolution,LiveRecipeRouteState,LiveStreamRoute,LiveStreamViewModel}.kt`,
+  `ui/screens/video/{VideoBrowseScreen,VideoBrowseViewModel}.kt`; new fork files
+  `data/video/browse/OnlinePlaybackFallback.kt`,
+  `ui/screens/live/LiveRecipeFallbacks.kt` and the four new tests above; `docs/ultra/divergence-log.md`.
+  **Upstream PR:** none. **Re-apply or drop:** keep; drop removes the plan/fallback helpers,
+  route query, loader loop and new tests and restores the single-request Play path.
