@@ -2448,3 +2448,11 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   `markReelsIfCached` answers null (needs a lookup). Callers without videos behave as before. New test:
   ChannelReelIndexNewUploadTest.
 - **Upstream files:** ChannelReelIndex.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 132. The Now Playing ticker only runs for a widget that draws the bar (Duet, #66 8.4), Dec 24
+
+- **Change:** the progress ticker re-rendered every placed Now Playing widget while music played, even the sizes that
+  draw no bar (small, strip, square, short card). `NowPlayingLayout.drawsProgress(size)` says which sizes draw it (the
+  poster, and a card tall enough for it), and the ticker starts only when a placed widget does, or when the launcher
+  reports no size. New test: NowPlayingDrawsProgressTest.
+- **Upstream files:** NowPlayingLayout.kt, NowPlayingProgressTicker.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
