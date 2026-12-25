@@ -3040,3 +3040,31 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   (MusicBrainInvariantCompatibilityTest unchanged). No Room schema change. New test: ForgottenObsessionNameTest.
 - **Upstream files:** MusicBrainEngine.kt, MusicBrainLearn.kt, MusicBrainModels.kt, MusicBrainStorage.kt,
   MusicBrainMapper.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 156. Last.fm account import brings the whole history (Duet, Milestone 2 A0, relay #67), Dec 25
+
+- **Change:** On a Last.fm or Libre.fm account, the import row is now "Import your listening history". It still adds
+  the top 20 artists as favourites (TasteImport), and it also pages every scrobble (`user.getRecentTracks`, 200 a
+  page) and loved track (`user.getLovedTracks`) through `AudioscrobblerClient.historyPage` and
+  `fetchAccountHistory` (new file `AccountFetch.kt`) into `ListeningHistoryImport.startAccount`. Pages go through the
+  export reader (`LastFmHistoryReader.read(JsonElement)`) and learn exactly like an export file: deduped against
+  earlier imports and Flow's own scrobbles, top and loved songs matched, raw plays kept in the ledger. A profile that
+  hides its listening (error 17) is asked again as a signed call with the session key. A page that fails three times
+  ends paging early, keeps what arrived and says so (`HistoryImportResult.partial`); importing again fetches the
+  rest. The row shows progress (`HistoryImportState.Fetching`). ListenBrainz keeps the top-artists import. New
+  strings only; the old ones keep their translations. New test: AccountHistoryFetchTest.
+- **Upstream files:** AudioscrobblerClient.kt, Scrobbler.kt, ScrobblingIndex.kt, ScrobblingDialogs.kt,
+  ScrobblingScreen.kt, ScrobblingViewModel.kt, values/strings.xml. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 157. Imported plays are recalled by artist and title for any source (Duet, Milestone 2 A0, relay #67), Dec 25
+
+- **Change:** Imported plays that never got a YouTube id used to teach only the artist. `ImportedSongRecall` (new
+  file) reads them from the ledger (new DAO query `textOnlyListens`, no schema change), keyed by
+  `HistoryKeys.trackKey`, into a compact read-only index: each song's newest play times and which song came next
+  within a session. `MusicRankInput.songKey` carries a candidate's artist and title as Flow scrobbles them
+  (`ScrobbleRules.artistAndTitle`), so a YouTube song, a local file's tags, SoundCloud or Bandcamp all match. The
+  ranker takes the stronger of the brain's and the import's play activation and transition score, so nothing counts
+  twice and nothing is written into the brain. The index builds in the background on first use and again after each
+  import. MusicBrainEngine's candidate mapping moved to `MusicTrack.rankInput`, so the engine shrank. New test:
+  ImportedSongRecallTest.
+- **Upstream files:** MusicBrainRanker.kt, MusicBrainEngine.kt. **Upstream PR:** none. **Re-apply or drop:** keep.

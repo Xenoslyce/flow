@@ -23,6 +23,7 @@ import io.github.aedev.flow.R
 import io.github.aedev.flow.data.scrobble.ScrobbleService
 import io.github.aedev.flow.data.scrobble.ScrobbleSettings
 import io.github.aedev.flow.data.scrobble.ScrobbleWebhook
+import io.github.aedev.flow.data.scrobble.hasHistoryPages
 import io.github.aedev.flow.ui.components.settings.SettingsGroupScope
 import io.github.aedev.flow.ui.components.settings.SettingsPage
 import io.github.aedev.flow.ui.components.settings.nav
@@ -45,6 +46,8 @@ internal fun ScrobblingScreen(
     val lastFmReady by viewModel.lastFmReady.collectAsStateWithLifecycle()
     val signIn by viewModel.signIn.collectAsStateWithLifecycle()
     val importing by viewModel.importing.collectAsStateWithLifecycle()
+    val history by viewModel.historyState.collectAsStateWithLifecycle()
+    val historyText: @Composable () -> String? = { history.progress() }
     val lists by viewModel.lists.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(viewModel) { viewModel.messages.collect { snackbarHostState.showSnackbar(it) } }
@@ -85,7 +88,8 @@ internal fun ScrobblingScreen(
                     nav(
                         ScrobblingIndex.import(service),
                         icon = Icons.Outlined.Download,
-                        enabled = importing == null,
+                        valueText = historyText.takeIf { service.hasHistoryPages },
+                        enabled = importing == null && !history.running,
                         showChevron = false,
                         onClick = { viewModel.importTaste(service) },
                     )

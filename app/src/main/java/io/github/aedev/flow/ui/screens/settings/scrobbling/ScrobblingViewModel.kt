@@ -13,6 +13,8 @@ import io.github.aedev.flow.data.scrobble.ScrobbleWebhook
 import io.github.aedev.flow.data.scrobble.ScrobbleWorker
 import io.github.aedev.flow.data.scrobble.Scrobbler
 import io.github.aedev.flow.data.scrobble.TasteImport
+import io.github.aedev.flow.data.scrobble.hasHistoryPages
+import io.github.aedev.flow.data.scrobble.history.ListeningHistoryImport
 import io.github.aedev.flow.data.scrobble.normalize.ScrobbleLists
 import io.github.aedev.flow.data.scrobble.normalize.ScrobbleListsStore
 import io.github.aedev.flow.ui.screens.settings.SettingsViewModel
@@ -47,6 +49,7 @@ internal class ScrobblingViewModel
         private val store: ScrobbleStore,
         private val scrobbler: Scrobbler,
         private val tasteImport: TasteImport,
+        private val history: ListeningHistoryImport,
         private val listsStore: ScrobbleListsStore,
     ) : SettingsViewModel() {
         val settings = store.settings.asState(ScrobbleSettings())
@@ -95,8 +98,13 @@ internal class ScrobblingViewModel
         /** Import results, for the page's snackbar. */
         val messages: Flow<String> = _messages.receiveAsFlow()
 
+        /** The account history import's progress, shown on the import row. */
+        val historyState = history.state
+
+        /** The whole history where the service pages it (fork, Milestone 2 A0), and the top artists as favourites. */
         fun importTaste(service: ScrobbleService) {
             if (_importing.value != null) return
+            if (service.hasHistoryPages) history.startAccount { loved, page -> scrobbler.historyPage(service, loved, page) }
             _importing.value = service
             viewModelScope.launch {
                 val message =

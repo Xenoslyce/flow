@@ -56,6 +56,7 @@ class MusicBrainEngine
         private val titleSeeding: ForkMusicTitleSeeding,
         private val graph: MusicGraphStore,
         private val listenLedger: NativeListenLedger,
+        private val importedSongs: ImportedSongRecall,
     ) {
         companion object {
             private const val TAG = "MusicBrainEngine"
@@ -378,19 +379,7 @@ class MusicBrainEngine
                     } else {
                         val now = System.currentTimeMillis()
                         val previous = lastCounted?.takeIf { now - it.atMs < MusicBrainParams.SESSION_GAP_MS }
-                        val inputs =
-                            tracks.map {
-                                val genre = MusicBrainRanker.rankGenre(it.genre)
-                                if (genre == null) missingGenreInputs.incrementAndGet()
-                                MusicRankInput(
-                                    trackId = it.videoId,
-                                    artistKey = it.primaryArtistKey(),
-                                    genre = genre,
-                                    albumKey = musicAlbumKey(it.albumId, it.album).takeIf { key -> key.isNotEmpty() },
-                                    year = it.year ?: 0,
-                                    views = it.views,
-                                )
-                            }
+                        val inputs = tracks.map { it.rankInput { missingGenreInputs.incrementAndGet() } }
                         val ranked =
                             MusicBrainRanker.rank(
                                 brain,
@@ -398,6 +387,7 @@ class MusicBrainEngine
                                 surface,
                                 now,
                                 listOfNotNull(previous?.trackId),
+                                importedSongs.recall(brain, previous?.trackId),
                             )
                         val ordered =
                             if (titleBoost) {

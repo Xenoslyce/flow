@@ -17,6 +17,12 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.Locale
 
+/** One page of an account's history as the service sent it, and how many pages there are. */
+data class AccountHistoryPage(
+    val body: JsonObject,
+    val pages: Int,
+)
+
 /** An app's identity on a Last.fm-compatible service. */
 data class AudioscrobblerKeys(
     val apiKey: String,
@@ -158,6 +164,58 @@ class AudioscrobblerClient(
             }
         }
 
+    /**
+     * One page of the account's scrobbles, or of its loved tracks when [loved], in Last.fm's own JSON
+     * (fork, Milestone 2 A0), which reads like an export file. A profile that hides its listening answers
+     * error 17 to an anonymous call, so that page is asked for again as the signed-in [sessionKey].
+     */
+    suspend fun historyPage(
+        userName: String,
+        keys: AudioscrobblerKeys,
+        loved: Boolean,
+        page: Int,
+        sessionKey: String? = null,
+    ): Result<AccountHistoryPage> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val url =
+                    baseUrl
+                        .toHttpUrl()
+                        .newBuilder()
+                        .addQueryParameter("method", if (loved) "user.getLovedTracks" else "user.getRecentTracks")
+                        .addQueryParameter("user", userName)
+                        .addQueryParameter("limit", HISTORY_PAGE_SIZE.toString())
+                        .addQueryParameter("page", page.toString())
+                        .addQueryParameter("api_key", keys.apiKey)
+                        .addQueryParameter("format", "json")
+                        .build()
+                val open =
+                    read(
+                        Request
+                            .Builder()
+                            .url(url)
+                            .get()
+                            .build(),
+                    )
+                val body =
+                    if (open.errorCode() == PRIVATE_PROFILE && sessionKey != null) {
+                        val params =
+                            (0 until url.querySize).associate {
+                                url.queryParameterName(
+                                    it,
+                                ) to url.queryParameterValue(it).orEmpty()
+                            }
+                        post(params - "api_key" - "format" + ("sk" to sessionKey), keys)
+                    } else {
+                        open
+                    }
+                body.errorCode()?.let { throw IOException(body.errorMessage() ?: "Error $it") }
+                val attr = body.values.firstNotNullOfOrNull { (it as? JsonObject)?.get("@attr") as? JsonObject }
+                val pages = attr?.get("totalPages")?.let { runCatching { it.jsonPrimitive.content.toInt() }.getOrNull() } ?: 0
+                AccountHistoryPage(body, pages)
+            }
+        }
+
     /** Songs Last.fm listeners play alongside [artist]'s [title], closest first. */
     suspend fun similarTracks(
         artist: String,
@@ -264,6 +322,8 @@ class AudioscrobblerClient(
 
     companion object {
         const val MAX_BATCH = 50
+        const val HISTORY_PAGE_SIZE = 200
+        private const val PRIVATE_PROFILE = 17
         internal const val UNREADABLE_ERROR = -1
         const val LASTFM_URL = "https://ws.audioscrobbler.com/2.0/"
         const val LIBREFM_URL = "https://libre.fm/2.0/"

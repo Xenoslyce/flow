@@ -13,6 +13,13 @@ data class ImportedBatchSummary(
     val lastAtMs: Long,
 )
 
+/** An imported play known only by artist and title (fork, Milestone 2 A0). */
+data class TextOnlyListen(
+    val artist: String,
+    val title: String,
+    val atMs: Long,
+)
+
 @Dao
 interface ImportedListenDao {
     @Insert
@@ -24,6 +31,16 @@ interface ImportedListenDao {
     /** Apply order (insertion id), which replay must follow to reproduce the brain. */
     @Query("SELECT * FROM imported_listen_events ORDER BY id ASC")
     suspend fun allEvents(): List<ImportedListenEntity>
+
+    /** Imported plays that never got a YouTube id, oldest first, a page at a time (fork, Milestone 2 A0). */
+    @Query(
+        "SELECT artist, title, atMs FROM imported_listen_events WHERE kind = 'LISTEN' AND source != 'NATIVE' " +
+            "AND (videoId IS NULL OR videoId = '') ORDER BY atMs ASC, id ASC LIMIT :limit OFFSET :offset",
+    )
+    suspend fun textOnlyListens(
+        limit: Int,
+        offset: Int,
+    ): List<TextOnlyListen>
 
     @Query("SELECT COUNT(*) FROM imported_listen_events")
     suspend fun countAll(): Int

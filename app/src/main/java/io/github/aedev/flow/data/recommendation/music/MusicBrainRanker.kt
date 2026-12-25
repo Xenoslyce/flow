@@ -20,6 +20,8 @@ data class MusicRankInput(
     val year: Int = 0,
     /** Platform view count, only used to keep wild picks from being unlistenable noise. */
     val views: Long = 0,
+    /** Artist and title as scrobbled, to recall imported plays that never got an id (fork, Milestone 2 A0). */
+    val songKey: String = "",
 )
 
 /** Per-surface term weights. Surfaces not listed fall through to the balanced default. */
@@ -237,10 +239,13 @@ internal object MusicBrainRanker {
         trackAnchors: List<String>,
         bucket: MusicTimeBucket,
         nowMs: Long,
+        recall: ImportedRecall,
     ): Double {
         val artist = input.artistKey
         val fam = brain.artistAffinity[artist]?.score ?: 0.0
-        val act = squash(baseLevelActivation(brain, input.trackId, nowMs))
+        val act = squash(maxOf(baseLevelActivation(brain, input.trackId, nowMs), recall.index.activation(input.songKey, nowMs)))
+        val transition =
+            maxOf(transitionScore(brain, input.trackId, trackAnchors), recall.index.transition(recall.anchorKey, input.songKey))
         val rot = (brain.recentRotation[artist] ?: 0.0).coerceIn(0.0, 1.0)
         val prox = (input.genre?.let { brain.genreAffinity[it] } ?: 0.0).coerceIn(0.0, 1.0)
         // Song co-listening is the stronger of the two when both exist: it is the
@@ -249,7 +254,7 @@ internal object MusicBrainRanker {
             maxOf(
                 coocScore(brain, artist, anchors),
                 trackCoocScore(brain, input.trackId, trackAnchors) * 0.5,
-                transitionScore(brain, input.trackId, trackAnchors) * 0.75,
+                transition * 0.75,
             )
         val ctx = contextScore(brain, bucket, input.genre)
         val album = (input.albumKey?.let { brain.albumAffinity[it] } ?: 0.0).coerceIn(0.0, 1.0)
@@ -265,7 +270,7 @@ internal object MusicBrainRanker {
                 0.0
             }
 
-        val trans = if (w.trans > 0.0) w.trans * transitionScore(brain, input.trackId, trackAnchors) else 0.0
+        val trans = w.trans * transition
         val base =
             w.fam * fam + w.act * act + w.rot * rot + w.prox * prox +
                 w.cooc * cooc + w.ctx * ctx + w.album * album + fresh + discovery + wildReach + trans
@@ -399,6 +404,7 @@ internal object MusicBrainRanker {
         surface: String,
         nowMs: Long,
         trackAnchors: List<String> = emptyList(),
+        recall: ImportedRecall = ImportedRecall.NONE,
     ): List<Int> {
         // A song taking a break is absent from every ordering, single-candidate
         // surfaces included, exactly like a blocked artist is.
@@ -412,7 +418,7 @@ internal object MusicBrainRanker {
         val bucket = MusicTimeBucket.fromTimestamp(nowMs)
         val anchors = brain.topArtists(MusicBrainParams.COOC_ANCHOR_ARTISTS).map { it.first }
 
-        val scores = inputs.map { scoreCandidate(brain, it, w, anchors, trackAnchors, bucket, nowMs) }.toMutableList()
+        val scores = inputs.map { scoreCandidate(brain, it, w, anchors, trackAnchors, bucket, nowMs, recall) }.toMutableList()
         if (surface == SURFACE_RADIO && brain.radioSkipStreak >= 2 && brain.lastSkippedArtistKey.isNotEmpty()) {
             inputs.indices.forEach { idx ->
                 if (inputs[idx].artistKey == brain.lastSkippedArtistKey) scores[idx] *= 0.5

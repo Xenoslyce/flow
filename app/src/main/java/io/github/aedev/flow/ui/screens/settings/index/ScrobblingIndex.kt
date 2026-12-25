@@ -2,6 +2,7 @@ package io.github.aedev.flow.ui.screens.settings.index
 
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.scrobble.ScrobbleService
+import io.github.aedev.flow.data.scrobble.hasHistoryPages
 import io.github.aedev.flow.ui.components.settings.SettingEntry
 import io.github.aedev.flow.ui.components.settings.SettingsDestination
 
@@ -35,9 +36,9 @@ internal object ScrobblingIndex {
         ScrobbleService.entries.associateWith { service ->
             entry(
                 "${service.name.lowercase()}_import",
-                R.string.scrobbling_import,
+                if (service.hasHistoryPages) R.string.scrobbling_import_history else R.string.scrobbling_import,
                 accounts.getValue(service).section ?: R.string.scrobbling_title,
-                R.string.scrobbling_import_summary,
+                if (service.hasHistoryPages) R.string.scrobbling_import_history_summary else R.string.scrobbling_import_summary,
             )
         }
 

@@ -25,6 +25,7 @@ import io.github.aedev.flow.R
 import io.github.aedev.flow.data.scrobble.AudioscrobblerKeys
 import io.github.aedev.flow.data.scrobble.ScrobbleService
 import io.github.aedev.flow.data.scrobble.ScrobbleWebhook
+import io.github.aedev.flow.data.scrobble.hasHistoryPages
 import io.github.aedev.flow.data.scrobble.isWebhookAddress
 import io.github.aedev.flow.ui.components.shared.FlowAlertDialog
 
@@ -132,7 +133,13 @@ internal fun ImportOfferDialog(
     FlowAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.scrobbling_import_offer_title, service.label())) },
-        text = { Text(stringResource(R.string.scrobbling_import_offer_body)) },
+        text = {
+            Text(
+                stringResource(
+                    if (service.hasHistoryPages) R.string.scrobbling_import_history_offer_body else R.string.scrobbling_import_offer_body,
+                ),
+            )
+        },
         confirmButton = {
             TextButton(onClick = {
                 onImport()
