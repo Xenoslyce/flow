@@ -6,7 +6,7 @@ Set by the owner on 25 December 2026, word for word:
 
 > my lastfm import should do a LOT more than import the top 50 artists. that's real listening history
 
-Milestone 1 is `ultra` at `607ed22f4` (build 288, [CI run 51743072815](https://github.com/Xenoslyce/flow/actions/runs/51743072815), installs over 287). Milestone 2 starts there. The board is flow-relay: GitHub milestone **Milestone 2: algorithm and media** and the tracking ticket it links.
+Milestone 1 is `ultra` at `607ed22f4` (build 288, [CI run 51743072815](https://github.com/Xenoslyce/flow/actions/runs/51743072815), installs over 287). Milestone 2 starts there. The board is flow-relay: GitHub milestone **Milestone 2: algorithm and media**, tracking ticket **#74**.
 
 ## Why this milestone exists
 
@@ -50,13 +50,13 @@ Files Duet holds until A0 to A3 merge: `ui/screens/music/RadioRoute.kt`, `ui/scr
 
 | ID | Goal | How the owner tells it worked | Notes |
 |---|---|---|---|
-| A0 | **Last.fm account import brings the whole scrobble history**, not only top artists: page the account's scrobbles into the existing history import (journaled, idempotent, same dedupe as file imports), in the background with progress. | After importing, Forgotten obsessions, Rediscover and radio lean on songs from years back, and the import screen counts plays in the thousands, not artists. | Duet. Feeds A2: transitions need real history. No schema change. |
-| A1 | **Flow's own station is the default radio** for Start radio and autoplay on any song. YouTube's mix stays one tap away on the dial. | Songs in Up next say "Your station" and come from your likes, library, history and related artists. | Duet. |
-| A2 | **Ranking leans on what you play after each song** (song-to-song transitions and co-listening), per the #45 result. Checked with a new replay test against the old weights before the owner gets it. | After a song, Up next starts with what you usually play next, not just your most-played artists. | Duet. New test file only. |
-| A3 | **Forgotten obsessions keeps dormant songs** after a history import (#65). | After A0, the shelf fills with songs you used to loop. | Duet. Keeps the pinned invariant test as is. |
-| A4 | Station start and refill stop holding the station lock across network fetches (#4). | Stopping or switching a station takes effect at once, even on a slow network. | After A1 merges. `StationEngine.kt`. |
-| A5 | Bounded parallel station requests (#16, spec written). | A new station starts noticeably faster. | After A4. `StationPool.kt`. |
-| A6 | Daily mix pins (#42). | A pinned song stays in today's mix after a reopen. | `DailyMixStore.kt`. |
+| A0 (#67) | **Last.fm account import brings the whole scrobble history**, not only top artists: page the account's scrobbles into the existing history import (journaled, idempotent, same dedupe as file imports), in the background with progress. | After importing, Forgotten obsessions, Rediscover and radio lean on songs from years back, and the import screen counts plays in the thousands, not artists. | Duet. Feeds A2: transitions need real history. No schema change. |
+| A1 (#68) | **Flow's own station is the default radio** for Start radio and autoplay on any song. YouTube's mix stays one tap away on the dial. | Songs in Up next say "Your station" and come from your likes, library, history and related artists. | Duet. |
+| A2 (#69) | **Ranking leans on what you play after each song** (song-to-song transitions and co-listening), per the #45 result. Checked with a new replay test against the old weights before the owner gets it. | After a song, Up next starts with what you usually play next, not just your most-played artists. | Duet. New test file only. |
+| A3 (#65) | **Forgotten obsessions keeps dormant songs** after a history import (#65). | After A0, the shelf fills with songs you used to loop. | Duet. Keeps the pinned invariant test as is. |
+| A4 (#4) | Station start and refill stop holding the station lock across network fetches (#4). | Stopping or switching a station takes effect at once, even on a slow network. | After A1 merges. `StationEngine.kt`. |
+| A5 (#16) | Bounded parallel station requests (#16, spec written). | A new station starts noticeably faster. | After A4. `StationPool.kt`. |
+| A6 (#42) | Daily mix pins (#42). | A pinned song stays in today's mix after a reopen. | `DailyMixStore.kt`. |
 | A7 | One new surface from the owner's wish list at a time, owner picks the order: Release Radar from artists you play, a weekly discovery edition, a private listening mode that learns nothing, personal Top 50 and Rising charts, smart shuffle. | Named per surface when the owner picks it. | Needs the owner's pick first. |
 
 ## Track B · Media: movies, TV, anime and live TV
@@ -65,12 +65,12 @@ What exists at `607ed22f4`: the Video browse screen has Movies, Anime, TV series
 
 | ID | Goal | How the owner tells it worked | Notes |
 |---|---|---|---|
-| B1 | **Real catalogs behind each category.** Movies, Anime, TV and Live TV rows come from the native providers, official channels and recipe catalogs, grouped by title, not a YouTube search for the category's name. | Opening Anime shows series with episodes, not random clips and AMVs. | Start with a written source list per category on the ticket, then code. |
-| B2 | **Series play like series:** season and episode lists, next episode starts on its own, each episode resumes where you stopped (watched intervals from #58 are already stored). | Finish an episode and the next one starts. Reopen a show and it picks up where you were. | |
-| B3 | **A Live TV guide:** one channel list (YouTube live news, recipe channels, followed Twitch and Kick channels) that opens fast, shows what is live, and switches channel without leaving the player. Live chat works the same across sources (#9). | Flip between three channels in under a minute without backing out. | #9's design is on the board. |
-| B4 | **Every result plays or says why.** A failed source falls back to the next one, and each refusal shows its reason. Includes the error retry budget from #66 item 1.3. | A week of use with no dead "can't play" that gives no reason. | |
-| B5 | **Video starts faster.** Measure first-picture time with `scripts/ultra/bench.sh` before and after (#17). | Videos visibly start sooner, and the bench numbers back it. | Measure first, change second. |
-| B6 | **Finish or remove built video pieces:** the Home coordinator (#59), evening planner (#56) and project seam (#53) each either ship on a screen, switched on, or get deleted. | Whatever ships is visible. Whatever is deleted is gone. | Owner decides ship or delete per piece. |
+| B1 (#70) | **Real catalogs behind each category.** Movies, Anime, TV and Live TV rows come from the native providers, official channels and recipe catalogs, grouped by title, not a YouTube search for the category's name. | Opening Anime shows series with episodes, not random clips and AMVs. | Start with a written source list per category on the ticket, then code. |
+| B2 (#71) | **Series play like series:** season and episode lists, next episode starts on its own, each episode resumes where you stopped (watched intervals from #58 are already stored). | Finish an episode and the next one starts. Reopen a show and it picks up where you were. | |
+| B3 (#72, #9) | **A Live TV guide:** one channel list (YouTube live news, recipe channels, followed Twitch and Kick channels) that opens fast, shows what is live, and switches channel without leaving the player. Live chat works the same across sources (#9). | Flip between three channels in under a minute without backing out. | #9's design is on the board. |
+| B4 (#73) | **Every result plays or says why.** A failed source falls back to the next one, and each refusal shows its reason. Includes the error retry budget from #66 item 1.3. | A week of use with no dead "can't play" that gives no reason. | |
+| B5 (#17) | **Video starts faster.** Measure first-picture time with `scripts/ultra/bench.sh` before and after (#17). | Videos visibly start sooner, and the bench numbers back it. | Measure first, change second. |
+| B6 (#59, #56, #53) | **Finish or remove built video pieces:** the Home coordinator (#59), evening planner (#56) and project seam (#53) each either ship on a screen, switched on, or get deleted. | Whatever ships is visible. Whatever is deleted is gone. | Owner decides ship or delete per piece. |
 
 ## Out of scope for Milestone 2
 
