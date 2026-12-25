@@ -134,7 +134,7 @@ class LiveRecipePlanFallbackTest {
                 .isEqualTo(listOf(AnantPlayRecipeCatalog.RECIPE_VERSUS_MEDIA, AnantPlayRecipeCatalog.RECIPE_RETROSTRANGE))
             assertThat(harness.played).hasSize(1)
             assertThat(harness.played.single())
-                .isEqualTo(Triple(fallback.recipeId, "https://live.retrostrange.com/hls/master.m3u8", MimeTypes.APPLICATION_M3U8))
+                .isEqualTo(Triple(fallback.recipeId, "https://live.retrostrange.com/hls/master.m3u8", HLS_WIRE_MIME_TYPE))
             assertThat(harness.loads).isEqualTo(listOf(LiveLoad.ReadyRecipe(info("Retro"))))
         }
 
