@@ -2848,3 +2848,46 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   `data/video/browse/{NativeSourceExpansionTest,NativeExpandedProviderRegistryTest,NativeExpandedProviderTestFixtures}.kt`,
   `docs/ultra/divergence-log.md`. **Upstream PR:** none. **Re-apply or drop:** keep; drop removes the
   two adapters, their provider/policy/registry/discovery entries and the new tests.
+
+### 147. Online media browse detail panes and provider diagnostics, Dec 24
+
+- **Change:** integrated the online browse UI commit (`7f9b892ad`, not the donor baseline
+  `b13cafaa3`) over the Internet Archive/NASA provider work and fixed back navigation:
+  - `VideoBrowseOnlineSearch.kt` now uses `FlowSidePanes` for a list/detail layout and shared
+    Material 3 components (`FlowEmptyState`, `FlowErrorState`, `FlowLoadingIndicator`, `MediaRow`,
+    `MediaThumbnail`, `FlowFilterChip`, `FlowSelectionRow`); compact screens show the selected
+    title's detail with a Back to results action.
+  - New `VideoBrowseOnlineTitleDetail.kt` renders title metadata, season/episode selection, playback
+    actions and provider diagnostics. Provider rows are shown by default behind a
+    "Hide/Show provider details" `TextButton` (`rememberSaveable` per title), while the unresolved
+    playback notice stays visible in the playback section whenever provider evidence exists and
+    playback is not verified. `VideoBrowseOnlinePlayback.kt` uses `FlowActionButton` for the primary
+    play action and keeps tier checks in the playback section; the duplicate per-row unresolved label
+    was removed from `VideoBrowseOnlineProviderEvidence.kt`.
+  - `VideoBrowseOnlineSearchPolicy.kt` extracts pure subtitle/genre/season ordering helpers, and
+    `VideoBrowseOnlineSearchController.clearSelection()` cancels the active lookup, clears selected
+    title/episode and discovery state while keeping loaded search results; `VideoBrowseViewModel`
+    exposes `clearOnlineSelection()`.
+  - `VideoBrowseScreen.kt` shares one `handleBack` between `FlowTopBar.onBack` and `BackHandler`:
+    a selected online title returns to results, otherwise a non-empty query clears the search,
+    otherwise the route's `onBack` runs. The selected detail also passes `onBackToResults`.
+  - `NativeVideoProviderRegistry.providerForRecipeId` was wrapped to one line to satisfy ktlint on
+    the provider registry touched by entry 146.
+  - Added seven default-locale strings in `res/values/strings.xml` (list/detail placeholders, back
+    to results, series no-episodes copy, play-from label and provider disclosure labels) and four
+    tests: `VideoBrowseOnlineDetailUiTest`, `VideoBrowseOnlineCompactDetailUiTest`,
+    `VideoBrowseOnlineSearchPolicyTest`, `VideoBrowseOnlineSearchControllerSelectionTest`.
+- **Why:** give online browse a readable compact/expanded detail surface that keeps provider
+  diagnostics discoverable without duplicating every row's notice, and make top-bar back match
+  system back when a title is selected.
+- **Gain/verification:** standalone scoped ktlint passed on all 22 changed Kotlin files; offline
+  suites passed (39 native provider tests, 26 online media search tests, 4 policy tests). Compose
+  Robolectric UI tests, Hilt compile and live network/device playback were not run outside Gradle,
+  so they remain unverified. The unchanged legacy `NativeProviderSearchIntegrationTest` still
+  expects `NativeVideoProvider.entries.size` (10) while production search now requests
+  `allProviders` (12); left untouched per scope and flagged to the owner.
+- **Upstream files:** `ui/screens/video/{VideoBrowseOnlinePlayback,VideoBrowseOnlineProviderEvidence,VideoBrowseOnlineSearch,VideoBrowseOnlineSearchController,VideoBrowseOnlineSearchPolicy,VideoBrowseOnlineTitleDetail,VideoBrowseScreen,VideoBrowseViewModel}.kt`,
+  `res/values/strings.xml`, new tests in `ui/screens/video/`; `data/video/browse/NativeVideoProviderRegistry.kt`
+  (formatting only). **Upstream PR:** none. **Re-apply or drop:** keep; drop restores the inline
+  online search/playback layout, removes the detail pane, disclosure, selection-clearing helper,
+  shared back path, strings and new tests.
