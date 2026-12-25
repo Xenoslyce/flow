@@ -39,12 +39,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * The music taste engine facade: owns the resident [MusicBrain], serializes all
- * access through one mutex, and debounces persistence. Constructor does no I/O —
- * state loads lazily on first use, never on the app cold-start path.
+ * The music taste engine facade: owns the resident [MusicBrain], serializes all access through one mutex, and debounces persistence.
+ * Constructor does no I/O — state loads lazily on first use, never on the app cold-start path.
  *
- * Unlike the video engine's legacy statics, this is plain Hilt constructor
- * injection: no getInstance, no companion forwarding.
+ * Unlike the video engine's legacy statics, this is plain Hilt constructor injection: no getInstance, no companion forwarding.
  */
 @Singleton
 class MusicBrainEngine
@@ -83,17 +81,15 @@ class MusicBrainEngine
         private val _hiddenArtists = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
 
         /**
-         * Blocked + dislike-cooldown artists in every matchable key form, kept
-         * current across feedback, unblock, import and sync. Shelf composers
-         * combine this so feedback removes an artist from every section at once.
+         * Blocked + dislike-cooldown artists in every matchable key form, kept current across feedback, unblock, import and sync. Shelf
+         * composers combine this so feedback removes an artist from every section at once.
          */
         val hiddenArtists: kotlinx.coroutines.flow.StateFlow<Set<String>> = _hiddenArtists
 
         /**
-         * Ledger write for an event about to apply (ULTRA-044 v2). Must run with the mutex held,
-         * before the apply: the first event ever pins the pre-apply snapshot as the rebuild base.
-         * Failures are logged, never allowed to break learning — a missing row degrades removal
-         * to the pre-lineage path, which refuses rather than guessing.
+         * Ledger write for an event about to apply (ULTRA-044 v2). Must run with the mutex held, before the apply: the first event ever
+         * pins the pre-apply snapshot as the rebuild base. Failures are logged, never allowed to break learning — a missing row
+         * degrades removal to the pre-lineage path, which refuses rather than guessing.
          */
         private suspend fun recordLedgerLocked(event: ImportedListenEntity) {
             runCatching {
@@ -140,9 +136,8 @@ class MusicBrainEngine
         internal fun missingGenreInputCount(): Long = missingGenreInputs.get()
 
         /**
-         * Which ranking surface last served a track, so a skip can be blamed on the
-         * lane instead of the artist. Device-local and never persisted: a stale lane
-         * attribution is worse than none.
+         * Which ranking surface last served a track, so a skip can be blamed on the lane instead of the artist. Device-local and never
+         * persisted: a stale lane attribution is worse than none.
          */
         private val servedSurfaces = HashMap<String, String>()
 
@@ -172,8 +167,7 @@ class MusicBrainEngine
 
         suspend fun ensureInitialized() {
             if (isInitialized) return
-            // CPU-bound init (backfill replay) runs on Default so it never occupies
-            // the app's limited disk/network dispatcher threads.
+            // CPU-bound init (backfill replay) runs on Default so it never occupies the app's limited disk/network dispatcher threads.
             withContext(Dispatchers.Default) {
                 mutex.withLock {
                     if (isInitialized) return@withLock
@@ -192,9 +186,8 @@ class MusicBrainEngine
         }
 
         /**
-         * One completed playback session for [track], with [playedFraction] =
-         * actualPlayedTime / duration (wall-clock while playing, so seek-immune).
-         * Milestones are crossed once from zero — a relisten is simply a new session.
+         * One completed playback session for [track], with [playedFraction] = actualPlayedTime / duration (wall-clock while playing, so
+         * seek-immune). Milestones are crossed once from zero — a relisten is simply a new session.
          */
         suspend fun onListenSession(
             played: MusicTrack,
@@ -220,8 +213,7 @@ class MusicBrainEngine
                 Log.w(TAG, "listen ${track.videoId} has no artist key")
                 return
             }
-            // Sub-milestone sessions teach the brain nothing, but their listening
-            // time still belongs in the recap ledger's minutes.
+            // Sub-milestone sessions teach the brain nothing, but their listening time still belongs in the recap ledger's minutes.
             val crossed = MusicBrainLearn.newlyCrossed(0.0, pct)
             val now = System.currentTimeMillis()
             mutex.withLock {
@@ -233,12 +225,13 @@ class MusicBrainEngine
                 val wasNewArtist = learns && signal.artistKey !in brain.seenArtists
                 var counted = false
                 if (!learns) {
-                    counted = crossed.any { it >= MusicBrainParams.COUNT_MILESTONE }
+                    // Fork (Milestone 2 A8): a song with no YouTube copy still teaches its artist, by name.
+                    counted = MusicBrainLearn.applyMusicSignal(brain, signal.copy(trackId = ""), crossed, now, coArtist = null)
                 } else if (crossed.isNotEmpty()) {
                     val previous = lastCounted?.takeIf { now - it.atMs < MusicBrainParams.SESSION_GAP_MS }
                     if (isRepeatOneRecount(cause, previous?.trackId, signal.trackId, previous != null)) {
-                        // A repeat-one loop left running is not a fresh deliberate return: minutes
-                        // still log below, but no new stamp or affinity is earned (ULTRA-039, P15).
+                        // A repeat-one loop left running is not a fresh deliberate return: minutes still log below, but no new stamp or
+                        // affinity is earned (ULTRA-039, P15).
                         Log.i(TAG, "repeat-one recount suppressed: ${track.videoId}")
                     } else {
                         val coArtist = previous?.artistKey?.takeIf { it != signal.artistKey }
@@ -252,9 +245,8 @@ class MusicBrainEngine
                         )
                     }
                 } else {
-                    // A deliberate listen that ended before the first milestone. Under
-                    // five seconds it is a mis-tap and teaches nothing; a censored or replaced
-                    // end teaches no skip verdict at all (ULTRA-039, L02).
+                    // A deliberate listen that ended before the first milestone. Under five seconds it is a mis-tap and teaches
+                    // nothing; a censored or replaced end teaches no skip verdict at all (ULTRA-039, L02).
                     if (playedMs >= MusicStatsParams.MIN_SKIP_LISTEN_MS && !suppressesSkipVerdict(cause)) {
                         recordLedgerLocked(ledgerEvent(NativeListenLedger.KIND_SKIP, signal, now))
                         val outcome =
@@ -295,10 +287,25 @@ class MusicBrainEngine
         private suspend fun sameSong(track: MusicTrack): MusicTrack =
             if (MusicIds.isOffYouTube(track.videoId)) graph.youTubeCopy(track) ?: track else track
 
+        /** A queue add or a replay by hand (fork, Milestone 2 A8), learned on the engine's own scope. */
+        fun onIntentAsync(intent: PlayerIntent) {
+            saveScope.launch {
+                try {
+                    if (playerPreferences.isDeepFlowCurrentlyActive()) return@launch
+                    ensureInitialized()
+                    val track = sameSong(intent.track)
+                    mutex.withLock { MusicIntentLearn.apply(brain, intent, track, System.currentTimeMillis()) }
+                    scheduleDebouncedSave()
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    Log.w(TAG, "Player intent failed: ${e.message}")
+                }
+            }
+        }
+
         /**
-         * Fire-and-forget wrapper for callers whose own scope may already be dead
-         * (e.g. a Service's lifecycleScope during onDestroy). Runs on the engine's
-         * process-scoped scope so teardown-time sessions are never dropped.
+         * Fire-and-forget wrapper for callers whose own scope may already be dead (e.g. a Service's lifecycleScope during onDestroy).
+         * Runs on the engine's process-scoped scope so teardown-time sessions are never dropped.
          */
         fun onListenSessionAsync(
             track: MusicTrack,
@@ -352,9 +359,8 @@ class MusicBrainEngine
         }
 
         /**
-         * Reorder candidates for a surface ("quick_picks", "radio", "similar",
-         * "discover", …). A cold brain returns the input order unchanged; blocked
-         * artists and tracks the AI filter hides are removed even from single-item lists.
+         * Reorder candidates for a surface ("quick_picks", "radio", "similar", "discover", …). A cold brain returns the input order
+         * unchanged; blocked artists and tracks the AI filter hides are removed even from single-item lists.
          */
         suspend fun rankTracks(
             candidates: List<MusicTrack>,
@@ -406,11 +412,10 @@ class MusicBrainEngine
         }
 
         /**
-         * Order a radio append batch so adjacent tracks never share an artist (when an
-         * alternative exists), seeded with the current queue tail so the seam between
-         * the queue and the appended batch is covered too. Pure sequencing — candidates
-         * are already ranked and block/cooldown-filtered by [rankTracks] on the radio
-         * surface. Pass more candidates than [limit] so the spread has real alternatives.
+         * Order a radio append batch so adjacent tracks never share an artist (when an alternative exists), seeded with the current
+         * queue tail so the seam between the queue and the appended batch is covered too. Pure sequencing — candidates are already
+         * ranked and block/cooldown-filtered by [rankTracks] on the radio surface. Pass more candidates than [limit] so the spread has
+         * real alternatives.
          */
         fun sequenceRadioBatch(
             candidates: List<MusicTrack>,
@@ -439,10 +444,9 @@ class MusicBrainEngine
         }
 
         /**
-         * Fork: what a station reads about [tracks], never written back: counted plays and the
-         * latest one, skips under the skip window by the brain's own artist key in its aversion
-         * window, and songs resting after a skip or a "Not interested". The station scores with
-         * these instead of keeping a second memory of the same listening.
+         * Fork: what a station reads about [tracks], never written back: counted plays and the latest one, skips under the skip window
+         * by the brain's own artist key in its aversion window, and songs resting after a skip or a "Not interested". The station
+         * scores with these instead of keeping a second memory of the same listening.
          */
         internal suspend fun trackSignals(tracks: List<MusicTrack>): MusicTrackSignals {
             if (tracks.isEmpty()) return MusicTrackSignals()
@@ -725,9 +729,8 @@ class MusicBrainEngine
         }
 
         /**
-         * "Not interested" on a song: the track rests for a month (Pandora's thumb-down ban)
-         * and the artist takes the usual reversible cooldown. A second tap escalates in
-         * [MusicBrainLearn.applyDislike], exactly as before.
+         * "Not interested" on a song: the track rests for a month (Pandora's thumb-down ban) and the artist takes the usual reversible
+         * cooldown. A second tap escalates in [MusicBrainLearn.applyDislike], exactly as before.
          */
         suspend fun notInterestedInTrack(rejected: MusicTrack) {
             if (rejected.videoId.isBlank()) return
@@ -749,9 +752,9 @@ class MusicBrainEngine
         }
 
         /**
-         * Fork: "Not this" on a radio pick. The song rests for a month wherever Flow ranks songs,
-         * the radio's other sources included, and its artist is left alone: a wrong pick says
-         * nothing about the artist. A file or web song rests under its own id and its YouTube copy's.
+         * Fork: "Not this" on a radio pick. The song rests for a month wherever Flow ranks songs, the radio's other sources included,
+         * and its artist is left alone: a wrong pick says nothing about the artist. A file or web song rests under its own id and its
+         * YouTube copy's.
          */
         suspend fun restRadioPick(rejected: MusicTrack) {
             if (rejected.videoId.isBlank()) return
@@ -874,10 +877,9 @@ class MusicBrainEngine
             return true
         }
 
-        // Rebuilds the brain from [baseBytes] by replaying surviving ledger rows and versioned
-        // import operations in apply order (ULTRA-044 generation writer): imports replay through
-        // the same detached-brain reducer and merge as live learning, native rows through the
-        // same apply calls that recorded them. Unsupported payloads fail closed.
+        // Rebuilds the brain from [baseBytes] by replaying surviving ledger rows and versioned import operations in apply order
+        // (ULTRA-044 generation writer): imports replay through the same detached-brain reducer and merge as live learning, native rows
+        // through the same apply calls that recorded them. Unsupported payloads fail closed.
         internal suspend fun rebuildFromLedger(
             baseBytes: ByteArray,
             events: List<ImportedListenEntity>,
@@ -1046,10 +1048,9 @@ internal fun MusicTrack.primaryArtistKey(): String {
 }
 
 /**
- * Matches on both key forms because [hidden] carries both: a track's id key when
- * it has one, and always its lowercased display name. EVERY credited artist is
- * tested, not just the primary — a blocked artist's collabs and album cards are
- * still that artist's output to the user.
+ * Matches on both key forms because [hidden] carries both: a track's id key when it has one, and always its lowercased display name.
+ * EVERY credited artist is tested, not just the primary — a blocked artist's collabs and album cards are still that artist's output to
+ * the user.
  */
 internal fun MusicTrack.isHiddenArtist(hidden: Set<String>): Boolean {
     if (hidden.isEmpty()) return false
@@ -1064,10 +1065,9 @@ internal fun MusicTrack.isHiddenArtist(hidden: Set<String>): Boolean {
 }
 
 /**
- * Feedback filter for album/playlist cards. Their [MusicPlaylist.author] is a
- * display subtitle (album cards carry the release year there), so matching uses
- * the structured [MusicPlaylist.authorId]/[MusicPlaylist.authorName] first and
- * falls back to the subtitle only when it is all we have.
+ * Feedback filter for album/playlist cards. Their [MusicPlaylist.author] is a display subtitle (album cards carry the release year
+ * there), so matching uses the structured [MusicPlaylist.authorId]/[MusicPlaylist.authorName] first and falls back to the subtitle only
+ * when it is all we have.
  */
 internal fun MusicPlaylist.isHiddenAuthor(hidden: Set<String>): Boolean {
     if (hidden.isEmpty()) return false

@@ -3068,3 +3068,17 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   import. MusicBrainEngine's candidate mapping moved to `MusicTrack.rankInput`, so the engine shrank. New test:
   ImportedSongRecallTest.
 - **Upstream files:** MusicBrainRanker.kt, MusicBrainEngine.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 158. Replays, restarts, queue adds and every source teach the music engine (Duet, Milestone 2 A8, relay #75), Dec 25
+
+- **Change:** A restart, or a seek back of 8 seconds or more inside the playing song (`PlayerIntent.rewind`, new file),
+  counts as one more full listen. Play next and Add to queue, single or bulk, lean the artist's affinity as a full
+  listen would (no play count or stamp, since nothing played yet) and add song co-listening with the song playing.
+  `MusicIntentLearn` (new file) applies these under the engine lock through `MusicBrainEngine.onIntentAsync`, once a
+  session per song (and per artist for queue adds), so scrubbing or queueing a whole album doesn't pile up. A-B loop
+  seeks are ignored, and Deep Flow learns nothing, as for listens. A local, SoundCloud or Bandcamp play with no known
+  YouTube copy now teaches its artist by name, the way an unmatched imported play does, instead of only Recap. Skip
+  timing is unchanged. These intents write no ledger row; ledger removal stays disabled. MusicBrainEngine and
+  Media3MusicService stay under their old line counts (comments reflowed). New test: MusicIntentLearnTest.
+- **Upstream files:** MusicBrainEngine.kt, Media3MusicService.kt, MusicPlayerTrackActions.kt. **Upstream PR:** none.
+  **Re-apply or drop:** keep.

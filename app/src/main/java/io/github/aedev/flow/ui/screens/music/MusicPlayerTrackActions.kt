@@ -13,6 +13,7 @@ import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
 import io.github.aedev.flow.data.recommendation.music.OffYouTubeLikes
+import io.github.aedev.flow.data.recommendation.music.PlayerIntent
 import io.github.aedev.flow.data.recommendation.music.station.StationEngine
 import io.github.aedev.flow.data.scrobble.Scrobbler
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
@@ -162,20 +163,27 @@ internal class MusicPlayerTrackActions(
     fun playNext(track: MusicTrack) {
         EnhancedMusicPlayerManager.playNextAutomixTrack(track)
         EnhancedMusicPlayerManager.leanRadio(track, RadioLeanKind.ADDED)
+        queuedByHand(track)
         Toast.makeText(context, context.getString(R.string.play_next_toast), Toast.LENGTH_SHORT).show()
     }
 
     fun addToQueue(track: MusicTrack) {
         EnhancedMusicPlayerManager.addAutomixTrackToQueue(track)
         EnhancedMusicPlayerManager.leanRadio(track, RadioLeanKind.ADDED)
+        queuedByHand(track)
         Toast.makeText(context, context.getString(R.string.added_to_queue_toast), Toast.LENGTH_SHORT).show()
     }
+
+    /** A song queued by hand teaches the music engine (fork, Milestone 2 A8). */
+    private fun queuedByHand(track: MusicTrack) =
+        musicBrain.onIntentAsync(PlayerIntent.Queued(track, EnhancedMusicPlayerManager.currentTrack.value?.videoId))
 
     /** Queues [tracks] right after the current song, in the order given, with one confirmation. */
     fun playNext(tracks: List<MusicTrack>) {
         if (tracks.isEmpty()) return
         tracks.asReversed().forEach { track ->
             EnhancedMusicPlayerManager.playNextAutomixTrack(track)
+            queuedByHand(track)
         }
         // The radio carries on after the last of them.
         EnhancedMusicPlayerManager.leanRadio(tracks.last(), RadioLeanKind.ADDED)
@@ -186,6 +194,7 @@ internal class MusicPlayerTrackActions(
         if (tracks.isEmpty()) return
         tracks.forEach { track ->
             EnhancedMusicPlayerManager.addAutomixTrackToQueue(track)
+            queuedByHand(track)
         }
         EnhancedMusicPlayerManager.leanRadio(tracks.last(), RadioLeanKind.ADDED)
         Toast.makeText(context, context.getString(R.string.added_to_queue_toast), Toast.LENGTH_SHORT).show()

@@ -59,6 +59,7 @@ import io.github.aedev.flow.data.profile.ActiveProfile
 import io.github.aedev.flow.data.profile.ProfileSwitchGate
 import io.github.aedev.flow.data.recommendation.music.ListenEndCause
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
+import io.github.aedev.flow.data.recommendation.music.PlayerIntent
 import io.github.aedev.flow.data.recommendation.music.station.StationEngine
 import io.github.aedev.flow.data.scrobble.ScrobbleRules
 import io.github.aedev.flow.extensions.setOffloadEnabled
@@ -820,6 +821,7 @@ class Media3MusicService : MediaLibraryService() {
                             newPosition.positionMs,
                         )
                     if (replayed && abLoop?.looping != true) newPosition.mediaItem?.mediaId?.let(radio::onReplay) // not an A-B loop's seek
+                    if (abLoop?.looping != true) PlayerIntent.rewind(learnTrack, oldPosition, newPosition)?.let(musicBrain::onIntentAsync)
                 }
 
                 override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
@@ -890,9 +892,8 @@ class Media3MusicService : MediaLibraryService() {
                         playbackState == Player.STATE_ENDED ||
                             (playbackState == Player.STATE_IDLE && ListenRecovery.endsOnIdle(failed = player.playerError != null))
                     if (endsListen) {
-                        // ENDED: the queue ran out — no transition fires for the last track.
-                        // IDLE: player.stop() from a dismiss/stop path — same deal. An error also
-                        // idles the player, but recovery plays the same song on as the same listen.
+                        // ENDED: the queue ran out — no transition fires for the last track. IDLE: player.stop() from a dismiss/stop
+                        // path — same deal. An error also idles the player, but recovery plays the same song on as the same listen.
                         finalizeListenSession(
                             ListenRecovery.endCause(
                                 reason = -1,
@@ -966,9 +967,8 @@ class Media3MusicService : MediaLibraryService() {
                     }
                 }
 
-                // A music video is decoded only while the player shows it: a collapsed player,
-                // a closed app or a locked screen drops the surface and with it the picture. A
-                // surface handed over from the app's process reports its size as unknown (-1).
+                // A music video is decoded only while the player shows it: a collapsed player, a closed app or a locked screen drops
+                // the surface and with it the picture. A surface handed over from the app's process reports its size as unknown (-1).
                 override fun onSurfaceSizeChanged(
                     width: Int,
                     height: Int,
@@ -1020,11 +1020,9 @@ class Media3MusicService : MediaLibraryService() {
     }
 
     // ── Listen-session accounting (feeds MusicBrainEngine) ──
-    // Hand-rolled instead of Media3's PlaybackStatsListener, whose internal state
-    // machine throws IllegalArgumentException on some transition orders (seen on
-    // device with our seekTo(0)-on-transition). Wall-clock time while isPlaying is
-    // pause-free and seek-immune; a repeat loop finalizes and restarts a session,
-    // so relistens still count once each.
+    // Hand-rolled instead of Media3's PlaybackStatsListener, whose internal state machine throws IllegalArgumentException on some
+    // transition orders (seen on device with our seekTo(0)-on-transition). Wall-clock time while isPlaying is pause-free and
+    // seek-immune; a repeat loop finalizes and restarts a session, so relistens still count once each.
 
     private var learnMediaId: String? = null
 
