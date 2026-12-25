@@ -29,7 +29,10 @@ internal class ArrowTvEpisodeRouteResolver(
         val tmdbId = input.titleId.toIntOrNull() ?: return ProviderNativeResolution.Failed("route target is not a TMDB id")
         val position = parseArrowTvEpisodePosition(input.episodeId)
             ?: return ProviderNativeResolution.Failed("route target has no season and episode position")
-        if (input.episodeName != null && !isSafeArrowTvEpisodeName(input.episodeName)) {
+        val episodeName =
+            input.episodeName?.takeIf(String::isNotBlank)
+                ?: return ProviderNativeResolution.Failed("route target has no catalog episode name")
+        if (!isSafeArrowTvEpisodeName(episodeName)) {
             return ProviderNativeResolution.Failed("route target episode name is not acceptable")
         }
         val title =
@@ -43,7 +46,7 @@ internal class ArrowTvEpisodeRouteResolver(
                         OnlineEpisode(
                             season = position.first,
                             episode = position.second,
-                            title = input.episodeName.orEmpty(),
+                            title = episodeName,
                         ),
                     ),
             )
@@ -69,6 +72,7 @@ internal fun arrowTvEpisodePlaybackRequest(
             ?.title
             ?.takeIf(String::isNotBlank)
             ?.let(::safeArrowTvEpisodeName)
+            ?: return null
     return VideoRecipePlaybackRequest(
         recipeId = ArrowTvEpisodeRoute.RECIPE_ID,
         input =
