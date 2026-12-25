@@ -7,10 +7,16 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import io.github.aedev.flow.data.video.browse.AnantPlayRecipeCatalog
+import io.github.aedev.flow.data.video.browse.ArrowTvEpisodeRoute
 import io.github.aedev.flow.data.video.browse.NativeVideoProviderRegistry
+import io.github.aedev.flow.data.video.browse.RECIPE_KIND_EPISODE
+import io.github.aedev.flow.data.video.browse.VideoBrowseCategory
 import io.github.aedev.flow.data.video.browse.VideoCatalogPlayback
 import io.github.aedev.flow.data.video.browse.VideoRecipeInput
 import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
+import io.github.aedev.flow.data.video.browse.isArrowTvEpisodePosition
+import io.github.aedev.flow.data.video.browse.isSafeArrowTvEpisodeName
+import io.github.aedev.flow.data.video.browse.isSafeArrowTvTmdbId
 import io.github.aedev.flow.data.video.browse.isRedBullContentId
 import io.github.aedev.flow.data.video.browse.isSafeNativeExpectedContentId
 import io.github.aedev.flow.data.video.browse.isSafeNativeTargetId
@@ -24,13 +30,18 @@ import io.github.aedev.flow.ui.screens.player.VideoPlayerViewModel
 /** `live/twitch/<login>` or `live/kick/<slug>`, built by [io.github.aedev.flow.data.live.LiveLinks.route]. */
 private const val LIVE_STREAM_ROUTE = "live/{${LiveStreamViewModel.ARG_PLATFORM}}/{${LiveStreamViewModel.ARG_LOGIN}}"
 
-/** `live/recipe/<recipeId>/<kind>/<category>/<targetId>` plus an optional verified content ID query, built by [liveRecipeRoute]. */
+/** `live/recipe/<recipeId>/<kind>/<category>/<targetId>` plus optional verified content ID and
+ * episode name queries, built by [liveRecipeRoute]. */
 private const val LIVE_RECIPE_ROUTE =
     "live/recipe/{${LiveStreamViewModel.ARG_RECIPE_ID}}/{${LiveStreamViewModel.ARG_RECIPE_KIND}}/" +
         "{${LiveStreamViewModel.ARG_RECIPE_CATEGORY}}/{${LiveStreamViewModel.ARG_RECIPE_TARGET}}" +
-        "?${LiveStreamViewModel.ARG_RECIPE_EXPECTED_CONTENT_ID}={${LiveStreamViewModel.ARG_RECIPE_EXPECTED_CONTENT_ID}}"
+        "?${LiveStreamViewModel.ARG_RECIPE_EXPECTED_CONTENT_ID}={${LiveStreamViewModel.ARG_RECIPE_EXPECTED_CONTENT_ID}}" +
+        "&${LiveStreamViewModel.ARG_RECIPE_EPISODE_NAME}={${LiveStreamViewModel.ARG_RECIPE_EPISODE_NAME}}"
 
 internal fun liveRecipeRoute(request: VideoRecipePlaybackRequest): String? {
+    if (request.recipeId == ArrowTvEpisodeRoute.RECIPE_ID) {
+        return arrowTvEpisodeRoute(request)
+    }
     val entry = AnantPlayRecipeCatalog.playableStreamFor(request.recipeId, request.input)
     val input: VideoRecipeInput
     if (entry != null) {
@@ -76,6 +87,21 @@ internal fun liveRecipeRoute(request: VideoRecipePlaybackRequest): String? {
     return "$base?${LiveStreamViewModel.ARG_RECIPE_EXPECTED_CONTENT_ID}=${Uri.encode(expected)}"
 }
 
+/** The ArrowTV episode route: target is the TMDB id, the expected id is the s/e position and
+ * the episode name query carries the catalog identity re-confirmed on tap. Never a URL. */
+private fun arrowTvEpisodeRoute(request: VideoRecipePlaybackRequest): String? {
+    val input = request.input as? VideoRecipeInput.Episode ?: return null
+    if (input.category != VideoBrowseCategory.TV_SERIES) return null
+    if (!isSafeArrowTvTmdbId(input.titleId)) return null
+    if (!isArrowTvEpisodePosition(input.episodeId)) return null
+    val episodeName = input.episodeName?.takeIf(String::isNotBlank) ?: return null
+    if (!isSafeArrowTvEpisodeName(episodeName)) return null
+    return "live/recipe/${Uri.encode(request.recipeId)}/${Uri.encode(RECIPE_KIND_EPISODE)}/" +
+        "${Uri.encode(input.category.name)}/${Uri.encode(input.titleId)}" +
+        "?${LiveStreamViewModel.ARG_RECIPE_EXPECTED_CONTENT_ID}=${Uri.encode(input.episodeId)}" +
+        "&${LiveStreamViewModel.ARG_RECIPE_EPISODE_NAME}=${Uri.encode(episodeName)}"
+}
+
 /**
  * The live stream page. A loaded video closes first, as an opened audio file does, so two players
  * never talk over each other; music pauses on its own when the stream takes audio focus.
@@ -106,6 +132,11 @@ internal fun NavGraphBuilder.liveStreamRoutes(
                 navArgument(LiveStreamViewModel.ARG_RECIPE_CATEGORY) { type = NavType.StringType },
                 navArgument(LiveStreamViewModel.ARG_RECIPE_TARGET) { type = NavType.StringType },
                 navArgument(LiveStreamViewModel.ARG_RECIPE_EXPECTED_CONTENT_ID) {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument(LiveStreamViewModel.ARG_RECIPE_EPISODE_NAME) {
                     type = NavType.StringType
                     nullable = true
                     defaultValue = null

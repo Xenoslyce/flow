@@ -15,12 +15,14 @@ data class VideoRecipePlaybackRequest(
 
 internal const val RECIPE_KIND_TITLE = "title"
 internal const val RECIPE_KIND_LIVE = "live"
+internal const val RECIPE_KIND_EPISODE = "episode"
 
 internal fun VideoRecipeInput.playbackKind(): String? =
     when (this) {
         is VideoRecipeInput.Title -> RECIPE_KIND_TITLE
         is VideoRecipeInput.Live -> RECIPE_KIND_LIVE
-        is VideoRecipeInput.Episode, is VideoRecipeInput.Browse -> null
+        is VideoRecipeInput.Episode -> RECIPE_KIND_EPISODE
+        is VideoRecipeInput.Browse -> null
     }
 
 internal fun parseVideoRecipePlaybackRequest(
@@ -29,6 +31,7 @@ internal fun parseVideoRecipePlaybackRequest(
     category: String?,
     targetId: String?,
     expectedContentId: String? = null,
+    episodeName: String? = null,
 ): VideoRecipePlaybackRequest? {
     val id = recipeId?.takeIf(String::isNotBlank) ?: return null
     val selectedCategory = VideoBrowseCategory.entries.firstOrNull { it.name == category } ?: return null
@@ -42,6 +45,27 @@ internal fun parseVideoRecipePlaybackRequest(
 
             RECIPE_KIND_LIVE -> {
                 VideoRecipeInput.Live(category = selectedCategory, eventId = target)
+            }
+
+            RECIPE_KIND_EPISODE -> {
+                if (id != ArrowTvEpisodeRoute.RECIPE_ID) return null
+                if (selectedCategory != VideoBrowseCategory.TV_SERIES) return null
+                if (!isSafeArrowTvTmdbId(target)) return null
+                val position = expected ?: return null
+                if (!isArrowTvEpisodePosition(position)) return null
+                val name = episodeName?.takeIf(String::isNotBlank) ?: return null
+                if (!isSafeArrowTvEpisodeName(name)) return null
+                return VideoRecipePlaybackRequest(
+                    recipeId = id,
+                    input =
+                        VideoRecipeInput.Episode(
+                            category = selectedCategory,
+                            titleId = target,
+                            episodeId = position,
+                            episodeName = name,
+                        ),
+                    expectedContentId = position,
+                )
             }
 
             else -> {

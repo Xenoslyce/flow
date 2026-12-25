@@ -48,12 +48,14 @@ internal fun VideoBrowseSearchField(
     onQueryChange: (String) -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
+    onSearch: () -> Unit = {},
 ) {
     FlowSearchField(
         query = query,
         onQueryChange = onQueryChange,
         placeholder = stringResource(R.string.video_browse_search_placeholder),
         modifier = modifier,
+        onSearch = onSearch,
         onClear = onClear,
         leadingIcon = {
             Icon(

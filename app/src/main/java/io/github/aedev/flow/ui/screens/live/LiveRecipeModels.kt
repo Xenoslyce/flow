@@ -13,6 +13,7 @@ import io.github.aedev.flow.data.video.browse.NativeVideoProviderRegistry
 import io.github.aedev.flow.data.video.browse.RedBullCatalogDiscovery
 import io.github.aedev.flow.data.video.browse.VideoEntryAvailability
 import io.github.aedev.flow.data.video.browse.VideoEntryFormat
+import io.github.aedev.flow.data.video.browse.VideoRecipeInput
 import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
 
 /** Loading a channel or recipe: still looking, playing, or why not. */
@@ -60,6 +61,9 @@ internal fun initialLiveRecipeInfo(
     nativeDiscovery: NativeProviderCatalogDiscovery?,
     catalogDiscovery: RedBullCatalogDiscovery?,
 ): LiveRecipeInfo? {
+    if (request.input is VideoRecipeInput.Episode) {
+        return initialEpisodeRouteRecipeInfo(request)
+    }
     val staticEntry = AnantPlayRecipeCatalog.playableStreamFor(request.recipeId, request.input)
     val nativeProvider = NativeVideoProviderRegistry.providerForRecipeId(request.recipeId)
     return when {

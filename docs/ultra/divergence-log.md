@@ -2610,3 +2610,174 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   `ui/screens/music/EnhancedMusicScreen.kt`, `ui/tv/navigation/TvMusicRoutes.kt`, `res/values/strings.xml`.
 - **Upstream PR:** none. **Re-apply or drop:** keep `AddToQueue`, `secondaryAction` plumbing, route handler and string;
   drop removes the action and restores the header/shelf signatures.
+
+### 141. Honest short-query media search matching (ULTRA-075), Dec 19
+
+- **Change:** normalized media search queries shorter than four characters no longer use
+  arbitrary prefix, mid-word substring or all-words substring matching. One-character queries
+  only match an exact field; two- and three-character queries only match an exact field or a
+  whole word token; four-character and longer queries keep the existing exact, prefix, word
+  prefix, substring and all-words ranking, including stable catalog order and grouping. New
+  focused tests cover `Alf` against the Ubu artist-index names and the Red Bull
+  `Sofia: A Story of the Half-Day Ticket` record, exact and whole-word `ALF` results, metadata
+  and category filtering, long-query `McDavid` substring compatibility, and the ViewModel's
+  no-match state after both native and Red Bull discovery. No UI, provider fetch, playback or
+  schema behavior changes.
+- **Why:** after nightly 233, local search for `Alf` returned misleading matches because
+  `/film/` artist directory entries (`Pierre Alferi`, `Alfred Clah`, `Marilyn Halford`,
+  `Alfred Jarry`, `Alfred Leslie`) are indexed by the existing Ubu adapter and Red Bull's
+  `Half-Day` title matched the substring inside `Half`. The actual TV show `ALF` is absent from
+  all fixed first-page catalogs, so local filtering alone cannot make that title appear. An
+  online provider search path is still required to fetch query-specific results.
+- **Gain:** short unrelated matches no longer masquerade as `Alf` results; `Alf` stays an honest
+  empty state until a real title is supplied, and longer searches retain observed behavior. No
+  performance claim, no claim of restored provider coverage, and Ubu artist-directory entries
+  remain indexed for explicit artist-name searches until provider query search replaces them.
+- **Upstream files:** `data/video/browse/MediaCatalogSearch.kt`, new tests
+  `data/video/browse/MediaCatalogSearchRelevanceTest.kt` and
+  `ui/screens/video/MediaSearchNoMatchViewModelTest.kt`, `docs/ultra/divergence-log.md`.
+- **Upstream PR:** none. **Re-apply or drop:** keep the short-query whole-token rule and its
+  regression tests; drop restores the noisy prefix/substring matches while leaving provider
+  search architecture unchanged.
+
+### 142. Submitted online movie and TV catalog search in Media (ULTRA-075), Dec 19
+
+- **Change:** the Media (`VideoBrowse`) search field now submits to the keyless online movie and
+  series catalog when the keyboard Search action fires. Submitted online results replace the
+  local/static recipe list for that query instead of mixing with it; local filtering and
+  Red Bull/native discovery remain unchanged until a query is submitted. The online state is
+  modelled separately as idle, loading, complete empty, partial failure and failure-only with
+  retry, and stale search or provider lookups are cancelled and generation-guarded. Selecting an
+  online title lazily fetches its catalog detail and probes provider page templates; detail
+  metadata episodes populate a season/episode picker, each episode selection probes episode
+  pages separately, duplicate lookups are deduplicated/cached, and title-page evidence is shown
+  apart from episode evidence. Provider rows are informational only: every match reports
+  playback as not resolved and exposes no play action. `OnlineMediaSearch` is provided as a
+  Hilt singleton over the existing credential-free `@MetadataClient` OkHttp client; default
+  English strings and focused state, ViewModel and Compose UI tests were added.
+- **Why:** the Media search surface previously searched only fixed local/indexed catalogs, so
+  query-specific movies and TV series could not appear. The existing online search backend
+  already returns movie and series metadata and provider-page evidence, but no screen invoked it
+  and no UI separated honest empty/partial/error or episode evidence from playback availability.
+- **Gain:** a submitted Media query yields real online movie and series results with explicit
+  empty, partial and retryable failure states, lazy provider-page evidence, metadata episode
+  selection and no false play affordance. No performance or provider-coverage claim; live
+  network coverage still depends on the configured public provider templates and catalog
+  availability.
+- **Upstream files:** `di/VideoBrowseModule.kt`,
+  `ui/screens/video/{VideoBrowseViewModel,VideoBrowseScreen,VideoBrowseSearch,VideoEntryLabels}.kt`,
+  new `ui/screens/video/VideoBrowseOnlineSearch*.kt` and
+  `VideoBrowseOnlineProviderEvidence.kt`, `res/values/strings.xml`, new tests
+  `ui/screens/video/VideoBrowseOnlineSearch{ViewModel,Ui}Test.kt`, and
+  `docs/ultra/divergence-log.md`. The backend `OnlineMediaSearch` files were consumed as-is and
+  not edited here.
+- **Upstream PR:** none. **Re-apply or drop:** keep the submitted-query online path, its
+  non-playable provider evidence states and its tests; drop restores local-only Media search and
+  removes the online Hilt provider and strings.
+
+### 143. Verified native playback from online Media titles (ULTRA-075), Dec 19
+
+- **Change:** selecting a submitted online movie or episode now also resolves its exact identity
+  against the already recovered native provider catalogs. An exact normalized title/alias match
+  (case/diacritics folded, apostrophes and periods dropped, other punctuation collapsed) and, for
+  series, an exact season/episode match on a currently playable native record produces a verified
+  Play candidate carrying the typed native input and matched content id. Play reuses the existing
+  `prepareRecipePlayback` and `live/recipe` route, which revalidate the cached record and stream
+  URL through the existing native adapters. No stream URLs are stored or guessed in the browse
+  layer. Non-exact matches, clips, episodes used as movies, live-only providers, the baseline
+  `NativeVideoProvider.rightsReviewRequired` provider (Eastern European Movies, not a new blanket
+  gate), missing catalogs, missing B98 episode numbers and unavailable records never produce a Play
+  candidate; they are reported with explicit gap reasons.
+  Online providers without a native Flow adapter are listed as `NO_NATIVE_PLAYBACK_ADAPTER` with
+  episode-specific missing/unconfirmed/error gaps separately from direct native candidates.
+  Provider catalogs have no release-year field, so a title year is surfaced as an unverified-release
+  limitation instead of being matched. ArrowTV's supplied TV and episode deeplinks were added to
+  the online provider directory; it remains non-playable because it has no native adapter and no
+  verified movie URL template. 7Movies already had verified movie/series/episode page templates
+  and remains non-playable for the same reason. No YouTube fallback was added and no provider
+  probing was repeated.
+- **Why:** the online Media search added in #141 surfaced provider pages but could not start an
+  existing native Flow playback path even when a recovered native catalog carried the exact title
+  or episode. Playback had to remain honest about missing adapters, missing episode identity and
+  unverified pages rather than substituting web playback, external apps or guessed streams.
+- **Gain:** users can start native playback directly from an online movie or series/episode result
+  when an exact playable native catalog record exists, while every unresolved provider and exact
+  gap is visible. No performance claim. Native TV episode coverage remains limited to providers
+  that expose season/episode identity in their recovered catalog; B98 records currently lack those
+  fields, ArrowTV and 7Movies have no native playback adapter, and year matching remains
+  unverified.
+- **Upstream files:** `data/video/browse/{OnlineMediaPlayback,OnlineProviderDirectory}.kt`,
+  `ui/screens/video/{VideoBrowseOnlineSearchController,VideoBrowseOnlineSearchState,VideoBrowseOnlineSearch,VideoBrowseOnlinePlayback,VideoBrowseViewModel,VideoBrowseScreen,VideoEntryLabels}.kt`,
+  `res/values/strings.xml`, new
+  `data/video/browse/OnlineMediaPlaybackTest.kt`, updated
+  `ui/screens/video/{VideoBrowseOnlineSearchViewModelTest,VideoBrowseOnlineSearchUiTest}.kt`,
+  `docs/ultra/divergence-log.md`.
+- **Upstream PR:** none. **Re-apply or drop:** keep exact identity playback resolution, explicit
+  gap reporting, the Play route wiring and focused tests; drop restores informational-only online
+  provider rows with no native playback from online search.
+
+### 144. Native episode playback from online search: ArrowTV route and official fallback (ULTRA-075), Dec 19
+
+- **Change:** selecting an episode of a submitted online series now plans real playback through a
+  two-tier facade, resolved on demand at selection time and again at tap time, with no WebView.
+  Tier 1 (provider-native): providers whose page matched are looked up in a new
+  `ProviderNativeAdapterRegistry`; the one implemented adapter, `ArrowTvEpisodeAdapter`, runs the
+  b40c00b8 episode route (ArrowTV's own player family: episode-addressed JSON grant behind its
+  documented public embed referer, fMP4 HLS on the media host) and must pass every gate before
+  anything is called playable — exact-episode identity (the grant's own S/E marker or the catalog
+  episode name, a different marker is a hard reject), plausible single-episode duration, a
+  completed VOD media playlist whose summed EXTINF matches the grant duration within 10%, and a
+  first segment whose bytes are MPEG-TS or fMP4 (never content types; the route serves valid fMP4
+  as `image/jpeg`). A 404 is the route's "episode not found" and never substitutes a neighbor.
+  Tier 2 (official fallback, only when no provider resolved): `OfficialEpisodeResolver` reads
+  keyless public YouTube search/oEmbed/watch pages and resolves only a configured official
+  channel's verified full upload of the exact episode; clips, previews, compilations, fan
+  channels, unlisted/live/unplayable videos and different episodes are rejected with recorded
+  reasons, so YouTube is never offered while a native source holds and never stands in for a
+  missing episode. Identity is corrected from the earlier scratch wiring: b40c00b8 is ArrowTV's
+  route, registered under and attributed to the `arrowtv` provider id; 7Movies (2beac6d9) keeps no
+  adapter (its playback-token route is gated on browser session state the app does not hold) and is
+  never credited with an ArrowTV-route resolution. The resolved HLS master is never stored or
+  routed: the browse row carries a typed
+  `VideoRecipePlaybackRequest(b40c00b8, Episode(TV_SERIES, tmdb, s<season>e<episode>, episodeName))`
+  through the existing `prepareRecipePlayback` and transient `live/recipe` route (one new optional
+  `recipeEpisodeName` query arg, `kind=episode`), and `LiveRecipeLoader.startEpisodeRouteRecipe`
+  re-resolves the grant live on tap (12 s deadline, revision-guarded), re-runs the identity gates
+  from the request's own typed args, checks the stream URL against the recipe playback allowlist
+  and plays through the existing strict `OkHttpDataSource` factory, which now also sends the
+  b40c00b8 policy's documented public referer. The episode grant policy lives in the house
+  `VideoRecipeRequestPolicies` (page rules for the grant host, playback rules for the media host)
+  so the route fetcher (new `OkHttpEpisodeRouteFetcher` on the shared strict client builder,
+  redirect-rejecting interceptor, bounded bodies, referer and Range headers only) and the playback
+  data source share one allowlist. The official fallback resolves to the platform video id and
+  opens through Flow's existing native player path (`onVideoClick`) exactly like the existing
+  official catalog picks. The UI reports the playable row (title, explicit source attribution,
+  evidence, Play), one line per matched provider's tier outcome and the fallback's verdict; a
+  missing episode stays missing with both tiers stating why. Providers whose adapter ran are no
+  longer double-reported as `NO_NATIVE_PLAYBACK_ADAPTER` page gaps.
+- **Why:** the online Media search could show provider page evidence but never start playback for
+  a selected episode; the recovered b40c00b8 route is episode-exact, keyless and byte-verifiable,
+  and the official fallback covers series the route lacks (verified 2026-12-19: five of seven
+  priority shows' S1E1 resolve through the provider route, Haha You Clowns S1E1 through the
+  attributed official fallback, and every missing/rejected control states both tiers' reasons).
+- **Gain:** a feature and an honesty fix; no performance claim. One bounded plan per selected
+  episode (cached per title+episode like the existing lookups; the adapter's four route requests
+  and the fallback's bounded public pages run only for that cause), and tap-time re-resolution
+  only on an actual Play tap. Not yet measured on device beyond the single approved S1E1
+  acceptance run (footage, progress, attribution confirmed on the isolated API 35 AVD).
+- **Upstream files:** new
+  `data/video/browse/{OfficialEpisodeModels,EpisodeRouteFetcher,OkHttpEpisodeRouteFetcher,EpisodeRouteParsers,OfficialEpisodeMarkers,YouTubePublicPageParsers,OfficialEpisodeResolver,OfficialEpisodeDirectory,ArrowTvEpisodeAdapter,ProviderNativeAdapterRegistry,EpisodePlaybackFacade,ProviderRouteEvaluationRecords,EpisodeRoutePlayback}.kt`;
+  touched `data/video/browse/{VideoBrowseContract,VideoRecipePlayback,VideoRecipeRequestPolicy,OnlineMediaPlayback,OnlineProviderDirectory}.kt`,
+  `di/VideoBrowseModule.kt`,
+  `ui/screens/live/{LiveRecipeResolution,LiveRecipeLoader,LiveRecipeModels,LiveRecipeRouteState,LiveStreamRoute,LiveStreamViewModel}.kt`,
+  `ui/screens/video/{VideoBrowseOnlineSearchController,VideoBrowseViewModel,VideoBrowseScreen,VideoBrowseOnlineSearch,VideoBrowseOnlinePlayback,VideoEntryLabels}.kt`,
+  `res/values/strings.xml`, new tests
+  `data/video/browse/{EpisodePlaybackTestFixtures,OfficialEpisodeMarkersTest,YouTubePublicPageParsersTest,ArrowTvEpisodeAdapterTest,OfficialEpisodeResolverTest,EpisodePlaybackFacadeTest,EpisodeRoutePlaybackTest}.kt`
+  and `ui/screens/live/LiveEpisodeRouteTest.kt`, extended
+  `data/video/browse/OnlineMediaPlaybackTest.kt` and
+  `ui/screens/video/VideoBrowseOnlineSearchViewModelTest.kt`,
+  `docs/ultra/divergence-log.md`.
+- **Upstream PR:** none. **Re-apply or drop:** keep the facade, adapter, typed episode route and
+  tier reporting; drop removes the episode plan from the online lookup, the `kind=episode` route
+  branch, the b40c00b8 policy entry and the new packages, restoring informational-only provider
+  rows. No schema, storage, player ownership or media-session change is involved.

@@ -7,6 +7,7 @@
 package io.github.aedev.flow.ui.screens.live
 
 import androidx.media3.common.MimeTypes
+import io.github.aedev.flow.data.video.browse.EpisodeRouteResolver
 import io.github.aedev.flow.data.video.browse.NativeCatalogRevalidation
 import io.github.aedev.flow.data.video.browse.NativePlaybackFailure
 import io.github.aedev.flow.data.video.browse.NativePlaybackResolution
@@ -14,9 +15,13 @@ import io.github.aedev.flow.data.video.browse.NativeProviderCatalogDiscovery
 import io.github.aedev.flow.data.video.browse.NativeRevalidationFailure
 import io.github.aedev.flow.data.video.browse.NativeVideoProvider
 import io.github.aedev.flow.data.video.browse.NativeVideoProviderRegistry
+import io.github.aedev.flow.data.video.browse.OnlineProviderDirectory
 import io.github.aedev.flow.data.video.browse.ProviderCatalogRevalidation
+import io.github.aedev.flow.data.video.browse.ProviderNativeResolution
 import io.github.aedev.flow.data.video.browse.ProviderRevalidationFailure
 import io.github.aedev.flow.data.video.browse.RedBullCatalogDiscovery
+import io.github.aedev.flow.data.video.browse.VideoEntryAvailability
+import io.github.aedev.flow.data.video.browse.VideoEntryFormat
 import io.github.aedev.flow.data.video.browse.VideoRecipeFailure
 import io.github.aedev.flow.data.video.browse.VideoRecipeInput
 import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
@@ -31,6 +36,7 @@ internal class LiveRecipeLoader(
     private val recipeResolver: VideoRecipeResolver,
     private val catalogDiscovery: RedBullCatalogDiscovery?,
     private val nativeDiscovery: NativeProviderCatalogDiscovery?,
+    private val episodeRouteResolver: EpisodeRouteResolver?,
     private val currentRevision: () -> Int,
     private val publishLoad: (LiveLoad) -> Unit,
     private val publishRecipe: (LiveRecipeInfo) -> Unit,
@@ -75,6 +81,91 @@ internal class LiveRecipeLoader(
 
             is VideoRecipeResolution.Failed -> {
                 publishLoad(LiveLoad.Failed(recipeFailure(resolution.reason), isRecipe = true))
+            }
+        }
+    }
+
+    /**
+     * An episode-route request (ArrowTV's b40c00b8 today): the route grant is re-resolved live
+     * on tap, identity gates re-run against the episode name the request carries, and only a
+     * resolution whose stream URL is inside the recipe's playback allowlist may play.
+     */
+    suspend fun startEpisodeRouteRecipe(
+        request: VideoRecipePlaybackRequest,
+        revision: Int,
+    ) {
+        val resolver = episodeRouteResolver
+        if (resolver == null) {
+            if (revision == currentRevision()) {
+                publishLoad(LiveLoad.Failed(LiveFailure.UNAVAILABLE, isRecipe = true))
+            }
+            return
+        }
+        val completed =
+            try {
+                withTimeout(EPISODE_ROUTE_START_TIMEOUT_MS) {
+                    resolveAndPlayEpisodeRoute(request, resolver, revision)
+                }
+                true
+            } catch (error: TimeoutCancellationException) {
+                false
+            }
+        if (!completed && revision == currentRevision()) {
+            publishLoad(LiveLoad.Failed(LiveFailure.NETWORK, isRecipe = true))
+        }
+    }
+
+    private suspend fun resolveAndPlayEpisodeRoute(
+        request: VideoRecipePlaybackRequest,
+        resolver: EpisodeRouteResolver,
+        revision: Int,
+    ) {
+        val resolution =
+            try {
+                resolver.resolveEpisodeRoute(request)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                ProviderNativeResolution.Failed(e.message ?: e.javaClass.simpleName)
+            }
+        if (revision != currentRevision()) return
+        when (resolution) {
+            is ProviderNativeResolution.Resolved -> {
+                val episode = resolution.episode
+                if (!isApprovedRecipePlaybackUrl(request.recipeId, episode.playbackUrl)) {
+                    publishLoad(LiveLoad.Failed(LiveFailure.INVALID_RESPONSE, isRecipe = true))
+                    return
+                }
+                val input = request.input as? VideoRecipeInput.Episode
+                val info =
+                    LiveRecipeInfo(
+                        title = episode.episodeTitle ?: input?.episodeName ?: episode.providerId,
+                        channelName = OnlineProviderDirectory.Default.providerNameFor(episode.providerId) ?: episode.providerId,
+                        format = VideoEntryFormat.ORIGINAL_VOD,
+                        availability = VideoEntryAvailability.PLAYABLE,
+                    )
+                publishRecipe(info)
+                try {
+                    playRecipe(request.recipeId, episode.playbackUrl, MimeTypes.APPLICATION_M3U8)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    publishLoad(LiveLoad.Failed(LiveFailure.PLAYBACK, isRecipe = true))
+                    return
+                }
+                if (revision == currentRevision()) publishLoad(LiveLoad.ReadyRecipe(info))
+            }
+
+            is ProviderNativeResolution.Missing -> {
+                publishLoad(LiveLoad.Failed(LiveFailure.NOT_FOUND, isRecipe = true))
+            }
+
+            is ProviderNativeResolution.Rejected -> {
+                publishLoad(LiveLoad.Failed(LiveFailure.INVALID_RESPONSE, isRecipe = true))
+            }
+
+            is ProviderNativeResolution.Failed -> {
+                publishLoad(LiveLoad.Failed(LiveFailure.NETWORK, isRecipe = true))
             }
         }
     }
@@ -289,6 +380,7 @@ internal class LiveRecipeLoader(
 
     private companion object {
         const val NATIVE_RECIPE_START_TIMEOUT_MS = 12_000L
+        const val EPISODE_ROUTE_START_TIMEOUT_MS = 12_000L
 
         /** Fork: time for each extra page a source reads before its stream, so a slow connection still starts it. */
         const val NATIVE_RECIPE_EXTRA_STEP_MS = 8_000L

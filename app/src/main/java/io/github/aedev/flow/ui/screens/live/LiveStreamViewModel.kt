@@ -29,6 +29,7 @@ import io.github.aedev.flow.data.live.LiveSources
 import io.github.aedev.flow.data.live.LiveStream
 import io.github.aedev.flow.data.live.LiveStreamError
 import io.github.aedev.flow.data.music.sources.BROWSER_AGENT
+import io.github.aedev.flow.data.video.browse.EpisodeRouteResolver
 import io.github.aedev.flow.data.video.browse.NativeProviderCatalogDiscovery
 import io.github.aedev.flow.data.video.browse.RedBullCatalogDiscovery
 import io.github.aedev.flow.data.video.browse.VideoRecipeFailure
@@ -79,6 +80,7 @@ class LiveStreamViewModel
         private val recipeResolver: VideoRecipeResolver,
         private val catalogDiscovery: RedBullCatalogDiscovery? = null,
         private val nativeDiscovery: NativeProviderCatalogDiscovery? = null,
+        private val episodeRouteResolver: EpisodeRouteResolver? = null,
     ) : ViewModel() {
         constructor(
             savedStateHandle: SavedStateHandle,
@@ -150,6 +152,7 @@ class LiveStreamViewModel
                 recipeResolver = recipeResolver,
                 catalogDiscovery = catalogDiscovery,
                 nativeDiscovery = nativeDiscovery,
+                episodeRouteResolver = episodeRouteResolver,
                 currentRevision = { loadRevision },
                 publishLoad = { _load.value = it },
                 publishRecipe = { revalidatedRecipe = it },
@@ -331,6 +334,14 @@ class LiveStreamViewModel
                     loadJob =
                         viewModelScope.launch {
                             recipeLoader.startNativeRecipe(plan.request, plan.provider, revision)
+                        }
+                }
+
+                is LiveRecipeStartPlan.EpisodeRoute -> {
+                    _load.value = LiveLoad.Loading
+                    loadJob =
+                        viewModelScope.launch {
+                            recipeLoader.startEpisodeRouteRecipe(plan.request, revision)
                         }
                 }
 
@@ -521,6 +532,7 @@ class LiveStreamViewModel
             const val ARG_RECIPE_CATEGORY = "recipeCategory"
             const val ARG_RECIPE_TARGET = "recipeTarget"
             const val ARG_RECIPE_EXPECTED_CONTENT_ID = "recipeExpectedContentId"
+            const val ARG_RECIPE_EPISODE_NAME = "recipeEpisodeName"
             private const val PUBLISH_EVERY_MS = 250L
             private const val MAX_AUTO_RETRIES = 2
             private const val RELOOK_NETWORK_TRIES = 3

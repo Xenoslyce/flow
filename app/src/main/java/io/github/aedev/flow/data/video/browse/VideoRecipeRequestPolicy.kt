@@ -32,6 +32,8 @@ internal data class VideoRecipeProviderPolicy(
     val pagePathPrefixes: Map<String, Set<String>>,
     val playbackHosts: Set<String>,
     val playbackPathPrefixes: Map<String, Set<String>> = emptyMap(),
+    /** A documented public referer the provider's playback endpoints require, when they do. */
+    val playbackReferer: String? = null,
 ) {
     fun allowsPageUrl(url: HttpUrl): Boolean {
         if (!VideoRecipeUrlPolicy.isAllowed(url, pageHosts)) return false
@@ -83,6 +85,14 @@ internal object VideoRecipeRequestPolicies {
                 exactPagePaths = mapOf("www.ultimedia.com" to setOf("/default/index/videogeneric/id/3m50u3f")),
                 pagePathPrefixes = mapOf("www.ultimedia.com" to setOf("/deliver/generic/iframe/")),
                 playbackHosts = setOf("assets.digiteka.com"),
+            ),
+            VideoRecipeProviderPolicy(
+                recipeId = ArrowTvEpisodeRoute.RECIPE_ID,
+                pageHosts = setOf(ArrowTvEpisodeRoute.API_HOST),
+                exactPagePaths = emptyMap(),
+                pagePathPrefixes = mapOf(ArrowTvEpisodeRoute.API_HOST to setOf("/tv/")),
+                playbackHosts = setOf(ArrowTvEpisodeRoute.MEDIA_HOST),
+                playbackReferer = ArrowTvEpisodeRoute.EMBED_REFERER,
             ),
         )
 
@@ -195,7 +205,13 @@ internal fun strictRecipePlaybackDataSourceFactory(
             .addInterceptor(StrictRecipeRequestInterceptor(allows))
             .apply(configure)
             .build()
-    return OkHttpDataSource.Factory(client).setUserAgent(BROWSER_AGENT)
+    val factory = OkHttpDataSource.Factory(client).setUserAgent(BROWSER_AGENT)
+    // A provider whose media endpoints require their documented public referer gets it on
+    // every playback request; no other header or credential is ever attached.
+    VideoRecipeRequestPolicies.forRecipe(recipeId)?.playbackReferer?.let { referer ->
+        factory.setDefaultRequestProperties(mapOf("Referer" to referer))
+    }
+    return factory
 }
 
 fun interface RecipePageClientProvider {

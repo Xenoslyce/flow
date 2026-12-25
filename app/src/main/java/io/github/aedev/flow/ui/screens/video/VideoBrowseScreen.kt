@@ -106,27 +106,47 @@ fun VideoBrowseScreen(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
+                onSearch = viewModel::submitSearch,
             )
             if (uiState.isSearching) {
-                VideoBrowseSearchFilterBar(
-                    selected = uiState.searchCategory,
-                    onSelect = viewModel::setSearchCategory,
-                )
-                VideoBrowseSearchBody(
-                    results = uiState.searchResults,
-                    onVideoClick = onVideoClick,
-                    onPlaylistClick = onPlaylistClick,
-                    onRecipePlay = recipePlaybackHandler,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                    source = uiState.searchSource,
-                    partialFailure = uiState.searchPartialFailure,
-                    onRetry = viewModel::retrySearchDiscovery,
-                    loadingMore = uiState.searchLoadingMore,
-                    resetKey = uiState.query to uiState.searchCategory,
-                )
+                if (uiState.onlineSearchState !is OnlineTitleSearchUiState.Idle) {
+                    VideoBrowseOnlineSearchBody(
+                        state = uiState.onlineSearchState,
+                        selectedTitleKey = uiState.selectedOnlineTitleKey,
+                        selectedEpisode = uiState.selectedOnlineEpisode,
+                        discovery = uiState.onlineDiscoveryState,
+                        onTitleClick = viewModel::selectOnlineTitle,
+                        onEpisodeClick = viewModel::selectOnlineEpisode,
+                        onRetrySearch = viewModel::retryOnlineSearch,
+                        onRetryDiscovery = viewModel::retryOnlineDiscovery,
+                        onVideoClick = onVideoClick,
+                        onRecipePlay = recipePlaybackHandler,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                    )
+                } else {
+                    VideoBrowseSearchFilterBar(
+                        selected = uiState.searchCategory,
+                        onSelect = viewModel::setSearchCategory,
+                    )
+                    VideoBrowseSearchBody(
+                        results = uiState.searchResults,
+                        onVideoClick = onVideoClick,
+                        onPlaylistClick = onPlaylistClick,
+                        onRecipePlay = recipePlaybackHandler,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                        source = uiState.searchSource,
+                        partialFailure = uiState.searchPartialFailure,
+                        onRetry = viewModel::retrySearchDiscovery,
+                        loadingMore = uiState.searchLoadingMore,
+                        resetKey = uiState.query to uiState.searchCategory,
+                    )
+                }
             } else {
                 VideoBrowseCategoryBar(
                     selected = uiState.selected,

@@ -8,14 +8,19 @@ package io.github.aedev.flow.ui.screens.live
 
 import androidx.media3.common.MimeTypes
 import io.github.aedev.flow.data.video.browse.AnantPlayRecipeCatalog
+import io.github.aedev.flow.data.video.browse.ArrowTvEpisodeRoute
 import io.github.aedev.flow.data.video.browse.NativePlaybackFailure
 import io.github.aedev.flow.data.video.browse.NativeRevalidationFailure
 import io.github.aedev.flow.data.video.browse.NativeVideoFormat
 import io.github.aedev.flow.data.video.browse.NativeVideoProvider
 import io.github.aedev.flow.data.video.browse.NativeVideoProviderRegistry
 import io.github.aedev.flow.data.video.browse.ProviderRevalidationFailure
+import io.github.aedev.flow.data.video.browse.VideoBrowseCategory
 import io.github.aedev.flow.data.video.browse.VideoRecipeFailure
+import io.github.aedev.flow.data.video.browse.VideoRecipeInput
 import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
+import io.github.aedev.flow.data.video.browse.isArrowTvEpisodePosition
+import io.github.aedev.flow.data.video.browse.isSafeArrowTvTmdbId
 
 internal sealed interface LiveRecipeStartPlan {
     data class Failed(
@@ -31,6 +36,11 @@ internal sealed interface LiveRecipeStartPlan {
         val request: VideoRecipePlaybackRequest,
         val info: LiveRecipeInfo?,
         val isDiscovered: Boolean,
+    ) : LiveRecipeStartPlan
+
+    /** An episode-route request (ArrowTV's b40c00b8 today), resolved live on tap. */
+    data class EpisodeRoute(
+        val request: VideoRecipePlaybackRequest,
     ) : LiveRecipeStartPlan
 }
 
@@ -48,6 +58,9 @@ internal fun prepareLiveRecipeStart(
             if (rightsGated) LiveFailure.RIGHTS_REVIEW_REQUIRED else LiveFailure.UNAVAILABLE,
         )
     }
+    if (request.recipeId == ArrowTvEpisodeRoute.RECIPE_ID) {
+        return prepareEpisodeRouteStart(request)
+    }
     val nativeProvider = NativeVideoProviderRegistry.providerForRecipeId(request.recipeId)
     if (nativeProvider != null) {
         return LiveRecipeStartPlan.Native(request, nativeProvider)
@@ -61,6 +74,25 @@ internal fun prepareLiveRecipeStart(
         return LiveRecipeStartPlan.Failed(LiveFailure.UNAVAILABLE)
     }
     return LiveRecipeStartPlan.Resolved(request, recipe, isDiscovered)
+}
+
+/** An episode-route request is valid only in its exact typed shape; anything else is refused. */
+private fun prepareEpisodeRouteStart(request: VideoRecipePlaybackRequest): LiveRecipeStartPlan {
+    val input = request.input as? VideoRecipeInput.Episode
+        ?: return LiveRecipeStartPlan.Failed(LiveFailure.UNAVAILABLE)
+    if (input.category != VideoBrowseCategory.TV_SERIES) {
+        return LiveRecipeStartPlan.Failed(LiveFailure.UNAVAILABLE)
+    }
+    if (!isSafeArrowTvTmdbId(input.titleId)) {
+        return LiveRecipeStartPlan.Failed(LiveFailure.UNAVAILABLE)
+    }
+    if (!isArrowTvEpisodePosition(input.episodeId)) {
+        return LiveRecipeStartPlan.Failed(LiveFailure.UNAVAILABLE)
+    }
+    if (input.episodeName == null) {
+        return LiveRecipeStartPlan.Failed(LiveFailure.UNAVAILABLE)
+    }
+    return LiveRecipeStartPlan.EpisodeRoute(request)
 }
 
 internal fun recipeFailure(reason: VideoRecipeFailure): LiveFailure =
