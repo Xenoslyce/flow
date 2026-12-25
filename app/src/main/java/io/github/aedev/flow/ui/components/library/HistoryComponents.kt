@@ -51,6 +51,7 @@ import io.github.aedev.flow.ui.components.shared.MediaThumbnailDefaults
 import io.github.aedev.flow.ui.components.shared.ShortCardDefaults
 import io.github.aedev.flow.ui.components.shared.animateMediaListItem
 import io.github.aedev.flow.ui.screens.history.HistoryContentFilter
+import io.github.aedev.flow.ui.screens.history.HistoryProgressFilter
 import io.github.aedev.flow.ui.screens.history.HistorySort
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -70,12 +71,15 @@ internal fun HistoryFilterRow(
     shortsEnabled: Boolean,
     selectedFilter: HistoryContentFilter,
     onFilterSelected: (HistoryContentFilter) -> Unit,
+    selectedProgress: HistoryProgressFilter,
+    onProgressSelected: (HistoryProgressFilter) -> Unit,
     selectedSort: HistorySort,
     onSortSelected: (HistorySort) -> Unit,
     selectedYear: Int?,
     availableYears: List<Int>,
     onYearSelected: (Int?) -> Unit,
 ) {
+    var progressExpanded by remember { mutableStateOf(false) }
     var sortExpanded by remember { mutableStateOf(false) }
     var yearExpanded by remember { mutableStateOf(false) }
     val visibleFilters =
@@ -94,6 +98,30 @@ internal fun HistoryFilterRow(
                 selected = selectedFilter == filter,
                 onClick = { onFilterSelected(filter) },
             )
+        }
+
+        item(key = "progress") {
+            Box {
+                FlowFilterChip(
+                    label = selectedProgress.label(),
+                    selected = selectedProgress != HistoryProgressFilter.All,
+                    onClick = { progressExpanded = true },
+                )
+                DropdownMenu(
+                    expanded = progressExpanded,
+                    onDismissRequest = { progressExpanded = false },
+                ) {
+                    HistoryProgressFilter.entries.forEach { progress ->
+                        DropdownMenuItem(
+                            text = { Text(progress.label()) },
+                            onClick = {
+                                progressExpanded = false
+                                onProgressSelected(progress)
+                            },
+                        )
+                    }
+                }
+            }
         }
 
         item(key = "sort") {
@@ -383,6 +411,14 @@ internal fun HistoryContentFilter.label(): String =
         HistoryContentFilter.Music -> stringResource(R.string.nav_music)
         HistoryContentFilter.LocalVideos -> stringResource(R.string.history_tab_local_videos)
         HistoryContentFilter.LocalMusic -> stringResource(R.string.history_tab_local_music)
+    }
+
+@Composable
+internal fun HistoryProgressFilter.label(): String =
+    when (this) {
+        HistoryProgressFilter.All -> stringResource(R.string.history_progress_all)
+        HistoryProgressFilter.Unfinished -> stringResource(R.string.history_progress_unfinished)
+        HistoryProgressFilter.Finished -> stringResource(R.string.history_progress_finished)
     }
 
 @Composable

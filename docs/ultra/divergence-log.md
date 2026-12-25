@@ -2498,3 +2498,18 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   `res/values/strings.xml`; new `ui/components/library/WatchLaterTimeBudget.kt`; test only otherwise.
 - **Upstream PR:** none. **Re-apply or drop:** keep budget enum/filter row/screen wiring/strings/tests; drop removes
   `WatchLaterTimeBudget.kt`, the screen/list additions and strings, restoring the playlist screen/list unchanged.
+
+### 135. History progress filter, Dec 24
+
+- **Change:** new `HistoryProgressFilter` (`All`, `Unfinished`, `Finished`) filters History by watch progress using the
+  shared `WatchedThreshold.ALMOST_FINISHED` rule; unfinished needs started progress (`position > 0` and known duration)
+  below the watched threshold. `HistoryViewModel` exposes the filter state and combines it into `displayEntries`;
+  `HistoryFilterRow` adds an M3 progress dropdown chip (All progress/Unfinished/Finished), and English strings are
+  added. No schema, preference, player or network changes.
+- **Why:** port of the pending Video branch's owner-approved visible feature supporting the spec's "Finish What You
+  Started" and honest progress distinctions.
+- **Gain:** UX only; local filtering off-main in the existing ViewModel flow.
+- **Upstream files:** `ui/screens/history/HistoryViewModel.kt`, `ui/screens/history/HistoryScreen.kt`,
+  `ui/components/library/HistoryComponents.kt`, `res/values/strings.xml`; test only otherwise.
+- **Upstream PR:** none. **Re-apply or drop:** keep enum/state/UI wiring/tests; drop removes the progress filter branch,
+  chip and strings, restoring History filters.

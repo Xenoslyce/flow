@@ -6460,4 +6460,8 @@
     <string name="watch_later_time_budget_hour">1 hr</string>
     <string name="watch_later_time_budget_empty_title">Nothing fits in %1$s</string>
     <string name="watch_later_time_budget_empty_body">Try a longer time or Any length</string>
+    <!-- History progress filter -->
+    <string name="history_progress_all">All progress</string>
+    <string name="history_progress_unfinished">Unfinished</string>
+    <string name="history_progress_finished">Finished</string>
 </resources>

@@ -66,6 +66,7 @@ fun HistoryScreen(
     val availableYears by viewModel.availableYears.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val contentFilter by viewModel.contentFilter.collectAsStateWithLifecycle()
+    val progressFilter by viewModel.progressFilter.collectAsStateWithLifecycle()
     val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
     val yearFilter by viewModel.yearFilter.collectAsStateWithLifecycle()
 
@@ -157,6 +158,8 @@ fun HistoryScreen(
                 shortsEnabled = uiState.shortsEnabled,
                 selectedFilter = contentFilter,
                 onFilterSelected = viewModel::setContentFilter,
+                selectedProgress = progressFilter,
+                onProgressSelected = viewModel::setProgressFilter,
                 selectedSort = sortOrder,
                 onSortSelected = viewModel::setSortOrder,
                 selectedYear = yearFilter,

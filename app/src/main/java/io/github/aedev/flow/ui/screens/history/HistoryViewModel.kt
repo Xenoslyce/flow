@@ -7,6 +7,7 @@ import io.github.aedev.flow.data.engagement.HiddenContent
 import io.github.aedev.flow.data.engagement.HiddenContentStore
 import io.github.aedev.flow.data.local.VideoHistoryEntry
 import io.github.aedev.flow.data.local.ViewHistory
+import io.github.aedev.flow.data.local.WatchedThreshold
 import io.github.aedev.flow.data.local.dao.VideoDao
 import io.github.aedev.flow.data.local.dao.WatchHistoryDao
 import io.github.aedev.flow.data.local.entity.VideoEntity
@@ -58,6 +59,29 @@ enum class HistoryContentFilter {
         }
 }
 
+enum class HistoryProgressFilter {
+    All,
+    Unfinished,
+    Finished,
+    ;
+
+    fun matches(entry: VideoHistoryEntry): Boolean =
+        when (this) {
+            All -> {
+                true
+            }
+
+            Unfinished -> {
+                entry.position > 0L && entry.duration > 0L &&
+                    !WatchedThreshold.ALMOST_FINISHED.isWatched(entry.position, entry.duration)
+            }
+
+            Finished -> {
+                WatchedThreshold.ALMOST_FINISHED.isWatched(entry.position, entry.duration)
+            }
+        }
+}
+
 enum class HistorySort {
     Newest,
     Oldest,
@@ -91,6 +115,9 @@ class HistoryViewModel
         private val _sortOrder = MutableStateFlow(HistorySort.Newest)
         val sortOrder: StateFlow<HistorySort> = _sortOrder.asStateFlow()
 
+        private val _progressFilter = MutableStateFlow(HistoryProgressFilter.All)
+        val progressFilter: StateFlow<HistoryProgressFilter> = _progressFilter.asStateFlow()
+
         private val _yearFilter = MutableStateFlow<Int?>(null)
         val yearFilter: StateFlow<Int?> = _yearFilter.asStateFlow()
 
@@ -113,13 +140,13 @@ class HistoryViewModel
                     .combine(hiddenContent.hidden) { entries, hidden -> entries.withoutHidden(hidden) },
                 _searchQuery,
                 _contentFilter,
-                _sortOrder,
-                _yearFilter,
-            ) { entries, query, filter, sort, year ->
+                combine(_sortOrder, _yearFilter, _progressFilter) { sort, year, progress -> Triple(sort, year, progress) },
+            ) { entries, query, filter, (sort, year, progress) ->
                 val trimmed = query.trim()
                 entries
                     .asSequence()
                     .filter { filter.matches(it) }
+                    .filter { progress.matches(it) }
                     .filter { year == null || historyYear(it.timestamp) == year }
                     .filter {
                         trimmed.isBlank() ||
@@ -195,6 +222,10 @@ class HistoryViewModel
 
         fun setSortOrder(sort: HistorySort) {
             _sortOrder.value = sort
+        }
+
+        fun setProgressFilter(filter: HistoryProgressFilter) {
+            _progressFilter.value = filter
         }
 
         fun setYearFilter(year: Int?) {
