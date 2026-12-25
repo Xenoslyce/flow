@@ -1,14 +1,26 @@
 package io.github.aedev.flow.ui.components.library
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -150,26 +162,33 @@ private fun PlaylistVideoRowContent(
     modifier: Modifier = Modifier,
 ) {
     val state = rememberVideoCardState(video)
+    val preferences = LocalVideoCardPreferences.current
+    val progressEntry = if (isWatchLater) rememberWatchProgressEntry(video.id) else null
     val resume =
-        if (isWatchLater && LocalVideoCardPreferences.current.showWatchProgress) {
-            watchLaterResumeFor(video, rememberWatchProgressEntry(video.id))
+        if (isWatchLater && preferences.showWatchProgress) {
+            watchLaterResumeFor(video, progressEntry)
         } else {
             null
         }
+    val spoilerHidden = isWatchLater && shouldHideSpoiler(preferences.hideSpoilers, progressEntry)
+    var spoilerRevealed by rememberSaveable(video.id) { mutableStateOf(false) }
+    val masked = spoilerHidden && !spoilerRevealed
     val metadata = video.playlistMetadataLine(showAddedDate, isLikes)
     val resumeRemaining = resume?.let { watchLaterRemainingLabel(it.remainingMs) }
     val supporting =
-        if (resumeRemaining != null) {
+        if (masked) {
+            null
+        } else if (resumeRemaining != null) {
             val separator = stringResource(R.string.metadata_separator)
             listOf(resumeRemaining, metadata).filter(String::isNotBlank).joinToString(" $separator ")
         } else {
             metadata
         }
     MediaRow(
-        title = state.title,
+        title = if (masked) stringResource(R.string.spoiler_hidden_title) else state.title,
         modifier = modifier,
         titleStyle = MaterialTheme.typography.cardTitle,
-        subtitle = video.channelName,
+        subtitle = if (masked) null else video.channelName,
         supporting = supporting,
         supportingColor =
             if (video.viewCount < 0L && !showAddedDate) {
@@ -178,8 +197,8 @@ private fun PlaylistVideoRowContent(
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
         selected = isSelected,
-        onClick = onClick,
-        onLongClick = if (inSelectionMode) null else onLongClick,
+        onClick = if (masked) ({ spoilerRevealed = true }) else onClick,
+        onLongClick = if (inSelectionMode || masked) null else onLongClick,
         leading =
             when {
                 inSelectionMode -> {
@@ -194,13 +213,44 @@ private fun PlaylistVideoRowContent(
                     null
                 }
             },
+        trailing =
+            if (masked) {
+                {
+                    IconButton(onClick = { spoilerRevealed = true }) {
+                        Icon(
+                            imageVector = Icons.Outlined.Visibility,
+                            contentDescription = stringResource(R.string.spoiler_reveal),
+                        )
+                    }
+                }
+            } else {
+                null
+            },
     ) {
-        VideoCardThumbnail(
-            state = state,
-            isUpcoming = false,
-            shape = MaterialTheme.shapes.small,
-            width = thumbnailWidth,
-        )
+        if (masked) {
+            Box(
+                modifier =
+                    Modifier
+                        .width(thumbnailWidth)
+                        .aspectRatio(MediaThumbnailDefaults.VideoAspectRatio)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.VisibilityOff,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            VideoCardThumbnail(
+                state = state,
+                isUpcoming = false,
+                shape = MaterialTheme.shapes.small,
+                width = thumbnailWidth,
+            )
+        }
     }
 }
 

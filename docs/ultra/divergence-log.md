@@ -2513,3 +2513,23 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   `ui/components/library/HistoryComponents.kt`, `res/values/strings.xml`; test only otherwise.
 - **Upstream PR:** none. **Re-apply or drop:** keep enum/state/UI wiring/tests; drop removes the progress filter branch,
   chip and strings, restoring History filters.
+
+### 136. Spoiler-safe Watch Later viewing, Dec 24
+
+- **Change:** adds profile-scoped `hide_spoilers` preference (default off), a Content > Watch later "Hide spoilers"
+  switch, and shared `LocalVideoCardPreferences.hideSpoilers`. `SpoilerGuard.kt` masks Watch Later rows whose history
+  row has no watch progress yet: title, channel line, metadata, and artwork are replaced with "Hidden to avoid
+  spoilers" and a visibility placeholder until the viewer taps reveal; tapping a masked row reveals it instead of
+  opening it. Started, finished, and imported-history rows remain visible. Adds English strings, settings index entry,
+  and `SpoilerGuardTest`/`PlaylistSpoilerGuardTest`; updates `DevicePreferencesSplitTest` key count for the new profile
+  key. No schema, player, network or tracking changes.
+- **Why:** port of the pending Video branch's owner-approved visible spoiler-safe viewing; masks later saved-episode
+  titles and artwork according to the active profile.
+- **Gain:** UX only; one preference read through existing card state, no per-row collectors or background work.
+- **Upstream files:** `data/local/PlayerPreferences.kt`, `ui/components/shared/card/VideoCardState.kt`,
+  `ui/components/library/PlaylistVideoRow.kt`, `ui/screens/settings/content/ContentSettingsScreen.kt`,
+  `ui/screens/settings/content/ContentSettingsViewModel.kt`, `ui/screens/settings/index/ContentIndex.kt`,
+  `res/values/strings.xml`, `DevicePreferencesSplitTest.kt`; new `ui/components/library/SpoilerGuard.kt`; test only
+  otherwise.
+- **Upstream PR:** none. **Re-apply or drop:** keep preference/UI wiring/guard/tests; drop removes `SpoilerGuard.kt`,
+  the setting, card preference field, row masking and strings, restoring Watch Later rows and the preference count.

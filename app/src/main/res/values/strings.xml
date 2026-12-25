@@ -6464,4 +6464,9 @@
     <string name="history_progress_all">All progress</string>
     <string name="history_progress_unfinished">Unfinished</string>
     <string name="history_progress_finished">Finished</string>
+    <!-- Spoiler-safe viewing -->
+    <string name="content_settings_hide_spoilers_title">Hide spoilers</string>
+    <string name="content_settings_hide_spoilers_subtitle">Mask titles and artwork of unstarted videos in Watch later</string>
+    <string name="spoiler_hidden_title">Hidden to avoid spoilers</string>
+    <string name="spoiler_reveal">Reveal title and artwork</string>
 </resources>

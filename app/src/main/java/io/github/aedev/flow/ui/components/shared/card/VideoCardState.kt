@@ -53,6 +53,7 @@ data class VideoCardPreferences(
     val actionsEnabled: Boolean = false,
     val markWatchedEnabled: Boolean = false,
     val showWatchProgress: Boolean = true,
+    val hideSpoilers: Boolean = false,
     val originalTitlesEnabled: Boolean = false,
     val deArrowRandomFrame: Boolean = true,
     val deArrowThumbnailsOnly: Boolean = false,
@@ -179,6 +180,8 @@ fun ProvideVideoCardState(
                 VideoCardPreferences(deArrow, deArrowBadge, actions, markWatched)
             }.combine(playerPreferences.showWatchProgress) { cardPreferences, showWatchProgress ->
                 cardPreferences.copy(showWatchProgress = showWatchProgress)
+            }.combine(playerPreferences.hideSpoilers) { cardPreferences, hideSpoilers ->
+                cardPreferences.copy(hideSpoilers = hideSpoilers)
             }.combine(playerPreferences.originalTitles) { cardPreferences, originalTitles ->
                 cardPreferences.copy(originalTitlesEnabled = originalTitles)
             }.combine(playerPreferences.deArrowRandomFrame) { cardPreferences, randomFrame ->

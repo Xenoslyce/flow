@@ -47,6 +47,7 @@ internal fun ContentSettingsScreen(
     val hideWatchedShorts by viewModel.hideWatchedShorts.collectAsStateWithLifecycle()
     val hideWatchedSuggestions by viewModel.hideWatchedSuggestions.collectAsStateWithLifecycle()
     val removeWatchedWatchLater by viewModel.removeWatchedWatchLater.collectAsStateWithLifecycle()
+    val hideSpoilers by viewModel.hideSpoilers.collectAsStateWithLifecycle()
     val notes by viewModel.notes.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val linkHandlingLabel = rememberLinkHandlingLabel()
@@ -140,6 +141,7 @@ internal fun ContentSettingsScreen(
         }
         group(key = "content.watch_later", header = R.string.watch_later) {
             switch(ContentIndex.removeWatchedWatchLater, viewModel.removeWatchedWatchLater, viewModel::setRemoveWatchedWatchLater)
+            switch(ContentIndex.hideSpoilers, viewModel.hideSpoilers, viewModel::setHideSpoilers)
         }
         group(key = "content.watched", header = R.string.settings_section_watched) {
             switch(ContentIndex.hideWatchedSuggestions, viewModel.hideWatchedSuggestions, viewModel::setHideWatchedSuggestions)
