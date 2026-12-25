@@ -3158,3 +3158,20 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   `ui/screens/live/LiveRecipePlaybackRecovery.kt` and new test `LiveRecipePlaybackRecoveryTest.kt`.
   **Upstream PR:** none. **Re-apply or drop:** keep; drop removes the recovery helper and restores terminal `PLAYBACK` on
   async recipe errors.
+
+### 165. National Film Board of Canada becomes a native movie provider (Astra, media provider expansion), Dec 25
+
+- **Change:** Added `NativeVideoProvider.NFB` (`a6d9f3c2e814`, namespace `nfb`, movie titles, HLS TS) and
+  `NfbNativeAdapter`. Catalog loading reads NFB's public v5 catalog (`https://publicapi.nfb.ca/api/v5/films` with exact
+  query policy), keeps only public unblocked films with safe slugs and bounded titles, and never stores stream URLs.
+  On-tap playback resolves `https://www.nfb.ca/api/v4/films/<slug>/stream` and accepts only a strict HTTPS signed HLS URL
+  on `d3acx5b8mnvbua.cloudfront.net` under `/hls/` (`.m3u8`/`.ts`), marking it `ephemeralUrl = true`. Added strict NFB
+  page query/path rules and playback path pattern to `NativeProviderRequestPolicy`, wired the adapter/support and one
+  extra native resolution step in `LiveRecipeLoader`, and added NFB inventory, registry, discovery, policy, search,
+  online-match, playback and rejection tests. Transport proof: 200-film catalog page includes `longhouse_people`; stream
+  API returns signed HLS; master/variant playlists and the full first TS segment (154348 bytes, MPEG-TS, H.264 360x270 +
+  AAC, ffprobe duration 3.114667s) were fetched and hashed under `receipts/11ebefcec-movie-provider/evidence`. Limit:
+  NFB has no working catalog search endpoint, so search covers the first 200 of 8055 films.
+- **Upstream files:** `data/video/browse/{NativeVideoProvider,NativeVideoProviderRegistry,NativeProviderRequestPolicy,NfbNativeAdapter}.kt`,
+  `ui/screens/live/LiveRecipeLoader.kt`, and native provider tests/fixtures. **Upstream PR:** none.
+  **Re-apply or drop:** keep; drop removes NFB and its policy/tests.

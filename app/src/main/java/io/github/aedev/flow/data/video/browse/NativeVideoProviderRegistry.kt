@@ -35,7 +35,7 @@ object NativeVideoProviderRegistry {
     private val adapters: Map<NativeVideoProvider, NativeVideoProviderAdapter> =
         NativeVideoProvider.entries.associateWith(::createAdapter)
 
-    /** The twelve supported native providers in authoritative order. */
+    /** The thirteen supported native providers in authoritative order. */
     val providers: List<NativeVideoProvider> = NativeVideoProvider.entries
     val allProviders: List<NativeVideoProvider> = NativeVideoProvider.allProviders
     val recipeIds: Set<String> = providers.mapTo(LinkedHashSet()) { it.recipeId }
@@ -103,6 +103,7 @@ object NativeVideoProviderRegistry {
             NativeVideoProvider.EASTERN_EUROPEAN_MOVIES,
             NativeVideoProvider.INTERNET_ARCHIVE,
             NativeVideoProvider.NASA,
+            NativeVideoProvider.NFB,
             -> {
                 input is VideoRecipeInput.Title && input.category == VideoBrowseCategory.MOVIES
             }
@@ -213,6 +214,7 @@ object NativeVideoProviderRegistry {
             NativeVideoProvider.OTCS -> OtcsNativeAdapter()
             NativeVideoProvider.INTERNET_ARCHIVE -> InternetArchiveNativeAdapter()
             NativeVideoProvider.NASA -> NasaNativeAdapter()
+            NativeVideoProvider.NFB -> NfbNativeAdapter()
             else -> error("Unknown native provider: ${provider.recipeId}")
         }
 }

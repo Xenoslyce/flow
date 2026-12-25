@@ -97,6 +97,12 @@ class NativeProviderStrictPolicyTest {
                         NASA_MEDIA_URL,
                         "https://images-assets.nasa.gov/video/$NASA_ID/${NASA_ID}~orig.mp4",
                     ),
+                NativeVideoProvider.NFB to
+                    listOf(
+                        NFB_HLS_URL,
+                        NFB_VARIANT_URL,
+                        NFB_SEGMENT_URL,
+                    ),
             )
         val denied =
             mapOf(
@@ -161,6 +167,14 @@ class NativeProviderStrictPolicyTest {
                         "https://images-assets.nasa.gov/image/$NASA_ID/${NASA_ID}~medium.mp4",
                         "https://evil.example/video/$NASA_ID/${NASA_ID}~medium.mp4",
                     ),
+                NativeVideoProvider.NFB to
+                    listOf(
+                        "https://evil.example/hls/$NFB_HLS_DIR/$NFB_HLS_DIR.m3u8",
+                        "http://d3acx5b8mnvbua.cloudfront.net/hls/$NFB_HLS_DIR/$NFB_HLS_DIR.m3u8",
+                        "https://user:pass@d3acx5b8mnvbua.cloudfront.net/hls/$NFB_HLS_DIR/$NFB_HLS_DIR.m3u8",
+                        "https://d3acx5b8mnvbua.cloudfront.net/other/$NFB_HLS_DIR.m3u8",
+                        "https://d3acx5b8mnvbua.cloudfront.net/hls/$NFB_HLS_DIR/$NFB_HLS_DIR.mp4",
+                    ),
             )
         for (provider in NativeVideoProvider.entries) {
             val policy = NativeVideoProviderRegistry.policy(provider)
@@ -191,6 +205,7 @@ class NativeProviderStrictPolicyTest {
                 NativeVideoProvider.B98.recipeId to B98_MP4_URL,
                 NativeVideoProvider.EASTERN_EUROPEAN_MOVIES.recipeId to EEM_MEDIA_URL,
                 NativeVideoProvider.OTCS.recipeId to OTCS_STREAM_URL,
+                NativeVideoProvider.NFB.recipeId to NFB_HLS_URL,
             )
         for ((recipeId, allowedUrl) in samples) {
             val fake = FakeTransport(body = "bytes")

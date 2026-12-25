@@ -467,7 +467,7 @@ internal class LiveRecipeLoader(
             val extraSteps =
                 when (provider) {
                     NativeVideoProvider.NFAJ -> 2
-                    NativeVideoProvider.DVIDS, NativeVideoProvider.TOKYVIDEO -> 1
+                    NativeVideoProvider.DVIDS, NativeVideoProvider.TOKYVIDEO, NativeVideoProvider.NFB -> 1
                     else -> 0
                 }
             return NATIVE_RECIPE_START_TIMEOUT_MS + extraSteps * NATIVE_RECIPE_EXTRA_STEP_MS

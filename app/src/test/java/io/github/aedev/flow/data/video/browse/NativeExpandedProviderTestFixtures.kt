@@ -88,3 +88,42 @@ internal fun nasaAssetJson(
         hrefs.joinToString(",") { href -> """{"href":"$href"}""" }
     return """{"collection":{"version":"1.0","items":[$items]}}"""
 }
+
+internal const val NFB_CATALOG_URL =
+    "https://publicapi.nfb.ca/api/v5/films?locale=en&subset=nfb/public&size=200&page=1"
+internal const val NFB_SLUG = "longhouse_people"
+internal const val NFB_SECOND_SLUG = "le_paysagiste"
+internal const val NFB_STREAM_API_URL =
+    "https://www.nfb.ca/api/v4/films/$NFB_SLUG/stream"
+internal const val NFB_HLS_DIR = "409320_218101_VI18811001"
+internal const val NFB_HLS_URL =
+    "https://d3acx5b8mnvbua.cloudfront.net/hls/$NFB_HLS_DIR/$NFB_HLS_DIR.m3u8?Policy=fixture&Signature=fixture"
+internal const val NFB_VARIANT_URL =
+    "https://d3acx5b8mnvbua.cloudfront.net/hls/$NFB_HLS_DIR/${NFB_HLS_DIR}_270p/300Kbps.m3u8?Policy=fixture&Signature=fixture"
+internal const val NFB_SEGMENT_URL =
+    "https://d3acx5b8mnvbua.cloudfront.net/hls/$NFB_HLS_DIR/${NFB_HLS_DIR}_270p/300Kbps_00001.ts?Policy=fixture&Signature=fixture"
+internal const val NFB_CATALOG_JSON =
+    """
+    {"items":[
+      {"id":218101,"slug":"$NFB_SLUG","title":"The Longhouse People","category":"film",
+       "duration":1382.0,"year":1951,"geoblocked":false,"coming_soon":null,
+       "availability":{"is_public":true}},
+      {"id":213362,"slug":"$NFB_SECOND_SLUG","title":"Le paysagiste","category":"film",
+       "duration":451.0,"year":1976,"geoblocked":false,
+       "availability":{"is_public":true}},
+      {"id":152216,"slug":"les_histoires_quon_raconte","title":"Les histoires qu'on raconte","category":"film",
+       "duration":3358.0,"geoblocked":true,"availability":{"is_public":true}},
+      {"id":999001,"slug":"private_film","title":"Private Film","category":"film",
+       "duration":100.0,"geoblocked":false,"availability":{"is_public":false}},
+      {"id":999002,"slug":"interactive_test","title":"Interactive Test","category":"interactive",
+       "duration":100.0,"geoblocked":false,"availability":{"is_public":true}},
+      {"id":999003,"slug":"../bad","title":"Bad Slug","category":"film",
+       "duration":100.0,"geoblocked":false,"availability":{"is_public":true}},
+      {"id":999004,"slug":"$NFB_SLUG","title":"Duplicate Film","category":"film",
+       "duration":100.0,"geoblocked":false,"availability":{"is_public":true}},
+      {"id":999005,"slug":"missing_title","title":" ","category":"film",
+       "duration":100.0,"geoblocked":false,"availability":{"is_public":true}}
+    ],"meta":{"pagination":{"total":8,"pages":1,"page":1,"size":200}}}
+    """
+
+internal fun nfbStreamJson(hls: String = NFB_HLS_URL): String = """{"hls":"$hls","hls_dv":null,"trigger_warnings":[]}"""

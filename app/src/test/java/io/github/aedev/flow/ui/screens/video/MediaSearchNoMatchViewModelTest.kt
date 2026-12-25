@@ -24,6 +24,8 @@ import io.github.aedev.flow.data.video.browse.NASA_SEARCH_URL
 import io.github.aedev.flow.data.video.browse.NATIVE_FIXED_NOW
 import io.github.aedev.flow.data.video.browse.NFAJ_CATALOG_HTML
 import io.github.aedev.flow.data.video.browse.NFAJ_CATALOG_URL
+import io.github.aedev.flow.data.video.browse.NFB_CATALOG_JSON
+import io.github.aedev.flow.data.video.browse.NFB_CATALOG_URL
 import io.github.aedev.flow.data.video.browse.NativeFakeFetcher
 import io.github.aedev.flow.data.video.browse.NativeProviderCatalogDiscovery
 import io.github.aedev.flow.data.video.browse.OKRU_CATALOG_HTML
@@ -84,6 +86,7 @@ class MediaSearchNoMatchViewModelTest {
                     OTCS_CATALOG_URL to OTCS_SCHEDULE_JSON,
                     IA_SEARCH_URL to IA_CATALOG_JSON,
                     NASA_SEARCH_URL to NASA_CATALOG_JSON,
+                    NFB_CATALOG_URL to NFB_CATALOG_JSON,
                     "https://www.redbull.tv/en" to halfDayRedBullPage(),
                 )
             val fetcher = NativeFakeFetcher { _, url -> responses[url] }
@@ -110,7 +113,7 @@ class MediaSearchNoMatchViewModelTest {
             assertThat(noMatch.isSearching).isTrue()
             assertThat(noMatch.searchResults).isEmpty()
             assertThat(noMatch.searchPartialFailure).isNull()
-            assertThat(fetcher.requests.size).isEqualTo(13)
+            assertThat(fetcher.requests.size).isEqualTo(14)
 
             viewModel.setSearchCategory(VideoBrowseCategory.TV_SERIES)
             viewModel.updateQuery("alf")
@@ -124,7 +127,7 @@ class MediaSearchNoMatchViewModelTest {
             assertThat(sofia.map { it.primary.key })
                 .contains("486b11526a74:sofia-a-story-of-the-half-day-ticket")
             assertThat(sofia.flatMap { it.selections }.map(VideoCatalogEntry::key)).containsNoDuplicates()
-            assertThat(fetcher.requests).hasSize(13)
+            assertThat(fetcher.requests).hasSize(14)
 
             viewModel.updateQuery("Zzz not a real title")
             advanceUntilIdle()

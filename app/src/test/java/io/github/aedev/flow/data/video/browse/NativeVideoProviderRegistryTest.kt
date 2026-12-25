@@ -14,7 +14,7 @@ import java.io.IOException
 
 class NativeVideoProviderRegistryTest {
     @Test
-    fun `registry exposes exactly twelve recipe ids policies formats and support rules`() {
+    fun `registry exposes exactly thirteen recipe ids policies formats and support rules`() {
         val registry = NativeVideoProviderRegistry
         assertThat(registry.providers).isEqualTo(NativeVideoProvider.entries)
         assertThat(registry.recipeIds)
@@ -31,6 +31,7 @@ class NativeVideoProviderRegistryTest {
                 "883e01ea71ec",
                 "7f3a9c2e5b41",
                 "2c8e4d9a6f13",
+                "a6d9f3c2e814",
             ).inOrder()
         assertThat(registry.providers.map { it.namespace })
             .containsExactly(
@@ -46,6 +47,7 @@ class NativeVideoProviderRegistryTest {
                 "otcs",
                 "archive",
                 "nasa",
+                "nfb",
             ).inOrder()
         assertThat(registry.providerForRecipeId("eeb24c1b3959")).isEqualTo(NativeVideoProvider.OK_RU)
         assertThat(registry.providerForRecipeId("missing")).isNull()
@@ -66,6 +68,7 @@ class NativeVideoProviderRegistryTest {
                 NativeVideoProvider.OTCS to setOf(NativeVideoFormat.HLS_TS),
                 NativeVideoProvider.INTERNET_ARCHIVE to setOf(NativeVideoFormat.PROGRESSIVE_MP4),
                 NativeVideoProvider.NASA to setOf(NativeVideoFormat.PROGRESSIVE_MP4),
+                NativeVideoProvider.NFB to setOf(NativeVideoFormat.HLS_TS),
             )
         for (provider in registry.providers) {
             val policy = registry.policy(provider)
@@ -100,6 +103,7 @@ class NativeVideoProviderRegistryTest {
                 NativeVideoProvider.ARTE,
                 NativeVideoProvider.TOKYVIDEO,
                 NativeVideoProvider.EASTERN_EUROPEAN_MOVIES,
+                NativeVideoProvider.NFB,
             )
         for (provider in movieTitleProviders) {
             assertWithMessage("$provider movie title")
@@ -185,6 +189,7 @@ class NativeVideoProviderRegistryTest {
                 NativeVideoProvider.OTCS to "https://otcs.minuspoint.com/schedule.json",
                 NativeVideoProvider.INTERNET_ARCHIVE to IA_SEARCH_URL,
                 NativeVideoProvider.NASA to NASA_SEARCH_URL,
+                NativeVideoProvider.NFB to NFB_CATALOG_URL,
             )
         val samplePlayback =
             mapOf(
@@ -203,6 +208,7 @@ class NativeVideoProviderRegistryTest {
                 NativeVideoProvider.OTCS to "https://otcs.minuspoint.com/hls/0/stream.m3u8",
                 NativeVideoProvider.INTERNET_ARCHIVE to IA_MEDIA_URL,
                 NativeVideoProvider.NASA to NASA_MEDIA_URL,
+                NativeVideoProvider.NFB to NFB_HLS_URL,
             )
         for (provider in NativeVideoProvider.entries) {
             val policy = NativeVideoProviderRegistry.policy(provider)
