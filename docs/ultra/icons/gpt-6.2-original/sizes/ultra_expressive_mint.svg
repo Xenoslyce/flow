@@ -1,0 +1,7 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="288" height="96" viewBox="0 0 288 96">
+<defs><g id="shape"><g transform="translate(8.5 8.5) scale(0.91 0.91)"><path d="M18 31 H38 Q43 31 41 36 Q40 39 35 39 H18 Q13 39 13 35 Q13 31 18 31 Z" fill="#FF2032" stroke="#08080B" stroke-width="3.1" stroke-linejoin="round" stroke-linecap="round"/><path d="M10 43 H34 Q39 43 37 48 Q36 51 31 51 H10 Q5 51 5 47 Q5 43 10 43 Z" fill="#FF2032" stroke="#08080B" stroke-width="3.1" stroke-linejoin="round" stroke-linecap="round"/><path d="M27 77 L40 31 Q44 22 54 22 H83 Q88 22 86 27 L81 36 Q79 40 72 40 H56 L52 48 H69 Q74 48 72 53 L68 60 Q65 64 59 64 H47 L42 75 Q40 80 33 80 H29 Q26 80 27 77 Z" fill="#FFFDFB" stroke="#08080B" stroke-width="3.1" stroke-linejoin="round" stroke-linecap="round"/><path d="M48 38 H71 L69 43 H53 L49 53 H60 L58 56 H44 L37 70" fill="none" stroke="#08080B" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></g></g></defs><g transform="translate(0 32.0) scale(0.2963)"><use xlink:href="#shape"/></g>
+<g transform="translate(48 24.0) scale(0.44444)"><use xlink:href="#shape"/></g>
+<g transform="translate(112 16.0) scale(0.59259)"><use xlink:href="#shape"/></g>
+<g transform="translate(192 0.0) scale(0.88889)"><use xlink:href="#shape"/></g>
+
+</svg>
