@@ -2406,3 +2406,54 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   - `RadioLanes`: SoundCloud and Bandcamp never search for a placeholder artist, and the twin search leaves it out.
   - New test: WildRadioPlaceholderTest.
 - **Upstream files:** strings.xml. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 127. A refresh of the same video keeps the quality you picked (Duet, #66 1.2), Dec 24
+
+- **Change:** `setStreams` runs the per-video reset even when it reloads the video already playing (a refreshed or
+  re-minted stream), and that reset dropped a manual quality pick, so Auto took over. `resetPlaybackStateForNewVideo`
+  now notes whether the video is the same one and passes `keepPin` to `QualityManager.resetForNewVideo`, which keeps
+  the pick (and fixed mode) only then; `selectSmartInitialQuality` starts a kept pick at the nearest stream at or below
+  it. A new video still starts on Auto. EnhancedPlayerManager and QualityManager kept their line counts (two KDocs
+  folded, one comment dropped). New test: QualityPinRefreshTest.
+- **Upstream files:** EnhancedPlayerManager.kt, QualityManager.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 128. Now Playing widget follows a seek (Duet, #66 8.3), Dec 24
+
+- **Change:** the widget's progress ticker runs on from the last snapshot, and a seek published no new one, so the bar
+  kept the old position until the next play, pause or song change. `Media3MusicService.onPositionDiscontinuity` now
+  republishes the widget on a seek (the publisher already debounces), and `onPlaybackParametersChanged` does the same
+  on a speed change, so the bar ticks at the new speed. The service kept its line count (two two-line comments folded).
+- **Upstream files:** Media3MusicService.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 129. Radio only remembers the picks that reached the pool (Duet, #66 R.3 rest), Dec 24
+
+- **Change:** `MusicRadioSession.publish` remembered every pick as served, including the ones the pool's artist cap
+  turned away, so those songs could never come back in a later refill. It now remembers only the picks the pool holds
+  after the append or replace. The stale-generation drop folded into one line, so the file kept its line count.
+- **Upstream files:** none (fork file). **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 130. A tag read that times out isn't saved as "untagged" (Duet, #66 4.8), Dec 24
+
+- **Change:** `DownloadTagReader.entries` turned its 10 s timeout into an empty list, which `LocalEmbeddedTags` saved as
+  "no tags" until the file changed. It now throws `DownloadTagReader.TimedOut` (an IOException), which the library's
+  read already treats as a failed read: nothing is kept and the next pass tries the file again. A read that finishes
+  with no tags is still saved as before.
+- **Upstream files:** DownloadTagReader.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 131. A Short uploaded after the cached Shorts tab read isn't filed as a video (Duet, #66 9.5), Dec 24
+
+- **Change:** `ChannelReelIndex` served its cached Shorts tab ids for six hours, so a Short uploaded after that read
+  was filed as a regular video. A cached read now only answers for uploads it could have seen: a non-Short with an
+  exact upload time after the read and not in its ids sends `markReels` and `reelIds` to a fresh lookup, and
+  `markReelsIfCached` answers null (needs a lookup). A scheduled upload, or one dated after now, never counts, so it
+  can't force a lookup on every call. Callers without videos behave as before. New test:
+  ChannelReelIndexNewUploadTest.
+- **Upstream files:** ChannelReelIndex.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 132. The Now Playing ticker only runs for a widget that draws the bar (Duet, #66 8.4), Dec 24
+
+- **Change:** the progress ticker re-rendered every placed Now Playing widget while music played, even the sizes that
+  draw no bar (small, strip, square, short card). `NowPlayingLayout.drawsProgress(size)` says which sizes draw it (the
+  poster, and a card tall enough for it), and the ticker starts only when a placed widget does, or when the launcher
+  reports no size. New test: NowPlayingDrawsProgressTest.
+- **Upstream files:** NowPlayingLayout.kt, NowPlayingProgressTicker.kt. **Upstream PR:** none. **Re-apply or drop:** keep.

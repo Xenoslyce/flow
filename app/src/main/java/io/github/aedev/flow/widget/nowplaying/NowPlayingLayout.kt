@@ -31,6 +31,14 @@ internal enum class NowPlayingLayout(
                 else -> SMALL
             }
 
+        /** Fork (#66 8.4): whether a widget of [size] draws the progress bar the ticker moves. */
+        fun drawsProgress(size: DpSize): Boolean =
+            when (forSize(size)) {
+                POSTER -> true
+                CARD -> cardMetrics(size).showProgress
+                else -> false
+            }
+
         private fun DpSize.fits(other: DpSize) = width >= other.width && height >= other.height
 
         private const val POSTER_MIN_ASPECT = 0.8f

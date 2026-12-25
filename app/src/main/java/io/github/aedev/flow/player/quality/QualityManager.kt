@@ -70,9 +70,7 @@ class QualityManager(
     var streamErrorCount = 0
         private set
 
-    /**
-     * Update available video streams.
-     */
+    /** Update available video streams. */
     fun setAvailableStreams(streams: List<VideoStream>) {
         availableVideoStreams = streams.distinctBy { it.content }.sortedByDescending { qualityHeight(it) }
     }
@@ -85,22 +83,20 @@ class QualityManager(
         lastAdaptiveQualityHeight = stream?.let(::qualityHeight) ?: 0
     }
 
-    /**
-     * Get the current video stream.
-     */
+    /** The current video stream. */
     fun getCurrentStream(): VideoStream? = currentVideoStream
 
     /**
      * Reset quality state for a new video.
-     * Defaults to adaptive mode; call setManualMode() after if user has non-AUTO preference.
+     * Defaults to adaptive mode; call setManualMode() after if user has non-AUTO preference. Fork: [keepPin] keeps a pick.
      */
-    fun resetForNewVideo() {
+    fun resetForNewVideo(keepPin: Boolean = false) {
         failedStreamUrls.clear()
         failedStreamVariants.clear()
         streamErrorCount = 0
         currentVideoStream = null
-        isAdaptiveQualityEnabled = true
-        manualQualityHeight = null
+        if (!keepPin) manualQualityHeight = null
+        isAdaptiveQualityEnabled = manualQualityHeight == null
         consecutiveBufferingCount = 0
         lastQualitySwitchTime = 0L
         activeLadderKeys = emptySet()
@@ -167,7 +163,10 @@ class QualityManager(
     /** Select smart initial quality based on bandwidth. */
     fun selectSmartInitialQuality(): VideoStream? {
         val estimatedBandwidth = bandwidthMeter?.bitrateEstimate ?: PlayerConfig.INITIAL_BANDWIDTH_ESTIMATE
-        val smartStream = AutoQualityPolicy.initialPick(autoStreams(), estimatedBandwidth, preferredCodecKey)
+        val pin = manualQualityHeight?.takeUnless { isAdaptiveQualityEnabled }
+        val smartStream =
+            pin?.let { availableVideoStreams.filter { s -> qualityHeight(s) <= it }.maxByOrNull(::qualityHeight) }
+                ?: AutoQualityPolicy.initialPick(autoStreams(), estimatedBandwidth, preferredCodecKey)
         Log.d(
             TAG,
             "Smart quality selection: bandwidth=${estimatedBandwidth / 1_000_000}Mbps, selected=${smartStream?.let(::qualityHeight)}p",

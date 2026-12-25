@@ -42,9 +42,17 @@ class DownloadTagReader
                 }
             }
 
-        /** Every metadata entry Media3 parses from the file's container, from all its tracks; empty on failure. */
+        /**
+         * Every metadata entry Media3 parses from the file's container, from all its tracks; empty on failure. Fork: a read
+         * that runs out of time throws [TimedOut] instead, so the library doesn't keep the file as untagged.
+         */
         internal suspend fun entries(uri: Uri): List<Metadata.Entry> =
-            withContext(Dispatchers.IO) { withTimeoutOrNull(TIMEOUT_MS) { retrieveEntries(uri) }.orEmpty() }
+            withContext(Dispatchers.IO) { withTimeoutOrNull(TIMEOUT_MS) { retrieveEntries(uri) } ?: throw TimedOut(uri) }
+
+        /** Fork: a tag read that didn't finish, which is not the same as a file with no tags. */
+        class TimedOut(
+            uri: Uri,
+        ) : java.io.IOException("Reading the tags of $uri timed out")
 
         private suspend fun retrieveEntries(uri: Uri): List<Metadata.Entry> =
             try {

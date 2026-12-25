@@ -47,7 +47,10 @@ internal class NowPlayingProgressTicker(
     }
 
     private suspend fun run(snapshot: NowPlayingSnapshot) {
-        if (GlanceAppWidgetManager(context).getGlanceIds(NowPlayingWidget::class.java).isEmpty()) return
+        // Fork (#66 8.4): only a placed widget that draws the bar needs the ticks; a launcher that reports no size might.
+        val manager = GlanceAppWidgetManager(context)
+        val placed = manager.getGlanceIds(NowPlayingWidget::class.java)
+        if (placed.none { id -> manager.getAppWidgetSizes(id).let { it.isEmpty() || it.any(NowPlayingLayout::drawsProgress) } }) return
         val interval = tickIntervalMs(snapshot.durationMs, snapshot.speed)
         while (true) {
             delay(interval)

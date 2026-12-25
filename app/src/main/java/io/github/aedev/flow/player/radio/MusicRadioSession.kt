@@ -621,12 +621,12 @@ internal class MusicRadioSession(
         // On the main thread, where the queue's own edits run: the pool's reason store is not thread-safe.
         withContext(Dispatchers.Main) {
             // Rechecked at the mutation point (ULTRA-041): a tune or reseed that landed meanwhile owns the pool now.
-            if (runs.generation() != generation) {
-                Log.d(TAG, "publish dropped: stale radio generation")
-                return@withContext
-            }
+            if (runs.generation() != generation) return@withContext Unit.also { Log.d(TAG, "publish dropped: stale radio generation") }
             if (replace) manager.updateAutomixItems(tracks, artistCap) else manager.appendAutomixItems(tracks, artistCap)
-            remember(tracks) // Served from here on, so a later refill cannot re-mix them (ULTRA-041).
+            // Served from here on, so a later refill cannot re-mix them (ULTRA-041); fork: a pick the artist cap turned away was never served.
+            manager.automixItems.value
+                .mapTo(HashSet()) { it.videoId }
+                .let { pooled -> remember(tracks.filter { it.videoId in pooled }) }
             manager.addRadioReasons(reasons)
             maybeExtend() // The queue may already be short, or ended, by the time the songs arrive.
         }
