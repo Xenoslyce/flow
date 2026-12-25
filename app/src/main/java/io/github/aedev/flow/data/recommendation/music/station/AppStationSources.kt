@@ -25,6 +25,7 @@ import io.github.aedev.flow.data.recommendation.music.graph.MusicRelatedGraph
 import io.github.aedev.flow.data.recommendation.music.nextsong.NextSongMemory
 import io.github.aedev.flow.data.recommendation.music.nextsong.NextSongView
 import io.github.aedev.flow.data.recommendation.music.songKey
+import io.github.aedev.flow.data.scrobble.history.HistoryKeys
 import io.github.aedev.flow.utils.NetworkState
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -72,6 +73,19 @@ class AppStationSources
             val view = nextSongs?.view(seed?.songKey().orEmpty(), System.currentTimeMillis()) ?: return null
             return if (view === NextSongView.NONE) null else { track -> view.score(track.songKey()) }
         }
+
+        override suspend fun historyPicks(
+            seed: MusicTrack?,
+            known: Set<String>,
+            limit: Int,
+        ): List<MusicTrack> {
+            val seedKey = seed?.songKey().orEmpty()
+            val view = nextSongs?.view(seedKey, System.currentTimeMillis()) ?: return emptyList()
+            val skip = (known + seedKey).filter { it.isNotEmpty() }.mapTo(HashSet(), HistoryKeys::hash)
+            return historyCopies.playable(view.top(limit * HISTORY_SLACK) { it in skip }, limit, online())
+        }
+
+        private val historyCopies = StationHistoryCopies(::search)
 
         override suspend fun history(): List<MusicTrack> = playlists.history.first()
 
@@ -147,6 +161,9 @@ class AppStationSources
 
         private companion object {
             const val SEARCH_LIMIT = 20
+
+            /** Picks read per history slot, so songs that can't be found still leave the slots full. */
+            const val HISTORY_SLACK = 3
             const val LOCAL_WAIT_MS = 5_000L
         }
     }

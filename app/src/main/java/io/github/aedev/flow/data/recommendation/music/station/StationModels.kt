@@ -113,7 +113,7 @@ enum class StationSource {
     ARTIST_SEARCH,
     GENRE_SEARCH,
 
-    /** Fork (Milestone 2, A9): the next-song model's own picks from the owner's songs. */
+    /** Fork (Milestone 2, A9): the next-song model's picks from the owner's songs and the rest of their listening history. */
     NEXT_SONG,
 }
 
@@ -151,6 +151,9 @@ data class StationWeights(
 object StationParams {
     /** Fork (Milestone 2, A9): how many of the next-song model's picks join a station's first ring. */
     const val NEXT_SONG_PICKS = 12
+
+    /** Fork (Milestone 2, A9): how many of its picks may come from listening history that Flow has no copy of. */
+    const val HISTORY_PICKS = 6
 
     /**
      * A play that ends before this share of the song is a skip, and a negative signal. It is the

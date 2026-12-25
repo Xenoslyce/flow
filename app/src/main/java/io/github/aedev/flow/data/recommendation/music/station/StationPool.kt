@@ -41,6 +41,16 @@ interface StationSources {
 
     /** Fork (Milestone 2, A9): how strongly the next-song model expects each song right after [seed], 0..1; null while it's off. */
     suspend fun nextSongOdds(seed: MusicTrack?): ((MusicTrack) -> Double)? = null
+
+    /**
+     * Fork (Milestone 2, A9): songs from anywhere in your listening history, Last.fm imports included, that the next-song
+     * model expects after [seed], as playable YouTube songs: at most [limit], none whose song key is in [known].
+     */
+    suspend fun historyPicks(
+        seed: MusicTrack?,
+        known: Set<String>,
+        limit: Int,
+    ): List<MusicTrack> = emptyList()
 }
 
 /** A step a station could not fill, and why: what the UI names as needing something extra. */
@@ -143,18 +153,8 @@ internal class StationPoolBuilder(
             }
         }
 
-        // Fork (Milestone 2, A9): your own songs the next-song model expects after the seed join the first ring.
-        if (depth.hop >= 1) {
-            runSuspendCatching { sources.nextSongOdds(plan.seedTracks.firstOrNull()) }.getOrNull()?.let { odds ->
-                (liked + history + local.map { it.toMusicTrack() })
-                    .distinctBy { it.videoId }
-                    .map { it to odds(it) }
-                    .filter { it.second > 0.0 }
-                    .sortedByDescending { it.second }
-                    .take(StationParams.NEXT_SONG_PICKS)
-                    .forEach { sightings += StationSighting(it.first, 1, StationSource.NEXT_SONG) }
-            }
-        }
+        // Fork (Milestone 2, A9): songs the next-song model expects after the seed join the first ring.
+        if (depth.hop >= 1) sightings += nextSongSightings(sources, plan.seedTracks.firstOrNull(), liked, history, local)
 
         // Ring 1: what the seed's related graph lists directly, and the artists its fans also like.
         val ring1Anchors = ArrayList<String>()

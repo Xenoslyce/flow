@@ -6,11 +6,12 @@ import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
 
-/** A model that won its replay, ready to score: its songs and artists, its weights and the scale it won with. */
+/** A model that won its replay, ready to score: its songs and artists, its weights, the scale it won with and its songs' names. */
 internal class NextSongModel(
     val vocab: NextSongVocab,
     val net: NextSongNet,
     val scale: Float,
+    val names: NextSongNames? = null,
 ) {
     private val songContext = IntArray(net.window)
     private val artistContext = IntArray(net.window)
@@ -46,7 +47,7 @@ internal class NextSongModel(
                 val chances = FloatArray(vocab.songs.size)
                 val byArtist = FloatArray(vocab.artists.size)
                 net.chances(chances, byArtist)
-                NextSongView(vocab, chances, byArtist, scale)
+                NextSongView(vocab, chances, byArtist, scale, names)
             }
         lastSongs = recentSongs
         lastBucket = bucket
@@ -64,6 +65,7 @@ internal class NextSongView(
     private val chances: FloatArray,
     private val byArtist: FloatArray,
     private val scale: Float,
+    private val names: NextSongNames? = null,
 ) {
     fun score(songKey: String): Double {
         if (vocab == null || songKey.isEmpty()) return 0.0
@@ -71,6 +73,27 @@ internal class NextSongView(
         if (row != NextSongNet.UNKNOWN) return NextSongRanks.squash(chances[row].toDouble() * scale)
         val artist = vocab.artists.row(HistoryKeys.hash(songKey.substringBefore(KEY_SEPARATOR)))
         return if (artist == NextSongNet.UNKNOWN) 0.0 else NextSongRanks.squash(byArtist[artist].toDouble() * scale)
+    }
+
+    /**
+     * The model's [limit] likeliest songs that have a name, likeliest first, leaving out the ones [skip] turns down
+     * (by key hash). Empty when the model kept no names.
+     */
+    fun top(
+        limit: Int,
+        skip: (Long) -> Boolean,
+    ): List<NextSongPick> {
+        if (vocab == null || names == null || limit <= 0) return emptyList()
+        val rows = (1 until chances.size).sortedByDescending { chances[it] }
+        val out = ArrayList<NextSongPick>(limit)
+        for (row in rows) {
+            if (out.size >= limit) break
+            val key = vocab.songs.keyOf(row)
+            if (skip(key)) continue
+            val name = names.of(row) ?: continue
+            out += NextSongPick(key, name, NextSongRanks.squash(chances[row].toDouble() * scale))
+        }
+        return out
     }
 
     companion object {
@@ -94,7 +117,7 @@ internal data class NextSongVerdict(
 /** Saves and reads the model as plain numbers. A file from another layout reads as nothing, and the model retrains. */
 internal object NextSongFile {
     private const val MAGIC = 0x4E534D31
-    private const val VERSION = 2
+    private const val VERSION = 3
 
     fun write(
         file: File,
@@ -120,6 +143,8 @@ internal object NextSongFile {
                 writeKeys(out, model.vocab.artists)
                 model.vocab.songArtist.forEach(out::writeInt)
                 for (weights in net.weights) weights.forEach(out::writeFloat)
+                out.writeBoolean(model.names != null)
+                model.names?.write(out)
             }
         }
         if (!temp.renameTo(file)) throw IOException("could not replace ${file.name}")
@@ -164,6 +189,7 @@ internal object NextSongFile {
         val vocab = NextSongVocab(songs, artists, songArtist)
         val net = NextSongNet(songs.size, artists.size, songArtist, dim, window, hidden)
         for (weights in net.weights) for (i in weights.indices) weights[i] = input.readFloat()
-        return NextSongModel(vocab, net, scale)
+        val names = if (input.readBoolean()) NextSongNames.read(input) else null
+        return NextSongModel(vocab, net, scale, names)
     }
 }

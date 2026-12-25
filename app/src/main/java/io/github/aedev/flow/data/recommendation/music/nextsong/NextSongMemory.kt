@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.local.dao.ImportedListenDao
+import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.profile.ProfileFiles
 import io.github.aedev.flow.data.profile.StoreScope
 import io.github.aedev.flow.data.recommendation.music.MusicBrainParams
@@ -183,7 +184,8 @@ class NextSongMemory
         private suspend fun fit(): Boolean {
             val job = currentCoroutineContext().job
             val count = withContext(Dispatchers.IO) { ledger.countListens() }
-            val plays = withContext(Dispatchers.IO) { loadPlays() }
+            val names = HashMap<Long, NextSongName>()
+            val plays = withContext(Dispatchers.IO) { loadPlays(names) }
             val fit =
                 try {
                     NextSongTraining(plays).run { job.isActive && !EnhancedMusicPlayerManager.playerState.value.isPlaying }
@@ -195,7 +197,14 @@ class NextSongMemory
                 } ?: return false
             val replay = fit.replay
             val net = fit.net
-            val kept = if (replay.wins && net != null) NextSongModel(fit.vocab, net, replay.scale) else null
+            val kept =
+                if (replay.wins &&
+                    net != null
+                ) {
+                    NextSongModel(fit.vocab, net, replay.scale, NextSongNames.of(fit.vocab.songs, names))
+                } else {
+                    null
+                }
             val result =
                 NextSongVerdict(
                     count,
@@ -213,7 +222,8 @@ class NextSongMemory
             return true
         }
 
-        private suspend fun loadPlays(): NextSongPlays {
+        /** Every listen and skip, oldest first; [names] gets each song's newest spelling and any YouTube id it was played as. */
+        private suspend fun loadPlays(names: HashMap<Long, NextSongName>): NextSongPlays {
             val builder = NextSongPlays.Builder()
             var offset = 0
             while (true) {
@@ -225,6 +235,8 @@ class NextSongMemory
                         builder.skip(key, row.atMs)
                     } else {
                         builder.add(key, HistoryKeys.hash(HistoryKeys.artistKey(row.artist)), row.atMs)
+                        val id = row.videoId?.takeIf { it.isNotBlank() && !MusicIds.isOffYouTube(it) } ?: names[key]?.videoId
+                        names[key] = NextSongName(row.artist, row.title, id)
                     }
                 }
                 if (rows.size < PAGE) break
