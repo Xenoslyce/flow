@@ -7,6 +7,8 @@ data class HomeUiState(
     val videos: List<Video> = emptyList(),
     val shorts: List<Video> = emptyList(),
     val continueWatchingVideos: List<VideoHistoryEntry> = emptyList(),
+    /** Older uploads from followed channels absent from the current Home feed. */
+    val forgottenSubscriptions: List<Video> = emptyList(),
     val isLoading: Boolean = false,
     val isLoadingMore: Boolean = false,
     val isRefreshing: Boolean = false,

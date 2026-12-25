@@ -16,6 +16,10 @@ internal sealed interface HomeFeedRow {
         override val key: String = "continue_watching_shelf"
     }
 
+    data object ForgottenSubscriptions : HomeFeedRow {
+        override val key: String = "forgotten_subscriptions_shelf"
+    }
+
     data object Shorts : HomeFeedRow {
         override val key: String = "shorts_shelf"
     }
@@ -32,12 +36,14 @@ internal fun homeFeedRows(
     columns: Int,
     showContinueWatching: Boolean,
     showShorts: Boolean,
+    showForgottenSubscriptions: Boolean = false,
 ): List<HomeFeedRow> {
     if (videos.isEmpty()) return emptyList()
     val firstRun = columns.coerceAtLeast(1).coerceAtMost(videos.size)
     return buildList {
         videos.take(firstRun).mapTo(this, HomeFeedRow::VideoCard)
         if (showContinueWatching) add(HomeFeedRow.ContinueWatching)
+        if (showForgottenSubscriptions) add(HomeFeedRow.ForgottenSubscriptions)
         if (showShorts) add(HomeFeedRow.Shorts)
         videos.drop(firstRun).mapTo(this, HomeFeedRow::VideoCard)
     }

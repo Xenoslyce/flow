@@ -6471,4 +6471,6 @@
     <string name="spoiler_reveal">Reveal title and artwork</string>
     <string name="recap_hide_spoilers">Hide spoilers</string>
     <string name="recap_show_spoilers">Show spoilers</string>
+    <!-- Home forgotten subscriptions shelf -->
+    <string name="home_forgotten_subscriptions_title">Forgotten subscriptions</string>
 </resources>

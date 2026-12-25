@@ -18,6 +18,7 @@ data class HomePendingFeed(
     val videos: List<Video>,
     val shorts: List<Video>,
     val origins: Map<String, HomeCardOrigin>,
+    val forgottenSubscriptions: List<Video> = emptyList(),
 )
 
 /** The cached cards worth showing at launch: those the viewer never had on screen, or none at all. */
@@ -64,7 +65,15 @@ internal fun HomeUiState.without(
     return copy(
         videos = videos.filter(keep),
         shorts = shorts.filter(keep),
-        pendingFeed = pendingFeed?.let { it.copy(videos = it.videos.filter(keep), shorts = it.shorts.filter(keep)) },
+        forgottenSubscriptions = forgottenSubscriptions.filter(keep),
+        pendingFeed =
+            pendingFeed?.let {
+                it.copy(
+                    videos = it.videos.filter(keep),
+                    shorts = it.shorts.filter(keep),
+                    forgottenSubscriptions = it.forgottenSubscriptions.filter(keep),
+                )
+            },
     )
 }
 
@@ -97,10 +106,16 @@ internal fun HomeUiState.withSettledPendingFeed(
         } else {
             origins + pending.origins
         }
+    val shownIds = settledVideos.mapTo(HashSet()) { it.id }
+    val shownChannels = settledVideos.mapTo(HashSet()) { it.channelId }
     return copy(
         videos = settledVideos,
         shorts = pending.shorts,
         origins = settledOrigins,
+        forgottenSubscriptions =
+            pending.forgottenSubscriptions.filterNot {
+                it.id in watchedIds || it.id in shownIds || it.channelId in shownChannels
+            },
         pendingFeed = null,
     )
 }

@@ -177,7 +177,7 @@ private fun ContinueWatchingCard(
 }
 
 @Composable
-private fun ShelfVideoCardContent(
+internal fun ShelfVideoCardContent(
     videoId: String,
     thumbnailUrl: String,
     title: String,

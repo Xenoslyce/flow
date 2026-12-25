@@ -2551,3 +2551,24 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   `ui/screens/recap/RecapSpoilerPolicy.kt`; test only otherwise.
 - **Upstream PR:** none. **Re-apply or drop:** keep policy, screen/story masking and strings/tests; drop removes the
   policy file, masking parameters/controls, strings and tests, restoring Recap content.
+
+### 138. Home "Forgotten subscriptions" shelf, Dec 24
+
+- **Change:** new pure `forgottenSubscriptionPicks` reads the already-loaded local subscription feed and picks one older
+  upload (oldest first, up to 8) from each followed channel that has no card on the current Home feed, excluding
+  watched, hidden, live/upcoming/scheduled, Shorts, members-only, catalog-only and on-screen videos.
+  `HomeUiState.forgottenSubscriptions` is populated during the existing Home load (no extra network), carried with a
+  held cold-start feed and filtered when content is hidden, and `HomeFeedGrid` renders a horizontal
+  `ForgottenSubscriptionsShelf` after Continue Watching/before Shorts, opening cards through the existing video click
+  route. Adds strings and `HomeForgottenSubscriptionsTest`; no ViewModel constructor, schema, preference, player,
+  impressions or network changes.
+- **Why:** port of the pending Video branch's owner-approved visible feature from the spec's "Forgotten Subscriptions ·
+  Independent" and "While You Were Away · Catch Up" Home experiences.
+- **Gain:** UX only; one linear pass over the already-loaded subscription feed, no additional requests or ranking work.
+- **Upstream files:** `ui/screens/home/HomeUiState.kt`, `ui/screens/home/HomeFeedLoader.kt`,
+  `ui/screens/home/HomeFeedRow.kt`, `ui/screens/home/HomeFeedGrid.kt`,
+  `ui/components/home/ContinueWatchingShelf.kt`, `res/values/strings.xml`; new
+  `ui/screens/home/HomeForgottenSubscriptions.kt`, `ui/components/home/ForgottenSubscriptionsShelf.kt`; test only
+  otherwise.
+- **Upstream PR:** none. **Re-apply or drop:** keep helper/state/grid row/shelf/strings/tests; drop removes the field,
+  selection call, row enum/branch, shelf file and strings, restoring Home.
