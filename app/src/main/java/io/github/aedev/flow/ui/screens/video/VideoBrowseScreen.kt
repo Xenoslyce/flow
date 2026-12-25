@@ -37,6 +37,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.model.Video
+import io.github.aedev.flow.data.video.browse.VerifiedPlaybackPlan
 import io.github.aedev.flow.data.video.browse.VideoBrowseCategory
 import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
 import io.github.aedev.flow.ui.components.layout.topbar.FlowTopBar
@@ -57,6 +58,7 @@ fun VideoBrowseScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onRecipePlay: ((VideoRecipePlaybackRequest) -> Unit)? = null,
+    onRecipePlayPlan: ((VerifiedPlaybackPlan) -> Unit)? = null,
     viewModel: VideoBrowseViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -64,15 +66,23 @@ fun VideoBrowseScreen(
     val scope = rememberCoroutineScope()
     val notPlayable = stringResource(R.string.live_stream_recipe_unavailable)
     val recipePlaybackHandler: ((VideoRecipePlaybackRequest) -> Unit)? =
-        if (onRecipePlay == null) {
+        if (onRecipePlay == null && onRecipePlayPlan == null) {
             null
         } else {
             { request ->
-                val prepared = viewModel.prepareRecipePlayback(request)
+                val current = viewModel.uiState.value
+                val loaded = current.onlineDiscoveryState as? OnlineProviderLookupUiState.Loaded
+                val playback =
+                    loaded
+                        ?.takeIf {
+                            it.result.title.catalogKey == current.selectedOnlineTitleKey &&
+                                it.episode == current.selectedOnlineEpisode
+                        }?.playback
+                val plan = viewModel.prepareRecipePlaybackPlan(request, playback)
                 // A tap that does nothing reads as a broken screen; say why instead. A request the
                 // playback page has no route for is one too.
-                if (prepared != null && liveRecipeRoute(prepared) != null) {
-                    onRecipePlay(prepared)
+                if (plan != null && liveRecipeRoute(plan) != null) {
+                    onRecipePlayPlan?.invoke(plan) ?: onRecipePlay?.invoke(plan.primary)
                 } else {
                     scope.launch { snackbarHostState.showSnackbar(notPlayable) }
                 }

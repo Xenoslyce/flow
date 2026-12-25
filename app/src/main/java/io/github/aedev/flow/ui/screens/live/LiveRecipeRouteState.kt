@@ -26,7 +26,7 @@ internal class LiveRecipeRouteState(
 ) {
     val rawRecipeId: String? = savedStateHandle.get<String>(LiveStreamViewModel.ARG_RECIPE_ID)
 
-    val request: VideoRecipePlaybackRequest? =
+    private val parsedRequest: VideoRecipePlaybackRequest? =
         parseVideoRecipePlaybackRequest(
             recipeId = savedStateHandle.get<String>(LiveStreamViewModel.ARG_RECIPE_ID),
             kind = savedStateHandle.get<String>(LiveStreamViewModel.ARG_RECIPE_KIND),
@@ -36,13 +36,27 @@ internal class LiveRecipeRouteState(
             episodeName = savedStateHandle.get<String>(LiveStreamViewModel.ARG_RECIPE_EPISODE_NAME),
         )
 
+    private val parsedFallbacks: List<VideoRecipePlaybackRequest>? =
+        parsedRequest?.let { primary ->
+            parseLiveRecipeFallbacks(
+                raw = savedStateHandle.get<String>(LiveStreamViewModel.ARG_RECIPE_FALLBACKS),
+                primary = primary,
+            )
+        }
+
+    val request: VideoRecipePlaybackRequest? =
+        if (parsedFallbacks == null) null else parsedRequest
+
+    val fallbackRequests: List<VideoRecipePlaybackRequest> = parsedFallbacks.orEmpty()
+
     val isRecipeMode: Boolean =
         savedStateHandle.get<String>(LiveStreamViewModel.ARG_RECIPE_ID) != null ||
             savedStateHandle.get<String>(LiveStreamViewModel.ARG_RECIPE_KIND) != null ||
             savedStateHandle.get<String>(LiveStreamViewModel.ARG_RECIPE_CATEGORY) != null ||
             savedStateHandle.get<String>(LiveStreamViewModel.ARG_RECIPE_TARGET) != null ||
             savedStateHandle.get<String>(LiveStreamViewModel.ARG_RECIPE_EXPECTED_CONTENT_ID) != null ||
-            savedStateHandle.get<String>(LiveStreamViewModel.ARG_RECIPE_EPISODE_NAME) != null
+            savedStateHandle.get<String>(LiveStreamViewModel.ARG_RECIPE_EPISODE_NAME) != null ||
+            savedStateHandle.get<String>(LiveStreamViewModel.ARG_RECIPE_FALLBACKS) != null
 
     val initialInfo: LiveRecipeInfo? =
         request?.let { initialLiveRecipeInfo(it, nativeDiscovery, catalogDiscovery) }

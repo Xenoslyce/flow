@@ -317,47 +317,26 @@ class LiveStreamViewModel
         private fun startRecipe() {
             loadJob?.cancel()
             val revision = ++loadRevision
-            when (
-                val plan =
+            val plan =
+                prepareLiveRecipeStart(
+                    rawRecipeId = recipeRoute.rawRecipeId,
+                    request = recipeRoute.request,
+                    recipe = recipe,
+                )
+            _load.value = LiveLoad.Loading
+            val fallbackPlans =
+                recipeRoute.fallbackRequests.map { fallback ->
                     prepareLiveRecipeStart(
-                        rawRecipeId = recipeRoute.rawRecipeId,
-                        request = recipeRoute.request,
-                        recipe = recipe,
+                        rawRecipeId = fallback.recipeId,
+                        request = fallback,
+                        recipe = initialLiveRecipeInfo(fallback, nativeDiscovery, catalogDiscovery),
                     )
-            ) {
-                is LiveRecipeStartPlan.Failed -> {
-                    _load.value = LiveLoad.Failed(plan.failure, isRecipe = true)
                 }
-
-                is LiveRecipeStartPlan.Native -> {
-                    _load.value = LiveLoad.Loading
-                    loadJob =
-                        viewModelScope.launch {
-                            recipeLoader.startNativeRecipe(plan.request, plan.provider, revision)
-                        }
+            val plans = listOf(plan) + fallbackPlans
+            loadJob =
+                viewModelScope.launch {
+                    recipeLoader.loadRecipePlan(plans, revision)
                 }
-
-                is LiveRecipeStartPlan.EpisodeRoute -> {
-                    _load.value = LiveLoad.Loading
-                    loadJob =
-                        viewModelScope.launch {
-                            recipeLoader.startEpisodeRouteRecipe(plan.request, revision)
-                        }
-                }
-
-                is LiveRecipeStartPlan.Resolved -> {
-                    _load.value = LiveLoad.Loading
-                    loadJob =
-                        viewModelScope.launch {
-                            recipeLoader.loadResolvedRecipe(
-                                request = plan.request,
-                                info = plan.info,
-                                revision = revision,
-                                isDiscovered = plan.isDiscovered,
-                            )
-                        }
-                }
-            }
         }
 
         private fun playRecipe(
@@ -533,6 +512,7 @@ class LiveStreamViewModel
             const val ARG_RECIPE_TARGET = "recipeTarget"
             const val ARG_RECIPE_EXPECTED_CONTENT_ID = "recipeExpectedContentId"
             const val ARG_RECIPE_EPISODE_NAME = "recipeEpisodeName"
+            const val ARG_RECIPE_FALLBACKS = "recipeFallbacks"
             private const val PUBLISH_EVERY_MS = 250L
             private const val MAX_AUTO_RETRIES = 2
             private const val RELOOK_NETWORK_TRIES = 3
