@@ -5783,7 +5783,7 @@
     <string name="scrobbling_history_import_connecting">Reading your account…</string>
     <string name="scrobbling_history_import_fetching">Reading your account, page %1$d of %2$d…</string>
     <string name="scrobbling_history_import_partial">some pages didn\'t load, so import again for the rest</string>
-    <string name="scrobbling_history_import">Import Last.fm history</string>
+    <string name="scrobbling_history_import">Import a Last.fm export file</string>
     <string name="scrobbling_history_import_summary">Teaches your music recommendations from a Last.fm export. Pick the scrobbles file and the loved tracks file, CSV or JSON</string>
     <string name="scrobbling_history_import_reading">Reading your files…</string>
     <string name="scrobbling_history_import_failed">Could not import that history</string>
