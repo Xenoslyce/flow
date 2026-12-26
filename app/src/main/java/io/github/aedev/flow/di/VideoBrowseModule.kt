@@ -21,7 +21,6 @@ import io.github.aedev.flow.data.video.browse.EpisodeRouteResolver
 import io.github.aedev.flow.data.video.browse.OkHttpEpisodeRouteFetcher
 import io.github.aedev.flow.data.video.browse.OkHttpOnlineHttpClient
 import io.github.aedev.flow.data.video.browse.OkHttpRecipePageFetcher
-import io.github.aedev.flow.data.video.browse.OkHttpReelixRouteFetcher
 import io.github.aedev.flow.data.video.browse.OnlineMediaSearch
 import io.github.aedev.flow.data.video.browse.ProviderNativeAdapterRegistry
 import io.github.aedev.flow.data.video.browse.RecipePageClientProvider
@@ -67,11 +66,10 @@ abstract class VideoBrowseModule {
         fun provideEpisodePlaybackFacade(
             @MetadataClient client: OkHttpClient,
             routeFetcher: OkHttpEpisodeRouteFetcher,
-            reelixRouteFetcher: OkHttpReelixRouteFetcher,
         ): EpisodePlaybackFacade =
             EpisodePlaybackFacade(
                 http = OkHttpOnlineHttpClient(client),
-                nativeAdapters = ProviderNativeAdapterRegistry.default(routeFetcher, reelixRouteFetcher),
+                nativeAdapters = ProviderNativeAdapterRegistry.forEpisodeSelection(routeFetcher),
             )
 
         @Provides

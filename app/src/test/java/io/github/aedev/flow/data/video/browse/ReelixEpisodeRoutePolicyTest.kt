@@ -86,6 +86,15 @@ class ReelixEpisodeRoutePolicyTest {
     }
 
     @Test
+    fun `automatic episode selection registry never registers the reelix adapter`() {
+        val registry = ProviderNativeAdapterRegistry.forEpisodeSelection(RecordingRouteFetcher { error("unused") })
+
+        assertThat(registry.adapterFor(ProviderNativeAdapterRegistry.PROVIDER_REELIX)).isNull()
+        assertThat(registry.adapterNameFor(ProviderNativeAdapterRegistry.PROVIDER_REELIX)).isNull()
+        assertThat(registry.adaptedProviderIds).containsExactly(ProviderNativeAdapterRegistry.PROVIDER_ARROWTV)
+    }
+
+    @Test
     fun `default registry with a reelix transport registers the reelix adapter`() {
         val registry =
             ProviderNativeAdapterRegistry.default(
