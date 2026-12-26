@@ -6,19 +6,12 @@
 
 package io.github.aedev.flow.ui.screens.video
 
-import io.github.aedev.flow.data.video.browse.EpisodeRouteFetcher
-import io.github.aedev.flow.data.video.browse.EpisodeRouteRequest
-import io.github.aedev.flow.data.video.browse.EpisodeRouteResponse
 import io.github.aedev.flow.data.video.browse.OnlineHttpClient
 import io.github.aedev.flow.data.video.browse.OnlineHttpResponse
 import io.github.aedev.flow.data.video.browse.OnlineProviderDefinition
 import io.github.aedev.flow.data.video.browse.OnlineProviderDirectory
 import io.github.aedev.flow.data.video.browse.OnlineTitle
 import io.github.aedev.flow.data.video.browse.RecipePageFetcher
-import io.github.aedev.flow.data.video.browse.SEGMENT_PROBE_BYTES
-import io.github.aedev.flow.data.video.browse.routeChildPlaylist
-import io.github.aedev.flow.data.video.browse.routeGrantJson
-import io.github.aedev.flow.data.video.browse.routeMasterPlaylist
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -152,50 +145,6 @@ internal class StagedNativeFetcher(
         if (wait > 0) delay(wait)
         finishTimes += clock()
         return ""
-    }
-}
-
-internal class StagedRouteFetcher(
-    private val clock: () -> Long,
-    private val delayMs: Long,
-) : EpisodeRouteFetcher {
-    val requests = CopyOnWriteArrayList<EpisodeRouteRequest>()
-    val requestTimes = CopyOnWriteArrayList<Long>()
-
-    override suspend fun fetch(request: EpisodeRouteRequest): EpisodeRouteResponse {
-        requests += request
-        requestTimes += clock()
-        if (delayMs > 0) delay(delayMs)
-        val path = request.url.substringBefore('?')
-        return when {
-            path == "https://punkflix.net/tv/82728/1/2.json" -> {
-                EpisodeRouteResponse(
-                    200,
-                    "application/json",
-                    routeGrantJson("Hospital", 438_000, season = 1, episode = 2).toByteArray(),
-                )
-            }
-
-            path == "https://punkflix.net/tv/82728/2/1.json" -> {
-                EpisodeRouteResponse(
-                    200,
-                    "application/json",
-                    routeGrantJson("Dance Mode", 438_000, season = 2, episode = 1).toByteArray(),
-                )
-            }
-
-            path.endsWith("/index.m3u8") -> {
-                EpisodeRouteResponse(200, "application/vnd.apple.mpegurl", routeMasterPlaylist().toByteArray())
-            }
-
-            path.endsWith(".m3u8") -> {
-                EpisodeRouteResponse(200, "application/json", routeChildPlaylist(44, 438.0 / 44).toByteArray())
-            }
-
-            else -> {
-                EpisodeRouteResponse(206, "image/jpeg", SEGMENT_PROBE_BYTES)
-            }
-        }
     }
 }
 

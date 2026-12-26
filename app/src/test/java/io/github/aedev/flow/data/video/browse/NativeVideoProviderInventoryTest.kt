@@ -25,7 +25,6 @@ class NativeVideoProviderInventoryTest {
             ARTE_CATALOG_URL to ARTE_CATALOG_HTML,
             OKRU_CATALOG_URL to OKRU_CATALOG_HTML,
             TOKY_CATALOG_URL to TOKY_CATALOG_HTML,
-            B98_CATALOG_URL to B98_CATALOG_HTML,
             EEM_CATALOG_URL to EEM_CATALOG_HTML,
             OTCS_CATALOG_URL to OTCS_SCHEDULE_JSON,
             IA_SEARCH_URL to IA_CATALOG_JSON,
@@ -35,7 +34,7 @@ class NativeVideoProviderInventoryTest {
         )
 
     @Test
-    fun `entries and registry expose the same fourteen unique providers in stable order`() {
+    fun `entries and registry expose the same thirteen unique providers in stable order`() {
         val expected =
             listOf(
                 NativeVideoProvider.UBU,
@@ -45,7 +44,6 @@ class NativeVideoProviderInventoryTest {
                 NativeVideoProvider.ARTE,
                 NativeVideoProvider.OK_RU,
                 NativeVideoProvider.TOKYVIDEO,
-                NativeVideoProvider.B98,
                 NativeVideoProvider.EASTERN_EUROPEAN_MOVIES,
                 NativeVideoProvider.OTCS,
                 NativeVideoProvider.INTERNET_ARCHIVE,

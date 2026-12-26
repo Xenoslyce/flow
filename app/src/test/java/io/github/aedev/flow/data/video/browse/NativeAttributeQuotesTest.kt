@@ -22,15 +22,4 @@ class NativeAttributeQuotesTest {
     fun `a single quoted value keeps its double quotes`() {
         assertThat(altOf("""<img alt='He said "hi"'>""")).isEqualTo("He said \"hi\"")
     }
-
-    @Test
-    fun `b98 offers its video tag after a json-ld url`() {
-        val html =
-            """
-            <script type="application/ld+json">{"@type":"VideoObject","contentUrl":"https://cdn.example.com/a.mp4"}</script>
-            <video src="https://www.b98.tv/media/a.mp4"></video>
-            """.trimIndent()
-
-        assertThat(b98MediaUrls(html)).containsExactly("https://cdn.example.com/a.mp4", "https://www.b98.tv/media/a.mp4").inOrder()
-    }
 }

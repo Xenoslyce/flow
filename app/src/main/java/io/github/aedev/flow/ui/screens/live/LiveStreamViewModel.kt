@@ -30,7 +30,6 @@ import io.github.aedev.flow.data.live.LiveStream
 import io.github.aedev.flow.data.live.LiveStreamError
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.music.sources.BROWSER_AGENT
-import io.github.aedev.flow.data.video.browse.EpisodeRouteResolver
 import io.github.aedev.flow.data.video.browse.NativeProviderCatalogDiscovery
 import io.github.aedev.flow.data.video.browse.RedBullCatalogDiscovery
 import io.github.aedev.flow.data.video.browse.VideoRecipeFailure
@@ -84,7 +83,6 @@ class LiveStreamViewModel
         private val recipeResolver: VideoRecipeResolver,
         private val catalogDiscovery: RedBullCatalogDiscovery? = null,
         private val nativeDiscovery: NativeProviderCatalogDiscovery? = null,
-        private val episodeRouteResolver: EpisodeRouteResolver? = null,
         private val playerPreferences: PlayerPreferences? = null,
     ) : ViewModel() {
         constructor(
@@ -162,7 +160,6 @@ class LiveStreamViewModel
                 recipeResolver = recipeResolver,
                 catalogDiscovery = catalogDiscovery,
                 nativeDiscovery = nativeDiscovery,
-                episodeRouteResolver = episodeRouteResolver,
                 currentRevision = { loadRevision },
                 publishLoad = { _load.value = it },
                 publishRecipe = { revalidatedRecipe = it },

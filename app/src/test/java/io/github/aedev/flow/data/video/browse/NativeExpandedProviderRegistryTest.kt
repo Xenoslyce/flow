@@ -105,7 +105,6 @@ class NativeExpandedProviderRegistryTest {
                     ARTE_CATALOG_URL to ARTE_CATALOG_HTML,
                     OKRU_CATALOG_URL to OKRU_CATALOG_HTML,
                     TOKY_CATALOG_URL to TOKY_CATALOG_HTML,
-                    B98_CATALOG_URL to B98_CATALOG_HTML,
                     EEM_CATALOG_URL to EEM_CATALOG_HTML,
                     OTCS_CATALOG_URL to OTCS_SCHEDULE_JSON,
                     IA_SEARCH_URL to IA_CATALOG_JSON,
@@ -117,17 +116,17 @@ class NativeExpandedProviderRegistryTest {
             val discovery = NativeProviderCatalogDiscovery(fetcher, dispatcher) { NATIVE_FIXED_NOW }
             val results = discovery.discoverAll(NativeVideoProviderRegistry.allProviders)
 
-            assertThat(results).hasSize(14)
-            assertThat(results.values.filterIsInstance<NativeCatalogResult.Loaded>()).hasSize(14)
-            assertThat(fetcher.requests).hasSize(14)
+            assertThat(results).hasSize(13)
+            assertThat(results.values.filterIsInstance<NativeCatalogResult.Loaded>()).hasSize(13)
+            assertThat(fetcher.requests).hasSize(13)
             assertThat(discovery.cachedPage(NativeVideoProvider.INTERNET_ARCHIVE)?.provider)
                 .isEqualTo(NativeVideoProvider.INTERNET_ARCHIVE)
             assertThat(discovery.cachedPage(NativeVideoProvider.NASA)?.provider)
                 .isEqualTo(NativeVideoProvider.NASA)
             assertThat(discovery.cachedPage(NativeVideoProvider.NFB)?.provider)
                 .isEqualTo(NativeVideoProvider.NFB)
-            assertThat(discovery.discoverAll(NativeVideoProviderRegistry.allProviders)).hasSize(14)
-            assertThat(fetcher.requests).hasSize(14)
+            assertThat(discovery.discoverAll(NativeVideoProviderRegistry.allProviders)).hasSize(13)
+            assertThat(fetcher.requests).hasSize(13)
         }
 
     @Test
@@ -142,7 +141,6 @@ class NativeExpandedProviderRegistryTest {
                     ARTE_CATALOG_URL to ARTE_CATALOG_HTML,
                     OKRU_CATALOG_URL to OKRU_CATALOG_HTML,
                     TOKY_CATALOG_URL to TOKY_CATALOG_HTML,
-                    B98_CATALOG_URL to B98_CATALOG_HTML,
                     EEM_CATALOG_URL to EEM_CATALOG_HTML,
                     OTCS_CATALOG_URL to OTCS_SCHEDULE_JSON,
                     IA_SEARCH_URL to IA_CATALOG_JSON,

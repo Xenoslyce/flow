@@ -9,8 +9,6 @@ package io.github.aedev.flow.ui.screens.video
 import com.google.common.truth.Truth.assertThat
 import io.github.aedev.flow.data.video.browse.ARTE_CATALOG_HTML
 import io.github.aedev.flow.data.video.browse.ARTE_CATALOG_URL
-import io.github.aedev.flow.data.video.browse.B98_CATALOG_HTML
-import io.github.aedev.flow.data.video.browse.B98_CATALOG_URL
 import io.github.aedev.flow.data.video.browse.CINEMATA_CATALOG_JSON
 import io.github.aedev.flow.data.video.browse.CINEMATA_CATALOG_URL
 import io.github.aedev.flow.data.video.browse.DVIDS_RSS_URL
@@ -93,7 +91,6 @@ class NfbQuerySearchViewModelTest {
             ARTE_CATALOG_URL to ARTE_CATALOG_HTML,
             OKRU_CATALOG_URL to OKRU_CATALOG_HTML,
             TOKY_CATALOG_URL to TOKY_CATALOG_HTML,
-            B98_CATALOG_URL to B98_CATALOG_HTML,
             EEM_CATALOG_URL to EEM_CATALOG_HTML,
             OTCS_CATALOG_URL to OTCS_SCHEDULE_JSON,
             IA_SEARCH_URL to IA_CATALOG_JSON,

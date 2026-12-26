@@ -488,50 +488,8 @@ class NativeProviderPlaybackTest {
         }
 
     @Test
-    fun `b98 eem and otcs playback enforce their own rights and stream gates`() =
+    fun `eem and otcs playback enforce their own rights and stream gates`() =
         runBlocking {
-            val b98Title = VideoRecipeInput.Title(VideoBrowseCategory.TV_SERIES, B98_SLUG)
-            val b98Fetcher = nativeFakeFetcher(B98_PAGE_URL to b98PageHtml())
-            assertThat(NativeVideoProviderRegistry.resolvePlayback(NativeVideoProvider.B98, b98Title, b98Fetcher))
-                .isEqualTo(
-                    NativePlaybackResolution.Ready(
-                        provider = NativeVideoProvider.B98,
-                        input = b98Title,
-                        mediaUrl = B98_MP4_URL,
-                        format = NativeVideoFormat.PROGRESSIVE_MP4,
-                        isLive = false,
-                    ),
-                )
-            val b98Fallback = nativeFakeFetcher(B98_PAGE_URL to b98PageHtml(includeJsonLd = false))
-            assertThat(NativeVideoProviderRegistry.resolvePlayback(NativeVideoProvider.B98, b98Title, b98Fallback))
-                .isEqualTo(
-                    NativePlaybackResolution.Ready(
-                        provider = NativeVideoProvider.B98,
-                        input = b98Title,
-                        mediaUrl = B98_MP4_URL,
-                        format = NativeVideoFormat.PROGRESSIVE_MP4,
-                        isLive = false,
-                    ),
-                )
-            val badB98 =
-                nativeFakeFetcher(B98_PAGE_URL to b98PageHtml(contentUrl = "https://evil.example/video/x.mp4"))
-            assertThat(NativeVideoProviderRegistry.resolvePlayback(NativeVideoProvider.B98, b98Title, badB98))
-                .isEqualTo(NativePlaybackResolution.Failed(NativePlaybackFailure.INVALID_RESPONSE))
-            assertThat(
-                NativeVideoProviderRegistry.resolvePlayback(
-                    NativeVideoProvider.B98,
-                    VideoRecipeInput.Title(VideoBrowseCategory.MOVIES, B98_SLUG),
-                    nativeFakeFetcher(B98_PAGE_URL to b98PageHtml()),
-                ),
-            ).isEqualTo(NativePlaybackResolution.Failed(NativePlaybackFailure.UNSUPPORTED_INPUT))
-            assertThat(
-                NativeVideoProviderRegistry.resolvePlayback(
-                    NativeVideoProvider.B98,
-                    VideoRecipeInput.Title(VideoBrowseCategory.TV_SERIES, "bad slug"),
-                    nativeFakeFetcher(B98_PAGE_URL to b98PageHtml()),
-                ),
-            ).isEqualTo(NativePlaybackResolution.Failed(NativePlaybackFailure.INVALID_ID))
-
             val eemTitle = VideoRecipeInput.Title(VideoBrowseCategory.MOVIES, EEM_TITLE_ID)
             val untouchedFetcher =
                 NativeFakeFetcher { _, _ ->

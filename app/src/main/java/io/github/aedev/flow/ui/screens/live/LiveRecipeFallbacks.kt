@@ -6,11 +6,9 @@
 
 package io.github.aedev.flow.ui.screens.live
 
-import io.github.aedev.flow.data.video.browse.ArrowTvEpisodeRoute
 import io.github.aedev.flow.data.video.browse.MAX_VERIFIED_PLAYBACK_ATTEMPTS
 import io.github.aedev.flow.data.video.browse.NativeVideoProviderRegistry
 import io.github.aedev.flow.data.video.browse.RECIPE_KIND_TITLE
-import io.github.aedev.flow.data.video.browse.VideoBrowseCategory
 import io.github.aedev.flow.data.video.browse.VideoRecipeInput
 import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
 import io.github.aedev.flow.data.video.browse.isSafeNativeExpectedContentId
@@ -94,13 +92,7 @@ private fun isAllowedLiveRecipeFallback(
                 primaryInput.category
             }
 
-            is VideoRecipeInput.Episode -> {
-                if (primary.recipeId != ArrowTvEpisodeRoute.RECIPE_ID) return false
-                if (primaryInput.category != VideoBrowseCategory.TV_SERIES) return false
-                VideoBrowseCategory.TV_SERIES
-            }
-
-            is VideoRecipeInput.Live, is VideoRecipeInput.Browse -> {
+            is VideoRecipeInput.Episode, is VideoRecipeInput.Live, is VideoRecipeInput.Browse -> {
                 return false
             }
         }

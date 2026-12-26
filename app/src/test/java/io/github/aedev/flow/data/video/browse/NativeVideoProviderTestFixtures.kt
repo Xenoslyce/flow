@@ -249,32 +249,6 @@ internal fun tokyEmbedHtml(mp4Url: String = TOKY_MP4_URL): String =
     </video></body></html>
     """
 
-internal const val B98_CATALOG_URL = "https://www.b98.tv/"
-internal const val B98_SLUG = "a-scooby-fixture"
-internal const val B98_PAGE_URL = "https://www.b98.tv/video/$B98_SLUG/"
-internal const val B98_MP4_URL = "https://www.b98.tv/video/A-Scooby-Fixture.mp4"
-
-internal const val B98_CATALOG_HTML =
-    """
-    <html><body>
-      <a class="card" href="/video/$B98_SLUG/">
-        <span class="art"><span class="len">20:20</span></span>
-        <span class="t">A Scooby Fixture</span>
-        <span class="s">What&#39;s New, Scooby-Doo?</span>
-      </a>
-    </body></html>
-    """
-
-internal fun b98PageHtml(
-    contentUrl: String = B98_MP4_URL,
-    includeJsonLd: Boolean = true,
-): String =
-    """
-    <html><body>
-      ${if (includeJsonLd) """<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoObject","contentUrl":"$contentUrl"}</script>""" else """<video src="$contentUrl"></video>"""}
-    </body></html>
-    """
-
 internal const val EEM_CATALOG_URL = "https://easterneuropeanmovies.com/"
 internal const val EEM_TITLE_ID = "comedy/a-happy-new-year"
 internal const val EEM_PAGE_URL = "https://easterneuropeanmovies.com/$EEM_TITLE_ID"

@@ -7,18 +7,12 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import io.github.aedev.flow.data.video.browse.AnantPlayRecipeCatalog
-import io.github.aedev.flow.data.video.browse.ArrowTvEpisodeRoute
 import io.github.aedev.flow.data.video.browse.NativeVideoProviderRegistry
-import io.github.aedev.flow.data.video.browse.RECIPE_KIND_EPISODE
 import io.github.aedev.flow.data.video.browse.VerifiedPlaybackPlan
-import io.github.aedev.flow.data.video.browse.VideoBrowseCategory
 import io.github.aedev.flow.data.video.browse.VideoCatalogPlayback
 import io.github.aedev.flow.data.video.browse.VideoRecipeInput
 import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
-import io.github.aedev.flow.data.video.browse.isArrowTvEpisodePosition
 import io.github.aedev.flow.data.video.browse.isRedBullContentId
-import io.github.aedev.flow.data.video.browse.isSafeArrowTvEpisodeName
-import io.github.aedev.flow.data.video.browse.isSafeArrowTvTmdbId
 import io.github.aedev.flow.data.video.browse.isSafeNativeExpectedContentId
 import io.github.aedev.flow.data.video.browse.isSafeNativeTargetId
 import io.github.aedev.flow.data.video.browse.isSafeRedBullStableId
@@ -56,9 +50,6 @@ internal fun liveRecipeRoute(
 internal fun liveRecipeRoute(request: VideoRecipePlaybackRequest): String? = liveRecipeRoute(request, emptyList())
 
 private fun buildLiveRecipeRoute(request: VideoRecipePlaybackRequest): String? {
-    if (request.recipeId == ArrowTvEpisodeRoute.RECIPE_ID) {
-        return arrowTvEpisodeRoute(request)
-    }
     val entry = AnantPlayRecipeCatalog.playableStreamFor(request.recipeId, request.input)
     val input: VideoRecipeInput
     if (entry != null) {
@@ -102,21 +93,6 @@ private fun buildLiveRecipeRoute(request: VideoRecipePlaybackRequest): String? {
     if (entry != null) return base
     val expected = request.expectedContentId?.takeIf(String::isNotBlank) ?: return null
     return "$base?${LiveStreamViewModel.ARG_RECIPE_EXPECTED_CONTENT_ID}=${Uri.encode(expected)}"
-}
-
-/** The ArrowTV episode route: target is the TMDB id, the expected id is the s/e position and
- * the episode name query carries the catalog identity re-confirmed on tap. Never a URL. */
-private fun arrowTvEpisodeRoute(request: VideoRecipePlaybackRequest): String? {
-    val input = request.input as? VideoRecipeInput.Episode ?: return null
-    if (input.category != VideoBrowseCategory.TV_SERIES) return null
-    if (!isSafeArrowTvTmdbId(input.titleId)) return null
-    if (!isArrowTvEpisodePosition(input.episodeId)) return null
-    val episodeName = input.episodeName?.takeIf(String::isNotBlank) ?: return null
-    if (!isSafeArrowTvEpisodeName(episodeName)) return null
-    return "live/recipe/${Uri.encode(request.recipeId)}/${Uri.encode(RECIPE_KIND_EPISODE)}/" +
-        "${Uri.encode(input.category.name)}/${Uri.encode(input.titleId)}" +
-        "?${LiveStreamViewModel.ARG_RECIPE_EXPECTED_CONTENT_ID}=${Uri.encode(input.episodeId)}" +
-        "&${LiveStreamViewModel.ARG_RECIPE_EPISODE_NAME}=${Uri.encode(episodeName)}"
 }
 
 /**

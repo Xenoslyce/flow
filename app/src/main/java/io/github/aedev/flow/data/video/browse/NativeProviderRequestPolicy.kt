@@ -163,7 +163,6 @@ object NativeProviderPolicies {
     private val arteDeliveryHost = "arte-cmafhls.akamaized.net"
     private val okRuHost = "ok.ru"
     private val tokyVideoHost = "www.tokyvideo.com"
-    private val b98Host = "www.b98.tv"
     private val eemHost = "easterneuropeanmovies.com"
     private val eemSourceHost = "vcdn.easterneuropeanmovies.com"
     private val otcsHost = "otcs.minuspoint.com"
@@ -321,22 +320,6 @@ object NativeProviderPolicies {
                                 pathPrefixes = setOf("/videos/"),
                                 pathSuffixes = setOf(".mp4"),
                                 allowQuery = true,
-                            ),
-                        ),
-                ),
-            NativeVideoProvider.B98 to
-                NativeProviderRequestPolicy(
-                    provider = NativeVideoProvider.B98,
-                    pageHosts = setOf(b98Host),
-                    exactPagePaths = mapOf(b98Host to setOf("/", "/home/")),
-                    pagePathPrefixes = mapOf(b98Host to setOf("/video/")),
-                    playbackRules =
-                        listOf(
-                            NativePlaybackUrlRule(
-                                host = NativePlaybackHost.Exact(b98Host),
-                                pathSuffixes = setOf(".mp4"),
-                                allowQuery = false,
-                                pathPattern = """/[A-Za-z0-9][A-Za-z0-9-]{0,80}/[A-Za-z0-9][A-Za-z0-9._-]{0,160}\.mp4""",
                             ),
                         ),
                 ),

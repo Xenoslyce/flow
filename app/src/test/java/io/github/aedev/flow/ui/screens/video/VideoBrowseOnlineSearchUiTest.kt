@@ -283,10 +283,10 @@ class VideoBrowseOnlineSearchUiTest {
                             providerId = "7movies",
                         ),
                         OnlineProviderCapabilityGap(
-                            providerName = "B98.TV",
+                            providerName = "OK.ru",
                             reason = OnlinePlaybackGapReason.EPISODE_IDENTITY_MISSING,
                             source = OnlinePlaybackGapSource.NATIVE_CATALOG,
-                            providerId = NativeVideoProvider.B98.recipeId,
+                            providerId = NativeVideoProvider.OK_RU.recipeId,
                         ),
                     ),
                 limitations = setOf(OnlinePlaybackLimitation.RELEASE_YEAR_NOT_IN_PROVIDER_CATALOG),

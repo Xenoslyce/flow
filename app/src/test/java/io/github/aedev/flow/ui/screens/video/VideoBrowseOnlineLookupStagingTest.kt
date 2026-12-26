@@ -8,21 +8,16 @@ package io.github.aedev.flow.ui.screens.video
 
 import com.google.common.truth.Truth.assertThat
 import io.github.aedev.flow.data.video.browse.EpisodeMatchStatus
-import io.github.aedev.flow.data.video.browse.EpisodePlaybackFacade
-import io.github.aedev.flow.data.video.browse.NativeProviderCatalogDiscovery
-import io.github.aedev.flow.data.video.browse.NativeVideoProvider
 import io.github.aedev.flow.data.video.browse.OnlineEpisodeRequest
 import io.github.aedev.flow.data.video.browse.OnlineHttpResponse
 import io.github.aedev.flow.data.video.browse.OnlineMediaSearch
 import io.github.aedev.flow.data.video.browse.OnlineProviderDefinition
 import io.github.aedev.flow.data.video.browse.OnlineProviderDirectory
 import io.github.aedev.flow.data.video.browse.ProviderMatchStatus
-import io.github.aedev.flow.data.video.browse.ProviderNativeAdapterRegistry
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -30,7 +25,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Test
 import java.io.IOException
-import java.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class VideoBrowseOnlineLookupStagingTest {
@@ -67,80 +61,6 @@ class VideoBrowseOnlineLookupStagingTest {
             assertThat(loaded.isPlaybackResolving).isFalse()
             assertThat(loaded.result.title.tmdbId).isEqualTo(82728)
             assertThat(loaded.providers.single().status).isEqualTo(ProviderMatchStatus.CONFIRMED)
-        }
-
-    @Test
-    fun `episode evidence is published early and planning overlaps native resolution`() =
-        runTest {
-            val http = blueyHttpClient(detailDelayMs = 1, titlePageDelayMs = 5, episodePageDelayMs = 5)
-            val clock = { testScheduler.currentTime }
-            val native =
-                StagedNativeFetcher(clock) { recipeId ->
-                    if (recipeId == NativeVideoProvider.B98.recipeId) 300L else 10L
-                }
-            val route = StagedRouteFetcher(clock, delayMs = 50L)
-            val official = StagedHttpClient { url -> error("unexpected official request $url") }
-            val state = MutableStateFlow(VideoBrowseUiState(query = "Bluey"))
-            val nativeDiscovery =
-                NativeProviderCatalogDiscovery(native, StandardTestDispatcher(testScheduler)) {
-                    Instant.parse("2026-06-01T00:00:00Z")
-                }
-            val facade =
-                EpisodePlaybackFacade(
-                    http = official,
-                    nativeAdapters = ProviderNativeAdapterRegistry.default(route),
-                )
-            val controller =
-                VideoBrowseOnlineSearchController(
-                    search = OnlineMediaSearch(http, arrowTvDirectory()),
-                    nativeDiscovery = nativeDiscovery,
-                    episodePlayback = facade,
-                    scope = this,
-                    state = state,
-                )
-
-            val title = loadBlueyTitle(controller, state)
-            controller.selectTitle(title)
-            advanceUntilIdle()
-            val titleLoaded = state.value.onlineDiscoveryState as OnlineProviderLookupUiState.Loaded
-            assertThat(titleLoaded.isPlaybackResolving).isFalse()
-
-            val episodeStart = testScheduler.currentTime
-            controller.selectEpisode(OnlineEpisodeRequest(season = 1, episode = 2))
-            runCurrent()
-            advanceTimeBy(15)
-            runCurrent()
-
-            val early = state.value.onlineDiscoveryState as OnlineProviderLookupUiState.Loaded
-            assertThat(early.isPlaybackResolving).isTrue()
-            assertThat(early.episode).isEqualTo(OnlineEpisodeRequest(season = 1, episode = 2))
-            assertThat(
-                early.providers
-                    .single()
-                    .episode
-                    ?.status,
-            ).isEqualTo(EpisodeMatchStatus.CONFIRMED)
-            assertThat(early.playback.episodePlan).isNull()
-            assertThat(native.requests).hasSize(1)
-            assertThat(native.finishTimes).isEmpty()
-            val grantIndex = route.requests.indexOfFirst { it.url.endsWith("/1/2.json") }
-            assertThat(grantIndex).isAtLeast(0)
-            assertThat(route.requestTimes[grantIndex] - episodeStart).isLessThan(300L)
-
-            advanceUntilIdle()
-            val done = state.value.onlineDiscoveryState as OnlineProviderLookupUiState.Loaded
-            assertThat(done.isPlaybackResolving).isFalse()
-            assertThat(done.playback.episodePlan?.isPlayable).isTrue()
-            assertThat(done.playback.episodeRequest).isNotNull()
-            val elapsed = testScheduler.currentTime - episodeStart
-            assertThat(elapsed).isAtLeast(300L)
-            assertThat(elapsed).isLessThan(400L)
-            assertThat(native.requests).hasSize(1)
-            assertThat(route.requests).hasSize(4)
-            assertThat(official.requests).isEmpty()
-            assertThat(http.requests.count { it == DETAIL_URL }).isEqualTo(1)
-            assertThat(http.requests.count { it == TITLE_PAGE_URL }).isEqualTo(2)
-            assertThat(http.requests.count { it == EPISODE_PAGE_URL }).isEqualTo(1)
         }
 
     @Test
@@ -354,59 +274,6 @@ class VideoBrowseOnlineLookupStagingTest {
             assertThat(loaded.result.title.tmdbId).isEqualTo(222)
             assertThat(loaded.providers.single().url).isEqualTo("https://arrowtv.test/tv/222")
             assertThat(http.requests.any { it.startsWith("https://arrowtv.test/tv/111") }).isFalse()
-        }
-
-    @Test
-    fun `cancel while playback is pending clears selection and ignores late results`() =
-        runTest {
-            val http = blueyHttpClient(detailDelayMs = 1, titlePageDelayMs = 5, episodePageDelayMs = 5)
-            val clock = { testScheduler.currentTime }
-            val native =
-                StagedNativeFetcher(clock) { recipeId ->
-                    if (recipeId == NativeVideoProvider.B98.recipeId) 300L else 10L
-                }
-            val route = StagedRouteFetcher(clock, delayMs = 50L)
-            val official = StagedHttpClient { url -> error("unexpected official request $url") }
-            val state = MutableStateFlow(VideoBrowseUiState(query = "Bluey"))
-            val nativeDiscovery =
-                NativeProviderCatalogDiscovery(native, StandardTestDispatcher(testScheduler)) {
-                    Instant.parse("2026-06-01T00:00:00Z")
-                }
-            val facade =
-                EpisodePlaybackFacade(
-                    http = official,
-                    nativeAdapters = ProviderNativeAdapterRegistry.default(route),
-                )
-            val controller =
-                VideoBrowseOnlineSearchController(
-                    search = OnlineMediaSearch(http, arrowTvDirectory()),
-                    nativeDiscovery = nativeDiscovery,
-                    episodePlayback = facade,
-                    scope = this,
-                    state = state,
-                )
-
-            val title = loadBlueyTitle(controller, state)
-            controller.selectTitle(title)
-            advanceUntilIdle()
-            controller.selectEpisode(OnlineEpisodeRequest(season = 1, episode = 2))
-            runCurrent()
-            advanceTimeBy(15)
-            runCurrent()
-            val pending = state.value.onlineDiscoveryState as OnlineProviderLookupUiState.Loaded
-            assertThat(pending.isPlaybackResolving).isTrue()
-
-            controller.cancel()
-            assertThat(state.value.onlineDiscoveryState).isEqualTo(OnlineProviderLookupUiState.Idle)
-            assertThat(state.value.selectedOnlineTitleKey).isNull()
-            assertThat(state.value.selectedOnlineEpisode).isNull()
-            assertThat(state.value.onlineSearchState).isEqualTo(OnlineTitleSearchUiState.Idle)
-
-            advanceUntilIdle()
-            assertThat(state.value.onlineDiscoveryState).isEqualTo(OnlineProviderLookupUiState.Idle)
-            assertThat(state.value.onlineSearchState).isEqualTo(OnlineTitleSearchUiState.Idle)
-            assertThat(state.value.selectedOnlineTitleKey).isNull()
-            assertThat(state.value.selectedOnlineEpisode).isNull()
         }
 
     @Test

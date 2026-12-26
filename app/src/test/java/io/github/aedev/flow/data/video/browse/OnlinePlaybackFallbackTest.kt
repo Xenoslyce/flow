@@ -44,44 +44,6 @@ class OnlinePlaybackFallbackTest {
             category = category,
         )
 
-    private fun episodeRequest(): VideoRecipePlaybackRequest =
-        VideoRecipePlaybackRequest(
-            recipeId = ArrowTvEpisodeRoute.RECIPE_ID,
-            input =
-                VideoRecipeInput.Episode(
-                    category = VideoBrowseCategory.TV_SERIES,
-                    titleId = "82728",
-                    episodeId = "s1e2",
-                    episodeName = "Hospital",
-                ),
-            expectedContentId = "s1e2",
-        )
-
-    private fun episodePlan(
-        kind: EpisodePlaybackKind,
-        videoId: String? = null,
-    ): EpisodePlaybackPlan =
-        EpisodePlaybackPlan(
-            seriesTitle = "The Bear",
-            request = OnlineEpisodeRequest(season = 1, episode = 2),
-            episodeTitle = "Hospital",
-            providerNative = ProviderNativeTierResult(emptyList()),
-            officialFallback = null,
-            playable =
-                ResolvedEpisodePlayback(
-                    source = EpisodePlaybackSourceKind.PROVIDER_NATIVE,
-                    playbackKind = kind,
-                    playbackUrl = "https://media.punkflix.net/s/fixture/index.m3u8",
-                    videoId = videoId,
-                    title = "Hospital",
-                    attribution = "ArrowTV",
-                    attributionId = "arrowtv",
-                    durationSeconds = 438,
-                    evidence = "fixture",
-                ),
-            unresolvedReason = null,
-        )
-
     @Test
     fun `candidate primary owns fallback only when it is the first candidate`() {
         val first = candidate(NativeVideoProvider.UBU, "aalto")
@@ -97,47 +59,6 @@ class OnlinePlaybackFallbackTest {
         val unknown = request(NativeVideoProvider.CINEMATA, "island-voices")
         assertThat(verifiedPlaybackRequestOrder(unknown, playback)).isEqualTo(listOf(unknown))
         assertThat(verifiedPlaybackRequestOrder(first.request, null)).isEqualTo(listOf(first.request))
-    }
-
-    @Test
-    fun `actionable HLS episode owns fallback and manual candidate taps stay single requests`() {
-        val episode = episodeRequest()
-        val first = candidate(NativeVideoProvider.B98, "severance-s1e1", VideoBrowseCategory.TV_SERIES)
-        val second = candidate(NativeVideoProvider.B98, "severance-s1e2", VideoBrowseCategory.TV_SERIES)
-        val playback =
-            OnlinePlaybackAssessment(
-                candidates = listOf(first, second),
-                episodePlan = episodePlan(EpisodePlaybackKind.HLS_MASTER),
-                episodeRequest = episode,
-            )
-
-        assertThat(verifiedPlaybackRequestOrder(episode, playback))
-            .isEqualTo(listOf(episode, first.request, second.request))
-        assertThat(verifiedPlaybackRequestOrder(first.request, playback)).isEqualTo(listOf(first.request))
-        assertThat(verifiedPlaybackRequestOrder(second.request, playback)).isEqualTo(listOf(second.request))
-
-        val noRecipeAction = verifiedPlaybackRequestOrder(episode, playback, hasRecipePlay = false)
-        assertThat(noRecipeAction).isEqualTo(listOf(episode))
-        assertThat(verifiedPlaybackRequestOrder(first.request, playback, hasRecipePlay = false))
-            .isEqualTo(listOf(first.request, second.request))
-    }
-
-    @Test
-    fun `actionable YouTube episode keeps native candidates manual only`() {
-        val first = candidate(NativeVideoProvider.B98, "severance-s1e1", VideoBrowseCategory.TV_SERIES)
-        val second = candidate(NativeVideoProvider.B98, "severance-s1e2", VideoBrowseCategory.TV_SERIES)
-        val playback =
-            OnlinePlaybackAssessment(
-                candidates = listOf(first, second),
-                episodePlan = episodePlan(EpisodePlaybackKind.YOUTUBE_WATCH, videoId = "abc123"),
-                episodeRequest = null,
-            )
-
-        assertThat(verifiedPlaybackRequestOrder(first.request, playback)).isEqualTo(listOf(first.request))
-        assertThat(verifiedPlaybackRequestOrder(second.request, playback)).isEqualTo(listOf(second.request))
-
-        val noVideoAction = verifiedPlaybackRequestOrder(first.request, playback, hasVideoClick = false)
-        assertThat(noVideoAction).isEqualTo(listOf(first.request, second.request))
     }
 
     @Test
@@ -162,24 +83,6 @@ class OnlinePlaybackFallbackTest {
         assertThat(ordered.last().recipeId).isEqualTo(NativeVideoProvider.CINEMATA.recipeId)
         assertThat(ordered.map { it.recipeId })
             .doesNotContain(NativeVideoProvider.ARTE.recipeId)
-    }
-
-    @Test
-    fun `assessment ownership recognizes only its episode and candidate requests`() {
-        val episode = episodeRequest()
-        val first = candidate(NativeVideoProvider.UBU, "aalto")
-        val playback =
-            OnlinePlaybackAssessment(
-                candidates = listOf(first),
-                episodePlan = episodePlan(EpisodePlaybackKind.HLS_MASTER),
-                episodeRequest = episode,
-            )
-        val unrelated = request(NativeVideoProvider.DVIDS, "12345")
-
-        assertThat(playback.ownsPlaybackRequest(episode)).isTrue()
-        assertThat(playback.ownsPlaybackRequest(first.request)).isTrue()
-        assertThat(playback.ownsPlaybackRequest(unrelated)).isFalse()
-        assertThat(OnlinePlaybackAssessment().ownsPlaybackRequest(episode)).isFalse()
     }
 
     @Test

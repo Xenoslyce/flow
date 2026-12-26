@@ -10,8 +10,6 @@ import com.google.common.truth.Truth.assertThat
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.video.browse.EpisodeMatchStatus
 import io.github.aedev.flow.data.video.browse.EpisodePlaybackFacade
-import io.github.aedev.flow.data.video.browse.EpisodePlaybackSourceKind
-import io.github.aedev.flow.data.video.browse.EpisodeRouteResponse
 import io.github.aedev.flow.data.video.browse.NATIVE_FIXED_NOW
 import io.github.aedev.flow.data.video.browse.NativeFakeFetcher
 import io.github.aedev.flow.data.video.browse.NativeProviderCatalogDiscovery
@@ -26,9 +24,6 @@ import io.github.aedev.flow.data.video.browse.OnlineProviderDefinition
 import io.github.aedev.flow.data.video.browse.OnlineProviderDirectory
 import io.github.aedev.flow.data.video.browse.ProviderCatalogPage
 import io.github.aedev.flow.data.video.browse.ProviderMatchStatus
-import io.github.aedev.flow.data.video.browse.ProviderNativeAdapterRegistry
-import io.github.aedev.flow.data.video.browse.RecordingRouteFetcher
-import io.github.aedev.flow.data.video.browse.SEGMENT_PROBE_BYTES
 import io.github.aedev.flow.data.video.browse.VideoBrowseCatalog
 import io.github.aedev.flow.data.video.browse.VideoBrowseCategory
 import io.github.aedev.flow.data.video.browse.VideoCatalogEntry
@@ -36,10 +31,6 @@ import io.github.aedev.flow.data.video.browse.VideoCatalogProvider
 import io.github.aedev.flow.data.video.browse.VideoCatalogSource
 import io.github.aedev.flow.data.video.browse.VideoProviderInput
 import io.github.aedev.flow.data.video.browse.VideoRecipeInput
-import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
-import io.github.aedev.flow.data.video.browse.routeChildPlaylist
-import io.github.aedev.flow.data.video.browse.routeGrantJson
-import io.github.aedev.flow.data.video.browse.routeMasterPlaylist
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -341,141 +332,6 @@ class VideoBrowseOnlineSearchViewModelTest {
             advanceUntilIdle()
             val invalid = viewModel.uiState.value.onlineDiscoveryState as OnlineProviderLookupUiState.Loaded
             assertThat(invalid.episode).isEqualTo(OnlineEpisodeRequest(1, 2))
-        }
-
-    @Test
-    fun `a selected episode plans provider-native playback with a typed play request`() =
-        runTest(dispatcher) {
-            val http =
-                RecordingHttpClient { url ->
-                    when {
-                        url == "https://v3-cinemeta.strem.io/catalog/series/top/search=Bluey.json" -> {
-                            OnlineHttpResponse(
-                                200,
-                                """{"metas":[{"id":"tt7678620","type":"series","name":"Bluey","releaseInfo":"2018"}]}""",
-                            )
-                        }
-
-                        url.contains("/catalog/movie/") -> {
-                            OnlineHttpResponse(200, """{"metas":[]}""")
-                        }
-
-                        url == "https://v3-cinemeta.strem.io/meta/series/tt7678620.json" -> {
-                            OnlineHttpResponse(200, blueyDetailJson())
-                        }
-
-                        url == "https://arrowtv.test/tv/82728" -> {
-                            OnlineHttpResponse(200, page("Bluey | ArrowTV"))
-                        }
-
-                        url == "https://arrowtv.test/tv/82728/1/2" -> {
-                            OnlineHttpResponse(200, page("Bluey Season 1 Episode 2 | ArrowTV"))
-                        }
-
-                        else -> {
-                            error("unexpected $url")
-                        }
-                    }
-                }
-            val officialHttp =
-                RecordingHttpClient { url -> error("unexpected official request $url") }
-            val routeFetcher =
-                RecordingRouteFetcher { request ->
-                    val path = request.url.substringBefore('?')
-                    when {
-                        path == "https://punkflix.net/tv/82728/1/2.json" -> {
-                            EpisodeRouteResponse(
-                                200,
-                                "application/json",
-                                routeGrantJson("Hospital", 438_000, season = 1, episode = 2).toByteArray(),
-                            )
-                        }
-
-                        path.endsWith("/index.m3u8") -> {
-                            EpisodeRouteResponse(200, "application/vnd.apple.mpegurl", routeMasterPlaylist().toByteArray())
-                        }
-
-                        path.endsWith(".m3u8") -> {
-                            EpisodeRouteResponse(200, "application/json", routeChildPlaylist(44, 438.0 / 44).toByteArray())
-                        }
-
-                        else -> {
-                            EpisodeRouteResponse(206, "image/jpeg", SEGMENT_PROBE_BYTES)
-                        }
-                    }
-                }
-            val directory =
-                OnlineProviderDirectory(
-                    listOf(
-                        OnlineProviderDefinition(
-                            id = "arrowtv",
-                            name = "ArrowTV",
-                            host = "arrowtv.test",
-                            seriesPath = "/tv/{tmdb}",
-                            episodePath = "/tv/{tmdb}/{season}/{episode}",
-                        ),
-                    ),
-                )
-            val facade =
-                EpisodePlaybackFacade(
-                    http = officialHttp,
-                    nativeAdapters = ProviderNativeAdapterRegistry.default(routeFetcher),
-                )
-            val viewModel = viewModel(http, directory, episodePlayback = facade)
-            advanceUntilIdle()
-            viewModel.updateQuery("Bluey")
-            viewModel.submitSearch()
-            advanceUntilIdle()
-            val loaded = viewModel.uiState.value.onlineSearchState as OnlineTitleSearchUiState.Loaded
-
-            viewModel.selectOnlineTitle(loaded.titles.single())
-            advanceUntilIdle()
-            assertThat(routeFetcher.requests).isEmpty()
-
-            viewModel.selectOnlineEpisode(OnlineEpisodeRequest(season = 1, episode = 2))
-            advanceUntilIdle()
-            val episodeLookup = viewModel.uiState.value.onlineDiscoveryState as OnlineProviderLookupUiState.Loaded
-            val plan = episodeLookup.playback.episodePlan
-            assertThat(plan).isNotNull()
-            assertThat(plan!!.isPlayable).isTrue()
-            assertThat(plan.playable!!.source).isEqualTo(EpisodePlaybackSourceKind.PROVIDER_NATIVE)
-            assertThat(plan.playable.attribution).isEqualTo("ArrowTV")
-            assertThat(plan.officialFallback).isNull()
-            assertThat(episodeLookup.playback.episodeRequest).isEqualTo(
-                VideoRecipePlaybackRequest(
-                    recipeId = "b40c00b8",
-                    input =
-                        VideoRecipeInput.Episode(
-                            category = VideoBrowseCategory.TV_SERIES,
-                            titleId = "82728",
-                            episodeId = "s1e2",
-                            episodeName = "Hospital",
-                        ),
-                    expectedContentId = "s1e2",
-                ),
-            )
-            assertThat(
-                episodeLookup.playback.capabilityGaps.none {
-                    it.providerId == "arrowtv" && it.reason == OnlinePlaybackGapReason.NO_NATIVE_PLAYBACK_ADAPTER
-                },
-            ).isTrue()
-            assertThat(officialHttp.requests).isEmpty()
-            assertThat(routeFetcher.requests).hasSize(4)
-
-            val request = episodeLookup.playback.episodeRequest!!
-            assertThat(viewModel.prepareRecipePlayback(request)).isEqualTo(request)
-            val tampered =
-                request.copy(
-                    input =
-                        (request.input as VideoRecipeInput.Episode).copy(
-                            episodeName = "Keepy Uppy",
-                        ),
-                )
-            assertThat(viewModel.prepareRecipePlayback(tampered)).isNull()
-
-            viewModel.selectOnlineEpisode(OnlineEpisodeRequest(season = 1, episode = 2))
-            advanceUntilIdle()
-            assertThat(routeFetcher.requests).hasSize(4)
         }
 
     @Test

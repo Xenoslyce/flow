@@ -99,7 +99,7 @@ class NativeProviderCatalogAdaptersTest {
     }
 
     @Test
-    fun `tokyvideo b98 eem and otcs catalogs parse bounded public records`() {
+    fun `tokyvideo eem and otcs catalogs parse bounded public records`() {
         val toky = parseTokyVideoCatalogPage(TOKY_CATALOG_HTML)
         assertThat(toky.provider).isEqualTo(NativeVideoProvider.TOKYVIDEO)
         assertThat(toky.mediaFormat).isEqualTo(NativeVideoFormat.PROGRESSIVE_MP4)
@@ -114,19 +114,6 @@ class NativeProviderCatalogAdaptersTest {
         assertThat(toky.records[1].title).isEqualTo("Short Film")
         assertThat(toky.records[1].durationSeconds).isEqualTo(30 * 60 + 7)
         assertThat(parseTokyVideoCatalogPage("").records).isEmpty()
-
-        val b98 = parseB98CatalogPage(B98_CATALOG_HTML)
-        assertThat(b98.provider).isEqualTo(NativeVideoProvider.B98)
-        assertThat(b98.records).hasSize(1)
-        val b98Record = b98.records.single()
-        assertThat(b98Record.key).isEqualTo("e9019bee9e27:$B98_SLUG")
-        assertThat(b98Record.title).isEqualTo("A Scooby Fixture")
-        assertThat(b98Record.channelName).isEqualTo("What's New, Scooby-Doo?")
-        assertThat(b98Record.showTitle).isEqualTo("What's New, Scooby-Doo?")
-        assertThat(b98Record.kind).isEqualTo(ProviderMediaKind.EPISODE)
-        assertThat(b98Record.durationSeconds).isEqualTo(20 * 60 + 20)
-        assertThat(b98Record.format).isEqualTo(VideoEntryFormat.ORIGINAL_VOD)
-        assertThat(parseB98CatalogPage("").records).isEmpty()
 
         val eem = parseEasternEuropeanMoviesCatalogPage(EEM_CATALOG_HTML)
         assertThat(eem.provider).isEqualTo(NativeVideoProvider.EASTERN_EUROPEAN_MOVIES)
@@ -174,7 +161,6 @@ class NativeProviderCatalogAdaptersTest {
                 parseArteCatalogPage(ARTE_CATALOG_HTML),
                 parseOkRuCatalogPage(OKRU_CATALOG_HTML),
                 parseTokyVideoCatalogPage(TOKY_CATALOG_HTML),
-                parseB98CatalogPage(B98_CATALOG_HTML),
                 parseEasternEuropeanMoviesCatalogPage(EEM_CATALOG_HTML),
                 parseOtcsCatalogPage(OTCS_SCHEDULE_JSON),
             )
@@ -187,7 +173,6 @@ class NativeProviderCatalogAdaptersTest {
                 NativeVideoProvider.ARTE to "Machocracy",
                 NativeVideoProvider.OK_RU to "Morning",
                 NativeVideoProvider.TOKYVIDEO to "Eagle",
-                NativeVideoProvider.B98 to "Scooby",
                 NativeVideoProvider.EASTERN_EUROPEAN_MOVIES to "Happy",
                 NativeVideoProvider.OTCS to "Retro",
             )

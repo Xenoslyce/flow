@@ -7,15 +7,8 @@
 package io.github.aedev.flow.ui.screens.live
 
 import androidx.lifecycle.SavedStateHandle
-import io.github.aedev.flow.data.video.browse.ArrowTvEpisodeRoute
 import io.github.aedev.flow.data.video.browse.NativeProviderCatalogDiscovery
-import io.github.aedev.flow.data.video.browse.OnlineProviderDirectory
-import io.github.aedev.flow.data.video.browse.ProviderNativeAdapterRegistry
 import io.github.aedev.flow.data.video.browse.RedBullCatalogDiscovery
-import io.github.aedev.flow.data.video.browse.VideoBrowseCategory
-import io.github.aedev.flow.data.video.browse.VideoEntryAvailability
-import io.github.aedev.flow.data.video.browse.VideoEntryFormat
-import io.github.aedev.flow.data.video.browse.VideoRecipeInput
 import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
 import io.github.aedev.flow.data.video.browse.parseVideoRecipePlaybackRequest
 
@@ -60,22 +53,4 @@ internal class LiveRecipeRouteState(
 
     val initialInfo: LiveRecipeInfo? =
         request?.let { initialLiveRecipeInfo(it, nativeDiscovery, catalogDiscovery) }
-}
-
-/**
- * What an episode-route request can say about itself before its live tap-time resolution: the
- * catalog episode name it carries and the provider the route belongs to. The stream itself is
- * only resolved fresh on tap.
- */
-internal fun initialEpisodeRouteRecipeInfo(request: VideoRecipePlaybackRequest): LiveRecipeInfo? {
-    val input = request.input as? VideoRecipeInput.Episode ?: return null
-    if (request.recipeId != ArrowTvEpisodeRoute.RECIPE_ID || input.category != VideoBrowseCategory.TV_SERIES) return null
-    return LiveRecipeInfo(
-        title = input.episodeName ?: input.episodeId,
-        channelName =
-            OnlineProviderDirectory.Default.providerNameFor(ProviderNativeAdapterRegistry.PROVIDER_ARROWTV)
-                ?: ProviderNativeAdapterRegistry.PROVIDER_ARROWTV,
-        format = VideoEntryFormat.ORIGINAL_VOD,
-        availability = VideoEntryAvailability.PLAYABLE,
-    )
 }

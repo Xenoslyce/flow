@@ -10,14 +10,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.aedev.flow.data.video.browse.AnantPlayRecipeCatalog
-import io.github.aedev.flow.data.video.browse.ArrowTvEpisodeRoute
 import io.github.aedev.flow.data.video.browse.EpisodePlaybackFacade
 import io.github.aedev.flow.data.video.browse.MediaCatalogEntryMetadata
 import io.github.aedev.flow.data.video.browse.MediaCatalogItem
 import io.github.aedev.flow.data.video.browse.MediaCatalogMetadata
 import io.github.aedev.flow.data.video.browse.MediaCatalogSearch
 import io.github.aedev.flow.data.video.browse.MediaCatalogSearchIndex
-import io.github.aedev.flow.data.video.browse.MediaCatalogSearchResult
 import io.github.aedev.flow.data.video.browse.NativeCatalogPage
 import io.github.aedev.flow.data.video.browse.NativeCatalogResult
 import io.github.aedev.flow.data.video.browse.NativeProviderCatalogDiscovery
@@ -29,7 +27,6 @@ import io.github.aedev.flow.data.video.browse.OnlineMediaSearch
 import io.github.aedev.flow.data.video.browse.OnlinePlaybackAssessment
 import io.github.aedev.flow.data.video.browse.OnlineTitle
 import io.github.aedev.flow.data.video.browse.ProviderCatalogDiscoveryResult
-import io.github.aedev.flow.data.video.browse.ProviderCatalogFailure
 import io.github.aedev.flow.data.video.browse.ProviderCatalogMapping
 import io.github.aedev.flow.data.video.browse.ProviderCatalogPage
 import io.github.aedev.flow.data.video.browse.ProviderCatalogRecord
@@ -239,9 +236,6 @@ class VideoBrowseViewModel
         internal fun prepareRecipePlayback(request: VideoRecipePlaybackRequest): VideoRecipePlaybackRequest? {
             val input = request.input
             if (AnantPlayRecipeCatalog.playableStreamFor(request.recipeId, input) != null) return request
-            if (request.recipeId == ArrowTvEpisodeRoute.RECIPE_ID) {
-                return onlineSearchController.prepareEpisodeRouteRequest(request)
-            }
             val nativeProvider = NativeVideoProviderRegistry.providerForRecipeId(request.recipeId)
             if (nativeProvider != null) {
                 val catalogDiscovery = nativeDiscovery ?: return null

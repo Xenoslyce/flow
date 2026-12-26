@@ -88,7 +88,6 @@ class LiveRecipePlaybackRecoveryTest {
                 recipeResolver = resolver,
                 catalogDiscovery = null,
                 nativeDiscovery = null,
-                episodeRouteResolver = null,
                 currentRevision = { 0 },
                 publishLoad = { loads += it },
                 publishRecipe = { recipes += it },

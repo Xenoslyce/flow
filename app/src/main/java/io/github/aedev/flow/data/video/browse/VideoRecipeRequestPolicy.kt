@@ -86,14 +86,6 @@ internal object VideoRecipeRequestPolicies {
                 pagePathPrefixes = mapOf("www.ultimedia.com" to setOf("/deliver/generic/iframe/")),
                 playbackHosts = setOf("assets.digiteka.com"),
             ),
-            VideoRecipeProviderPolicy(
-                recipeId = ArrowTvEpisodeRoute.RECIPE_ID,
-                pageHosts = setOf(ArrowTvEpisodeRoute.API_HOST),
-                exactPagePaths = emptyMap(),
-                pagePathPrefixes = mapOf(ArrowTvEpisodeRoute.API_HOST to setOf("/tv/")),
-                playbackHosts = setOf(ArrowTvEpisodeRoute.MEDIA_HOST),
-                playbackReferer = ArrowTvEpisodeRoute.EMBED_REFERER,
-            ),
         )
 
     fun forRecipe(recipeId: String): VideoRecipeProviderPolicy? = policies.firstOrNull { it.recipeId == recipeId }

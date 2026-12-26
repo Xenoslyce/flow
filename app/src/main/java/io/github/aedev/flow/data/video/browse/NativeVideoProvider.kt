@@ -100,15 +100,6 @@ class NativeVideoProvider private constructor(
                 categories = setOf(VideoBrowseCategory.MOVIES),
                 formats = setOf(NativeVideoFormat.PROGRESSIVE_MP4),
             )
-        val B98 =
-            NativeVideoProvider(
-                recipeId = "e9019bee9e27",
-                namespace = "b98",
-                displayName = "B98.TV",
-                primaryCategory = VideoBrowseCategory.TV_SERIES,
-                categories = setOf(VideoBrowseCategory.TV_SERIES),
-                formats = setOf(NativeVideoFormat.PROGRESSIVE_MP4),
-            )
         val EASTERN_EUROPEAN_MOVIES =
             NativeVideoProvider(
                 recipeId = "37453dd9e1d0",
@@ -175,7 +166,6 @@ class NativeVideoProvider private constructor(
                 ARTE,
                 OK_RU,
                 TOKYVIDEO,
-                B98,
                 EASTERN_EUROPEAN_MOVIES,
                 OTCS,
                 INTERNET_ARCHIVE,

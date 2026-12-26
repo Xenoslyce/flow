@@ -26,7 +26,6 @@ class NativeProviderCatalogDiscoveryTest {
             ARTE_CATALOG_URL to ARTE_CATALOG_HTML,
             OKRU_CATALOG_URL to OKRU_CATALOG_HTML,
             TOKY_CATALOG_URL to TOKY_CATALOG_HTML,
-            B98_CATALOG_URL to B98_CATALOG_HTML,
             EEM_CATALOG_URL to EEM_CATALOG_HTML,
             OTCS_CATALOG_URL to OTCS_SCHEDULE_JSON,
             IA_SEARCH_URL to IA_CATALOG_JSON,
@@ -43,21 +42,21 @@ class NativeProviderCatalogDiscoveryTest {
             assertThat(fetcher.requests).isEmpty()
 
             val results = discovery.discoverAll()
-            assertThat(results).hasSize(14)
-            assertThat(results.values.filterIsInstance<NativeCatalogResult.Loaded>()).hasSize(14)
-            assertThat(fetcher.requests).hasSize(14)
+            assertThat(results).hasSize(13)
+            assertThat(results.values.filterIsInstance<NativeCatalogResult.Loaded>()).hasSize(13)
+            assertThat(fetcher.requests).hasSize(13)
             for (provider in NativeVideoProvider.entries) {
                 assertThat(discovery.cachedPage(provider)?.provider).isEqualTo(provider)
             }
 
             assertThat(discovery.discover(NativeVideoProvider.UBU))
                 .isInstanceOf(NativeCatalogResult.Loaded::class.java)
-            assertThat(discovery.discoverAll()).hasSize(14)
-            assertThat(fetcher.requests).hasSize(14)
+            assertThat(discovery.discoverAll()).hasSize(13)
+            assertThat(fetcher.requests).hasSize(13)
 
             val refreshed = discovery.refresh(NativeVideoProvider.UBU)
             assertThat(refreshed).isInstanceOf(NativeCatalogResult.Loaded::class.java)
-            assertThat(fetcher.requests).hasSize(15)
+            assertThat(fetcher.requests).hasSize(14)
         }
 
     @Test

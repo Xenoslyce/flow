@@ -14,7 +14,7 @@ import java.io.IOException
 
 class NativeVideoProviderRegistryTest {
     @Test
-    fun `registry exposes exactly fourteen recipe ids policies formats and support rules`() {
+    fun `registry exposes exactly thirteen recipe ids policies formats and support rules`() {
         val registry = NativeVideoProviderRegistry
         assertThat(registry.providers).isEqualTo(NativeVideoProvider.entries)
         assertThat(registry.recipeIds)
@@ -26,7 +26,6 @@ class NativeVideoProviderRegistryTest {
                 "56d6d8e88a8b",
                 "eeb24c1b3959",
                 "a0211ee4093a",
-                "e9019bee9e27",
                 "37453dd9e1d0",
                 "883e01ea71ec",
                 "7f3a9c2e5b41",
@@ -43,7 +42,6 @@ class NativeVideoProviderRegistryTest {
                 "arte",
                 "okru",
                 "tokyvideo",
-                "b98",
                 "eem",
                 "otcs",
                 "archive",
@@ -65,7 +63,6 @@ class NativeVideoProviderRegistryTest {
                 NativeVideoProvider.ARTE to setOf(NativeVideoFormat.HLS_FMP4),
                 NativeVideoProvider.OK_RU to setOf(NativeVideoFormat.HLS_TS),
                 NativeVideoProvider.TOKYVIDEO to setOf(NativeVideoFormat.PROGRESSIVE_MP4),
-                NativeVideoProvider.B98 to setOf(NativeVideoFormat.PROGRESSIVE_MP4),
                 NativeVideoProvider.EASTERN_EUROPEAN_MOVIES to setOf(NativeVideoFormat.HLS_TS),
                 NativeVideoProvider.OTCS to setOf(NativeVideoFormat.HLS_TS),
                 NativeVideoProvider.INTERNET_ARCHIVE to setOf(NativeVideoFormat.PROGRESSIVE_MP4),
@@ -127,10 +124,6 @@ class NativeVideoProviderRegistryTest {
         assertThat(registry.supports(NativeVideoProvider.UBU, browse)).isFalse()
         assertThat(registry.supports(NativeVideoProvider.UBU, liveMovie)).isFalse()
 
-        assertThat(registry.supports(NativeVideoProvider.B98, tvTitle)).isTrue()
-        assertThat(registry.supports(NativeVideoProvider.B98, movieTitle)).isFalse()
-        assertThat(registry.playbackRequest(NativeVideoProvider.B98, movieTitle)).isNull()
-
         assertThat(registry.supports(NativeVideoProvider.OK_RU, movieTitle)).isTrue()
         assertThat(registry.supports(NativeVideoProvider.OK_RU, tvTitle)).isFalse()
         assertThat(registry.supports(NativeVideoProvider.OK_RU, liveTv)).isTrue()
@@ -170,8 +163,8 @@ class NativeVideoProviderRegistryTest {
             assertThat(unknownForId).isEqualTo(NativePlaybackResolution.Failed(NativePlaybackFailure.UNKNOWN_PROVIDER))
             val unsupported =
                 NativeVideoProviderRegistry.resolvePlayback(
-                    provider = NativeVideoProvider.B98,
-                    input = VideoRecipeInput.Title(VideoBrowseCategory.MOVIES, "id"),
+                    provider = NativeVideoProvider.UBU,
+                    input = VideoRecipeInput.Title(VideoBrowseCategory.TV_SERIES, "id"),
                     fetcher = fetcher,
                 )
             assertThat(unsupported).isEqualTo(NativePlaybackResolution.Failed(NativePlaybackFailure.UNSUPPORTED_INPUT))
@@ -189,7 +182,6 @@ class NativeVideoProviderRegistryTest {
                 NativeVideoProvider.ARTE to "https://www.arte.tv/en/",
                 NativeVideoProvider.OK_RU to "https://ok.ru/video",
                 NativeVideoProvider.TOKYVIDEO to "https://www.tokyvideo.com/",
-                NativeVideoProvider.B98 to "https://www.b98.tv/",
                 NativeVideoProvider.EASTERN_EUROPEAN_MOVIES to "https://easterneuropeanmovies.com/",
                 NativeVideoProvider.OTCS to "https://otcs.minuspoint.com/schedule.json",
                 NativeVideoProvider.INTERNET_ARCHIVE to IA_SEARCH_URL,
@@ -208,7 +200,6 @@ class NativeVideoProviderRegistryTest {
                     "https://manifest-arte.akamaized.net/api/manifest/v1/Generate/x/en/x.m3u8",
                 NativeVideoProvider.OK_RU to "https://ok6-3.vkuser.net/video.m3u8?fixture=1",
                 NativeVideoProvider.TOKYVIDEO to "https://cdnst96.tokyvideo.com/videos/862/862920/mp4/x.mp4?fixture=1",
-                NativeVideoProvider.B98 to "https://www.b98.tv/video/A-Scooby-Fixture.mp4",
                 NativeVideoProvider.EASTERN_EUROPEAN_MOVIES to
                     "https://vcdn.easterneuropeanmovies.com/media=hlsA/EEM/750.mp4",
                 NativeVideoProvider.OTCS to "https://otcs.minuspoint.com/hls/0/stream.m3u8",
@@ -275,11 +266,6 @@ class NativeVideoProviderRegistryTest {
         assertThat(toky.allowsPageUrl("https://www.tokyvideo.com/account")).isFalse()
         assertThat(toky.allowsPlaybackUrl("https://cdnst96.tokyvideo.com/videos/x.mp4?secure=fixture")).isTrue()
         assertThat(toky.allowsPlaybackUrl("https://cdnstx.tokyvideo.com/videos/x.mp4")).isFalse()
-
-        val b98 = NativeVideoProviderRegistry.policy(NativeVideoProvider.B98)
-        assertThat(b98.allowsPageUrl("https://www.b98.tv/home/")).isTrue()
-        assertThat(b98.allowsPageUrl("https://www.b98.tv/search")).isFalse()
-        assertThat(b98.allowsPlaybackUrl("https://www.b98.tv/video/A.mp4?x=1")).isFalse()
 
         val eem = NativeVideoProviderRegistry.policy(NativeVideoProvider.EASTERN_EUROPEAN_MOVIES)
         assertThat(eem.allowsPageUrl("https://easterneuropeanmovies.com/comedy/film")).isTrue()

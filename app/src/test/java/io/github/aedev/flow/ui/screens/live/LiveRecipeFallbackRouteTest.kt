@@ -10,7 +10,6 @@ import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
 import io.github.aedev.flow.data.video.browse.AnantPlayRecipeCatalog
-import io.github.aedev.flow.data.video.browse.ArrowTvEpisodeRoute
 import io.github.aedev.flow.data.video.browse.NativeVideoProvider
 import io.github.aedev.flow.data.video.browse.VerifiedPlaybackPlan
 import io.github.aedev.flow.data.video.browse.VideoBrowseCategory
@@ -34,19 +33,6 @@ class LiveRecipeFallbackRouteTest {
             recipeId = provider.recipeId,
             input = VideoRecipeInput.Title(category = category, titleId = stableId),
             expectedContentId = expected,
-        )
-
-    private fun arrowTvRequest(): VideoRecipePlaybackRequest =
-        VideoRecipePlaybackRequest(
-            recipeId = ArrowTvEpisodeRoute.RECIPE_ID,
-            input =
-                VideoRecipeInput.Episode(
-                    category = VideoBrowseCategory.TV_SERIES,
-                    titleId = "82728",
-                    episodeId = "s1e2",
-                    episodeName = "Hospital",
-                ),
-            expectedContentId = "s1e2",
         )
 
     private fun encodedEntry(
@@ -95,18 +81,6 @@ class LiveRecipeFallbackRouteTest {
         val raw = queryValue(route)
         assertThat(raw).isNotNull()
         assertThat(parseLiveRecipeFallbacks(raw, primary)).isEqualTo(listOf(dvids, nfaj))
-    }
-
-    @Test
-    fun `arrowtv episode route round trips a same category native fallback`() {
-        val primary = arrowTvRequest()
-        val b98 = nativeRequest(NativeVideoProvider.B98, "severance-s1e1", VideoBrowseCategory.TV_SERIES)
-        val route = liveRecipeRoute(VerifiedPlaybackPlan(listOf(primary, b98)))!!
-
-        assertThat(route.substringBefore('?'))
-            .isEqualTo("live/recipe/b40c00b8/episode/TV_SERIES/82728")
-        val raw = queryValue(route)
-        assertThat(parseLiveRecipeFallbacks(raw, primary)).isEqualTo(listOf(b98))
     }
 
     @Test
@@ -161,14 +135,6 @@ class LiveRecipeFallbackRouteTest {
             ),
         ).isNull()
         assertThat(encodeLiveRecipeFallbacks(versus, listOf(dvids))).isNull()
-        assertThat(
-            encodeLiveRecipeFallbacks(
-                arrowTvRequest(),
-                listOf(nativeRequest(NativeVideoProvider.B98, "severance-s1e1", VideoBrowseCategory.TV_SERIES)),
-            ),
-        ).isNotNull()
-        assertThat(encodeLiveRecipeFallbacks(arrowTvRequest(), listOf(dvids))).isNull()
-        assertThat(encodeLiveRecipeFallbacks(primary, listOf(arrowTvRequest()))).isNull()
     }
 
     @Test
@@ -200,13 +166,6 @@ class LiveRecipeFallbackRouteTest {
             .isNull()
         assertThat(parseLiveRecipeFallbacks(encodedEntry("fb354ce4e77d", "title", "MOVIES", "12345", "../12345"), primary))
             .isNull()
-        assertThat(parseLiveRecipeFallbacks(validDvids, arrowTvRequest())).isNull()
-        assertThat(
-            parseLiveRecipeFallbacks(
-                encodedEntry("e9019bee9e27", "title", "TV_SERIES", "severance-s1e1", "severance-s1e1"),
-                arrowTvRequest(),
-            ),
-        ).hasSize(1)
     }
 
     private fun routeState(vararg entries: Pair<String, Any?>): LiveRecipeRouteState =
@@ -257,19 +216,5 @@ class LiveRecipeFallbackRouteTest {
         assertThat(malformed.request).isNull()
         assertThat(malformed.fallbackRequests).isEmpty()
         assertThat(malformed.isRecipeMode).isTrue()
-
-        val arrowRoute = liveRecipeRoute(arrowTvRequest())!!
-        val arrow =
-            routeState(
-                LiveStreamViewModel.ARG_RECIPE_ID to ArrowTvEpisodeRoute.RECIPE_ID,
-                LiveStreamViewModel.ARG_RECIPE_KIND to "episode",
-                LiveStreamViewModel.ARG_RECIPE_CATEGORY to "TV_SERIES",
-                LiveStreamViewModel.ARG_RECIPE_TARGET to "82728",
-                LiveStreamViewModel.ARG_RECIPE_EXPECTED_CONTENT_ID to "s1e2",
-                LiveStreamViewModel.ARG_RECIPE_EPISODE_NAME to "Hospital",
-            )
-        assertThat(arrow.request).isEqualTo(arrowTvRequest())
-        assertThat(arrow.fallbackRequests).isEmpty()
-        assertThat(arrowRoute).doesNotContain(LiveStreamViewModel.ARG_RECIPE_FALLBACKS)
     }
 }

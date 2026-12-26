@@ -141,101 +141,6 @@ class OnlineMediaPlaybackTest {
     }
 
     @Test
-    fun `episode matching requires exact show season and episode and requests typed episode record`() {
-        val episode = OnlineEpisodeRequest(season = 1, episode = 1)
-        val title =
-            OnlineTitle(
-                imdbId = "tt11280740",
-                kind = OnlineMediaKind.SERIES,
-                title = "Severance",
-                year = 2022,
-                episodes =
-                    listOf(
-                        OnlineEpisode(season = 1, episode = 1, title = "Good News About Hell"),
-                        OnlineEpisode(season = 1, episode = 2, title = "Half Loop"),
-                    ),
-            )
-        val page =
-            nativePage(
-                NativeVideoProvider.B98,
-                listOf(
-                    nativeRecord(
-                        NativeVideoProvider.B98,
-                        "severance-s1e1",
-                        "Good News About Hell",
-                        kind = ProviderMediaKind.EPISODE,
-                        format = VideoEntryFormat.ORIGINAL_VOD,
-                        showTitle = "Severance",
-                        seasonNumber = 1,
-                        episodeNumber = 1,
-                    ),
-                    nativeRecord(
-                        NativeVideoProvider.B98,
-                        "severance-s1e2",
-                        "Half Loop",
-                        kind = ProviderMediaKind.EPISODE,
-                        format = VideoEntryFormat.ORIGINAL_VOD,
-                        showTitle = "Severance",
-                        seasonNumber = 1,
-                        episodeNumber = 2,
-                    ),
-                ),
-            )
-
-        val match = matchNativePlaybackPage(title, episode, NativeVideoProvider.B98, page)
-
-        val candidate = match.candidates.single()
-        assertThat(candidate.record.stableId).isEqualTo("severance-s1e1")
-        assertThat(candidate.request.input)
-            .isEqualTo(VideoRecipeInput.Title(VideoBrowseCategory.TV_SERIES, "severance-s1e1"))
-        assertThat(candidate.request.expectedContentId).isEqualTo("severance-s1e1")
-
-        assertThat(
-            matchNativePlaybackPage(
-                title,
-                OnlineEpisodeRequest(season = 2, episode = 1),
-                NativeVideoProvider.B98,
-                page,
-            ).reason,
-        ).isEqualTo(OnlinePlaybackGapReason.EPISODE_NOT_MATCHED)
-        assertThat(
-            matchNativePlaybackPage(
-                title.copy(title = "Severance: Lost"),
-                episode,
-                NativeVideoProvider.B98,
-                page,
-            ).reason,
-        ).isEqualTo(OnlinePlaybackGapReason.TITLE_NOT_MATCHED)
-        assertThat(
-            matchNativePlaybackPage(
-                title.copy(episodes = listOf(OnlineEpisode(1, 1, "Different Title"))),
-                episode,
-                NativeVideoProvider.B98,
-                page,
-            ).reason,
-        ).isEqualTo(OnlinePlaybackGapReason.EPISODE_NOT_MATCHED)
-    }
-
-    @Test
-    fun `b98 episode records without season numbers report missing identity`() {
-        val page = parseB98CatalogPage(B98_CATALOG_HTML)
-        val title =
-            OnlineTitle(
-                imdbId = "tt0397301",
-                kind = OnlineMediaKind.SERIES,
-                title = "What's New, Scooby-Doo?",
-                episodes = listOf(OnlineEpisode(1, 1, "A Scooby Fixture")),
-            )
-
-        val match = matchNativePlaybackPage(title, OnlineEpisodeRequest(1, 1), NativeVideoProvider.B98, page)
-
-        assertThat(match.candidates).isEmpty()
-        assertThat(match.reason).isEqualTo(OnlinePlaybackGapReason.EPISODE_IDENTITY_MISSING)
-        assertThat(matchNativePlaybackPage(title, null, NativeVideoProvider.B98, page).reason)
-            .isEqualTo(OnlinePlaybackGapReason.EPISODE_SELECTION_REQUIRED)
-    }
-
-    @Test
     fun `rights review live only and unsupported providers never produce candidates`() {
         val title = OnlineTitle("tt0133093", OnlineMediaKind.MOVIE, "Inception")
         val eem =
@@ -272,11 +177,6 @@ class OnlineMediaPlaybackTest {
             )
         assertThat(matchNativePlaybackPage(title, null, NativeVideoProvider.OTCS, otcs)).isEqualTo(
             NativePagePlaybackMatch(emptyList(), OnlinePlaybackGapReason.LIVE_ONLY),
-        )
-
-        val b98Movie = nativePage(NativeVideoProvider.B98, emptyList())
-        assertThat(matchNativePlaybackPage(title, null, NativeVideoProvider.B98, b98Movie)).isEqualTo(
-            NativePagePlaybackMatch(emptyList(), OnlinePlaybackGapReason.CONTENT_KIND_UNSUPPORTED),
         )
     }
 
@@ -329,21 +229,11 @@ class OnlineMediaPlaybackTest {
                         providerId = NativeVideoProvider.OTCS.recipeId,
                     ),
                 )
-            assertThat(result.gaps)
-                .contains(
-                    OnlineProviderCapabilityGap(
-                        providerName = NativeVideoProvider.B98.displayName,
-                        reason = OnlinePlaybackGapReason.CONTENT_KIND_UNSUPPORTED,
-                        source = OnlinePlaybackGapSource.NATIVE_CATALOG,
-                        providerId = NativeVideoProvider.B98.recipeId,
-                    ),
-                )
             assertThat(result.gaps.map { it.reason }).contains(OnlinePlaybackGapReason.CATALOG_UNAVAILABLE)
             val requestedRecipes = fetcher.requests.map { it.first }.toSet()
             assertThat(requestedRecipes).contains(NativeVideoProvider.UBU.recipeId)
             assertThat(requestedRecipes).doesNotContain(NativeVideoProvider.EASTERN_EUROPEAN_MOVIES.recipeId)
             assertThat(requestedRecipes).doesNotContain(NativeVideoProvider.OTCS.recipeId)
-            assertThat(requestedRecipes).doesNotContain(NativeVideoProvider.B98.recipeId)
         }
 
     @Test
@@ -472,29 +362,6 @@ class OnlineMediaPlaybackTest {
     }
 
     @Test
-    fun `default online directory includes arrowtv and 7movies page patterns`() {
-        val directory = OnlineProviderDirectory.Default
-        val title = OnlineTitle("tt0133093", OnlineMediaKind.MOVIE, "The Matrix", tmdbId = 603)
-        val episode = OnlineEpisodeRequest(season = 2, episode = 3)
-        val series = OnlineTitle("tt0903747", OnlineMediaKind.SERIES, "Breaking Bad", tmdbId = 1396)
-
-        val arrowTv = directory.definitions.single { it.id == "arrowtv" }
-        assertThat(arrowTv.host).isEqualTo("arrowtv.net")
-        assertThat(arrowTv.supports(OnlineMediaKind.MOVIE)).isFalse()
-        assertThat(arrowTv.supports(OnlineMediaKind.SERIES)).isTrue()
-        assertThat(OnlineProviderUrls.pageUrl(arrowTv, OnlineMediaKind.SERIES, series))
-            .isEqualTo("https://arrowtv.net/tv/1396")
-        assertThat(OnlineProviderUrls.episodeUrl(arrowTv, series, episode))
-            .isEqualTo("https://arrowtv.net/watch/tv/1396?season=2&episode=3")
-
-        val sevenMovies = directory.definitions.single { it.id == "7movies" }
-        assertThat(sevenMovies.supports(OnlineMediaKind.MOVIE)).isTrue()
-        assertThat(sevenMovies.supports(OnlineMediaKind.SERIES)).isTrue()
-        assertThat(OnlineProviderUrls.pageUrl(sevenMovies, OnlineMediaKind.MOVIE, title))
-            .isEqualTo("https://7movies.mn/movie/603/watch")
-    }
-
-    @Test
     fun `providers whose adapter ran are reported by the episode tier instead of page gaps`() {
         val title = OnlineTitle("tt7678620", OnlineMediaKind.SERIES, "Bluey", tmdbId = 82728)
         val episode = OnlineEpisodeRequest(season = 1, episode = 2)
@@ -578,53 +445,6 @@ class OnlineMediaPlaybackTest {
             )
 
         assertThat(gaps.map { it.reason }).containsExactly(OnlinePlaybackGapReason.EPISODE_PAGE_MISSING)
-    }
-
-    @Test
-    fun `an assessment carries the episode plan and its typed play request`() {
-        val title = OnlineTitle("tt7678620", OnlineMediaKind.SERIES, "Bluey", tmdbId = 82728)
-        val episode = OnlineEpisodeRequest(season = 1, episode = 2)
-        val plan =
-            EpisodePlaybackPlan(
-                seriesTitle = title.title,
-                request = episode,
-                episodeTitle = "Hospital",
-                providerNative = ProviderNativeTierResult(emptyList()),
-                officialFallback = null,
-                playable =
-                    ResolvedEpisodePlayback(
-                        source = EpisodePlaybackSourceKind.PROVIDER_NATIVE,
-                        playbackKind = EpisodePlaybackKind.HLS_MASTER,
-                        playbackUrl = "https://media.punkflix.net/s/fixture/index.m3u8",
-                        title = "Hospital",
-                        attribution = "ArrowTV",
-                        attributionId = "arrowtv",
-                        durationSeconds = 438,
-                        evidence = "grant title 'Hospital' matches catalog episode name",
-                    ),
-                unresolvedReason = null,
-            )
-        val request =
-            VideoRecipePlaybackRequest(
-                recipeId = "b40c00b8",
-                input =
-                    VideoRecipeInput.Episode(
-                        category = VideoBrowseCategory.TV_SERIES,
-                        titleId = "82728",
-                        episodeId = "s1e2",
-                        episodeName = "Hospital",
-                    ),
-            )
-
-        val assessment =
-            OnlinePlaybackAssessment(
-                episodePlan = plan,
-                episodeRequest = request,
-            )
-
-        assertThat(assessment.hasVerifiedPlayback).isTrue()
-        assertThat(assessment.episodePlan).isEqualTo(plan)
-        assertThat(assessment.episodeRequest).isEqualTo(request)
     }
 
     private fun providerMatch(

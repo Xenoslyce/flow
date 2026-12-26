@@ -128,15 +128,6 @@ class NativeProviderLiveIntegrationTest {
                 ubuRequest.copy(input = VideoRecipeInput.Live(VideoBrowseCategory.MOVIES, "aalto")),
             ),
         ).isNull()
-        assertThat(
-            parseVideoRecipePlaybackRequest(
-                NativeVideoProvider.B98.recipeId,
-                "title",
-                VideoBrowseCategory.MOVIES.name,
-                "a-scooby-fixture",
-                "a-scooby-fixture",
-            ),
-        ).isNull()
     }
 
     @Test

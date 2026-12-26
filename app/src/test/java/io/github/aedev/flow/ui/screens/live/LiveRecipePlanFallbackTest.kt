@@ -9,18 +9,15 @@ package io.github.aedev.flow.ui.screens.live
 import androidx.media3.common.MimeTypes
 import com.google.common.truth.Truth.assertThat
 import io.github.aedev.flow.data.video.browse.AnantPlayRecipeCatalog
-import io.github.aedev.flow.data.video.browse.ArrowTvEpisodeRoute
 import io.github.aedev.flow.data.video.browse.DVIDS_ID
 import io.github.aedev.flow.data.video.browse.DVIDS_PAGE_HTML
 import io.github.aedev.flow.data.video.browse.DVIDS_PAGE_URL
 import io.github.aedev.flow.data.video.browse.DVIDS_RSS_URL
 import io.github.aedev.flow.data.video.browse.DVIDS_RSS_XML
-import io.github.aedev.flow.data.video.browse.EpisodeRouteResolver
 import io.github.aedev.flow.data.video.browse.NATIVE_FIXED_NOW
 import io.github.aedev.flow.data.video.browse.NativeFakeFetcher
 import io.github.aedev.flow.data.video.browse.NativeProviderCatalogDiscovery
 import io.github.aedev.flow.data.video.browse.NativeVideoProvider
-import io.github.aedev.flow.data.video.browse.ProviderNativeResolution
 import io.github.aedev.flow.data.video.browse.UBU_CATALOG_HTML
 import io.github.aedev.flow.data.video.browse.UBU_CATALOG_URL
 import io.github.aedev.flow.data.video.browse.VideoBrowseCategory
@@ -62,19 +59,6 @@ class LiveRecipePlanFallbackTest {
         title: String,
     ): LiveRecipeStartPlan = LiveRecipeStartPlan.Resolved(request, info(title), isDiscovered = false)
 
-    private fun arrowTvRequest(): VideoRecipePlaybackRequest =
-        VideoRecipePlaybackRequest(
-            recipeId = ArrowTvEpisodeRoute.RECIPE_ID,
-            input =
-                VideoRecipeInput.Episode(
-                    category = VideoBrowseCategory.TV_SERIES,
-                    titleId = "82728",
-                    episodeId = "s1e2",
-                    episodeName = "Hospital",
-                ),
-            expectedContentId = "s1e2",
-        )
-
     private fun nativeRequest(
         provider: NativeVideoProvider,
         stableId: String,
@@ -89,7 +73,6 @@ class LiveRecipePlanFallbackTest {
     private class RecordingLoader(
         resolver: VideoRecipeResolver,
         nativeDiscovery: NativeProviderCatalogDiscovery? = null,
-        episodeRouteResolver: EpisodeRouteResolver? = null,
         val revision: () -> Int = { 0 },
         val loads: MutableList<LiveLoad> = ArrayList(),
         val recipes: MutableList<LiveRecipeInfo> = ArrayList(),
@@ -101,7 +84,6 @@ class LiveRecipePlanFallbackTest {
                 recipeResolver = resolver,
                 catalogDiscovery = null,
                 nativeDiscovery = nativeDiscovery,
-                episodeRouteResolver = episodeRouteResolver,
                 currentRevision = revision,
                 publishLoad = { loads += it },
                 publishRecipe = { recipes += it },
@@ -445,35 +427,5 @@ class LiveRecipePlanFallbackTest {
             assertThat(unsafeHarness.recipes).isEmpty()
             assertThat(unsafeHarness.loads)
                 .isEqualTo(listOf(LiveLoad.Failed(LiveFailure.INVALID_RESPONSE, isRecipe = true)))
-        }
-
-    @Test
-    fun `recoverable episode route failure falls through to the verified fallback`() =
-        runTest {
-            val episodeCalls = ArrayList<VideoRecipePlaybackRequest>()
-            val recipeCalls = ArrayList<String>()
-            val fallback = retroRequest()
-            val harness =
-                RecordingLoader(
-                    resolver =
-                        VideoRecipeResolver { recipeId, _ ->
-                            recipeCalls += recipeId
-                            VideoRecipeResolution.Ready("https://live.retrostrange.com/hls/master.m3u8")
-                        },
-                    episodeRouteResolver =
-                        EpisodeRouteResolver { request ->
-                            episodeCalls += request
-                            ProviderNativeResolution.Missing("episode grant missing")
-                        },
-                )
-            val episodePlan = prepareLiveRecipeStart(ArrowTvEpisodeRoute.RECIPE_ID, arrowTvRequest(), recipe = null)
-
-            harness.loader.loadRecipePlan(listOf(episodePlan, resolved(fallback, "Retro")), 0)
-
-            assertThat(episodeCalls).hasSize(1)
-            assertThat(recipeCalls).isEqualTo(listOf(AnantPlayRecipeCatalog.RECIPE_RETROSTRANGE))
-            assertThat(harness.played).hasSize(1)
-            assertThat(harness.played.single().first).isEqualTo(fallback.recipeId)
-            assertThat(harness.loads).isEqualTo(listOf(LiveLoad.ReadyRecipe(info("Retro"))))
         }
 }

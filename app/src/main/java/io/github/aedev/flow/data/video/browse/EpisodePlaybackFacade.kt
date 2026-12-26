@@ -16,8 +16,7 @@ import kotlinx.coroutines.CancellationException
  * 1. Provider-native tier: every provider that matched the selected episode is looked up in
  *    the [ProviderNativeAdapterRegistry]. The implemented adapter runs first and its result
  *    stands on its own; a provider with no adapter is reported as an implementation gap, not
- *    as a playback claim. The ArrowTV adapter (recipe b40c00b8) is attributed to ArrowTV;
- *    7Movies has no adapter and is never mislabeled.
+ *    as a playback claim.
  *
  * 2. Official fallback: only when no provider adapter resolved, the [OfficialEpisodeResolver]
  *    verifies an official channel upload of the exact episode and attributes it as

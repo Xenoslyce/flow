@@ -12,58 +12,6 @@ import org.junit.Test
 import java.io.IOException
 
 class EpisodePlaybackFacadeTest {
-    private fun matchedArrowTv(): OnlineProviderMatch =
-        OnlineProviderMatch(
-            providerId = "arrowtv",
-            providerName = "ArrowTV",
-            host = "arrowtv.net",
-            url = "https://arrowtv.net/tv/4658",
-            status = ProviderMatchStatus.UNVERIFIED_TEMPLATE,
-            episode =
-                OnlineEpisodeMatch(
-                    request = OnlineEpisodeRequest(1, 1),
-                    url = "https://arrowtv.net/tv/4658/watch?season=1&episode=1",
-                    status = EpisodeMatchStatus.UNVERIFIED_TEMPLATE,
-                ),
-        )
-
-    private fun matchedSevenMovies(): OnlineProviderMatch =
-        OnlineProviderMatch(
-            providerId = "7movies",
-            providerName = "7Movies",
-            host = "7movies.mn",
-            url = "https://7movies.mn/tv/4658",
-            status = ProviderMatchStatus.CONFIRMED,
-        )
-
-    private fun routeFetcherResolving(): RecordingRouteFetcher =
-        RecordingRouteFetcher { request ->
-            val path = request.url.substringBefore('?')
-            when {
-                path == "https://punkflix.net/tv/4658/1/1.json" -> {
-                    EpisodeRouteResponse(200, "application/json;charset=utf-8", routeGrantJson("S01E01", 1452_000).toByteArray())
-                }
-
-                path.endsWith("/index.m3u8") -> {
-                    EpisodeRouteResponse(200, "application/vnd.apple.mpegurl", routeMasterPlaylist().toByteArray())
-                }
-
-                path.endsWith(".m3u8") -> {
-                    EpisodeRouteResponse(200, "application/json", routeChildPlaylist(178, 1452.0 / 178).toByteArray())
-                }
-
-                else -> {
-                    EpisodeRouteResponse(206, "image/jpeg", SEGMENT_PROBE_BYTES)
-                }
-            }
-        }
-
-    private fun routeFetcherMissing(): RecordingRouteFetcher =
-        RecordingRouteFetcher { request ->
-            if (request.url.substringBefore('?').endsWith(".json")) throw EpisodeRouteNotFoundException()
-            error("unexpected " + request.url)
-        }
-
     private fun officialHttpResolving(): RecordingHttpClient =
         RecordingHttpClient { url ->
             when {
@@ -109,89 +57,6 @@ class EpisodePlaybackFacadeTest {
         }
 
     @Test
-    fun `a provider resolution is attributed to ArrowTV and the fallback never runs`() =
-        runTest {
-            val officialHttp = officialHttpResolving()
-            val facade =
-                EpisodePlaybackFacade(
-                    http = officialHttp,
-                    nativeAdapters = ProviderNativeAdapterRegistry.default(routeFetcherResolving()),
-                )
-            val alf = catalogSeries("tt0090390", "ALF", 4658, 1 to "A.L.F.", 2 to "Strangers in the Night")
-
-            val plan = facade.planEpisodePlayback(alf, OnlineEpisodeRequest(1, 1), listOf(matchedArrowTv(), matchedSevenMovies()))
-
-            assertThat(plan.isPlayable).isTrue()
-            assertThat(plan.playable!!.source).isEqualTo(EpisodePlaybackSourceKind.PROVIDER_NATIVE)
-            assertThat(plan.playable.playbackKind).isEqualTo(EpisodePlaybackKind.HLS_MASTER)
-            assertThat(plan.playable.playbackUrl).startsWith("https://media.punkflix.net/s/")
-            assertThat(plan.playable.attribution).isEqualTo("ArrowTV")
-            assertThat(plan.playable.attributionId).isEqualTo("arrowtv")
-            val arrowTvState = plan.providerNative.adapters.first { it.providerId == "arrowtv" }
-            assertThat(arrowTvState.adapterName).isEqualTo("ArrowTvEpisodeAdapter")
-            assertThat(arrowTvState.resolution!!.outcome).isEqualTo(ProviderAdapterOutcome.RESOLVED)
-            val sevenMoviesState = plan.providerNative.adapters.first { it.providerId == "7movies" }
-            assertThat(sevenMoviesState.implemented).isFalse()
-            assertThat(sevenMoviesState.resolution).isNull()
-            assertThat(plan.officialFallback).isNull()
-            assertThat(plan.unresolvedReason).isNull()
-            assertThat(officialHttp.requests).isEmpty()
-        }
-
-    @Test
-    fun `a provider miss falls through to the official fallback with both tiers reported`() =
-        runTest {
-            val facade =
-                EpisodePlaybackFacade(
-                    http = officialHttpResolving(),
-                    nativeAdapters = ProviderNativeAdapterRegistry.default(routeFetcherMissing()),
-                )
-            val bluey = catalogSeries("tt7678620", "Bluey", 82728, 1 to "Magic Xylophone", 2 to "Hospital", 3 to "Keepy Uppy")
-
-            val plan = facade.planEpisodePlayback(bluey, OnlineEpisodeRequest(1, 1), listOf(matchedArrowTv()))
-
-            assertThat(plan.isPlayable).isTrue()
-            assertThat(plan.playable!!.source).isEqualTo(EpisodePlaybackSourceKind.OFFICIAL_FALLBACK)
-            assertThat(plan.playable.playbackKind).isEqualTo(EpisodePlaybackKind.YOUTUBE_WATCH)
-            assertThat(plan.playable.playbackUrl).isEqualTo("https://www.youtube.com/watch?v=P1nydF443xM")
-            assertThat(plan.playable.videoId).isEqualTo("P1nydF443xM")
-            assertThat(plan.playable.attribution).isEqualTo("Disney Jr.")
-            assertThat(
-                plan.providerNative.adapters
-                    .single()
-                    .resolution!!
-                    .outcome,
-            ).isEqualTo(ProviderAdapterOutcome.MISSING_EPISODE)
-            assertThat(plan.officialFallback!!.status).isEqualTo(OfficialEpisodeStatus.RESOLVED)
-            assertThat(plan.unresolvedReason).isNull()
-        }
-
-    @Test
-    fun `an unresolved episode names both tiers and how each one failed`() =
-        runTest {
-            val facade =
-                EpisodePlaybackFacade(
-                    http = officialHttpFailing(),
-                    nativeAdapters = ProviderNativeAdapterRegistry.default(routeFetcherMissing()),
-                )
-            val regularShow = catalogSeries("tt1710308", "Regular Show", 31132, 1 to "The Power")
-
-            val plan = facade.planEpisodePlayback(regularShow, OnlineEpisodeRequest(1, 1), listOf(matchedArrowTv()))
-
-            assertThat(plan.isPlayable).isFalse()
-            assertThat(plan.playable).isNull()
-            assertThat(plan.unresolvedReason).contains("missing episode")
-            assertThat(plan.unresolvedReason).contains("official fallback: lookup failed")
-            assertThat(
-                plan.providerNative.adapters
-                    .single()
-                    .resolution!!
-                    .outcome,
-            ).isEqualTo(ProviderAdapterOutcome.MISSING_EPISODE)
-            assertThat(plan.officialFallback!!.status).isEqualTo(OfficialEpisodeStatus.ERROR)
-        }
-
-    @Test
     fun `a matched provider without an adapter is an implementation gap, reported as such`() =
         runTest {
             val facade = EpisodePlaybackFacade(http = officialHttpFailing(), nativeAdapters = ProviderNativeAdapterRegistry.Empty)
@@ -227,41 +92,12 @@ class EpisodePlaybackFacadeTest {
         }
 
     @Test
-    fun `a 7movies match alone never resolves through the ArrowTV route`() =
-        runTest {
-            val routeFetcher = routeFetcherResolving()
-            val facade =
-                EpisodePlaybackFacade(
-                    http = officialHttpFailing(),
-                    nativeAdapters = ProviderNativeAdapterRegistry.default(routeFetcher),
-                )
-            val alf = catalogSeries("tt0090390", "ALF", 4658, 1 to "A.L.F.")
-
-            val plan = facade.planEpisodePlayback(alf, OnlineEpisodeRequest(1, 1), listOf(matchedSevenMovies()))
-
-            assertThat(plan.isPlayable).isFalse()
-            assertThat(
-                plan.providerNative.adapters
-                    .single()
-                    .providerId,
-            ).isEqualTo("7movies")
-            assertThat(
-                plan.providerNative.adapters
-                    .single()
-                    .implemented,
-            ).isFalse()
-            assertThat(plan.unresolvedReason).contains("no implemented adapter")
-            assertThat(plan.unresolvedReason).contains("7Movies")
-            assertThat(routeFetcher.requests).isEmpty()
-        }
-
-    @Test
     fun `without matched providers the provider tier records that and the fallback still runs`() =
         runTest {
             val facade =
                 EpisodePlaybackFacade(
                     http = officialHttpResolving(),
-                    nativeAdapters = ProviderNativeAdapterRegistry.default(routeFetcherResolving()),
+                    nativeAdapters = ProviderNativeAdapterRegistry.Empty,
                 )
             val bluey = catalogSeries("tt7678620", "Bluey", 82728, 1 to "Magic Xylophone")
 

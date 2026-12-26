@@ -12,13 +12,8 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import io.github.aedev.flow.data.video.browse.AnantPlayRecipeResolver
-import io.github.aedev.flow.data.video.browse.ArrowTvEpisodeAdapter
-import io.github.aedev.flow.data.video.browse.ArrowTvEpisodeRouteResolver
 import io.github.aedev.flow.data.video.browse.CombinedVideoCatalogProvider
 import io.github.aedev.flow.data.video.browse.EpisodePlaybackFacade
-import io.github.aedev.flow.data.video.browse.EpisodeRouteFetcher
-import io.github.aedev.flow.data.video.browse.EpisodeRouteResolver
-import io.github.aedev.flow.data.video.browse.OkHttpEpisodeRouteFetcher
 import io.github.aedev.flow.data.video.browse.OkHttpOnlineHttpClient
 import io.github.aedev.flow.data.video.browse.OkHttpRecipePageFetcher
 import io.github.aedev.flow.data.video.browse.OnlineMediaSearch
@@ -59,22 +54,12 @@ abstract class VideoBrowseModule {
 
         @Provides
         @Singleton
-        fun provideEpisodeRouteFetcher(fetcher: OkHttpEpisodeRouteFetcher): EpisodeRouteFetcher = fetcher
-
-        @Provides
-        @Singleton
         fun provideEpisodePlaybackFacade(
             @MetadataClient client: OkHttpClient,
-            routeFetcher: EpisodeRouteFetcher,
         ): EpisodePlaybackFacade =
             EpisodePlaybackFacade(
                 http = OkHttpOnlineHttpClient(client),
-                nativeAdapters = ProviderNativeAdapterRegistry.default(routeFetcher),
+                nativeAdapters = ProviderNativeAdapterRegistry.Empty,
             )
-
-        @Provides
-        @Singleton
-        fun provideEpisodeRouteResolver(routeFetcher: EpisodeRouteFetcher): EpisodeRouteResolver =
-            ArrowTvEpisodeRouteResolver(ArrowTvEpisodeAdapter(routeFetcher))
     }
 }

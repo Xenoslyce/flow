@@ -47,27 +47,6 @@ internal fun parseVideoRecipePlaybackRequest(
                 VideoRecipeInput.Live(category = selectedCategory, eventId = target)
             }
 
-            RECIPE_KIND_EPISODE -> {
-                if (id != ArrowTvEpisodeRoute.RECIPE_ID) return null
-                if (selectedCategory != VideoBrowseCategory.TV_SERIES) return null
-                if (!isSafeArrowTvTmdbId(target)) return null
-                val position = expected ?: return null
-                if (!isArrowTvEpisodePosition(position)) return null
-                val name = episodeName?.takeIf(String::isNotBlank) ?: return null
-                if (!isSafeArrowTvEpisodeName(name)) return null
-                return VideoRecipePlaybackRequest(
-                    recipeId = id,
-                    input =
-                        VideoRecipeInput.Episode(
-                            category = selectedCategory,
-                            titleId = target,
-                            episodeId = position,
-                            episodeName = name,
-                        ),
-                    expectedContentId = position,
-                )
-            }
-
             else -> {
                 return null
             }

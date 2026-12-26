@@ -72,11 +72,6 @@ class NativeProviderStrictPolicyTest {
                         TOKY_MP4_URL,
                         "https://cdnst96.tokyvideo.com/videos/862/862920/mp4/other.mp4?token=1",
                     ),
-                NativeVideoProvider.B98 to
-                    listOf(
-                        B98_MP4_URL,
-                        "https://www.b98.tv/video/another.mp4",
-                    ),
                 NativeVideoProvider.EASTERN_EUROPEAN_MOVIES to
                     listOf(
                         EEM_MEDIA_URL,
@@ -149,11 +144,6 @@ class NativeProviderStrictPolicyTest {
                         "https://cdnst96.tokyvideo.com/other/x.mp4",
                         "https://evil.example/videos/x.mp4?token=1",
                     ),
-                NativeVideoProvider.B98 to
-                    listOf(
-                        "https://www.b98.tv/video/x.mp4?token=1",
-                        "https://evil.example/video/x.mp4",
-                    ),
                 NativeVideoProvider.EASTERN_EUROPEAN_MOVIES to
                     listOf(
                         "https://ip396431322.ahcdn.com/hls/token/seg.ts",
@@ -216,7 +206,6 @@ class NativeProviderStrictPolicyTest {
                 NativeVideoProvider.ARTE.recipeId to ARTE_STREAM_URL,
                 NativeVideoProvider.OK_RU.recipeId to OKRU_MANIFEST_URL,
                 NativeVideoProvider.TOKYVIDEO.recipeId to TOKY_MP4_URL,
-                NativeVideoProvider.B98.recipeId to B98_MP4_URL,
                 NativeVideoProvider.EASTERN_EUROPEAN_MOVIES.recipeId to EEM_MEDIA_URL,
                 NativeVideoProvider.OTCS.recipeId to OTCS_STREAM_URL,
                 NativeVideoProvider.NFB.recipeId to NFB_HLS_URL,

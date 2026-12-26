@@ -6,11 +6,8 @@
 
 package io.github.aedev.flow.ui.screens.video
 
-import io.github.aedev.flow.data.video.browse.ArrowTvEpisodeRoute
 import io.github.aedev.flow.data.video.browse.EpisodePlaybackFacade
-import io.github.aedev.flow.data.video.browse.EpisodePlaybackKind
 import io.github.aedev.flow.data.video.browse.EpisodePlaybackPlan
-import io.github.aedev.flow.data.video.browse.EpisodePlaybackSourceKind
 import io.github.aedev.flow.data.video.browse.NativeProviderCatalogDiscovery
 import io.github.aedev.flow.data.video.browse.OnlineEpisodeRequest
 import io.github.aedev.flow.data.video.browse.OnlineMediaKind
@@ -26,15 +23,8 @@ import io.github.aedev.flow.data.video.browse.OnlineSearchFailure
 import io.github.aedev.flow.data.video.browse.OnlineTitle
 import io.github.aedev.flow.data.video.browse.OnlineTitleSearchResult
 import io.github.aedev.flow.data.video.browse.ProviderMatchStatus
-import io.github.aedev.flow.data.video.browse.VideoBrowseCategory
-import io.github.aedev.flow.data.video.browse.VideoRecipeInput
-import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
-import io.github.aedev.flow.data.video.browse.arrowTvEpisodePlaybackRequest
 import io.github.aedev.flow.data.video.browse.assessOnlinePlayback
 import io.github.aedev.flow.data.video.browse.implementedProviderIds
-import io.github.aedev.flow.data.video.browse.isArrowTvEpisodePosition
-import io.github.aedev.flow.data.video.browse.isSafeArrowTvEpisodeName
-import io.github.aedev.flow.data.video.browse.isSafeArrowTvTmdbId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -371,7 +361,6 @@ internal class VideoBrowseOnlineSearchController(
                 val episodePlanDeferred = async { planEpisodePlaybackSafe(result, episode) }
                 val episodePlan = episodePlanDeferred.await()
                 val native = nativeDeferred.await()
-                val episodeRequest = episodeRouteRequestFor(result.title, episode, episodePlan)
                 val playback =
                     assessOnlinePlayback(
                         title = result.title,
@@ -381,7 +370,7 @@ internal class VideoBrowseOnlineSearchController(
                         adaptedProviderIds = episodePlayback?.adaptedProviderIds ?: emptySet(),
                         tierProviderIds = episodePlan?.providerNative?.implementedProviderIds() ?: emptySet(),
                     ).let { assessment ->
-                        assessment.copy(episodePlan = episodePlan, episodeRequest = episodeRequest)
+                        assessment.copy(episodePlan = episodePlan)
                     }
                 if (isCurrentLookup(generation, title, episode)) {
                     lookupCache[key] = CachedOnlineLookup(result, playback)
@@ -419,38 +408,6 @@ internal class VideoBrowseOnlineSearchController(
         } catch (error: Exception) {
             null
         }
-    }
-
-    /**
-     * The typed episode-route request for a provider-native plan, or null when the plan is not
-     * playable that way. The request carries catalog references only, never a resolved URL.
-     */
-    private fun episodeRouteRequestFor(
-        title: OnlineTitle,
-        episode: OnlineEpisodeRequest?,
-        plan: EpisodePlaybackPlan?,
-    ): VideoRecipePlaybackRequest? {
-        if (plan == null || episode == null) return null
-        val playable = plan.playable ?: return null
-        if (playable.source != EpisodePlaybackSourceKind.PROVIDER_NATIVE) return null
-        if (playable.playbackKind != EpisodePlaybackKind.HLS_MASTER) return null
-        return arrowTvEpisodePlaybackRequest(title, episode)
-    }
-
-    /**
-     * Accepts an episode-route play request only when it is exactly the one a cached plan
-     * produced; the live route revalidates episode identity from its own typed args on tap.
-     */
-    fun prepareEpisodeRouteRequest(request: VideoRecipePlaybackRequest): VideoRecipePlaybackRequest? {
-        if (request.recipeId != ArrowTvEpisodeRoute.RECIPE_ID) return null
-        val input = request.input as? VideoRecipeInput.Episode ?: return null
-        if (input.category != VideoBrowseCategory.TV_SERIES) return null
-        if (!isSafeArrowTvTmdbId(input.titleId)) return null
-        if (!isArrowTvEpisodePosition(input.episodeId)) return null
-        val name = input.episodeName ?: return null
-        if (!isSafeArrowTvEpisodeName(name)) return null
-        val known = lookupCache.values.any { cached -> cached.playback.episodeRequest == request }
-        return if (known) request else null
     }
 
     private suspend fun resolveNativeSafe(

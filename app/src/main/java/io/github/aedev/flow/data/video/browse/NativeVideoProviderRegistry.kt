@@ -92,10 +92,6 @@ object NativeVideoProviderRegistry {
                 }
             }
 
-            NativeVideoProvider.B98 -> {
-                input is VideoRecipeInput.Title && input.category == VideoBrowseCategory.TV_SERIES
-            }
-
             NativeVideoProvider.UBU,
             NativeVideoProvider.DVIDS,
             NativeVideoProvider.NFAJ,
@@ -247,7 +243,6 @@ object NativeVideoProviderRegistry {
             NativeVideoProvider.ARTE -> ArteNativeAdapter()
             NativeVideoProvider.OK_RU -> OkRuNativeAdapter()
             NativeVideoProvider.TOKYVIDEO -> TokyVideoNativeAdapter()
-            NativeVideoProvider.B98 -> B98NativeAdapter()
             NativeVideoProvider.EASTERN_EUROPEAN_MOVIES -> EasternEuropeanMoviesNativeAdapter()
             NativeVideoProvider.OTCS -> OtcsNativeAdapter()
             NativeVideoProvider.INTERNET_ARCHIVE -> InternetArchiveNativeAdapter()
