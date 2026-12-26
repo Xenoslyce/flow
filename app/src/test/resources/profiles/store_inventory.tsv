@@ -114,6 +114,7 @@ cache_dir	recap/, lyrics/	main:utils/SharedFiles.kt	CACHE	-	Share images from th
 cache_dir	image_cache/	main:di/AppModule.kt	CACHE	-	Thumbnails; shared.
 cache_dir	http_cache/	main:di/NetworkModule.kt	CACHE	-	App OkHttp GET cache; shared.
 cache_dir	cipher/player.js	main:utils/cipher/CipherWebView.kt	CACHE	-	Player JS for the WebView; shared.
+cache_dir	mood_head_<id>.part	main:data/recommendation/catchup/HistoryCatchUp.kt	CACHE	-	Fork only: the few seconds of a song the mood model's history catch-up fetches, deleted as soon as they are decoded.
 cache_dir	sync_premerge_backup.zip	main:sync/apply/SyncApplier.kt	CACHE	-	Default's backup taken before a sync merge; deleted at switch.
 cache_dir	playlists/	main:data/playlist/PlaylistTransfer.kt	CACHE	-	Playlist share exports from the active profile; deleted at switch.
 cache_dir	staged sidecar files	main:data/video/storage/DownloadPlacement.kt	CACHE	-	Download sidecars on their way to the download folder.
