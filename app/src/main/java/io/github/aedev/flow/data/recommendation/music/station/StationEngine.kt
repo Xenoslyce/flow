@@ -377,6 +377,7 @@ class StationEngine
                 }
             }
             val (stationSkips, stationLikes) = stationFeedback(candidates, feedback)
+            val alike = runSuspendCatching { sources.soundAlike(pool.seedTracks.firstOrNull()) }.getOrNull()
             val signals =
                 StationSignals(
                     plays = read?.plays.orEmpty(),
@@ -388,6 +389,7 @@ class StationEngine
                     bannedSongs = bannedStationSongs(candidates, banned),
                     stationSkips = stationSkips,
                     stationLikes = stationLikes,
+                    soundAlike = alike?.let { score -> tracks.associate { it.videoId to score(it) }.filterValues { it > 0.0 } }.orEmpty(),
                 )
             return StationScoring
                 .rank(candidates, pool.facts, signals, weights, depth, brainOrder, System.currentTimeMillis())

@@ -3120,7 +3120,22 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
 - **Change:** Owner, 25 Dec: "can we get a radio that goes beyond not just my liked songs but also my entire listening history?" The next-song model now keeps each of its songs' names (artist, title and any YouTube id the ledger played or matched it as; new `NextSongNames.kt`, model file layout 3, so the first run retrains), and `NextSongView.top` lists its likeliest songs. A station's first ring takes up to `StationParams.HISTORY_PICKS` (6) of those that aren't among your likes, Flow history or files (`StationSources.historyPicks`, `StationNextSongPicks.kt`): a song with a known id plays as is, any other is searched by artist and title, at most 3 at a time, and kept only when `SongIdentity.sameSong` agrees, so a cover or fan edit never stands in. Answers, misses included, stay for the app's run; a failed search is tried again. `ImportedListenDao.listensAndSkips` also reads `videoId` (query only, no schema change). New tests: NextSongNamesTest, StationHistoryCopiesTest.
 - **Upstream files:** none. **Upstream PR:** none. **Re-apply or drop:** keep.
 
-### 163. Title details and episode evidence stage ahead of resolution (Astra, Milestone 2 media, media-perf), Dec 25
+### 163. Mood from sound: Google's YAMNet, downloaded the first time it's turned on, run in plain Kotlin (Duet, Milestone 2), Dec 25
+
+- **Change:** Owner, 25 Dec: "Also can we get the text & audio model in", then on how: "Download the first time, at least while we're actively updating". A "Mood from sound" switch in music taste settings (off until turned on) downloads Google's YAMNet weights (Apache License 2.0, `yamnet.h5`, 15 MB) once from Google's own copy, checked against its size and SHA-256 (`MoodFile`); turning it off deletes the file. Nothing is re-hosted and no machine-learning library ships: `MoodNet` runs YAMNet's MobileNet in plain Kotlin from the arrays at fixed offsets in that file (`scripts/ultra/models/yamnet_layout.py` prints them), and `MoodFeatures` is YAMNet's log-mel front end. On a desktop JVM it matched Google's TensorFlow YAMNet to within 0.000005 on every class and took about 80 ms per 0.96 s patch. While it's on, a pass-through `MoodTap` first in the music audio chain copies 12 s of each new song (from 30 s in) as mono, and `MoodMemory` keeps 67 scores per song (60 genres, 6 moods, speech) as one byte each (`music_mood_v1.bin`, profile private). Radio adds up to 1.5 for songs that sound like the seed (`StationParams.SOUND_WEIGHT`, `StationSources.soundAlike`, library average taken off before the cosine). The tap is outside the chain while the model is off. New tests: MoodFeaturesTest, MoodNetTest, MoodProfilesTest, MoodTapTest.
+- **Upstream files:** Media3MusicService.kt (inject and start `MoodMemory`), MusicAudioProcessorChain.kt (`MoodTap` first), strings.xml (five strings), store_inventory.tsv (two rows). **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 164. The Flow DJ: talks between radio songs in the phone's own voice (Duet, Milestone 2), Dec 25
+
+- **Change:** Owner, 25 Dec: "I think if we're clever we can have a Flow DJ that talks run entirely on the phone". A "Flow DJ" switch in music taste settings (off until switched on; one word in `flow_dj.txt`, profile settings) has `FlowDj`, a player listener, speak on the first radio song that follows another and then every third: "That was X by Y. Up next, Z by W." plus the one reason Flow already holds for the new song (`FlowDjLines`: its note first, such as new to you or played 7 times, then what you did, then where it came from; no reason, no sentence). It uses Android's own `TextToSpeech` with whatever voice the phone has, and the music eases to 30% under it and back (`duck`, a third factor in the player's volume beside the crossfade and pause fade). A skip or pause cuts it off; songs outside radio get nothing. No model and nothing leaves the phone. New test: FlowDjLinesTest.
+- **Upstream files:** Media3MusicService.kt (inject the switch, build and release the DJ, `duck` in the volume), strings.xml (22 strings), store_inventory.tsv (one row). **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 165. Lyrics meaning: Model2Vec potion-base-8M, downloaded the first time it's turned on; music search finds your songs by what they're about (Duet, Milestone 2), Dec 25
+
+- **Change:** Owner, 25 Dec: "Also can we get the text & audio model in" and "Download the first time". A "Lyrics meaning" switch in music taste settings downloads Minish Lab's potion-base-8M (MIT License; `model.safetensors` 30 MB and `tokenizer.json`) once from Hugging Face at a fixed revision, each checked against its SHA-256 (`MeaningFile`); turning it off deletes them. No library ships: `MeaningTokenizer` is BERT's normalizer, pre-tokenizer and WordPiece (matched Hugging Face's tokenizer on 22 texts in several scripts) and `MeaningModel` averages the word pieces' vectors straight from the mapped file (matched Model2Vec's own output within 0.0000005). While it's on, each song played past 30 s has its lyrics read through the player's own `LyricsHelper` and their meaning kept per video id (`lyrics_meaning_v1.bin`, about 300 bytes a song). Music search's other-sources rail gains "About this, from songs you've played" for searches of two words or more ("songs about leaving home"). The mood model's download moved to the shared `ModelDownload` and its state to `ModelState`; the two switches share `TasteModels.kt` (which replaces `TasteMoodModel.kt`). New test: MeaningModelTest.
+- **Upstream files:** Media3MusicService.kt (inject and start `MeaningMemory`), strings.xml (four strings, one shortened), store_inventory.tsv (three rows). **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 166. Title details and episode evidence stage ahead of resolution (Astra, Milestone 2 media, media-perf), Dec 25
 
 - **Change:** Selecting an online series title no longer waits for every provider page probe before showing catalog
   detail: `OnlineMediaSearch.discoverProviders` reports the enriched title through an optional `onTitleResolved`
@@ -3135,7 +3150,7 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
 - **Upstream files:** OnlineMediaSearch.kt, VideoBrowseOnlineSearchController.kt, VideoBrowseOnlineSearchState.kt,
   VideoBrowseOnlineTitleDetail.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
 
-### 164. Async recipe playback failures continue to verified fallbacks (Astra, Milestone 2 media, fallback-recovery), Dec 25
+### 167. Async recipe playback failures continue to verified fallbacks (Astra, Milestone 2 media, fallback-recovery), Dec 25
 
 - **Change:** A recipe plan that resolves and starts playing but then fails asynchronously in ExoPlayer now advances to the
   next verified plan once, in order, instead of ending on the playback error screen. New `LiveRecipePlaybackRecovery.kt`
@@ -3159,7 +3174,7 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
   **Upstream PR:** none. **Re-apply or drop:** keep; drop removes the recovery helper and restores terminal `PLAYBACK` on
   async recipe errors.
 
-### 165. National Film Board of Canada becomes a native movie provider (Astra, media provider expansion), Dec 25
+### 168. National Film Board of Canada becomes a native movie provider (Astra, media provider expansion), Dec 25
 
 - **Change:** Added `NativeVideoProvider.NFB` (`a6d9f3c2e814`, namespace `nfb`, movie titles, HLS TS) and
   `NfbNativeAdapter`. Catalog loading reads NFB's public v5 catalog (`https://publicapi.nfb.ca/api/v5/films` with exact

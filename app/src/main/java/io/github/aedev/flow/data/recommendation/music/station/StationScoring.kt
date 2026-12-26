@@ -43,6 +43,8 @@ data class StationSignals(
     val stationSkips: Map<String, Int> = emptyMap(),
     /** Song keys liked while a station played them. */
     val stationLikes: Set<String> = emptySet(),
+    /** Fork (Milestone 2): how alike each song sounds to the seed, 0..1, by video id; empty while the mood model is off. */
+    val soundAlike: Map<String, Double> = emptyMap(),
 )
 
 /** A station's split of one candidate's score, for tests and the audit. */
@@ -128,6 +130,7 @@ internal object StationScoring {
         val album = track.stationAlbumKey()
         if (album.isNotEmpty() && album in facts.albumKeys) total += weights.sameAlbum
         if (candidate.genres.any { it in facts.genres }) total += weights.sameGenre
+        total += StationParams.SOUND_WEIGHT * (signals.soundAlike[track.videoId] ?: 0.0)
         signals.lastPlayedAt[track.videoId]?.let { at ->
             val days = ((nowMs - at).coerceAtLeast(0L)) / DAY_MS
             total += weights.recency * exp(-ln(2.0) * days / StationParams.RECENCY_HALF_LIFE_DAYS)

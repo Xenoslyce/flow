@@ -325,6 +325,19 @@ class Media3MusicService : MediaLibraryService() {
     @Inject
     lateinit var musicBrain: MusicBrainEngine
 
+    // Fork (Milestone 2): the mood model, started with the player so its tap knows whether to join the audio chain.
+    @Inject
+    lateinit var moods: io.github.aedev.flow.data.recommendation.music.mood.MoodMemory
+
+    // Fork (Milestone 2): the lyrics meaning model, started with the player so it reads the songs that play.
+    @Inject
+    lateinit var meanings: io.github.aedev.flow.data.recommendation.meaning.MeaningMemory
+
+    // Fork (Milestone 2): the Flow DJ's switch; the DJ talks over the start of a radio song, with the music dipped.
+    @Inject
+    lateinit var djSettings: io.github.aedev.flow.player.dj.FlowDjSettings
+    private var dj: io.github.aedev.flow.player.dj.FlowDj? = null
+
     @Inject
     lateinit var scrobbler: io.github.aedev.flow.data.scrobble.Scrobbler
 
@@ -395,6 +408,8 @@ class Media3MusicService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         MusicServiceState.isRunning = true
+        moods.start()
+        meanings.start()
         radio =
             MusicRadioSession(
                 scope = lifecycleScope,
@@ -541,7 +556,8 @@ class Media3MusicService : MediaLibraryService() {
         maxGainDb: Float,
     ) {
         val db = gainDb?.coerceAtMost(maxGainDb)
-        player.volume = LoudnessGain.volume(db?.coerceAtMost(0f)) * (crossfader?.sessionScale ?: 1f) * (pauseFade?.scale ?: 1f)
+        val dips = (crossfader?.sessionScale ?: 1f) * (pauseFade?.scale ?: 1f) * (dj?.duck ?: 1f)
+        player.volume = LoudnessGain.volume(db?.coerceAtMost(0f)) * dips
         equalizer.boostDb = db?.coerceAtLeast(0f) ?: 0f
     }
 
@@ -766,6 +782,10 @@ class Media3MusicService : MediaLibraryService() {
         crossfader = MusicCrossfader(player, ::buildCrossfadeTail, ::crossfadeMoment, ::applyLoudnessGain).also { it.attach() }
         abLoop = AbLoopPlayer(player, { buildCrossfadeTail(null) }, { !isOffloaded }).also { it.attach() }
         pauseFade = PauseFade(player, { hold -> crossfader?.holdForPause(hold) ?: true }, ::applyLoudnessGain).also { it.attach() }
+        dj =
+            io.github.aedev.flow.player.dj
+                .FlowDj(this, lifecycleScope, djSettings, ::applyLoudnessGain)
+                .also { it.attach(player) }
         trackGap = TrackGap(player, ::trackGapMoment) { onPlaybackActivityChanged(isPlaybackActive()) }.also { it.attach() }
         lifecycleScope.launch {
             combine(prefs.musicTrackGapMs, prefs.musicTrackGapKeepAlbums) { ms, keepAlbums -> ms.toLong() to keepAlbums }
@@ -1817,6 +1837,8 @@ class Media3MusicService : MediaLibraryService() {
         pauseFade?.release()
         trackGap?.release()
         pauseFade = null
+        dj?.release()
+        dj = null
         crossfader?.release()
         crossfader = null
         abLoop?.release()
