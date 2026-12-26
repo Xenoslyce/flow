@@ -1,34 +1,34 @@
 package io.github.aedev.flow.ui.components.musicplayer.controls
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
-import io.github.aedev.flow.ui.theme.keyFace
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.aedev.flow.player.EnhancedMusicPlayerManager
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.sin
 
 /**
- * Fork (Milestone 2): Graphite's seek bar, a fader as the owner's launcher draws one. The track is a well recessed into
- * the panel, with engraved steps every twentieth and a longer one at each quarter; the played part fills it in the
- * accent; the thumb is a small raised keycap with an accent line down its middle. No waveform is drawn, since Flow
- * has none for a song to draw truthfully.
+ * Fork (Milestone 2): Graphite's seek bar, drawn as the owner's launcher draws the Deck's: a row of bars every 5 dp,
+ * 3 dp wide, their heights a pattern hashed from the song's title (the launcher's own formula), the played part in the
+ * accent and the rest a faint grey, with a 2 dp playhead line. It's a pattern, not the song's real loudness, which Flow
+ * doesn't measure. Drag across it to seek.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,10 +41,11 @@ internal fun GraphiteSeekBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val well = colors.surfaceContainerLowest
     val accent = colors.primary
-    val cap = colors.surfaceContainerHighest
-    val engraving = colors.onSurface.copy(alpha = ENGRAVING_ALPHA)
+    val rest = colors.onSurfaceVariant.copy(alpha = REST_ALPHA)
+    val head = colors.onSurface
+    val track by EnhancedMusicPlayerManager.currentTrack.collectAsStateWithLifecycle()
+    val title = track?.title.orEmpty()
     val sliderState = remember(valueRange) { SliderState(value, trackRange = valueRange) }
     sliderState.value = value
     Slider(
@@ -52,66 +53,68 @@ internal fun GraphiteSeekBar(
         onValueChange = onValueChange,
         onValueChangeFinished = onValueChangeFinished,
         interactionSource = interactionSource,
-        thumb = {
-            Box(
-                Modifier
-                    .size(ThumbWidth, ThumbHeight)
-                    .clip(ThumbShape)
-                    .keyFace(cap, ThumbShape, graphite = true)
-                    .drawBehind {
-                        val line = 1.dp.toPx()
-                        val top = size.height * LINE_INSET
-                        drawRect(accent, topLeft = Offset((size.width - line) / 2f, top), size = Size(line, size.height - 2 * top))
-                    },
-            )
-        },
+        thumb = { Spacer(Modifier.width(HeadWidth).height(WaveHeight)) },
         track = { state ->
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(TrackHeight)
-                    .drawBehind {
-                        val radius = CornerRadius(TrackRadius.toPx())
-                        // The well: darker at its top edge, as light falls into a slot.
-                        drawRoundRect(Brush.verticalGradient(listOf(mixDown(well), well)), cornerRadius = radius)
-                        drawRoundRect(Color.White.copy(alpha = HAIR_ALPHA), cornerRadius = radius, style = Stroke(1.dp.toPx()))
-                        val inset = FillInset.toPx()
-                        val fillWidth = (size.width - 2 * inset) * state.coercedValueAsFraction
-                        if (fillWidth > 0f) {
-                            drawRoundRect(
-                                accent,
-                                topLeft = Offset(inset, inset),
-                                size = Size(fillWidth, size.height - 2 * inset),
-                                cornerRadius = CornerRadius(TrackRadius.toPx() - inset),
-                            )
-                        }
-                        val tick = 1.dp.toPx()
-                        for (step in 1 until STEPS) {
-                            val x = inset + (size.width - 2 * inset) * step / STEPS
-                            val quarter = step % (STEPS / 4) == 0
-                            val length = size.height * if (quarter) QUARTER_TICK else STEP_TICK
-                            drawRect(engraving, topLeft = Offset(x - tick / 2f, (size.height - length) / 2f), size = Size(tick, length))
-                        }
-                    },
-            )
+            Canvas(Modifier.fillMaxWidth().height(WaveHeight)) {
+                val step = Step.toPx()
+                val bar = Bar.toPx()
+                val count = floor(size.width / step).toInt()
+                val frac = state.coercedValueAsFraction
+                val seed = titleHash(title, 1)
+                val radius = CornerRadius(bar / 2f)
+                for (i in 0 until count) {
+                    val shape = (0.5 + 0.5 * sin(i * WAVE_RATE + seed * SEED_SPAN)) * (HASH_FLOOR + HASH_SPAN * titleHash(title, i))
+                    val height = max(MinBar.toPx(), (size.height * (BASE + SPAN * shape)).toFloat())
+                    drawRoundRect(
+                        color = if (i.toFloat() / max(1, count) < frac) accent else rest,
+                        topLeft = Offset(i * step, (size.height - height) / 2f),
+                        size = Size(bar, height),
+                        cornerRadius = radius,
+                    )
+                }
+                val line = HeadWidth.toPx()
+                drawRoundRect(
+                    color = head,
+                    topLeft = Offset(size.width * frac - line / 2f, 0f),
+                    size = Size(line, size.height),
+                    cornerRadius = CornerRadius(line / 2f),
+                )
+            }
         },
-        modifier = modifier.fillMaxWidth().height(SeekHeight),
+        modifier = modifier.fillMaxWidth().height(WaveHeight),
     )
 }
 
-private fun mixDown(color: Color): Color = Color(color.red * WELL_TOP, color.green * WELL_TOP, color.blue * WELL_TOP, color.alpha)
+/** The launcher's `hash(text, n)` in spirit: a steady 0..1 for a text and a number, the same every time. */
+internal fun titleHash(
+    text: String,
+    n: Int,
+): Double {
+    var x = text.hashCode() * MIX_A + n * MIX_B
+    x = x xor (x ushr SHIFT_A)
+    x *= MIX_C
+    x = x xor (x ushr SHIFT_B)
+    x *= MIX_D
+    x = x xor (x ushr SHIFT_A)
+    return (x and LOW_BITS).toDouble() / (LOW_BITS + 1).toDouble()
+}
 
-private val SeekHeight = 40.dp
-private val TrackHeight = 12.dp
-private val TrackRadius = 4.dp
-private val FillInset = 2.dp
-private val ThumbWidth = 10.dp
-private val ThumbHeight = 26.dp
-private val ThumbShape = RoundedCornerShape(3.dp)
-private const val STEPS = 20
-private const val STEP_TICK = 0.34f
-private const val QUARTER_TICK = 0.6f
-private const val LINE_INSET = 0.22f
-private const val ENGRAVING_ALPHA = 0.14f
-private const val HAIR_ALPHA = 0.07f
-private const val WELL_TOP = 0.7f
+private val WaveHeight = 40.dp
+private val Step = 5.dp
+private val Bar = 3.dp
+private val MinBar = 2.dp
+private val HeadWidth = 2.dp
+private const val REST_ALPHA = 0.28f
+private const val BASE = 0.22
+private const val SPAN = 0.78
+private const val HASH_FLOOR = 0.45
+private const val HASH_SPAN = 0.55
+private const val WAVE_RATE = 0.37
+private const val SEED_SPAN = 6.3
+private const val MIX_A = -0x61c88647
+private const val MIX_B = 0x27d4eb2d
+private const val MIX_C = -0x7a143595
+private const val MIX_D = -0x3d4d51cb
+private const val SHIFT_A = 16
+private const val SHIFT_B = 13
+private const val LOW_BITS = 0xFFFFFF

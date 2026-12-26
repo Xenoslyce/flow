@@ -66,8 +66,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import io.github.aedev.flow.R
+import io.github.aedev.flow.ui.theme.GraphiteKeyShape
 import io.github.aedev.flow.ui.theme.LocalGraphite
 import io.github.aedev.flow.ui.theme.keyFace
+import io.github.aedev.flow.ui.theme.keyLift
+import io.github.aedev.flow.ui.theme.keyMount
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -76,6 +79,11 @@ private enum class PlaybackButtonType { PREVIOUS, PLAY_PAUSE, NEXT }
 private val PillShape = RoundedCornerShape(34.dp)
 private val PillSpacing = 10.dp
 private val SplitSpacing = 4.dp
+
+// Fork: Graphite's transport, as the launcher's Deck: keys 50 dp tall with room to stand 4 dp up, Play 1.4 wide.
+private val GraphiteRowHeight = 54.dp
+private const val GRAPHITE_PLAY = 1.4f
+private const val GLYPH = 0.85f
 
 /** A corner between [start] and [stop]; the elastic spring overshoots, so it never goes below zero. */
 private class LerpCornerSize(
@@ -231,16 +239,42 @@ fun MediaPlaybackControls(
         label = "playPauseCorner",
     )
 
+    // Fork: under Graphite the side keys are raised keycaps on the panel colour, as on the launcher's Deck.
+    val colors = MaterialTheme.colorScheme
+    val sideColor = if (pressTaps) colors.surface else colors.secondaryContainer
+    val sideInk = if (pressTaps) colors.onSurface.copy(alpha = GLYPH) else colors.onSecondaryContainer
+    val sideIcon = if (pressTaps) 26.dp else 30.dp
+    val gap =
+        if (pressTaps) {
+            8.dp
+        } else if (split) {
+            SplitSpacing
+        } else {
+            PillSpacing
+        }
+
+    fun sideShape(
+        leading: Boolean,
+        inner: Float,
+    ): Shape =
+        if (pressTaps) {
+            GraphiteKeyShape
+        } else if (split) {
+            splitSideShape(leading, inner)
+        } else {
+            PillShape
+        }
+
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .height(68.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (split) SplitSpacing else PillSpacing),
+                .height(if (pressTaps) GraphiteRowHeight else 68.dp),
+        horizontalArrangement = Arrangement.spacedBy(gap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ElasticControlButton(
-            weight = previousWeight,
+            weight = if (pressTaps) 1f else previousWeight,
             icon = Icons.Rounded.SkipPrevious,
             contentDescription = stringResource(R.string.previous),
             onClick = {
@@ -252,16 +286,16 @@ fun MediaPlaybackControls(
                 }
             },
             onPressedChange = { isPreviousPressed = it },
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            iconSize = 30.dp,
-            shape = if (split) splitSideShape(leading = true, pressedFraction = previousInner) else PillShape,
+            containerColor = sideColor,
+            contentColor = sideInk,
+            iconSize = sideIcon,
+            shape = sideShape(true, previousInner),
             onLongPressStart = { onPreviewDirectionChange(SkipDirection.PREVIOUS) },
             onLongPressEnd = { onPreviewDirectionChange(null) },
         )
 
         ElasticControlButton(
-            weight = playPauseWeight,
+            weight = if (pressTaps) GRAPHITE_PLAY else playPauseWeight,
             icon = if (playPauseVisualState) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
             contentDescription =
                 if (playPauseVisualState) stringResource(R.string.pause) else stringResource(R.string.play),
@@ -274,14 +308,14 @@ fun MediaPlaybackControls(
             onPressedChange = { isPressed = it },
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
-            iconSize = 36.dp,
-            shape = RoundedCornerShape(playPauseCorner),
+            iconSize = if (pressTaps) 28.dp else 36.dp,
+            shape = if (pressTaps) GraphiteKeyShape else RoundedCornerShape(playPauseCorner),
             isBuffering = isBuffering,
             modifier = Modifier.focusRequester(playPauseFocus),
         )
 
         ElasticControlButton(
-            weight = nextWeight,
+            weight = if (pressTaps) 1f else nextWeight,
             icon = Icons.Rounded.SkipNext,
             contentDescription = stringResource(R.string.next),
             onClick = {
@@ -293,10 +327,10 @@ fun MediaPlaybackControls(
                 }
             },
             onPressedChange = { isNextPressed = it },
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            iconSize = 30.dp,
-            shape = if (split) splitSideShape(leading = false, pressedFraction = nextInner) else PillShape,
+            containerColor = sideColor,
+            contentColor = sideInk,
+            iconSize = sideIcon,
+            shape = sideShape(false, nextInner),
             onLongPressStart = { onPreviewDirectionChange(SkipDirection.NEXT) },
             onLongPressEnd = { onPreviewDirectionChange(null) },
         )
@@ -328,6 +362,9 @@ private fun RowScope.ElasticControlButton(
     // Fork: a Graphite key answers a press with a key tap, as the launcher's keys do.
     val haptic = LocalHapticFeedback.current
     val keyTap by rememberUpdatedState(graphite)
+    var down by remember { mutableStateOf(false) }
+    val lift by keyLift(down)
+    val accent = containerColor == MaterialTheme.colorScheme.primary
     // The gesture below is touch only; these give the button a focus stop, a key press and a click
     // action, so a remote's OK, a keyboard's Enter and TalkBack reach it too.
     Box(
@@ -335,8 +372,9 @@ private fun RowScope.ElasticControlButton(
             modifier
                 .weight(weight)
                 .fillMaxHeight()
+                .then(if (graphite) Modifier.keyMount(shape) { lift } else Modifier)
                 .clip(shape)
-                .keyFace(containerColor, shape, graphite)
+                .keyFace(containerColor, shape, graphite, accent)
                 .indication(interactionSource, ripple(focusRingShape = shape, enablePressIndication = false))
                 .semantics {
                     role = Role.Button
@@ -357,6 +395,7 @@ private fun RowScope.ElasticControlButton(
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         currentOnPressedChange(true)
+                        down = true
                         if (keyTap) haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         var longPressed = false
                         try {
@@ -390,6 +429,7 @@ private fun RowScope.ElasticControlButton(
                             }
                         } finally {
                             currentOnPressedChange(false)
+                            down = false
                             if (longPressed) currentLongPressEnd?.invoke()
                         }
                     }

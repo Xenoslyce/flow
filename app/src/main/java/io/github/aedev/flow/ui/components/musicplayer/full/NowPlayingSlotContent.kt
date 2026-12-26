@@ -27,6 +27,9 @@ import io.github.aedev.flow.ui.components.musicplayer.queue.QueueSwipes
 import io.github.aedev.flow.ui.components.shared.SkipDirection
 import io.github.aedev.flow.ui.screens.music.MusicPlayerUiState
 import io.github.aedev.flow.ui.screens.music.MusicPlayerViewModel
+import io.github.aedev.flow.ui.theme.GraphiteKeyShape
+import io.github.aedev.flow.ui.theme.LocalGraphite
+import io.github.aedev.flow.ui.theme.graphiteWell
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -66,7 +69,13 @@ internal fun NowPlayingArtwork(
         onSkipPrevious = { viewModel.skipToPrevious() },
         onSkipNext = { viewModel.skipToNext() },
         onLongPress = onArtworkLongPress,
-        modifier = modifier,
+        // Fork: under Graphite the art sits in a slim recessed bezel, as on the launcher's Deck.
+        modifier =
+            if (LocalGraphite.current && !(hideArtwork || immersive || videoShowing)) {
+                modifier.graphiteWell(MaterialTheme.colorScheme.surfaceContainerLowest, GraphiteKeyShape).padding(BEZEL)
+            } else {
+                modifier
+            },
         onDragPreviewChange = onDragPreviewChange,
         underlay =
             videoPlayer?.let { player ->
@@ -230,3 +239,5 @@ internal fun NowPlayingQueueSheet(
         )
     }
 }
+
+private val BEZEL = 3.dp

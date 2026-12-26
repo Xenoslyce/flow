@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.player.RepeatMode
 import io.github.aedev.flow.ui.components.musicplayer.common.readableAccentOn
+import io.github.aedev.flow.ui.components.shared.GraphiteSwitchKey
+import io.github.aedev.flow.ui.theme.LocalGraphite
 
 private val SegmentFullRadius = 21.dp
 private val SegmentEdgeRadius = 8.dp
@@ -140,6 +142,8 @@ internal fun RowScope.PlayerToggleButton(
     uncheckedShape: Shape,
     onClick: () -> Unit,
 ) {
+    // Fork: under Graphite a toggle is a switch key, sunk with a lit marker while on.
+    if (LocalGraphite.current) return GraphiteSwitchKey(checked, icon, contentDescription, onClick, Modifier.weight(1f).fillMaxHeight())
     ToggleButton(
         checked = checked,
         onCheckedChange = { onClick() },

@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
@@ -227,6 +228,8 @@ fun FlowTheme(
         LocalExtendedColors provides extendedColors,
         LocalFlowNextUi provides flowNextUi,
         LocalGraphite provides graphite,
+        // Fork: Graphite has no ripple flash, since it fights the keycaps (GRAPHITE-STYLE.md, rule 5).
+        LocalRippleConfiguration provides if (graphite) null else LocalRippleConfiguration.current,
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,

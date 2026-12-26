@@ -1,17 +1,26 @@
 package io.github.aedev.flow.ui.theme
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -19,15 +28,17 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import io.github.aedev.flow.R
 
 /*
  * Fork: Graphite, the OMA Industrial look (GRAPHITE-STYLE.md), as a first test inside Flow: matte charcoal with one
- * orange accent, headings in Space Grotesk, and transport keys drawn as raised keycaps. Its light style is Porcelain,
- * Graphite's off-white sibling. Space Grotesk and IBM Plex Mono are under the SIL Open Font License
- * (assets/licenses/space-grotesk-OFL.txt, assets/licenses/ibm-plex-mono-OFL.txt).
+ * orange accent, headings in Space Grotesk, body in Inter, and keys drawn as raised keycaps. Its light style is Porcelain,
+ * Graphite's off-white sibling. Space Grotesk, Inter and IBM Plex Mono are under the SIL Open Font License
+ * (assets/licenses/space-grotesk-OFL.txt, inter-OFL.txt, ibm-plex-mono-OFL.txt). Inter is fixed at its text optical size
+ * and cut to Latin, Greek and Cyrillic to keep the app small; other scripts fall back to the system's fonts.
  */
 
 /** Graphite's palette: gi-graphite's tokens in the dark style, Porcelain's in the light one. */
@@ -76,13 +87,23 @@ private val SpaceGrotesk =
 
 private fun TextStyle.heading() = copy(fontFamily = SpaceGrotesk)
 
+/** Body text in Inter, as the launcher sets it; one variable file, so each weight names its own setting. */
+@OptIn(ExperimentalTextApi::class)
+private val Inter =
+    FontFamily(
+        listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
+            .map { Font(R.font.inter, weight = it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight))) },
+    )
+
+private fun TextStyle.body() = copy(fontFamily = Inter)
+
 /** Labels, chips, buttons and readouts in IBM Plex Mono, as on the owner's launcher; Medium is the one weight shipped. */
 private val PlexMono = FontFamily(Font(R.font.ibm_plex_mono_medium, weight = FontWeight.Medium))
 
 /** Graphite labels run wide, as its style sets them. */
 private fun TextStyle.readout() = copy(fontFamily = PlexMono, letterSpacing = LABEL_TRACKING.em)
 
-/** [this] with Graphite's type: display, headline and title styles in Space Grotesk, label styles in IBM Plex Mono; body stays. */
+/** [this] with Graphite's type: display, headline and title styles in Space Grotesk, body in Inter, labels in IBM Plex Mono. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 fun Typography.withGraphiteHeadings(): Typography =
     copy(
@@ -104,6 +125,12 @@ fun Typography.withGraphiteHeadings(): Typography =
         titleLargeEmphasized = titleLargeEmphasized.heading(),
         titleMediumEmphasized = titleMediumEmphasized.heading(),
         titleSmallEmphasized = titleSmallEmphasized.heading(),
+        bodyLarge = bodyLarge.body(),
+        bodyMedium = bodyMedium.body(),
+        bodySmall = bodySmall.body(),
+        bodyLargeEmphasized = bodyLargeEmphasized.body(),
+        bodyMediumEmphasized = bodyMediumEmphasized.body(),
+        bodySmallEmphasized = bodySmallEmphasized.body(),
         labelLarge = labelLarge.readout(),
         labelMedium = labelMedium.readout(),
         labelSmall = labelSmall.readout(),
@@ -114,20 +141,85 @@ fun Typography.withGraphiteHeadings(): Typography =
 
 /**
  * A key's face: a plain [color] fill, or under [graphite] a raised keycap, lit at the top and shaded at the bottom
- * with a 1 dp edge highlight. Call it after the key is clipped to [shape].
+ * with a 1 dp edge highlight; the [accent] key (one a surface) is lit and shaded harder, with a brighter edge, as the
+ * launcher's ACAP is. Call it after the key is clipped to [shape].
  */
 fun Modifier.keyFace(
     color: Color,
     shape: Shape,
     graphite: Boolean,
+    accent: Boolean = false,
 ): Modifier =
     if (!graphite) {
         background(color)
     } else {
-        val lit = mixColors(Color.White, color, CAP_LIGHT)
-        val shaded = mixColors(Color.Black, color, CAP_SHADE)
-        background(Brush.verticalGradient(listOf(lit, color, shaded))).border(1.dp, Color.White.copy(alpha = HAIR), shape)
+        val lit = mixColors(Color.White, color, if (accent) ACCENT_LIGHT else CAP_LIGHT)
+        val shaded = mixColors(Color.Black, color, if (accent) ACCENT_SHADE else CAP_SHADE)
+        background(Brush.verticalGradient(listOf(lit, color, shaded)))
+            .border(1.dp, Color.White.copy(alpha = if (accent) ACCENT_EDGE else HAIR), shape)
     }
+
+/** A switch key turned on: sunk flush into a dark well below the [raised] panel, with a dark edge (the launcher's TCAP). */
+fun Modifier.sunkFace(
+    raised: Color,
+    well: Color,
+    shape: Shape,
+): Modifier =
+    background(
+        Brush.verticalGradient(
+            listOf(
+                mixColors(Color.Black, well, HALF),
+                mixColors(Color.Black, raised, SUNK_TOP),
+                mixColors(Color.Black, raised, SUNK_BOTTOM),
+            ),
+        ),
+    ).border(1.dp, Color.Black.copy(alpha = HALF), shape)
+
+/** A recessed display (the launcher's WELL): darker at its top edge, as light falls into a slot, with a dark rim. */
+fun Modifier.graphiteWell(
+    well: Color,
+    shape: Shape,
+): Modifier =
+    clip(shape)
+        .background(Brush.verticalGradient(listOf(mixColors(Color.Black, well, HALF), well, well)))
+        .border(1.dp, Color.Black.copy(alpha = WELL_RIM), shape)
+
+/**
+ * How far a Graphite key stands above its base: 4 dp at rest, 1 dp while [down], flush when [sunk] (a switch that's
+ * on), sprung back softly as the launcher's keys are.
+ */
+@Composable
+fun keyLift(
+    down: Boolean,
+    sunk: Boolean = false,
+): State<Dp> =
+    animateDpAsState(
+        targetValue =
+            if (down) {
+                KeyHeld
+            } else if (sunk) {
+                0.dp
+            } else {
+                KeyRest
+            },
+        animationSpec = spring(dampingRatio = KEY_DAMPING, stiffness = KEY_STIFFNESS),
+        label = "keyLift",
+    )
+
+/**
+ * A keycap's mount: room above it for the lift, the dark base it stands on (drawn where the key rests), and the cap
+ * itself raised by [lift]. Put it before the cap's clip and face.
+ */
+fun Modifier.keyMount(
+    shape: Shape,
+    lift: () -> Dp,
+): Modifier =
+    padding(top = KeyRest)
+        .drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), Color.Black.copy(alpha = HALF)) }
+        .graphicsLayer { translationY = -lift().toPx() }
+
+/** Graphite's key shape: 12 dp, as the launcher's keys and buttons are. */
+val GraphiteKeyShape = RoundedCornerShape(12.dp)
 
 /**
  * [this] layered the way Graphite's style sets surfaces: wells (text fields, tracks, info panels) recessed below the
@@ -177,3 +269,13 @@ private const val LABEL_TRACKING = 0.06f
 private const val CAP_LIGHT = 0.07f
 private const val CAP_SHADE = 0.16f
 private const val HAIR = 0.07f
+private const val ACCENT_LIGHT = 0.14f
+private const val ACCENT_SHADE = 0.2f
+private const val ACCENT_EDGE = 0.18f
+private const val SUNK_TOP = 0.3f
+private const val SUNK_BOTTOM = 0.18f
+private const val WELL_RIM = 0.6f
+private const val KEY_DAMPING = 0.85f
+private const val KEY_STIFFNESS = 1500f
+private val KeyRest = 4.dp
+private val KeyHeld = 1.dp
