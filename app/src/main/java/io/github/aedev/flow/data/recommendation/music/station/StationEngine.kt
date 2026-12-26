@@ -2,6 +2,7 @@ package io.github.aedev.flow.data.recommendation.music.station
 
 import android.util.Log
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
+import io.github.aedev.flow.data.music.identity.SongIdentity
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.model.musicArtistKey
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
@@ -111,7 +112,7 @@ class StationEngine
                 val filled = pool.filledDepth(depth)
                 val read = pool.seeds.ifEmpty { seeds }
                 // A station that could only fill its first step is a "This artist" station, and spaces artists like one.
-                val exempt = stationExemptArtists(read, StationDepth.ofHop(filled))
+                val exempt = stationExemptArtists(read, StationDepth.ofHop(filled), ranked)
                 val capacity = StationSequencer.windowCapacity(ranked, exempt)
                 if (capacity < StationParams.MIN_VIABLE_POOL) {
                     Log.d(TAG, "Station too small: ${ranked.size} songs, $capacity fit one window, gaps=${pool.gaps}")
@@ -164,7 +165,7 @@ class StationEngine
                 if (!state.active || !state.hasStation) return@withLock emptyList()
                 val depth = StationDepth.ofHop(state.depth)
                 var filled = state.filledDepth
-                val exempt = stationExemptArtists(state.seeds, StationDepth.ofHop(filled))
+                val exempt = stationExemptArtists(state.seeds, StationDepth.ofHop(filled), state.pending)
                 val next =
                     StationSequencer.refill(
                         visibleReserve(state.pending),
@@ -411,13 +412,21 @@ class StationEngine
 internal fun stationExemptArtists(
     seeds: List<StationSeed>,
     depth: StationDepth,
+    tracks: Collection<StationTrack> = emptyList(),
 ): Set<String> {
     if (depth != StationDepth.THIS_ARTIST) return emptySet()
-    return seeds
-        .filter { it.kind == StationSeedKind.TRACK || it.kind == StationSeedKind.ARTIST || it.kind == StationSeedKind.ALBUM }
-        .map { seed -> seed.artist.ifBlank { if (seed.kind == StationSeedKind.ARTIST) seed.name else "" } }
-        .filter { it.isNotBlank() }
-        .mapTo(HashSet()) { musicArtistKey(it) }
+    val names =
+        seeds
+            .filter { it.kind == StationSeedKind.TRACK || it.kind == StationSeedKind.ARTIST || it.kind == StationSeedKind.ALBUM }
+            .map { seed -> seed.artist.ifBlank { if (seed.kind == StationSeedKind.ARTIST) seed.name else "" } }
+            .filter { it.isNotBlank() }
+    val keys = names.mapTo(HashSet()) { musicArtistKey(it) }
+    // Fork: a song the artist shares ("X, Y", "X & Y", "X feat. Y") is still theirs, so it isn't held to two either.
+    val credits = names.map(SongIdentity::credit)
+    tracks
+        .filter { track -> SongIdentity.credit(track.artist).let { credit -> credits.any { SongIdentity.sameArtist(it, credit) } } }
+        .mapTo(keys) { it.artistKey() }
+    return keys
 }
 
 /**

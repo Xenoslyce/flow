@@ -1,41 +1,68 @@
+# Flow Ultra
+
+**A personal fork of [Flow](https://github.com/Flow-Tube/Flow)**, the privacy-first YouTube and YouTube Music client for Android by A-EDev and the Flow community. Ultra is built by and for one person. It isn't made, reviewed or supported by Flow's developers, so please don't report Ultra's problems to them.
+
+Everything upstream Flow does is still here. Ultra's own work is mostly on the music side: it learns from your whole listening history, builds its own radio with a reason for every song, and runs two small models on your phone that listen to songs and read their lyrics. Nothing it learns leaves your phone.
+
+## Get it
+
+- **[Ultra nightly](https://github.com/Xenoslyce/flow/releases/tag/nightly)**: the only build. Each one installs over the last.
+- It's signed with this fork's own key, so it can't update a copy of upstream Flow, and upstream's signing certificate further down doesn't apply to it.
+- Android 8.0 or newer.
+
+## What Ultra adds
+
+### Music that learns from you
+- Your whole Last.fm history comes in, matched to the same song across YouTube, SoundCloud, Bandcamp and your own files
+- Flow's own radio and stations (This artist, Like this, Related, Wider, Explore), keeping no more than two songs per artist in any ten
+- A reason on every radio song in Up next: your top song of a past month, this month last year, a favourite that's been resting, the same decade, and more
+- A next-song model trained on your phone, switched on only when it beats "what you usually play next"
+- Like and dislike on the player; replays and queue adds count as a strong yes, skips under 5 seconds count for nothing
+- A Blend dial for familiar versus new, and a learned appetite for new artists
+- SoundCloud fan edits, 8D and bass-boosted copies kept out of radio; sped-up and slowed versions kept as their own songs
+
+### On-device models
+- Mood from sound (YAMNet): listens to 12 seconds of each song and keeps songs that sound alike together in stations
+- Lyrics meaning (potion-base-8M): music search finds your songs whose lyrics are about what you typed
+- Both download once, run offline, and catch up your whole history in the background
+- A song's menu › Details › "What Flow knows" shows your plays, its mood and sounds, and your closest songs by sound and by lyrics
+
+### Radio DJ
+- Talks between songs in an on-device voice and says why the next song plays, using only what the ranking used or your history shows
+- One switch in Up next
+
+### Look
+- Flow Next is the default look
+- Graphite: matte charcoal hardware with one orange key, raised keycaps that sink when pressed, switch keys, a waveform seek bar, Space Grotesk, Inter and IBM Plex Mono
+
+### Also
+- Movie and TV search with details, and official channel episodes
+- Encrypted full backups with a passphrase
+- Song credits from MusicBrainz
+
+## How it works
+
+**[How Flow Ultra picks music](docs/ultra/how-it-works.md)** explains the music side section by section, with the numbers from the code. Upstream's [How it works](https://flow-tube.org/how-it-works) page still describes the video side, which Ultra hasn't changed.
+
+## Working on Ultra
+
+- [AGENTS.md](AGENTS.md) and [docs/flow-ultra.md](docs/flow-ultra.md): the rules and the brief
+- [docs/ultra/divergence-log.md](docs/ultra/divergence-log.md): every change to upstream's files, why, and how to re-apply or drop it
+- [docs/ultra/milestone-2.md](docs/ultra/milestone-2.md): the current milestone
+
+---
+
+# Upstream Flow
+
+What follows is upstream Flow's own README, kept so its features, credits and license stay with the code. Its download links and certificate are for upstream's builds, not Ultra's.
+
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://assets.flow-tube.org/v1/banners/flow-android-dark.svg">
     <img alt="Flow. Privacy-first YouTube and YouTube Music for Android, with recommendations that stay on your phone." src="https://assets.flow-tube.org/v1/banners/flow-android-light.svg" width="100%">
   </picture>
-
-  <h3>A privacy-respecting YouTube and YouTube Music client for Android with a local recommendation engine.</h3>
-
-  <p>
-  <a href="https://github.com/Flow-Tube/Flow/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="https://assets.flow-tube.org/v1/badges/pill/get-github-dark.svg"><img alt="Get it on GitHub" src="https://assets.flow-tube.org/v1/badges/pill/get-github-light.svg" height="60"></picture></a>
-  <a href="https://apt.izzysoft.de/packages/io.github.aedev.flow"><picture><source media="(prefers-color-scheme: dark)" srcset="https://assets.flow-tube.org/v1/badges/pill/get-izzyondroid-dark.svg"><img alt="Get it on IzzyOnDroid" src="https://assets.flow-tube.org/v1/badges/pill/get-izzyondroid-light.svg" height="60"></picture></a>
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Flow-Tube/Flow/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://assets.flow-tube.org/v1/badges/pill/get-obtainium-dark.svg"><img alt="Get it on Obtainium" src="https://assets.flow-tube.org/v1/badges/pill/get-obtainium-light.svg" height="60"></picture></a>
-  <a href="https://github.com/Flow-Tube/Flow/releases/tag/nightly"><picture><source media="(prefers-color-scheme: dark)" srcset="https://assets.flow-tube.org/v1/badges/pill/get-nightly-dark.svg"><img alt="Try the Nightly build" src="https://assets.flow-tube.org/v1/badges/pill/get-nightly-light.svg" height="60"></picture></a>
-  </p>
-  <p>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="https://assets.flow-tube.org/v1/badges/split/android-dark.svg"><img alt="Android 8.0+" src="https://assets.flow-tube.org/v1/badges/split/android-light.svg" height="32"></picture>
-  <a href="https://github.com/Flow-Tube/Flow/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="https://assets.flow-tube.org/v1/badges/split/release-dark.svg"><img alt="Latest release" src="https://assets.flow-tube.org/v1/badges/split/release-light.svg" height="32"></picture></a>
-  <a href="https://github.com/Flow-Tube/Flow/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="https://assets.flow-tube.org/v1/badges/split/downloads-dark.svg"><img alt="Downloads" src="https://assets.flow-tube.org/v1/badges/split/downloads-light.svg" height="32"></picture></a>
-  <a href="License"><picture><source media="(prefers-color-scheme: dark)" srcset="https://assets.flow-tube.org/v1/badges/split/license-dark.svg"><img alt="License: GPL-3.0" src="https://assets.flow-tube.org/v1/badges/split/license-light.svg" height="32"></picture></a>
-  <a href="#cert"><picture><source media="(prefers-color-scheme: dark)" srcset="https://assets.flow-tube.org/v1/badges/split/signed-dark.svg"><img alt="Signed: SHA-256 certificate" src="https://assets.flow-tube.org/v1/badges/split/signed-light.svg" height="32"></picture></a>
-  <a href="https://opencollective.com/flow-tube"><picture><source media="(prefers-color-scheme: dark)" srcset="https://assets.flow-tube.org/v1/badges/split/opencollective-dark.svg"><img alt="Open Collective backers" src="https://assets.flow-tube.org/v1/badges/split/opencollective-light.svg" height="32"></picture></a>
-  </p>
-
-  <p>
-    Flow is a YouTube client built with Jetpack Compose and Material 3.<br>
-    It includes FlowNeuro, a recommendation engine that runs entirely on your device — no accounts, no tracking, no data leaves your phone.
-  </p>
-  
-  <p>
-    <a href="https://github.com/Flow-Tube/Flow/releases"><b>Download APK</b></a> · 
-    <a href="https://github.com/Flow-Tube/Flow/wiki"><b>Documentation</b></a> · 
-    <a href="https://www.reddit.com/r/Flow_Official/"><b>Subreddit</b></a> · 
-    <a href="#support--donations"><b>Donate</b></a> .
-    <a href="#translate"><b>Translations</b></a>
-  </p>
 </div>
 
----
 
 ## Why Flow?
 

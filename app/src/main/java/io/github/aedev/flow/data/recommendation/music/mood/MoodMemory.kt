@@ -33,12 +33,14 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Fork (Milestone 2): what the mood model heard in one song: the [mood] that stood out, if one did, and its strongest
+ * Fork (Milestone 2): what the mood model heard in one song: the [mood] it leans toward, if any, and its strongest
  * [sounds], both as YAMNet class numbers ([MoodProfiles.CLASSES]).
  */
 data class MoodReading(
     val mood: Int?,
     val sounds: List<Int>,
+    /** Whether [mood] stood out (at least [MoodProfiles.MOOD_FLOOR]) rather than only leaning that way. */
+    val strong: Boolean = false,
 )
 
 /**
@@ -120,7 +122,8 @@ class MoodMemory
         fun reading(track: MusicTrack): MoodReading? {
             val key = hash(track)
             if (!profiles.contains(key)) return null
-            return MoodReading(profiles.mood(key), profiles.sounds(key, SOUNDS_SHOWN))
+            val lean = profiles.leaning(key)
+            return MoodReading(lean?.first, profiles.sounds(key, SOUNDS_SHOWN), (lean?.second ?: 0f) >= MoodProfiles.MOOD_FLOOR)
         }
 
         /** Fork: up to [limit] of [among] that sound most like [track], closest first; none that are only loosely alike. */

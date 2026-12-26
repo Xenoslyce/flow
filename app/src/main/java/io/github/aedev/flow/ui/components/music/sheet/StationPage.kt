@@ -256,7 +256,12 @@ internal fun StationPage(
     }
     tooSmall?.let { found ->
         Text(
-            text = stringResource(R.string.station_too_small, found, StationParams.MIN_VIABLE_POOL),
+            text =
+                stringResource(
+                    if (depth == StationDepth.THIS_ARTIST) R.string.station_too_small_artist else R.string.station_too_small,
+                    found,
+                    StationParams.MIN_VIABLE_POOL,
+                ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.padding(horizontal = TextPadding, vertical = 4.dp),

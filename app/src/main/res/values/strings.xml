@@ -405,7 +405,8 @@
     <string name="song_knowledge_mood_off">Mood from sound is off. Turn it on in Your taste to hear this song.</string>
     <string name="song_knowledge_mood_unheard">The mood model hasn\'t heard this one yet. It listens the first time it plays.</string>
     <string name="song_knowledge_mood">Mood: %1$s</string>
-    <string name="song_knowledge_mood_none">No one mood stood out to the mood model</string>
+    <string name="song_knowledge_mood_leans">Mood: leans %1$s</string>
+    <string name="song_knowledge_mood_none">The mood model heard no clear mood in it</string>
     <string name="song_knowledge_sounds">Heard as %1$s</string>
     <string name="song_knowledge_sounds_like">Closest in sound, from songs you\'ve played</string>
     <string name="song_knowledge_lyrics_off">Lyrics meaning is off. Turn it on in Your taste to read this song.</string>
@@ -819,6 +820,7 @@
     <string name="station_start">Start radio</string>
     <string name="station_start_desc">Plays now and keeps going</string>
     <string name="station_starting">Gathering songs…</string>
+    <string name="station_too_small_artist">Only %1$d songs by this artist turned up, and a radio needs %2$d. Try a wider range or another starting point.</string>
     <string name="station_too_small">Only %1$d songs fit, at two per artist, and a radio needs %2$d. Try another range or starting point.</string>
     <string name="station_started_short">Radio started at %1$s, the furthest it could reach</string>
     <string name="station_playing_from">Radio</string>

@@ -139,8 +139,10 @@ internal fun SongKnowledgeSection(
                         infoRow(
                             "song_knowledge_mood",
                             Icons.Outlined.GraphicEq,
-                            mood.mood?.let { stringResource(R.string.song_knowledge_mood, label(it)) }
-                                ?: stringResource(R.string.song_knowledge_mood_none),
+                            mood.mood?.let {
+                                val name = label(it).removeSuffix(MUSIC_SUFFIX).lowercase()
+                                stringResource(if (mood.strong) R.string.song_knowledge_mood else R.string.song_knowledge_mood_leans, name)
+                            } ?: stringResource(R.string.song_knowledge_mood_none),
                             mood.sounds
                                 .map(label)
                                 .filter(String::isNotEmpty)
@@ -195,6 +197,9 @@ internal fun SongAboutSections(track: MusicTrack) {
     SongKnowledgeSection(track)
     CreativeCreditsSection(track)
 }
+
+/** YAMNet names its moods "Happy music", "Sad music" and so on; the row says just the mood. */
+private const val MUSIC_SUFFIX = " music"
 
 /** A row that only tells, so it carries no chevron and does nothing on a tap. */
 private fun infoRow(

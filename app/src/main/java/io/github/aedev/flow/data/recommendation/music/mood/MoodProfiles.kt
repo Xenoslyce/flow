@@ -63,17 +63,30 @@ internal class MoodProfiles {
         return best.takeIf { scores[CLASSES.indexOf(it)] >= MOOD_FLOOR }
     }
 
-    /** Fork: [key]'s strongest music classes (no speech, mood or the catch-all "Song"), strongest first, at least [SOUND_FLOOR]. */
+    /**
+     * Fork: [key]'s strongest music classes (no speech, mood or the catch-all "Song"), strongest first: each at least
+     * [SOUND_FLOOR] and a [SOUND_SHARE] of the strongest, since the model's genre scores run low on most songs.
+     */
     fun sounds(
         key: Long,
         limit: Int,
     ): List<Int> {
         val scores = of(key) ?: return emptyList()
-        return CLASSES.indices
-            .filter { CLASSES[it] in GENRES && scores[it] >= SOUND_FLOOR }
+        val genres = CLASSES.indices.filter { CLASSES[it] in GENRES }
+        val top = genres.maxOfOrNull { scores[it] } ?: return emptyList()
+        return genres
+            .filter { scores[it] >= maxOf(SOUND_FLOOR, top * SOUND_SHARE) }
             .sortedByDescending { scores[it] }
             .take(limit)
             .map { CLASSES[it] }
+    }
+
+    /** Fork: the mood [key] leans toward most and its score, when it reaches [LEAN_FLOOR]; for the song's About section. */
+    fun leaning(key: Long): Pair<Int, Float>? {
+        val scores = of(key) ?: return null
+        val best = MOODS.maxBy { scores[CLASSES.indexOf(it)] }
+        val score = scores[CLASSES.indexOf(best)]
+        return (best to score).takeIf { score >= LEAN_FLOOR }
     }
 
     private fun average(): FloatArray {
@@ -123,7 +136,9 @@ internal class MoodProfiles {
 
         /** Fork: YAMNet's music genres (211 Pop music to 270 Wedding music) without 261, "Song", which every song is. */
         val GENRES = (211..270).filter { it != SONG }.toSet()
-        const val SOUND_FLOOR = 0.15f
+        const val SOUND_FLOOR = 0.03f
+        const val SOUND_SHARE = 0.25f
+        const val LEAN_FLOOR = 0.03f
         private const val SONG = 261
         private const val MAGIC = 0x4D4F4F31
         private const val MAX = 255f
