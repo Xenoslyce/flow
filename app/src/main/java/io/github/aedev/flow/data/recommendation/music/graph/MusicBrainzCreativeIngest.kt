@@ -101,16 +101,10 @@ class MusicBrainzClient internal constructor(
     ) : this(
         fetch = { url ->
             withContext(PerformanceDispatcher.networkIO) {
-                val request =
-                    Request
-                        .Builder()
-                        .url(url)
-                        .header("User-Agent", USER_AGENT)
-                        .header("Accept", "application/json")
-                        .build()
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) throw IOException("MusicBrainz HTTP ${response.code}")
-                    response.body?.string() ?: throw IOException("empty MusicBrainz response")
+                // Fork: a 503 is MusicBrainz busy or slowing this phone down, so wait a moment and ask once more.
+                fetchOnce(client, url) ?: run {
+                    delay(BUSY_RETRY_MS)
+                    fetchOnce(client, url) ?: throw MusicBrainzHttpException(HTTP_BUSY)
                 }
             }
         },
@@ -163,8 +157,36 @@ class MusicBrainzClient internal constructor(
         const val SEARCH_LIMIT = 8
         const val USER_AGENT = "FlowUltra/1.0 (https://github.com/Xenoslyce/flow)"
         private val MBID = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+        const val HTTP_BUSY = 503
+        private const val BUSY_RETRY_MS = 2_000L
+
+        /** One request: the body, or null on a 503 so the caller can wait and retry; any other failure throws. */
+        private fun fetchOnce(
+            client: OkHttpClient,
+            url: String,
+        ): String? {
+            val request =
+                Request
+                    .Builder()
+                    .url(url)
+                    .header("User-Agent", USER_AGENT)
+                    .header("Accept", "application/json")
+                    .build()
+            return client.newCall(request).execute().use { response ->
+                when {
+                    response.code == HTTP_BUSY -> null
+                    !response.isSuccessful -> throw MusicBrainzHttpException(response.code)
+                    else -> response.body?.string() ?: throw IOException("empty MusicBrainz response")
+                }
+            }
+        }
     }
 }
+
+/** Fork: MusicBrainz answered with HTTP [code] instead of a result, so the app can say which. */
+class MusicBrainzHttpException(
+    val code: Int,
+) : IOException("MusicBrainz HTTP $code")
 
 data class CreativeIngestSummary(
     val claims: Int,

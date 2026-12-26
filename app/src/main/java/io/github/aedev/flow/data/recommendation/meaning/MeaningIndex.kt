@@ -5,6 +5,7 @@ import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 /** A song the meaning model has read, and how close its lyrics are to a search. */
 internal data class MeaningHit(
@@ -61,6 +62,19 @@ internal class MeaningIndex(
             }.filter { it.score >= floor }
             .sortedByDescending { it.score }
             .take(limit)
+    }
+
+    /** Fork: the [limit] other songs whose lyrics read closest to [videoId]'s, closest first; empty when it isn't read. */
+    fun near(
+        videoId: String,
+        limit: Int,
+        floor: Double,
+    ): List<MeaningHit> {
+        val entry = synchronized(entries) { entries[videoId] } ?: return emptyList()
+        val vector = FloatArray(dim) { entry.bytes[it] * entry.scale }
+        val length = sqrt(vector.sumOf { (it * it).toDouble() }).toFloat().takeIf { it > 0f } ?: return emptyList()
+        for (i in vector.indices) vector[i] /= length
+        return search(vector, limit + 1, floor).filter { it.videoId != videoId }.take(limit)
     }
 
     fun write(file: File) {

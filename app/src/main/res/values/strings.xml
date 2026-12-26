@@ -325,6 +325,93 @@
         <item quantity="one">On. It has read the lyrics of %1$d song so far. Search a phrase like \"songs about leaving home\" to use it.</item>
         <item quantity="other">On. It has read the lyrics of %1$d songs so far. Search a phrase like \"songs about leaving home\" to use it.</item>
     </plurals>
+    <!-- Fork: YAMNet's class names (AudioSet ontology, CC BY-SA 4.0), in MoodProfiles.CLASSES order. -->
+    <string-array name="mood_model_classes" translatable="false">
+        <item>Speech</item>
+        <item>Pop music</item>
+        <item>Hip hop music</item>
+        <item>Beatboxing</item>
+        <item>Rock music</item>
+        <item>Heavy metal</item>
+        <item>Punk rock</item>
+        <item>Grunge</item>
+        <item>Progressive rock</item>
+        <item>Rock and roll</item>
+        <item>Psychedelic rock</item>
+        <item>Rhythm and blues</item>
+        <item>Soul music</item>
+        <item>Reggae</item>
+        <item>Country</item>
+        <item>Swing music</item>
+        <item>Bluegrass</item>
+        <item>Funk</item>
+        <item>Folk music</item>
+        <item>Middle Eastern music</item>
+        <item>Jazz</item>
+        <item>Disco</item>
+        <item>Classical music</item>
+        <item>Opera</item>
+        <item>Electronic music</item>
+        <item>House music</item>
+        <item>Techno</item>
+        <item>Dubstep</item>
+        <item>Drum and bass</item>
+        <item>Electronica</item>
+        <item>Electronic dance music</item>
+        <item>Ambient music</item>
+        <item>Trance music</item>
+        <item>Music of Latin America</item>
+        <item>Salsa music</item>
+        <item>Flamenco</item>
+        <item>Blues</item>
+        <item>Music for children</item>
+        <item>New-age music</item>
+        <item>Vocal music</item>
+        <item>A capella</item>
+        <item>Music of Africa</item>
+        <item>Afrobeat</item>
+        <item>Christian music</item>
+        <item>Gospel music</item>
+        <item>Music of Asia</item>
+        <item>Carnatic music</item>
+        <item>Music of Bollywood</item>
+        <item>Ska</item>
+        <item>Traditional music</item>
+        <item>Independent music</item>
+        <item>Song</item>
+        <item>Background music</item>
+        <item>Theme music</item>
+        <item>Jingle (music)</item>
+        <item>Soundtrack music</item>
+        <item>Lullaby</item>
+        <item>Video game music</item>
+        <item>Christmas music</item>
+        <item>Dance music</item>
+        <item>Wedding music</item>
+        <item>Happy music</item>
+        <item>Sad music</item>
+        <item>Tender music</item>
+        <item>Exciting music</item>
+        <item>Angry music</item>
+        <item>Scary music</item>
+    </string-array>
+    <string name="song_knowledge_title">What Flow knows</string>
+    <plurals name="song_knowledge_plays">
+        <item quantity="one">You\'ve played it %d time</item>
+        <item quantity="other">You\'ve played it %d times</item>
+    </plurals>
+    <string name="song_knowledge_no_plays">Not in your plays yet</string>
+    <string name="song_knowledge_last_played">Last played %1$s</string>
+    <string name="song_knowledge_mood_off">Mood from sound is off. Turn it on in Your taste to hear this song.</string>
+    <string name="song_knowledge_mood_unheard">The mood model hasn\'t heard this one yet. It listens the first time it plays.</string>
+    <string name="song_knowledge_mood">Mood: %1$s</string>
+    <string name="song_knowledge_mood_none">No one mood stood out to the mood model</string>
+    <string name="song_knowledge_sounds">Heard as %1$s</string>
+    <string name="song_knowledge_sounds_like">Closest in sound, from songs you\'ve played</string>
+    <string name="song_knowledge_lyrics_off">Lyrics meaning is off. Turn it on in Your taste to read this song.</string>
+    <string name="song_knowledge_lyrics_unread">The lyrics model hasn\'t read this one yet. It reads songs as you play them.</string>
+    <string name="song_knowledge_lyrics_read">Lyrics read on this phone</string>
+    <string name="song_knowledge_lyrics_like">Closest in lyrics, from songs you\'ve played</string>
     <string name="meaning_search_title">About this, from songs you\'ve played</string>
     <string name="mood_model_failed">The download didn\'t finish. Turn it on again to try once more.</string>
     <string name="dj_title">Flow DJ</string>
@@ -4247,7 +4334,11 @@
     <string name="creative_credits_assertion">%1$s · %2$s · %3$s</string>
     <string name="creative_credits_open_citation">Open source</string>
     <string name="creative_credits_truncated">Showing the first 16 results per direction</string>
-    <string name="creative_credits_search_failed">Couldn\'t reach MusicBrainz</string>
+    <string name="creative_credits_search_failed">The MusicBrainz search failed. Tap to try again.</string>
+    <string name="creative_credits_search_busy">MusicBrainz is busy right now. Tap to try again in a minute.</string>
+    <string name="creative_credits_search_timeout">MusicBrainz took too long to answer. Tap to try again.</string>
+    <string name="creative_credits_search_offline">Couldn\'t connect to MusicBrainz. Check your connection or proxy, then tap to try again.</string>
+    <string name="creative_credits_search_http">MusicBrainz answered with an error (HTTP %1$d). Tap to try again.</string>
     <string name="creative_credits_ingest_failed">Couldn\'t load credits for that recording</string>
     <string name="music_appears_in">Appears in %1$s</string>
     <string name="music_appears_in_desc">Soundtrack credit</string>

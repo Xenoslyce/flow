@@ -1,5 +1,6 @@
 package io.github.aedev.flow.ui.components.music.sheet
 
+import android.util.Log
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Search
@@ -19,6 +20,8 @@ import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.recommendation.music.graph.CreativeCreditsRepository
 import io.github.aedev.flow.data.recommendation.music.graph.CreativeCreditsResult
 import io.github.aedev.flow.data.recommendation.music.graph.CreativeDirection
+import io.github.aedev.flow.data.recommendation.music.graph.MusicBrainzClient
+import io.github.aedev.flow.data.recommendation.music.graph.MusicBrainzHttpException
 import io.github.aedev.flow.data.recommendation.music.graph.RecordingCandidate
 import io.github.aedev.flow.ui.components.shared.FlowNavRow
 import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionRow
@@ -30,9 +33,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import javax.inject.Inject
+import javax.net.ssl.SSLException
 
-internal enum class CreativeCreditsError { NO_MATCHES, SEARCH_FAILED, INGEST_FAILED }
+private const val TAG = "CreativeCredits"
+
+internal enum class CreativeCreditsError { NO_MATCHES, SEARCH_FAILED, SEARCH_BUSY, SEARCH_SLOW, SEARCH_OFFLINE, SEARCH_HTTP, INGEST_FAILED }
 
 @Immutable
 internal data class CreativeCreditsUiState(
@@ -42,7 +52,33 @@ internal data class CreativeCreditsUiState(
     val loadingCredits: Boolean = false,
     val credits: CreativeCreditsResult? = null,
     val error: CreativeCreditsError? = null,
+    /** The HTTP code MusicBrainz answered with, for [CreativeCreditsError.SEARCH_HTTP]. */
+    val errorCode: Int = 0,
 )
+
+/** Fork: what went wrong with a search, so the row can say it rather than a blanket "couldn't reach". */
+internal fun searchError(failure: Throwable): CreativeCreditsError =
+    when {
+        failure is MusicBrainzHttpException && failure.code == MusicBrainzClient.HTTP_BUSY -> {
+            CreativeCreditsError.SEARCH_BUSY
+        }
+
+        failure is MusicBrainzHttpException -> {
+            CreativeCreditsError.SEARCH_HTTP
+        }
+
+        failure is SocketTimeoutException || failure is InterruptedIOException -> {
+            CreativeCreditsError.SEARCH_SLOW
+        }
+
+        failure is UnknownHostException || failure is ConnectException || failure is SSLException -> {
+            CreativeCreditsError.SEARCH_OFFLINE
+        }
+
+        else -> {
+            CreativeCreditsError.SEARCH_FAILED
+        }
+    }
 
 @HiltViewModel
 internal class CreativeCreditsViewModel
@@ -89,8 +125,10 @@ internal class CreativeCreditsViewModel
                                 error = if (candidates.isEmpty()) CreativeCreditsError.NO_MATCHES else null,
                             )
                         }
-                    }.onFailure {
-                        _state.update { it.copy(searching = false, error = CreativeCreditsError.SEARCH_FAILED) }
+                    }.onFailure { failure ->
+                        Log.w(TAG, "MusicBrainz search failed", failure)
+                        val code = (failure as? MusicBrainzHttpException)?.code ?: 0
+                        _state.update { it.copy(searching = false, error = searchError(failure), errorCode = code) }
                     }
             }
         }
@@ -145,11 +183,15 @@ internal fun CreativeCreditsSection(
                     when (error) {
                         CreativeCreditsError.NO_MATCHES -> R.string.creative_credits_no_matches
                         CreativeCreditsError.SEARCH_FAILED -> R.string.creative_credits_search_failed
+                        CreativeCreditsError.SEARCH_BUSY -> R.string.creative_credits_search_busy
+                        CreativeCreditsError.SEARCH_SLOW -> R.string.creative_credits_search_timeout
+                        CreativeCreditsError.SEARCH_OFFLINE -> R.string.creative_credits_search_offline
+                        CreativeCreditsError.SEARCH_HTTP -> R.string.creative_credits_search_http
                         CreativeCreditsError.INGEST_FAILED -> R.string.creative_credits_ingest_failed
                     }
                 // Fork: tapping the error tries the failed step again.
                 add(
-                    actionRow("creative_credits_error", Icons.Outlined.Link, stringResource(text)) {
+                    actionRow("creative_credits_error", Icons.Outlined.Link, stringResource(text, state.errorCode)) {
                         val chosen = state.candidates.firstOrNull { it.mbid == state.selectedMbid }
                         if (error == CreativeCreditsError.INGEST_FAILED && chosen != null) {
                             viewModel.select(chosen)

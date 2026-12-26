@@ -33,6 +33,15 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
+ * Fork (Milestone 2): what the mood model heard in one song: the [mood] that stood out, if one did, and its strongest
+ * [sounds], both as YAMNet class numbers ([MoodProfiles.CLASSES]).
+ */
+data class MoodReading(
+    val mood: Int?,
+    val sounds: List<Int>,
+)
+
+/**
  * Fork (Milestone 2): the mood model. Off until you turn it on; then it downloads YAMNet once from Google, checks it,
  * and listens to [MoodCapture.SECONDS] of each song you play, from [LISTEN_FROM_MS] in, the first time you play it.
  * What it heard is kept per song on this phone, and radio leans toward songs that sound like the one it started from.
@@ -106,6 +115,34 @@ class MoodMemory
 
         /** Whether the model has heard this song. */
         fun heard(track: MusicTrack): Boolean = profiles.contains(hash(track))
+
+        /** Fork: what the model heard in [track], for its About section; null when it hasn't heard it. */
+        fun reading(track: MusicTrack): MoodReading? {
+            val key = hash(track)
+            if (!profiles.contains(key)) return null
+            return MoodReading(profiles.mood(key), profiles.sounds(key, SOUNDS_SHOWN))
+        }
+
+        /** Fork: up to [limit] of [among] that sound most like [track], closest first; none that are only loosely alike. */
+        fun soundsLike(
+            track: MusicTrack,
+            among: List<MusicTrack>,
+            limit: Int,
+        ): List<MusicTrack> {
+            val key = hash(track)
+            if (!profiles.contains(key)) return emptyList()
+            val own = track.songKey()
+            return among
+                .asSequence()
+                .filter { it.songKey() != own }
+                .distinctBy { it.songKey() }
+                .map { it to profiles.alike(key, hash(it)) }
+                .filter { it.second >= SOUND_ALIKE_MIN }
+                .sortedByDescending { it.second }
+                .take(limit)
+                .map { it.first }
+                .toList()
+        }
 
         /** Whether the model has heard the song with this history key. */
         fun heard(key: String): Boolean = profiles.contains(HistoryKeys.hash(key))
@@ -210,6 +247,8 @@ class MoodMemory
         private fun hash(track: MusicTrack) = HistoryKeys.hash(track.songKey())
 
         private companion object {
+            const val SOUNDS_SHOWN = 3
+            const val SOUND_ALIKE_MIN = 0.6
             const val TAG = "MoodMemory"
             const val MODEL_FILE = "models/yamnet.h5"
             const val PROFILE_FILE = "music_mood_v1.bin"

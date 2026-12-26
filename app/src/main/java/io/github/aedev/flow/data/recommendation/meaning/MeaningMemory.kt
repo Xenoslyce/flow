@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.lyrics.LyricsHelper
+import io.github.aedev.flow.data.music.identity.SongIdentity
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.profile.ProfileFiles
 import io.github.aedev.flow.data.profile.StoreScope
@@ -153,6 +154,28 @@ class MeaningMemory
         /** Whether the lyrics of the song with [videoId] have been read. */
         fun knows(videoId: String): Boolean = index.contains(videoId)
 
+        /** Fork: songs you've played whose lyrics read closest to [track]'s, for its About section; empty until they're read. */
+        suspend fun lyricsLike(
+            track: MusicTrack,
+            limit: Int,
+        ): List<MusicTrack> =
+            withContext(Dispatchers.Default) {
+                if (_state.value !is ModelState.On) return@withContext emptyList()
+                index
+                    .near(track.videoId, limit + LIKE_SLACK, LIKE_FLOOR)
+                    .filterNot { SongIdentity.sameSong(it.title, it.artist, track.title, track.artist) }
+                    .take(limit)
+                    .map {
+                        MusicTrack(
+                            videoId = it.videoId,
+                            title = it.title,
+                            artist = it.artist,
+                            thumbnailUrl = ThumbnailUrlResolver.buildFallbackYoutubeThumbnail(it.videoId),
+                            duration = 0,
+                        )
+                    }
+            }
+
         /** Reads [track]'s lyrics now, for the history catch-up, the same way as a song played past 30 s. */
         suspend fun readNow(track: MusicTrack) = read(track)
 
@@ -187,6 +210,8 @@ class MeaningMemory
             const val MIN_WORDS = 2
             const val RESULTS = 12
             const val FLOOR = 0.2
+            const val LIKE_FLOOR = 0.4
+            const val LIKE_SLACK = 3
             const val PERCENT = 100
             val LEAD_IN =
                 Regex("""^(?:songs?|music|tracks?|tunes)\s+(?:about|that\s+say|that\s+talk\s+about|on|for)\s+""", RegexOption.IGNORE_CASE)

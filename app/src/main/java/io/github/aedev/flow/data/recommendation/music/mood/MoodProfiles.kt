@@ -63,6 +63,19 @@ internal class MoodProfiles {
         return best.takeIf { scores[CLASSES.indexOf(it)] >= MOOD_FLOOR }
     }
 
+    /** Fork: [key]'s strongest music classes (no speech, mood or the catch-all "Song"), strongest first, at least [SOUND_FLOOR]. */
+    fun sounds(
+        key: Long,
+        limit: Int,
+    ): List<Int> {
+        val scores = of(key) ?: return emptyList()
+        return CLASSES.indices
+            .filter { CLASSES[it] in GENRES && scores[it] >= SOUND_FLOOR }
+            .sortedByDescending { scores[it] }
+            .take(limit)
+            .map { CLASSES[it] }
+    }
+
     private fun average(): FloatArray {
         val sum = FloatArray(CLASSES.size)
         for (bytes in byKey.values) for (i in sum.indices) sum[i] += (bytes[i].toInt() and BYTE) / MAX
@@ -107,6 +120,11 @@ internal class MoodProfiles {
         /** Happy, sad, tender, exciting, angry and scary music. */
         val MOODS = (271..276).toList()
         const val MOOD_FLOOR = 0.2f
+
+        /** Fork: YAMNet's music genres (211 Pop music to 270 Wedding music) without 261, "Song", which every song is. */
+        val GENRES = (211..270).filter { it != SONG }.toSet()
+        const val SOUND_FLOOR = 0.15f
+        private const val SONG = 261
         private const val MAGIC = 0x4D4F4F31
         private const val MAX = 255f
         private const val BYTE = 0xFF
