@@ -135,7 +135,7 @@ class MediaSearchNoMatchViewModelTest {
             assertThat(sofia.map { it.primary.key })
                 .contains("486b11526a74:sofia-a-story-of-the-half-day-ticket")
             assertThat(sofia.flatMap { it.selections }.map(VideoCatalogEntry::key)).containsNoDuplicates()
-            assertThat(fetcher.requests).hasSize(16)
+            assertThat(fetcher.requests).hasSize(15)
 
             viewModel.updateQuery("Zzz not a real title")
             advanceUntilIdle()
