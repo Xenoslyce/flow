@@ -6,6 +6,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.profile.ProfileFiles
 import io.github.aedev.flow.data.profile.StoreScope
+import io.github.aedev.flow.data.recommendation.catchup.HistoryCatchUpWorker
 import io.github.aedev.flow.data.recommendation.models.ModelDownload
 import io.github.aedev.flow.data.recommendation.models.ModelState
 import io.github.aedev.flow.data.recommendation.music.songKey
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import okhttp3.OkHttpClient
 import java.util.concurrent.atomic.AtomicBoolean
@@ -105,9 +107,28 @@ class MoodMemory
         /** Whether the model has heard this song. */
         fun heard(track: MusicTrack): Boolean = profiles.contains(hash(track))
 
+        /** Whether the model has heard the song with this history key. */
+        fun heard(key: String): Boolean = profiles.contains(HistoryKeys.hash(key))
+
+        /** A song's sound fetched outside playback, by the history catch-up: scored the same as one the tap copied. */
+        suspend fun listenTo(
+            key: String,
+            samples: FloatArray,
+            rate: Int,
+        ) {
+            val hash = HistoryKeys.hash(key)
+            if (profiles.contains(hash) || !synchronized(pending) { pending.add(hash) }) return
+            try {
+                withContext(Dispatchers.Default) { analyze(hash, samples, rate) }
+            } finally {
+                synchronized(pending) { pending.remove(hash) }
+            }
+        }
+
         private fun on() {
             MoodCapture.enabled = true
             _state.value = ModelState.On(profiles.size)
+            HistoryCatchUpWorker.schedule(context)
             if (listening?.isActive == true) return
             listening =
                 scope.launch {

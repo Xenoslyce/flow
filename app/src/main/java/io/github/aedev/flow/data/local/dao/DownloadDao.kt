@@ -340,4 +340,24 @@ interface DownloadDao {
     /** Check if a download item already exists for a given file path */
     @Query("SELECT EXISTS(SELECT 1 FROM download_items WHERE filePath = :filePath)")
     suspend fun existsByFilePath(filePath: String): Boolean
+
+    /** Fork (Milestone 2): every finished audio-only download, newest first, for the mood model's history catch-up. */
+    @Query(
+        """
+        SELECT d.videoId AS videoId, d.title AS title, d.uploader AS artist, i.filePath AS filePath
+        FROM downloads d JOIN download_items i ON i.videoId = d.videoId
+        WHERE i.fileType = 'AUDIO' AND i.status = 'COMPLETED'
+        AND d.videoId NOT IN (SELECT videoId FROM download_items WHERE fileType = 'VIDEO')
+        ORDER BY d.createdAt DESC
+    """,
+    )
+    suspend fun completedAudioSongs(): List<DownloadedSong>
 }
+
+/** Fork (Milestone 2): a finished audio-only download, as the history catch-up reads it. */
+data class DownloadedSong(
+    val videoId: String,
+    val title: String,
+    val artist: String,
+    val filePath: String,
+)

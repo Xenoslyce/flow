@@ -7,6 +7,7 @@ import io.github.aedev.flow.data.lyrics.LyricsHelper
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.profile.ProfileFiles
 import io.github.aedev.flow.data.profile.StoreScope
+import io.github.aedev.flow.data.recommendation.catchup.HistoryCatchUpWorker
 import io.github.aedev.flow.data.recommendation.models.ModelDownload
 import io.github.aedev.flow.data.recommendation.models.ModelState
 import io.github.aedev.flow.di.ApplicationScope
@@ -138,6 +139,7 @@ class MeaningMemory
 
         private fun on() {
             _state.value = ModelState.On(index.size)
+            HistoryCatchUpWorker.schedule(context)
             if (reading?.isActive == true) return
             reading =
                 scope.launch {
@@ -147,6 +149,12 @@ class MeaningMemory
                         .collect { track -> track?.let { read(it) } }
                 }
         }
+
+        /** Whether the lyrics of the song with [videoId] have been read. */
+        fun knows(videoId: String): Boolean = index.contains(videoId)
+
+        /** Reads [track]'s lyrics now, for the history catch-up, the same way as a song played past 30 s. */
+        suspend fun readNow(track: MusicTrack) = read(track)
 
         private suspend fun read(track: MusicTrack) {
             val id = track.videoId

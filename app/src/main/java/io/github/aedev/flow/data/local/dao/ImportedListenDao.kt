@@ -29,6 +29,14 @@ data class LedgerPlay(
     val videoId: String? = null,
 )
 
+/** Fork (Milestone 2): one song of your listening history, how often you played it, and any YouTube id it played as. */
+data class HistorySong(
+    val artist: String,
+    val title: String,
+    val videoId: String? = null,
+    val plays: Int,
+)
+
 @Dao
 interface ImportedListenDao {
     @Insert
@@ -79,4 +87,11 @@ interface ImportedListenDao {
 
     @Query("SELECT COUNT(*) FROM imported_listen_events WHERE batchId = :batchId")
     suspend fun countInBatch(batchId: String): Int
+
+    /** Fork (Milestone 2): every song you've played, here or imported, most played first, for the models' catch-up. */
+    @Query(
+        "SELECT artist, title, MAX(videoId) AS videoId, COUNT(*) AS plays FROM imported_listen_events WHERE kind = 'LISTEN' " +
+            "GROUP BY LOWER(artist), LOWER(title) ORDER BY plays DESC LIMIT :limit",
+    )
+    suspend fun historySongs(limit: Int): List<HistorySong>
 }

@@ -1,5 +1,6 @@
 package io.github.aedev.flow.ui.screens.music.collection
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -100,6 +102,7 @@ internal fun MusicCollectionList(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = flowBottomContentPadding(ListEndPadding)),
         verticalArrangement = Arrangement.spacedBy(FlowSegmentedGap),
+        cacheWindow = ComposeAsTheyScrollIn,
     ) {
         if (header != null) item(key = "collection-header", contentType = "header") { header() }
         if (tracks.isEmpty() && mode.searchQuery.isNotBlank()) {
@@ -250,3 +253,11 @@ internal fun songsSummary(
 ): String =
     listOfNotNull(pluralStringResource(R.plurals.songs_count_template, count, count), durationText?.takeIf(String::isNotBlank))
         .joinToString(" ${stringResource(R.string.metadata_separator)} ")
+
+/**
+ * Fork: this list composes its rows as they scroll in, with none made ahead. With about 20 downloads updating Liked songs'
+ * rows at once (Dec 25, Compose 1.13.0-rc01), the prefetcher applied a paused composition to a row whose node had been
+ * detached, and the app crashed ("onReuse is only expected on attached node"). A track row is cheap to compose on time.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+private val ComposeAsTheyScrollIn = LazyLayoutCacheWindow(aheadFraction = 0f, behindFraction = 0f)
