@@ -111,22 +111,23 @@ class NativeExpandedProviderRegistryTest {
                     IA_SEARCH_URL to IA_CATALOG_JSON,
                     NASA_SEARCH_URL to NASA_CATALOG_JSON,
                     NFB_CATALOG_URL to NFB_CATALOG_JSON,
+                    FRAMATUBE_CATALOG_URL to FRAMATUBE_CATALOG_JSON,
                 )
             val fetcher = NativeFakeFetcher { _, url -> fixtures[url] }
             val discovery = NativeProviderCatalogDiscovery(fetcher, dispatcher) { NATIVE_FIXED_NOW }
             val results = discovery.discoverAll(NativeVideoProviderRegistry.allProviders)
 
-            assertThat(results).hasSize(13)
-            assertThat(results.values.filterIsInstance<NativeCatalogResult.Loaded>()).hasSize(13)
-            assertThat(fetcher.requests).hasSize(13)
+            assertThat(results).hasSize(14)
+            assertThat(results.values.filterIsInstance<NativeCatalogResult.Loaded>()).hasSize(14)
+            assertThat(fetcher.requests).hasSize(14)
             assertThat(discovery.cachedPage(NativeVideoProvider.INTERNET_ARCHIVE)?.provider)
                 .isEqualTo(NativeVideoProvider.INTERNET_ARCHIVE)
             assertThat(discovery.cachedPage(NativeVideoProvider.NASA)?.provider)
                 .isEqualTo(NativeVideoProvider.NASA)
             assertThat(discovery.cachedPage(NativeVideoProvider.NFB)?.provider)
                 .isEqualTo(NativeVideoProvider.NFB)
-            assertThat(discovery.discoverAll(NativeVideoProviderRegistry.allProviders)).hasSize(13)
-            assertThat(fetcher.requests).hasSize(13)
+            assertThat(discovery.discoverAll(NativeVideoProviderRegistry.allProviders)).hasSize(14)
+            assertThat(fetcher.requests).hasSize(14)
         }
 
     @Test
@@ -147,6 +148,7 @@ class NativeExpandedProviderRegistryTest {
                     IA_SEARCH_URL to IA_CATALOG_JSON,
                     NASA_SEARCH_URL to NASA_CATALOG_JSON,
                     NFB_CATALOG_URL to NFB_CATALOG_JSON,
+                    FRAMATUBE_CATALOG_URL to FRAMATUBE_CATALOG_JSON,
                 )
             val fetcher = NativeFakeFetcher { _, url -> fixtures[url] }
             val discovery = NativeProviderCatalogDiscovery(fetcher, dispatcher) { NATIVE_FIXED_NOW }

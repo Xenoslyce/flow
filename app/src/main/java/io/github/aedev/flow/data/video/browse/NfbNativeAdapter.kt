@@ -7,10 +7,13 @@
 package io.github.aedev.flow.data.video.browse
 
 import kotlinx.serialization.json.JsonObject
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.time.Instant
+import java.util.Locale
 
 internal class NfbNativeAdapter : NativeVideoProviderAdapter {
     override val provider: NativeVideoProvider = NativeVideoProvider.NFB
+    override val supportsQuerySearch: Boolean = true
     private val policy = NativeProviderPolicies.forProvider(provider)
 
     override suspend fun loadCatalog(
@@ -18,7 +21,25 @@ internal class NfbNativeAdapter : NativeVideoProviderAdapter {
         now: Instant,
     ): NativeCatalogResult =
         catalogCall {
-            val raw = fetcher.fetchSuspending(provider.recipeId, CATALOG_URL)
+            val url =
+                policy.allowedPageUrl(CATALOG_URL)
+                    ?: throw RecipePageInvalidException()
+            val raw = fetcher.fetchSuspending(provider.recipeId, url)
+            NativeCatalogResult.Loaded(parseNfbCatalogPage(raw))
+        }
+
+    override suspend fun searchCatalog(
+        fetcher: RecipePageFetcher,
+        now: Instant,
+        request: NativeCatalogSearchRequest,
+    ): NativeCatalogResult =
+        catalogCall {
+            val url = nfbSearchUrl(request)
+            if (url == null) {
+                return@catalogCall NativeCatalogResult.Loaded(emptyNfbCatalogPage())
+            }
+            val allowed = policy.allowedPageUrl(url) ?: throw RecipePageInvalidException()
+            val raw = fetcher.fetchSuspending(provider.recipeId, allowed)
             NativeCatalogResult.Loaded(parseNfbCatalogPage(raw))
         }
 
@@ -63,6 +84,39 @@ internal class NfbNativeAdapter : NativeVideoProviderAdapter {
         const val CATALOG_URL =
             "https://publicapi.nfb.ca/api/v5/films?locale=en&subset=nfb/public&size=200&page=1"
     }
+}
+
+internal const val NFB_SEARCH_BASE_URL = "https://publicapi.nfb.ca/api/v5/films"
+internal const val NFB_SEARCH_SUBSET = "nfb/published"
+internal const val NFB_SEARCH_SIZE = 10
+internal const val NFB_SEARCH_QUERY_MAX_CHARS = 200
+internal const val NFB_SEARCH_LOCALE = "en"
+internal const val NFB_SEARCH_MAX_PAGE = 100
+
+private fun emptyNfbCatalogPage(): NativeCatalogPage = NativeCatalogPage(NativeVideoProvider.NFB, emptyList(), NativeVideoFormat.HLS_TS)
+
+/**
+ * Official v5 films search: encoded `query` (not `q`), published subset, locale, fixed page size
+ * and an on-demand page number. Returns null for blank, overlong, out-of-range-page or non-en
+ * requests so no speculative request is made.
+ */
+internal fun nfbSearchUrl(request: NativeCatalogSearchRequest): String? {
+    val query = normalizeNativeCatalogQuery(request.query)
+    if (query.isBlank() || query.length > NFB_SEARCH_QUERY_MAX_CHARS) return null
+    if (query.any { it.isISOControl() }) return null
+    if (request.page !in 1..NFB_SEARCH_MAX_PAGE) return null
+    val locale = request.locale.trim().lowercase(Locale.ROOT)
+    if (locale != NFB_SEARCH_LOCALE) return null
+    return NFB_SEARCH_BASE_URL
+        .toHttpUrl()
+        .newBuilder()
+        .addQueryParameter("query", query)
+        .addQueryParameter("subset", NFB_SEARCH_SUBSET)
+        .addQueryParameter("locale", locale)
+        .addQueryParameter("size", NFB_SEARCH_SIZE.toString())
+        .addQueryParameter("page", request.page.toString())
+        .build()
+        .toString()
 }
 
 internal fun parseNfbCatalogPage(raw: String): NativeCatalogPage {

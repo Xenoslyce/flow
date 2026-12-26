@@ -7,6 +7,7 @@
 package io.github.aedev.flow.data.video.browse
 
 import java.time.Instant
+import java.util.Locale
 
 /** Resource-bearing provider catalog snapshot. Catalog pages never carry resolved stream URLs. */
 data class NativeCatalogPage(
@@ -172,14 +173,41 @@ object NativeProviderCatalogMapping {
     }
 }
 
+/** One typed native catalog query. [region] labels the geo vantage used for client-side exclusions. */
+data class NativeCatalogSearchRequest(
+    val query: String,
+    val locale: String = "en",
+    val page: Int = 1,
+    val region: String = DEFAULT_NATIVE_REGION,
+) {
+    val normalizedQuery: String get() = normalizeNativeCatalogQuery(query)
+}
+
+internal const val DEFAULT_NATIVE_REGION = "default"
+
+private val NATIVE_QUERY_WHITESPACE = Regex("""\s+""")
+
+internal fun normalizeNativeCatalogQuery(raw: String): String = raw.trim().replace(NATIVE_QUERY_WHITESPACE, " ")
+
+internal fun nativeCatalogQueryCacheKey(raw: String): String = normalizeNativeCatalogQuery(raw).lowercase(Locale.ROOT)
+
 /** One provider adapter for catalog listing/discovery and on-tap playback resolution. */
 interface NativeVideoProviderAdapter {
     val provider: NativeVideoProvider
+
+    /** Whether [searchCatalog] honours a typed query instead of loading an unfiltered page. */
+    val supportsQuerySearch: Boolean get() = false
 
     suspend fun loadCatalog(
         fetcher: RecipePageFetcher,
         now: Instant,
     ): NativeCatalogResult
+
+    suspend fun searchCatalog(
+        fetcher: RecipePageFetcher,
+        now: Instant,
+        request: NativeCatalogSearchRequest,
+    ): NativeCatalogResult = loadCatalog(fetcher, now)
 
     suspend fun resolvePlayback(
         fetcher: RecipePageFetcher,

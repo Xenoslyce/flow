@@ -37,7 +37,6 @@ import io.github.aedev.flow.data.video.browse.RedBullCatalogDiscovery
 import io.github.aedev.flow.data.video.browse.VerifiedPlaybackPlan
 import io.github.aedev.flow.data.video.browse.VideoBrowseCategory
 import io.github.aedev.flow.data.video.browse.VideoCatalogEntry
-import io.github.aedev.flow.data.video.browse.VideoCatalogGroup
 import io.github.aedev.flow.data.video.browse.VideoCatalogProvider
 import io.github.aedev.flow.data.video.browse.VideoCatalogSource
 import io.github.aedev.flow.data.video.browse.VideoProviderInput
@@ -59,46 +58,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-
-sealed interface VideoBrowseContent {
-    data object Loading : VideoBrowseContent
-
-    data class Available(
-        val source: VideoCatalogSource,
-        val groups: List<VideoCatalogGroup>,
-        val genericFailure: LoadErrorKind? = null,
-        val partialFailure: LoadErrorKind? = null,
-    ) : VideoBrowseContent {
-        val entries: List<VideoCatalogEntry>
-            get() = groups.flatMap(VideoCatalogGroup::selections)
-    }
-
-    data class Unavailable(
-        val reason: VideoProviderUnavailable,
-    ) : VideoBrowseContent
-
-    data class Error(
-        val kind: LoadErrorKind,
-    ) : VideoBrowseContent
-}
-
-data class VideoBrowseUiState(
-    val selected: VideoBrowseCategory = VideoBrowseCategory.MOVIES,
-    val content: VideoBrowseContent = VideoBrowseContent.Loading,
-    val query: String = "",
-    val searchCategory: VideoBrowseCategory? = null,
-    val searchResults: List<MediaCatalogSearchResult> = emptyList(),
-    val searchSource: VideoCatalogSource = VideoCatalogSource.ANANTPLAY_RECIPE,
-    val searchPartialFailure: LoadErrorKind? = null,
-    /** True while provider catalogs are still being fetched for the current search. */
-    val searchLoadingMore: Boolean = false,
-    val onlineSearchState: OnlineTitleSearchUiState = OnlineTitleSearchUiState.Idle,
-    val selectedOnlineTitleKey: String? = null,
-    val selectedOnlineEpisode: OnlineEpisodeRequest? = null,
-    val onlineDiscoveryState: OnlineProviderLookupUiState = OnlineProviderLookupUiState.Idle,
-) {
-    val isSearching: Boolean get() = query.isNotBlank()
-}
 
 @HiltViewModel
 class VideoBrowseViewModel
@@ -138,6 +97,15 @@ class VideoBrowseViewModel
                 .toSet()
         }
         private var mergedSearchIndex: MediaCatalogSearchIndex? = null
+        private var querySearchRunning = false
+        private val nativeQuerySearch =
+            NativeProviderQuerySearch(
+                scope = viewModelScope,
+                discovery = nativeDiscovery,
+                isBlocked = { provider -> provider in nativePartialFailures },
+                onProviderResult = ::applyNativeQueryResult,
+                onLoadingChanged = ::onQuerySearchLoadingChanged,
+            )
 
         init {
             load(VideoBrowseCategory.MOVIES)
@@ -155,11 +123,11 @@ class VideoBrowseViewModel
         }
 
         fun updateQuery(query: String) {
-            val current = _uiState.value
             if (query.isBlank()) {
                 onlineSearchController.cancel()
-                _uiState.value =
-                    current.copy(
+                nativeQuerySearch.cancel()
+                _uiState.update { state ->
+                    state.copy(
                         query = query,
                         searchCategory = null,
                         searchResults = emptyList(),
@@ -170,8 +138,10 @@ class VideoBrowseViewModel
                         selectedOnlineEpisode = null,
                         onlineDiscoveryState = OnlineProviderLookupUiState.Idle,
                     )
+                }
                 return
             }
+            val current = _uiState.value
             if (current.query == query) return
             onlineSearchController.onQueryChanged(query)
             val updated = _uiState.value
@@ -184,6 +154,7 @@ class VideoBrowseViewModel
                     searchPartialFailure = currentSearchFailure(updated.searchCategory),
                 )
             maybeLoadDiscovery()
+            nativeQuerySearch.submit(query, updated.searchCategory)
         }
 
         fun submitSearch() {
@@ -227,11 +198,17 @@ class VideoBrowseViewModel
                     searchPartialFailure = if (query.isBlank()) null else currentSearchFailure(category),
                 )
             maybeLoadDiscovery()
+            if (query.isBlank()) {
+                nativeQuerySearch.cancel()
+            } else {
+                nativeQuerySearch.submit(query, category)
+            }
         }
 
         fun retrySearchDiscovery() {
             if (_uiState.value.query.isBlank()) return
             var retryNeeded = false
+            var retryQueryProviders = false
             if (redBullPartialFailure != null && discovery != null) {
                 redBullPartialFailure = null
                 discoveryAttempted = false
@@ -239,6 +216,7 @@ class VideoBrowseViewModel
             }
             if (nativePartialFailures.isNotEmpty() && nativeDiscovery != null) {
                 val failed = nativePartialFailures.keys.toList()
+                retryQueryProviders = failed.any(NativeVideoProviderRegistry::supportsQuerySearch)
                 failed.forEach { provider ->
                     nativePartialFailures.remove(provider)
                     nativeAttempted.remove(provider)
@@ -250,6 +228,9 @@ class VideoBrowseViewModel
                 state.copy(searchPartialFailure = currentSearchFailure(state.searchCategory))
             }
             maybeLoadDiscovery()
+            if (retryQueryProviders) {
+                nativeQuerySearch.retry(_uiState.value.query, _uiState.value.searchCategory)
+            }
         }
 
         internal fun prepareRecipePlayback(request: VideoRecipePlaybackRequest): VideoRecipePlaybackRequest? {
@@ -337,14 +318,41 @@ class VideoBrowseViewModel
                         }
                     } finally {
                         discoveriesRunning--
-                        if (discoveriesRunning == 0) _uiState.update { it.copy(searchLoadingMore = false) }
+                        if (discoveriesRunning == 0 && !querySearchRunning) {
+                            _uiState.update { it.copy(searchLoadingMore = false) }
+                        }
                     }
                 }
         }
 
+        private fun onQuerySearchLoadingChanged(loading: Boolean) {
+            querySearchRunning = loading
+            _uiState.update { it.copy(searchLoadingMore = loading || discoveriesRunning > 0) }
+        }
+
+        private fun applyNativeQueryResult(
+            provider: NativeVideoProvider,
+            result: NativeCatalogResult,
+        ) {
+            when (result) {
+                is NativeCatalogResult.Loaded -> {
+                    nativePages[provider] = result.page
+                    nativePartialFailures.remove(provider)
+                }
+
+                is NativeCatalogResult.Failed -> {
+                    nativePages.remove(provider)
+                    nativePartialFailures[provider] = result.reason.toLoadErrorKind()
+                }
+            }
+            rebuildSearchIndex()
+            publishSearchResults()
+        }
+
         private fun neededNativeProviders(category: VideoBrowseCategory?): List<NativeVideoProvider> =
             NativeVideoProviderRegistry.providers.filter { provider ->
-                (provider !in nativeAttempted || hasAged(provider)) &&
+                !NativeVideoProviderRegistry.supportsQuerySearch(provider) &&
+                    (provider !in nativeAttempted || hasAged(provider)) &&
                     (category == null || category in provider.categories)
             }
 
@@ -445,24 +453,6 @@ class VideoBrowseViewModel
         private fun currentSearchFailure(category: VideoBrowseCategory?): LoadErrorKind? =
             redBullPartialFailure?.takeIf { category == null || isSupportedRedBullCategory(category) }
                 ?: nativePartialFailures.entries.firstOrNull { category == null || category in it.key.categories }?.value
-
-        private fun searchSourceFor(results: List<MediaCatalogSearchResult>): VideoCatalogSource {
-            val sources = results.flatMap(MediaCatalogSearchResult::sources).toSet()
-            return if (sources.isNotEmpty() && VideoCatalogSource.PROVIDER_CATALOG in sources &&
-                VideoCatalogSource.ANANTPLAY_RECIPE !in sources
-            ) {
-                VideoCatalogSource.PROVIDER_CATALOG
-            } else {
-                VideoCatalogSource.ANANTPLAY_RECIPE
-            }
-        }
-
-        private fun ProviderCatalogFailure.toLoadErrorKind(): LoadErrorKind =
-            when (this) {
-                ProviderCatalogFailure.REFUSED -> LoadErrorKind.REFUSED
-                ProviderCatalogFailure.NETWORK -> LoadErrorKind.OFFLINE
-                ProviderCatalogFailure.INVALID_RESPONSE -> LoadErrorKind.OTHER
-            }
 
         private fun applyDiscoveredRecords(records: List<ProviderCatalogRecord>) {
             val discovered =

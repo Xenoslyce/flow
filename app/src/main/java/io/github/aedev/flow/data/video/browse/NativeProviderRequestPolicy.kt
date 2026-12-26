@@ -80,6 +80,7 @@ data class NativeProviderRequestPolicy(
     val playbackRules: List<NativePlaybackUrlRule>,
     val redirectHosts: Set<String> = emptySet(),
     val pageQueryRules: Map<String, Map<String, String>> = emptyMap(),
+    val pageSearchQueryRules: Map<String, NativePageSearchQueryRule> = emptyMap(),
 ) {
     val formats: Set<NativeVideoFormat> get() = provider.formats
 
@@ -92,8 +93,18 @@ data class NativeProviderRequestPolicy(
         if (!pathAllowed) return false
         val pathPattern = pagePathPatterns[url.host]
         if (pathPattern != null && !Regex(pathPattern).matches(path)) return false
-        if (url.host !in pageQueryRules) return true
-        val expected = pageQueryRules.getValue(url.host)
+        val exactRule = pageQueryRules[url.host]
+        val searchRule = pageSearchQueryRules[url.host]
+        if (exactRule == null && searchRule == null) return true
+        if (exactRule != null && queryMatches(url, exactRule)) return true
+        if (searchRule != null && searchRule.allows(url)) return true
+        return false
+    }
+
+    private fun queryMatches(
+        url: HttpUrl,
+        expected: Map<String, String>,
+    ): Boolean {
         if (expected.isEmpty()) return url.query == null
         if (url.queryParameterNames.size != expected.size) return false
         return expected.all { (name, value) -> url.queryParameterValues(name) == listOf(value) }
@@ -428,7 +439,20 @@ object NativeProviderPolicies {
                                 ),
                             nfbWebHost to emptyMap(),
                         ),
+                    pageSearchQueryRules =
+                        mapOf(
+                            nfbApiHost to
+                                NativePageSearchQueryRule(
+                                    fixedParameters =
+                                        mapOf(
+                                            "locale" to NFB_SEARCH_LOCALE,
+                                            "subset" to NFB_SEARCH_SUBSET,
+                                            "size" to NFB_SEARCH_SIZE.toString(),
+                                        ),
+                                ),
+                        ),
                 ),
+            NativeVideoProvider.FRAMATUBE to framatubeRequestPolicy(),
         )
 
     fun forProvider(provider: NativeVideoProvider): NativeProviderRequestPolicy = policies.getValue(provider)

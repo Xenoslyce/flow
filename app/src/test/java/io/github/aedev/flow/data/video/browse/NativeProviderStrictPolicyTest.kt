@@ -103,6 +103,13 @@ class NativeProviderStrictPolicyTest {
                         NFB_VARIANT_URL,
                         NFB_SEGMENT_URL,
                     ),
+                NativeVideoProvider.FRAMATUBE to
+                    listOf(
+                        FRAMATUBE_HLS_URL,
+                        FRAMATUBE_MP4_URL,
+                        FRAMATUBE_MP4_HD_URL,
+                        "https://media.tube.tchncs.de/streaming-playlists/hls/$FRAMATUBE_VIDEO_ID/seg-1.ts",
+                    ),
             )
         val denied =
             mapOf(
@@ -175,6 +182,13 @@ class NativeProviderStrictPolicyTest {
                         "https://d3acx5b8mnvbua.cloudfront.net/other/$NFB_HLS_DIR.m3u8",
                         "https://d3acx5b8mnvbua.cloudfront.net/hls/$NFB_HLS_DIR/$NFB_HLS_DIR.mp4",
                     ),
+                NativeVideoProvider.FRAMATUBE to
+                    listOf(
+                        "https://evil.example/streaming-playlists/hls/$FRAMATUBE_VIDEO_ID/master.m3u8",
+                        "https://media.tube.tchncs.de/streaming-playlists/hls/$FRAMATUBE_VIDEO_ID/master.m3u8?token=1",
+                        "https://media.tube.tchncs.de/other/$FRAMATUBE_VIDEO_ID.mp4",
+                        "http://media.tube.tchncs.de/videos/$FRAMATUBE_VIDEO_ID-480.mp4",
+                    ),
             )
         for (provider in NativeVideoProvider.entries) {
             val policy = NativeVideoProviderRegistry.policy(provider)
@@ -206,6 +220,7 @@ class NativeProviderStrictPolicyTest {
                 NativeVideoProvider.EASTERN_EUROPEAN_MOVIES.recipeId to EEM_MEDIA_URL,
                 NativeVideoProvider.OTCS.recipeId to OTCS_STREAM_URL,
                 NativeVideoProvider.NFB.recipeId to NFB_HLS_URL,
+                NativeVideoProvider.FRAMATUBE.recipeId to FRAMATUBE_HLS_URL,
             )
         for ((recipeId, allowedUrl) in samples) {
             val fake = FakeTransport(body = "bytes")

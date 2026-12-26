@@ -31,10 +31,11 @@ class NativeVideoProviderInventoryTest {
             IA_SEARCH_URL to IA_CATALOG_JSON,
             NASA_SEARCH_URL to NASA_CATALOG_JSON,
             NFB_CATALOG_URL to NFB_CATALOG_JSON,
+            FRAMATUBE_CATALOG_URL to FRAMATUBE_CATALOG_JSON,
         )
 
     @Test
-    fun `entries and registry expose the same thirteen unique providers in stable order`() {
+    fun `entries and registry expose the same fourteen unique providers in stable order`() {
         val expected =
             listOf(
                 NativeVideoProvider.UBU,
@@ -50,6 +51,7 @@ class NativeVideoProviderInventoryTest {
                 NativeVideoProvider.INTERNET_ARCHIVE,
                 NativeVideoProvider.NASA,
                 NativeVideoProvider.NFB,
+                NativeVideoProvider.FRAMATUBE,
             )
         assertThat(NativeVideoProvider.entries).isEqualTo(expected)
         assertThat(NativeVideoProvider.allProviders).isEqualTo(expected)

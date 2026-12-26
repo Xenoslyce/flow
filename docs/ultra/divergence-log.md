@@ -3190,3 +3190,38 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
 - **Upstream files:** `data/video/browse/{NativeVideoProvider,NativeVideoProviderRegistry,NativeProviderRequestPolicy,NfbNativeAdapter}.kt`,
   `ui/screens/live/LiveRecipeLoader.kt`, and native provider tests/fixtures. **Upstream PR:** none.
   **Re-apply or drop:** keep; drop removes NFB and its policy/tests.
+
+### 169. NFB typed catalog search reaches the whole film collection (Astra, media provider expansion), Dec 25
+
+- **Change:** Replaced local filtering of the first 200 NFB films for typed queries with NFB's v5 films search endpoint
+  (`GET https://publicapi.nfb.ca/api/v5/films?query=<encoded>&subset=nfb/published&locale=en&size=10&page=1`), leaving
+  the unfiltered browse path and its exact policy unchanged. `NativeProviderCatalogDiscovery` caches query pages separately
+  from browse pages keyed by provider, normalized query, locale, page and region, deduplicates identical concurrent
+  requests with a per-key mutex, propagates cancellation without caching partial results, falls back to cached query
+  records for playback prep and revalidates the originating query. `VideoBrowseViewModel` routes typed queries
+  (`updateQuery`, `setSearchCategory`, `clearQuery`, `retrySearchDiscovery`) through `NativeProviderQuerySearch` with a
+  250 ms debounce, generation guard and stale-job cancellation; an NFB failure is recorded per provider, leaves other
+  results intact, and is retried only through the existing explicit Retry path. Blank, control-character, overlong,
+  out-of-range-page and non-English searches make no request, and French stream support is not assumed. New tests:
+  NativeCatalogQuerySearchTest (6 tests), NfbQuerySearchViewModelTest (3 tests), plus NFB query coverage in the existing
+  search policy tests.
+- **Upstream files:** `data/video/browse/{NativeProviderCatalog,NativeProviderCatalogDiscovery,NativeProviderRequestPolicy,NativePageSearchQueryRule,NativeVideoProvider,NativeVideoProviderRegistry,NfbNativeAdapter}.kt`,
+  `ui/screens/video/{NativeProviderQuerySearch,VideoBrowseSearchPolicy,VideoBrowseUiState,VideoBrowseViewModel}.kt`,
+  and native provider/search tests/fixtures. **Upstream PR:** none. **Re-apply or drop:** keep; drop restores local
+  filtering of the first 200 films.
+
+### 170. FramaTube (PeerTube) becomes a native video provider (Astra, media provider expansion), Dec 25
+
+- **Change:** Added `NativeVideoProvider.FRAMATUBE` (`c4a1f6b2d93e`, namespace `framatube`, movie titles, HLS TS +
+  progressive MP4) and `FramatubeNativeAdapter`. Catalog and detail reads use FramaTube's public PeerTube v1 JSON on
+  `framatube.org`; playback requires a public detail (privacy id 1) and exact UUID, prefers the HLS playlist on
+  `media.tube.tchncs.de` and falls back to the highest-resolution MP4. Separate strict page and media host/path/suffix
+  rules keep media scope off the API host and reject query parameters on media URLs. Catalog records are clips/short
+  clips, so online movie matching rejects them as substitutes (`CLIP_NOT_FULL_TITLE`) while explicit typed playback still
+  resolves direct media. Wired into provider inventory, registry, strict policy and production adapter creation with no
+  WebView or credentials. Transport evidence reused from receipt `11ebefcec-native-adapters` (no live probes). New
+  fixtures and tests cover HLS/MP4/private/invalid-id/direct-media, strict host rejection, clip rejection and the
+  fourteen-provider inventory.
+- **Upstream files:** `data/video/browse/{FramatubeNativeAdapter,FramatubeRequestPolicy,NativeProviderRequestPolicy,NativeVideoProvider,NativeVideoProviderRegistry}.kt`
+  and native provider tests/fixtures. **Upstream PR:** none. **Re-apply or drop:** keep; drop removes FramaTube and
+  restores thirteen providers.

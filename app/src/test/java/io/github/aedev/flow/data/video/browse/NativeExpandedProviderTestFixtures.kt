@@ -127,3 +127,58 @@ internal const val NFB_CATALOG_JSON =
     """
 
 internal fun nfbStreamJson(hls: String = NFB_HLS_URL): String = """{"hls":"$hls","hls_dv":null,"trigger_warnings":[]}"""
+
+internal const val NFB_NEIGHBOURS_ID = 146716
+internal const val NFB_NEIGHBOURS_SLUG = "neighbours_voisins"
+internal const val NFB_NEIGHBOURS_JSON =
+    """
+    {"items":[
+      {"id":$NFB_NEIGHBOURS_ID,"slug":"$NFB_NEIGHBOURS_SLUG","title":"Neighbours","category":"film",
+       "duration":1592.0,"year":1952,"geoblocked":false,"coming_soon":false,
+       "availability":{"is_public":true}},
+      {"id":152216,"slug":"les_histoires_quon_raconte","title":"Les histoires qu'on raconte","category":"film",
+       "duration":3358.0,"geoblocked":true,"availability":{"is_public":true}}
+    ],"meta":{"pagination":{"total":40,"pages":4,"page":1,"size":10}}}
+    """
+internal const val NFB_EMPTY_SEARCH_JSON = """{"items":[],"meta":{"pagination":{"total":0,"pages":0,"page":1,"size":10}}}"""
+
+internal const val FRAMATUBE_VIDEO_ID = "77850f1e-3373-4160-a13d-5bf96b39e809"
+internal const val FRAMATUBE_DETAIL_URL = "https://framatube.org/api/v1/videos/$FRAMATUBE_VIDEO_ID"
+internal const val FRAMATUBE_HLS_URL =
+    "https://media.tube.tchncs.de/streaming-playlists/hls/$FRAMATUBE_VIDEO_ID/c406cf0f-master.m3u8"
+internal const val FRAMATUBE_MP4_URL =
+    "https://media.tube.tchncs.de/videos/e1dcbf9c-5282-491d-8c36-25596e329be4-480.mp4"
+internal const val FRAMATUBE_MP4_HD_URL =
+    "https://media.tube.tchncs.de/videos/7f5b23f5-78ed-436a-9165-5c4d65ad19b1-1080.mp4"
+internal const val FRAMATUBE_CATALOG_JSON =
+    """
+    {"total":1,"data":[
+      {"uuid":"$FRAMATUBE_VIDEO_ID","shortUuid":"abc123",
+       "name":"Open Web Documentary","duration":644,"channel":{"name":"ndwls"}},
+      {"uuid":"not-a-uuid","shortUuid":"bad","name":"Broken","duration":10,"channel":{"name":"x"}}
+    ]}
+    """
+
+internal fun framatubeDetailJson(
+    privacyId: Int = 1,
+    withHls: Boolean = true,
+    withFiles: Boolean = true,
+): String {
+    val playlists =
+        if (withHls) {
+            """[{"type":1,"playlistUrl":"$FRAMATUBE_HLS_URL"}]"""
+        } else {
+            "[]"
+        }
+    val files =
+        if (withFiles) {
+            """[
+                {"resolution":{"id":480},"fileUrl":"$FRAMATUBE_MP4_URL","mimeType":"video/mp4"},
+                {"resolution":{"id":1080},"fileUrl":"$FRAMATUBE_MP4_HD_URL","mimeType":"video/mp4"}
+            ]"""
+        } else {
+            "[]"
+        }
+    return """{"uuid":"$FRAMATUBE_VIDEO_ID","name":"Open Web Documentary","duration":644,""" +
+        """"privacy":{"id":$privacyId,"label":"Public"},"streamingPlaylists":$playlists,"files":$files}"""
+}
