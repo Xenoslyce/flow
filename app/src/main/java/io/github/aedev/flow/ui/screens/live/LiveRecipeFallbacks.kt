@@ -6,7 +6,6 @@
 
 package io.github.aedev.flow.ui.screens.live
 
-import android.net.Uri
 import io.github.aedev.flow.data.video.browse.ArrowTvEpisodeRoute
 import io.github.aedev.flow.data.video.browse.MAX_VERIFIED_PLAYBACK_ATTEMPTS
 import io.github.aedev.flow.data.video.browse.NativeVideoProviderRegistry
@@ -44,7 +43,7 @@ internal fun encodeLiveRecipeFallbacks(
                 title.category.name,
                 title.titleId,
                 expected,
-            ).joinToString(FALLBACK_FIELD_SEPARATOR) { field -> Uri.encode(field) }
+            ).joinToString(FALLBACK_FIELD_SEPARATOR) { field -> RecipeFieldCodec.encode(field) }
     }
     return entries.joinToString(FALLBACK_ENTRY_SEPARATOR)
 }
@@ -65,7 +64,7 @@ internal fun parseLiveRecipeFallbacks(
     for (entry in entries) {
         val fields = entry.split(FALLBACK_FIELD_SEPARATOR, limit = FALLBACK_FIELD_COUNT)
         if (fields.size != FALLBACK_FIELD_COUNT) return null
-        val decoded = fields.map { field -> Uri.decode(field) }
+        val decoded = fields.map { field -> RecipeFieldCodec.decode(field) ?: return null }
         if (decoded.any(String::isEmpty)) return null
         if (decoded[1] != RECIPE_KIND_TITLE) return null
         val request =
