@@ -37,6 +37,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.aedev.flow.ui.theme.LocalGraphite
 
 private val RowHorizontalPadding = 20.dp
 private val GroupedRowHorizontalPadding = 16.dp
@@ -215,17 +216,21 @@ fun FlowSwitchRow(
     }
 }
 
-/** The section label above a group of [FlowSelectionRow]/[FlowNavRow]/[FlowSwitchRow]s. */
+/**
+ * The section label above a group of [FlowSelectionRow]/[FlowNavRow]/[FlowSwitchRow]s. Fork: under Graphite it's set as
+ * the style's labels are, in muted capitals, so the accent stays on the one key that matters.
+ */
 @Composable
 fun FlowSectionHeader(
     text: String,
     modifier: Modifier = Modifier,
 ) {
+    val graphite = LocalGraphite.current
     Text(
-        text = text,
+        text = if (graphite) text.uppercase() else text,
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
+        color = if (graphite) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
         modifier = modifier.padding(SectionHeaderPadding),
     )
 }
