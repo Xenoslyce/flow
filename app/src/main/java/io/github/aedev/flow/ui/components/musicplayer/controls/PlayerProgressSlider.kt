@@ -26,6 +26,7 @@ import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.SliderStyle
 import io.github.aedev.flow.ui.components.musicplayer.common.formatTime
 import io.github.aedev.flow.ui.components.shared.LocalDpadNavigation
+import io.github.aedev.flow.ui.theme.LocalGraphite
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -81,6 +82,7 @@ fun PlayerProgressSlider(
     val context = androidx.compose.ui.platform.LocalContext.current
     val preferences = remember { PlayerPreferences(context) }
     val sliderStyle by preferences.sliderStyle.collectAsState(initial = SliderStyle.COMPACT)
+    val graphite = LocalGraphite.current
     val seekSeconds by preferences.doubleTapSeekSeconds.collectAsState(initial = DpadSeekStep.FALLBACK_SECONDS)
 
     Column(
@@ -162,42 +164,55 @@ fun PlayerProgressSlider(
         ) {
             val sliderModifier = if (dpad) Modifier.focusProperties { canFocus = false } else Modifier
 
-            when (sliderStyle) {
-                SliderStyle.SQUIGGLY -> {
-                    SquigglySlider(
-                        value = displayedPosition,
-                        onValueChange = { handleSeekPreview(it) },
-                        onValueChangeFinished = { commitSeekPreview() },
-                        valueRange = 0f..sliderEnd,
-                        isPlaying = isPlaying,
-                        interactionSource = interactionSource,
-                        modifier = sliderModifier,
-                    )
-                }
+            // Fork: Graphite draws the plain seek bars as its fader; a wave you picked stays a wave.
+            val fader = graphite && sliderStyle != SliderStyle.SQUIGGLY && sliderStyle != SliderStyle.EXPRESSIVE_WAVY
+            if (fader) {
+                GraphiteSeekBar(
+                    value = displayedPosition,
+                    onValueChange = { handleSeekPreview(it) },
+                    onValueChangeFinished = { commitSeekPreview() },
+                    valueRange = 0f..sliderEnd,
+                    interactionSource = interactionSource,
+                    modifier = sliderModifier,
+                )
+            } else {
+                when (sliderStyle) {
+                    SliderStyle.SQUIGGLY -> {
+                        SquigglySlider(
+                            value = displayedPosition,
+                            onValueChange = { handleSeekPreview(it) },
+                            onValueChangeFinished = { commitSeekPreview() },
+                            valueRange = 0f..sliderEnd,
+                            isPlaying = isPlaying,
+                            interactionSource = interactionSource,
+                            modifier = sliderModifier,
+                        )
+                    }
 
-                SliderStyle.EXPRESSIVE_WAVY -> {
-                    ExpressiveWavySlider(
-                        value = displayedPosition,
-                        onValueChange = { handleSeekPreview(it) },
-                        onValueChangeFinished = { commitSeekPreview() },
-                        valueRange = 0f..sliderEnd,
-                        isPlaying = isPlaying,
-                    )
-                }
+                    SliderStyle.EXPRESSIVE_WAVY -> {
+                        ExpressiveWavySlider(
+                            value = displayedPosition,
+                            onValueChange = { handleSeekPreview(it) },
+                            onValueChangeFinished = { commitSeekPreview() },
+                            valueRange = 0f..sliderEnd,
+                            isPlaying = isPlaying,
+                        )
+                    }
 
-                else -> {
-                    val spec = expressiveSliderSpec(sliderStyle)
-                    ExpressivePlayerSlider(
-                        value = displayedPosition,
-                        onValueChange = { handleSeekPreview(it) },
-                        onValueChangeFinished = { commitSeekPreview() },
-                        valueRange = 0f..sliderEnd,
-                        trackHeight = if (sliderStyle == SliderStyle.DEFAULT) animatedTrackHeight else spec.trackHeight,
-                        thumbHeight = spec.thumbHeight,
-                        thumbTrackGap = spec.thumbTrackGap,
-                        interactionSource = interactionSource,
-                        modifier = sliderModifier,
-                    )
+                    else -> {
+                        val spec = expressiveSliderSpec(sliderStyle)
+                        ExpressivePlayerSlider(
+                            value = displayedPosition,
+                            onValueChange = { handleSeekPreview(it) },
+                            onValueChangeFinished = { commitSeekPreview() },
+                            valueRange = 0f..sliderEnd,
+                            trackHeight = if (sliderStyle == SliderStyle.DEFAULT) animatedTrackHeight else spec.trackHeight,
+                            thumbHeight = spec.thumbHeight,
+                            thumbTrackGap = spec.thumbTrackGap,
+                            interactionSource = interactionSource,
+                            modifier = sliderModifier,
+                        )
+                    }
                 }
             }
         }

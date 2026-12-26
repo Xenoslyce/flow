@@ -135,6 +135,8 @@ fun MediaPlaybackControls(
     var playPauseVisualState by remember { mutableStateOf(isPlaying) }
     var pendingPlayPauseState by remember { mutableStateOf<Boolean?>(null) }
     val hapticFeedback = LocalHapticFeedback.current
+    // Fork: under Graphite every key taps on press (ElasticControlButton), so Play doesn't tap again on release.
+    val pressTaps = LocalGraphite.current
     val scope = rememberCoroutineScope()
     // On a remote the player opens with play/pause focused, where OK does the expected thing. A host
     // that passes its own requester places focus itself.
@@ -266,7 +268,7 @@ fun MediaPlaybackControls(
             onClick = {
                 lastClicked = PlaybackButtonType.PLAY_PAUSE
                 clickTrigger++
-                hapticFeedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                if (!pressTaps) hapticFeedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
                 onPlayPauseToggle()
             },
             onPressedChange = { isPressed = it },
@@ -323,6 +325,9 @@ private fun RowScope.ElasticControlButton(
     val currentLongPressEnd by rememberUpdatedState(onLongPressEnd)
     val interactionSource = remember { MutableInteractionSource() }
     val graphite = LocalGraphite.current
+    // Fork: a Graphite key answers a press with a key tap, as the launcher's keys do.
+    val haptic = LocalHapticFeedback.current
+    val keyTap by rememberUpdatedState(graphite)
     // The gesture below is touch only; these give the button a focus stop, a key press and a click
     // action, so a remote's OK, a keyboard's Enter and TalkBack reach it too.
     Box(
@@ -352,6 +357,7 @@ private fun RowScope.ElasticControlButton(
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         currentOnPressedChange(true)
+                        if (keyTap) haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         var longPressed = false
                         try {
                             var cancelled = false

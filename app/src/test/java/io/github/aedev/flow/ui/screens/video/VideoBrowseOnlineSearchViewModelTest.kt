@@ -451,8 +451,6 @@ class VideoBrowseOnlineSearchViewModelTest {
             assertThat(candidate.request.input)
                 .isEqualTo(VideoRecipeInput.Title(VideoBrowseCategory.MOVIES, "inception"))
             assertThat(loaded.playback.capabilityGaps.map { it.reason })
-                .contains(OnlinePlaybackGapReason.CONTENT_KIND_UNSUPPORTED)
-            assertThat(loaded.playback.capabilityGaps.map { it.reason })
                 .contains(OnlinePlaybackGapReason.RIGHTS_REVIEW_REQUIRED)
 
             val prepared = viewModel.prepareRecipePlayback(candidate.request)

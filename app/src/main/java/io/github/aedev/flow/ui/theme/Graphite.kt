@@ -2,13 +2,17 @@ package io.github.aedev.flow.ui.theme
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -125,6 +129,50 @@ fun Modifier.keyFace(
         background(Brush.verticalGradient(listOf(lit, color, shaded))).border(1.dp, Color.White.copy(alpha = HAIR), shape)
     }
 
+/**
+ * [this] layered the way Graphite's style sets surfaces: wells (text fields, tracks, info panels) recessed below the
+ * page, cards and keys raised above it, selected chips and tabs on a raised key, hairline edges, and the success green
+ * as the third colour. Works for both styles: Graphite's charcoal and Porcelain's off-white.
+ */
+fun ColorScheme.withGraphiteLayers(): ColorScheme {
+    val dark = background.luminance() < HALF
+    val toward = if (dark) Color.White else Color.Black
+    val raised = surface
+    val key = mixColors(toward, raised, if (dark) CAP_LIGHT else KEY_SHADE_LIGHT)
+    return copy(
+        surfaceContainerLowest = if (dark) GraphiteWell else mixColors(Color.Black, background, WELL_SHADE_LIGHT),
+        surfaceContainerLow = mixColors(raised, background, HALF),
+        surfaceContainer = raised,
+        surfaceContainerHigh = mixColors(toward, raised, KEY_STEP),
+        surfaceContainerHighest = key,
+        surfaceVariant = key,
+        secondaryContainer = key,
+        onSecondaryContainer = onSurface,
+        tertiary = if (dark) GraphiteSuccess else GraphiteSuccessLight,
+        tertiaryContainer = mixColors(if (dark) GraphiteSuccess else GraphiteSuccessLight, raised, SUCCESS_CONTAINER),
+        outlineVariant = if (dark) GraphiteEdge else outlineVariant,
+    )
+}
+
+/** Graphite's radii: 24 for sheets and large panels, 16 for cards, 12 for chips, keys and small panels. */
+val GraphiteShapes =
+    Shapes(
+        extraSmall = RoundedCornerShape(6.dp),
+        small = RoundedCornerShape(12.dp),
+        medium = RoundedCornerShape(16.dp),
+        large = RoundedCornerShape(24.dp),
+        extraLarge = RoundedCornerShape(28.dp),
+    )
+
+private val GraphiteWell = Color(0xFF121416)
+private val GraphiteEdge = Color(0xFF2E3238)
+private val GraphiteSuccess = Color(0xFFA6D68B)
+private val GraphiteSuccessLight = Color(0xFF3F7A2A)
+private const val HALF = 0.5f
+private const val KEY_STEP = 0.04f
+private const val KEY_SHADE_LIGHT = 0.06f
+private const val WELL_SHADE_LIGHT = 0.05f
+private const val SUCCESS_CONTAINER = 0.22f
 private const val LABEL_TRACKING = 0.06f
 private const val CAP_LIGHT = 0.07f
 private const val CAP_SHADE = 0.16f

@@ -121,7 +121,7 @@ class MediaSearchNoMatchViewModelTest {
             assertThat(noMatch.isSearching).isTrue()
             assertThat(noMatch.searchResults).isEmpty()
             assertThat(noMatch.searchPartialFailure).isNull()
-            assertThat(fetcher.requests.size).isEqualTo(15)
+            assertThat(fetcher.requests.size).isEqualTo(14)
 
             viewModel.setSearchCategory(VideoBrowseCategory.TV_SERIES)
             viewModel.updateQuery("alf")

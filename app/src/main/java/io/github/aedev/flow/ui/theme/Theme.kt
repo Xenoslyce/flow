@@ -210,7 +210,7 @@ fun FlowTheme(
             systemDarkThemeMode = systemDarkThemeMode,
             systemDarkThemeVariant = systemDarkThemeVariant,
             flowNextUi = flowNextUi,
-        )
+        ).let { if (graphite) it.withGraphiteLayers() else it } // Fork: Graphite's wells and raised keys.
 
     val extendedColors =
         ExtendedColors(
@@ -230,6 +230,8 @@ fun FlowTheme(
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
+            // Fork: Graphite's own radii.
+            shapes = if (graphite) GraphiteShapes else null,
             // Fork: chrome moves on the standard scheme (OMEGA 3.8, 8.6). The music player pins expressive
             // for its own state motion, and the cover morph keeps its own spec (ArtworkMorphSpec).
             motionScheme = MotionScheme.standard(),
