@@ -25,11 +25,11 @@ internal object NativeArtwork {
         hosts: Set<String>?,
     ): String? {
         val text = raw?.trim().orEmpty()
-        if (text.isEmpty() || text.length > MAX_URL_CHARS || text.any(Char::isWhitespace)) return null
+        // The raw text is checked for dot segments, since parsing quietly resolves them away.
+        if (text.isEmpty() || text.length > MAX_URL_CHARS || text.any(Char::isWhitespace) || ".." in text) return null
         val url = text.toHttpUrlOrNull() ?: return null
         if (url.scheme != "https" || url.port != 443) return null
         if (url.username.isNotEmpty() || url.password.isNotEmpty()) return null
-        if (url.encodedPath.contains("..")) return null
         val host = url.host.lowercase()
         if (hosts != null && hosts.none { host == it || host.endsWith(".$it") }) return null
         return url.toString()
