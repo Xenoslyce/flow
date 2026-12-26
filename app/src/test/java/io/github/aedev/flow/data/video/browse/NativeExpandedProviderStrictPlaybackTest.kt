@@ -35,6 +35,7 @@ class NativeExpandedProviderStrictPlaybackTest {
             mapOf(
                 NativeVideoProvider.INTERNET_ARCHIVE.recipeId to IA_MEDIA_URL,
                 NativeVideoProvider.NASA.recipeId to NASA_MEDIA_URL,
+                NativeVideoProvider.NFB.recipeId to NFB_HLS_URL,
             )
         for ((recipeId, allowedUrl) in samples) {
             val fake = FakeTransport(body = "bytes")

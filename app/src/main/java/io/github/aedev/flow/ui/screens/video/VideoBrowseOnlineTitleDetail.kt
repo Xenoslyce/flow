@@ -116,7 +116,7 @@ internal fun OnlineTitleDetail(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             )
         }
-        if (discovery is OnlineProviderLookupUiState.Loaded) {
+        if (discovery is OnlineProviderLookupUiState.Loaded && !discovery.isPlaybackResolving) {
             OnlinePlaybackSection(
                 playback = discovery.playback,
                 onRecipePlay = onRecipePlay,

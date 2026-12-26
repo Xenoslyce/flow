@@ -76,16 +76,38 @@ data class NativeProviderRequestPolicy(
     val pageHosts: Set<String>,
     val exactPagePaths: Map<String, Set<String>> = emptyMap(),
     val pagePathPrefixes: Map<String, Set<String>> = emptyMap(),
+    val pagePathPatterns: Map<String, String> = emptyMap(),
     val playbackRules: List<NativePlaybackUrlRule>,
     val redirectHosts: Set<String> = emptySet(),
+    val pageQueryRules: Map<String, Map<String, String>> = emptyMap(),
+    val pageSearchQueryRules: Map<String, NativePageSearchQueryRule> = emptyMap(),
 ) {
     val formats: Set<NativeVideoFormat> get() = provider.formats
 
     fun allowsPageUrl(url: HttpUrl): Boolean {
         if (!VideoRecipeUrlPolicy.isAllowed(url, pageHosts)) return false
         val path = url.encodedPath
-        if (exactPagePaths[url.host].orEmpty().contains(path)) return true
-        return pagePathPrefixes[url.host].orEmpty().any { prefix -> path.startsWith(prefix) }
+        val pathAllowed =
+            exactPagePaths[url.host].orEmpty().contains(path) ||
+                pagePathPrefixes[url.host].orEmpty().any { prefix -> path.startsWith(prefix) }
+        if (!pathAllowed) return false
+        val pathPattern = pagePathPatterns[url.host]
+        if (pathPattern != null && !Regex(pathPattern).matches(path)) return false
+        val exactRule = pageQueryRules[url.host]
+        val searchRule = pageSearchQueryRules[url.host]
+        if (exactRule == null && searchRule == null) return true
+        if (exactRule != null && queryMatches(url, exactRule)) return true
+        if (searchRule != null && searchRule.allows(url)) return true
+        return false
+    }
+
+    private fun queryMatches(
+        url: HttpUrl,
+        expected: Map<String, String>,
+    ): Boolean {
+        if (expected.isEmpty()) return url.query == null
+        if (url.queryParameterNames.size != expected.size) return false
+        return expected.all { (name, value) -> url.queryParameterValues(name) == listOf(value) }
     }
 
     fun allowsPlaybackUrl(url: HttpUrl): Boolean {
@@ -148,6 +170,9 @@ object NativeProviderPolicies {
     private val archivePageHost = "archive.org"
     private val nasaApiHost = "images-api.nasa.gov"
     private val nasaAssetHost = "images-assets.nasa.gov"
+    private val nfbApiHost = "publicapi.nfb.ca"
+    private val nfbWebHost = "www.nfb.ca"
+    private val nfbMediaHost = "d3acx5b8mnvbua.cloudfront.net"
 
     private val eemCategoryPrefixes =
         setOf(
@@ -381,6 +406,53 @@ object NativeProviderPolicies {
                             ),
                         ),
                 ),
+            NativeVideoProvider.NFB to
+                NativeProviderRequestPolicy(
+                    provider = NativeVideoProvider.NFB,
+                    pageHosts = setOf(nfbApiHost, nfbWebHost),
+                    exactPagePaths = mapOf(nfbApiHost to setOf("/api/v5/films")),
+                    pagePathPrefixes = mapOf(nfbWebHost to setOf("/api/v4/films/")),
+                    pagePathPatterns =
+                        mapOf(
+                            nfbWebHost to "/api/v4/films/[a-z0-9][a-z0-9_-]{0,159}/stream",
+                        ),
+                    playbackRules =
+                        listOf(
+                            NativePlaybackUrlRule(
+                                host = NativePlaybackHost.Exact(nfbMediaHost),
+                                pathPrefixes = setOf("/hls/"),
+                                pathSuffixes = setOf(".m3u8", ".ts"),
+                                allowQuery = true,
+                                pathPattern =
+                                    "/hls/[A-Za-z0-9][A-Za-z0-9._-]{0,159}" +
+                                        "(?:/[A-Za-z0-9][A-Za-z0-9._-]{0,199}){1,3}\\.(?:m3u8|ts)",
+                            ),
+                        ),
+                    pageQueryRules =
+                        mapOf(
+                            nfbApiHost to
+                                mapOf(
+                                    "locale" to "en",
+                                    "subset" to "nfb/public",
+                                    "size" to "200",
+                                    "page" to "1",
+                                ),
+                            nfbWebHost to emptyMap(),
+                        ),
+                    pageSearchQueryRules =
+                        mapOf(
+                            nfbApiHost to
+                                NativePageSearchQueryRule(
+                                    fixedParameters =
+                                        mapOf(
+                                            "locale" to NFB_SEARCH_LOCALE,
+                                            "subset" to NFB_SEARCH_SUBSET,
+                                            "size" to NFB_SEARCH_SIZE.toString(),
+                                        ),
+                                ),
+                        ),
+                ),
+            NativeVideoProvider.FRAMATUBE to framatubeRequestPolicy(),
         )
 
     fun forProvider(provider: NativeVideoProvider): NativeProviderRequestPolicy = policies.getValue(provider)

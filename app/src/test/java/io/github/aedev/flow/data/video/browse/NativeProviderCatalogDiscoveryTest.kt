@@ -31,31 +31,33 @@ class NativeProviderCatalogDiscoveryTest {
             OTCS_CATALOG_URL to OTCS_SCHEDULE_JSON,
             IA_SEARCH_URL to IA_CATALOG_JSON,
             NASA_SEARCH_URL to NASA_CATALOG_JSON,
+            NFB_CATALOG_URL to NFB_CATALOG_JSON,
+            FRAMATUBE_CATALOG_URL to FRAMATUBE_CATALOG_JSON,
         )
 
     @Test
-    fun `discovery is lazy cached and loads all twelve providers once`() =
+    fun `discovery is lazy cached and loads all fourteen providers once`() =
         runTest(dispatcher) {
             val fetcher = NativeFakeFetcher { _, url -> catalogFixtures[url] }
             val discovery = NativeProviderCatalogDiscovery(fetcher, dispatcher) { NATIVE_FIXED_NOW }
             assertThat(fetcher.requests).isEmpty()
 
             val results = discovery.discoverAll()
-            assertThat(results).hasSize(12)
-            assertThat(results.values.filterIsInstance<NativeCatalogResult.Loaded>()).hasSize(12)
-            assertThat(fetcher.requests).hasSize(12)
+            assertThat(results).hasSize(14)
+            assertThat(results.values.filterIsInstance<NativeCatalogResult.Loaded>()).hasSize(14)
+            assertThat(fetcher.requests).hasSize(14)
             for (provider in NativeVideoProvider.entries) {
                 assertThat(discovery.cachedPage(provider)?.provider).isEqualTo(provider)
             }
 
             assertThat(discovery.discover(NativeVideoProvider.UBU))
                 .isInstanceOf(NativeCatalogResult.Loaded::class.java)
-            assertThat(discovery.discoverAll()).hasSize(12)
-            assertThat(fetcher.requests).hasSize(12)
+            assertThat(discovery.discoverAll()).hasSize(14)
+            assertThat(fetcher.requests).hasSize(14)
 
             val refreshed = discovery.refresh(NativeVideoProvider.UBU)
             assertThat(refreshed).isInstanceOf(NativeCatalogResult.Loaded::class.java)
-            assertThat(fetcher.requests).hasSize(13)
+            assertThat(fetcher.requests).hasSize(15)
         }
 
     @Test

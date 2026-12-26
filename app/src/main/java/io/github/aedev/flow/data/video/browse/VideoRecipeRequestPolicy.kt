@@ -94,6 +94,15 @@ internal object VideoRecipeRequestPolicies {
                 playbackHosts = setOf(ArrowTvEpisodeRoute.MEDIA_HOST),
                 playbackReferer = ArrowTvEpisodeRoute.EMBED_REFERER,
             ),
+            VideoRecipeProviderPolicy(
+                recipeId = ProviderRouteEvaluationRecords.REELIX_ROUTE_ID,
+                pageHosts = setOf(ReelixEpisodeRoute.PAGE_HOST),
+                exactPagePaths = emptyMap(),
+                pagePathPrefixes = mapOf(ReelixEpisodeRoute.PAGE_HOST to setOf("/watch/tv/")),
+                // No playback hosts on purpose: the route's embed servers are client-rendered,
+                // so no media URL may pass until a verified direct route is registered here.
+                playbackHosts = emptySet(),
+            ),
         )
 
     fun forRecipe(recipeId: String): VideoRecipeProviderPolicy? = policies.firstOrNull { it.recipeId == recipeId }

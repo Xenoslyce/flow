@@ -322,7 +322,23 @@ internal class VideoBrowseOnlineSearchController(
                 val providerDeferred =
                     async {
                         try {
-                            activeSearch.discoverProviders(title, episode)
+                            activeSearch.discoverProviders(title, episode) { enriched ->
+                                if (isCurrentLookup(generation, title, episode)) {
+                                    state.update { current ->
+                                        if (
+                                            current.selectedOnlineTitleKey == title.catalogKey &&
+                                            current.selectedOnlineEpisode == episode
+                                        ) {
+                                            current.copy(
+                                                onlineDiscoveryState =
+                                                    OnlineProviderLookupUiState.Loading(enriched, episode),
+                                            )
+                                        } else {
+                                            current
+                                        }
+                                    }
+                                }
+                            }
                         } catch (cancellation: CancellationException) {
                             throw cancellation
                         } catch (error: Exception) {
@@ -340,8 +356,21 @@ internal class VideoBrowseOnlineSearchController(
                     }
                 val nativeDeferred = async { resolveNativeSafe(title, episode) }
                 val result = providerDeferred.await()
+                if (!isCurrentLookup(generation, title, episode)) return@launch
+                selectedTitle = result.title
+                state.update { current ->
+                    current.copy(
+                        onlineDiscoveryState =
+                            OnlineProviderLookupUiState.Loaded(
+                                result = result,
+                                episode = episode,
+                                isPlaybackResolving = true,
+                            ),
+                    )
+                }
+                val episodePlanDeferred = async { planEpisodePlaybackSafe(result, episode) }
+                val episodePlan = episodePlanDeferred.await()
                 val native = nativeDeferred.await()
-                val episodePlan = planEpisodePlaybackSafe(result, episode)
                 val episodeRequest = episodeRouteRequestFor(result.title, episode, episodePlan)
                 val playback =
                     assessOnlinePlayback(
@@ -354,11 +383,7 @@ internal class VideoBrowseOnlineSearchController(
                     ).let { assessment ->
                         assessment.copy(episodePlan = episodePlan, episodeRequest = episodeRequest)
                     }
-                if (
-                    generation == lookupGeneration &&
-                    state.value.selectedOnlineTitleKey == title.catalogKey &&
-                    state.value.selectedOnlineEpisode == episode
-                ) {
+                if (isCurrentLookup(generation, title, episode)) {
                     lookupCache[key] = CachedOnlineLookup(result, playback)
                     selectedTitle = result.title
                     state.update { current ->
@@ -453,6 +478,15 @@ internal class VideoBrowseOnlineSearchController(
         val providerResult: OnlineProviderDiscoveryResult,
         val playback: OnlinePlaybackAssessment,
     )
+
+    private fun isCurrentLookup(
+        generation: Long,
+        title: OnlineTitle,
+        episode: OnlineEpisodeRequest?,
+    ): Boolean =
+        generation == lookupGeneration &&
+            state.value.selectedOnlineTitleKey == title.catalogKey &&
+            state.value.selectedOnlineEpisode == episode
 
     private fun currentTitle(): OnlineTitle? =
         when (val lookup = state.value.onlineDiscoveryState) {

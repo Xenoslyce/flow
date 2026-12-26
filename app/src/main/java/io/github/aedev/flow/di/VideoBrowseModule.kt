@@ -65,11 +65,11 @@ abstract class VideoBrowseModule {
         @Singleton
         fun provideEpisodePlaybackFacade(
             @MetadataClient client: OkHttpClient,
-            routeFetcher: EpisodeRouteFetcher,
+            routeFetcher: OkHttpEpisodeRouteFetcher,
         ): EpisodePlaybackFacade =
             EpisodePlaybackFacade(
                 http = OkHttpOnlineHttpClient(client),
-                nativeAdapters = ProviderNativeAdapterRegistry.default(routeFetcher),
+                nativeAdapters = ProviderNativeAdapterRegistry.forEpisodeSelection(routeFetcher),
             )
 
         @Provides

@@ -3135,22 +3135,113 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
 - **Change:** Owner, 25 Dec: "Also can we get the text & audio model in" and "Download the first time". A "Lyrics meaning" switch in music taste settings downloads Minish Lab's potion-base-8M (MIT License; `model.safetensors` 30 MB and `tokenizer.json`) once from Hugging Face at a fixed revision, each checked against its SHA-256 (`MeaningFile`); turning it off deletes them. No library ships: `MeaningTokenizer` is BERT's normalizer, pre-tokenizer and WordPiece (matched Hugging Face's tokenizer on 22 texts in several scripts) and `MeaningModel` averages the word pieces' vectors straight from the mapped file (matched Model2Vec's own output within 0.0000005). While it's on, each song played past 30 s has its lyrics read through the player's own `LyricsHelper` and their meaning kept per video id (`lyrics_meaning_v1.bin`, about 300 bytes a song). Music search's other-sources rail gains "About this, from songs you've played" for searches of two words or more ("songs about leaving home"). The mood model's download moved to the shared `ModelDownload` and its state to `ModelState`; the two switches share `TasteModels.kt` (which replaces `TasteMoodModel.kt`). New test: MeaningModelTest.
 - **Upstream files:** Media3MusicService.kt (inject and start `MeaningMemory`), strings.xml (four strings, one shortened), store_inventory.tsv (three rows). **Upstream PR:** none. **Re-apply or drop:** keep.
 
-### 166. The Flow DJ's own voices: Micah and Trevor, made on the phone with Phonon; a DJ switch in Up next (Duet, Milestone 2), Dec 25
+### 166. Title details and episode evidence stage ahead of resolution (Astra, Milestone 2 media, media-perf), Dec 25
+
+- **Change:** Selecting an online series title no longer waits for every provider page probe before showing catalog
+  detail: `OnlineMediaSearch.discoverProviders` reports the enriched title through an optional `onTitleResolved`
+  callback as soon as Cinemeta detail resolves, and the controller publishes it as the existing `Loading` title while
+  probes continue. When provider discovery finishes, the controller publishes the provider rows and episode evidence
+  immediately as `OnlineProviderLookupUiState.Loaded(isPlaybackResolving = true)` with a blank assessment, starts
+  episode planning right away alongside native catalog resolution instead of after it, and then replaces the pending
+  state with the final assessment. The detail screen keeps the playback section hidden while playback is resolving, so
+  the visible result matches the previous from-loading-to-final transition. Cache writes and `prepareEpisodeRouteRequest`
+  still happen only after the completed lookup, and generation/selection guards cover every staged emission. No extra
+  requests, no new polling, no schema change. New test: VideoBrowseOnlineLookupStagingTest.
+- **Upstream files:** OnlineMediaSearch.kt, VideoBrowseOnlineSearchController.kt, VideoBrowseOnlineSearchState.kt,
+  VideoBrowseOnlineTitleDetail.kt. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 167. Async recipe playback failures continue to verified fallbacks (Astra, Milestone 2 media, fallback-recovery), Dec 25
+
+- **Change:** A recipe plan that resolves and starts playing but then fails asynchronously in ExoPlayer now advances to the
+  next verified plan once, in order, instead of ending on the playback error screen. New `LiveRecipePlaybackRecovery.kt`
+  tracks the active zero-based plan index and classifies recoverable Media3 `PlaybackException` codes: DNS/connection
+  failures, timeouts, bad HTTP status/content type, malformed or unsupported containers/manifests, missing files and
+  permission failures map to the matching `LiveFailure`; decoder, DRM, runtime and unspecified errors stay terminal
+  `PLAYBACK`. Every planned candidate is tried at most once and the existing four-attempt cap still bounds the list.
+  `LiveRecipeLoader.loadRecipePlan` gains defaulted `startIndex` and `onPlanReady` parameters so continuation starts after
+  the failed plan without re-resolving it, while a synchronous `playRecipe` throw stays terminal as before and resolution
+  failures during continuation still publish the last honest failure. `LiveStreamViewModel` routes async recipe errors
+  through the recovery decision, releases the failed recipe's player before resuming so the next recipe builds its own
+  strict per-recipe playback allowlist, and stops manual single-candidate plans with their mapped failure. Cancellation,
+  stale-revision suppression and route identity/URL validation are unchanged. No provider, dynamic CDN host, proxy
+  transport, credential or new player architecture was added; `requiresProxy` remains a TMDBStream-only seam absent from
+  Flow, and unsupported routes still fall through via existing `VideoRecipeFailure.UNSUPPORTED` and the new
+  `ERROR_CODE_NOT_SUPPORTED` mapping. New test: LiveRecipePlaybackRecoveryTest (9 tests). Standalone JUnit passed both the
+  9 new tests and the existing LiveRecipePlanFallbackTest suite, plus OnlinePlaybackFallbackTest, and scoped ktlint
+  passed on all touched Kotlin files.
+- **Upstream files:** `ui/screens/live/{LiveRecipeLoader,LiveStreamViewModel}.kt`; new fork file
+  `ui/screens/live/LiveRecipePlaybackRecovery.kt` and new test `LiveRecipePlaybackRecoveryTest.kt`.
+  **Upstream PR:** none. **Re-apply or drop:** keep; drop removes the recovery helper and restores terminal `PLAYBACK` on
+  async recipe errors.
+
+### 168. National Film Board of Canada becomes a native movie provider (Astra, media provider expansion), Dec 25
+
+- **Change:** Added `NativeVideoProvider.NFB` (`a6d9f3c2e814`, namespace `nfb`, movie titles, HLS TS) and
+  `NfbNativeAdapter`. Catalog loading reads NFB's public v5 catalog (`https://publicapi.nfb.ca/api/v5/films` with exact
+  query policy), keeps only public unblocked films with safe slugs and bounded titles, and never stores stream URLs.
+  On-tap playback resolves `https://www.nfb.ca/api/v4/films/<slug>/stream` and accepts only a strict HTTPS signed HLS URL
+  on `d3acx5b8mnvbua.cloudfront.net` under `/hls/` (`.m3u8`/`.ts`), marking it `ephemeralUrl = true`. Added strict NFB
+  page query/path rules and playback path pattern to `NativeProviderRequestPolicy`, wired the adapter/support and one
+  extra native resolution step in `LiveRecipeLoader`, and added NFB inventory, registry, discovery, policy, search,
+  online-match, playback and rejection tests. Transport proof: 200-film catalog page includes `longhouse_people`; stream
+  API returns signed HLS; master/variant playlists and the full first TS segment (154348 bytes, MPEG-TS, H.264 360x270 +
+  AAC, ffprobe duration 3.114667s) were fetched and hashed under `receipts/11ebefcec-movie-provider/evidence`. Limit:
+  NFB has no working catalog search endpoint, so search covers the first 200 of 8055 films.
+- **Upstream files:** `data/video/browse/{NativeVideoProvider,NativeVideoProviderRegistry,NativeProviderRequestPolicy,NfbNativeAdapter}.kt`,
+  `ui/screens/live/LiveRecipeLoader.kt`, and native provider tests/fixtures. **Upstream PR:** none.
+  **Re-apply or drop:** keep; drop removes NFB and its policy/tests.
+
+### 169. NFB typed catalog search reaches the whole film collection (Astra, media provider expansion), Dec 25
+
+- **Change:** Replaced local filtering of the first 200 NFB films for typed queries with NFB's v5 films search endpoint
+  (`GET https://publicapi.nfb.ca/api/v5/films?query=<encoded>&subset=nfb/published&locale=en&size=10&page=1`), leaving
+  the unfiltered browse path and its exact policy unchanged. `NativeProviderCatalogDiscovery` caches query pages separately
+  from browse pages keyed by provider, normalized query, locale, page and region, deduplicates identical concurrent
+  requests with a per-key mutex, propagates cancellation without caching partial results, falls back to cached query
+  records for playback prep and revalidates the originating query. `VideoBrowseViewModel` routes typed queries
+  (`updateQuery`, `setSearchCategory`, `clearQuery`, `retrySearchDiscovery`) through `NativeProviderQuerySearch` with a
+  250 ms debounce, generation guard and stale-job cancellation; an NFB failure is recorded per provider, leaves other
+  results intact, and is retried only through the existing explicit Retry path. Blank, control-character, overlong,
+  out-of-range-page and non-English searches make no request, and French stream support is not assumed. New tests:
+  NativeCatalogQuerySearchTest (6 tests), NfbQuerySearchViewModelTest (3 tests), plus NFB query coverage in the existing
+  search policy tests.
+- **Upstream files:** `data/video/browse/{NativeProviderCatalog,NativeProviderCatalogDiscovery,NativeProviderRequestPolicy,NativePageSearchQueryRule,NativeVideoProvider,NativeVideoProviderRegistry,NfbNativeAdapter}.kt`,
+  `ui/screens/video/{NativeProviderQuerySearch,VideoBrowseSearchPolicy,VideoBrowseUiState,VideoBrowseViewModel}.kt`,
+  and native provider/search tests/fixtures. **Upstream PR:** none. **Re-apply or drop:** keep; drop restores local
+  filtering of the first 200 films.
+
+### 170. FramaTube (PeerTube) becomes a native video provider (Astra, media provider expansion), Dec 25
+
+- **Change:** Added `NativeVideoProvider.FRAMATUBE` (`c4a1f6b2d93e`, namespace `framatube`, movie titles, HLS TS +
+  progressive MP4) and `FramatubeNativeAdapter`. Catalog and detail reads use FramaTube's public PeerTube v1 JSON on
+  `framatube.org`; playback requires a public detail (privacy id 1) and exact UUID, prefers the HLS playlist on
+  `media.tube.tchncs.de` and falls back to the highest-resolution MP4. Separate strict page and media host/path/suffix
+  rules keep media scope off the API host and reject query parameters on media URLs. Catalog records are clips/short
+  clips, so online movie matching rejects them as substitutes (`CLIP_NOT_FULL_TITLE`) while explicit typed playback still
+  resolves direct media. Wired into provider inventory, registry, strict policy and production adapter creation with no
+  WebView or credentials. Transport evidence reused from receipt `11ebefcec-native-adapters` (no live probes). New
+  fixtures and tests cover HLS/MP4/private/invalid-id/direct-media, strict host rejection, clip rejection and the
+  fourteen-provider inventory.
+- **Upstream files:** `data/video/browse/{FramatubeNativeAdapter,FramatubeRequestPolicy,NativeProviderRequestPolicy,NativeVideoProvider,NativeVideoProviderRegistry}.kt`
+  and native provider tests/fixtures. **Upstream PR:** none. **Re-apply or drop:** keep; drop removes FramaTube and
+  restores thirteen providers.
+
+### 171. The Flow DJ's own voices: Micah and Trevor, made on the phone with Phonon; a DJ switch in Up next (Duet, Milestone 2), Dec 25
 
 - **Change:** Owner, 25 Dec, picking the DJ voice: "Micah Hype sounds the best, Trevor Welcome sounds good", then on putting Micah inside Flow: "Yeah, figure out how to reduce size though", and "make the DJ easily toggleable from radio". The DJ's settings gain a Voice row (Phone voice, Micah, Trevor; `DjVoice`), kept as a second word in `flow_dj.txt` ("on micah"; the phone's voice writes the one word it always did). Picking Micah or Trevor downloads, once, Gradium's Phonon 31M speech model (Apache License 2.0, 8-bit `model.q8.gguf` 64.5 MB, with its `config.json` and `tokenizer.json`) and the two voices (Apache License 2.0, 256 KB each) from Hugging Face at fixed revisions, each checked against its SHA-256 (`PhononFiles`, `models/phonon`, device scope); picking the phone's voice deletes them. The engine is `phonon/`, a small Rust library (`libflowphonon.so`) over Gradium's `ptts` crate pinned to one commit, with five JNI calls (`PhononNative`); CI builds it for arm64 phones only, and every other ABI, the emulator check included, keeps the phone's voice. Size work, measured on the host: Gradium's own Android library is 12.0 MB; this one, with link-time optimisation, one codegen unit, size-optimised code around the engine's full-speed maths kernels and stripped symbols, is 5.6 MB (2.1 MB gzipped), with no measurable cost to speed (4.2 against 4.4 times real time). Panics unwind rather than abort (0.4 MB), so a fault in the engine is an error the DJ steps around, not a crash of the music service. Native libraries now go in the APK compressed (`useLegacyPackaging`), so it adds about 2 MB to the download. The 4-bit model was 9.5 MB smaller but ran at 2.7 times real time against 4.3, so the 8-bit one stays. `FlowDj` makes the next break's line a song ahead (`PhononVoice.say`, temperature 0.8, about 15% quicker than Phonon's default pace, one engine thread per two cores up to four, unloaded after 90 s idle) and plays it through an `AudioTrack` (`DjClip`) with the same dip in the music; a break it couldn't prepare gets 4 s to be made on the spot, then the phone's voice says it. Names in capitals are written the usual way first ("SOPHIE" as "Sophie", initials such as MGMT kept; `FlowDjLines.speakable`). Up next has a Flow DJ switch with the voice's name right under Endless radio (`QueueRadioRows.kt`, which also takes the Endless radio row out of `QueueList.kt`, and unused imports go). New strings: nine; `dj_detail` drops "in your phone's own text-to-speech voice".
 - **Upstream files:** QueueList.kt, app/build.gradle.kts (`jniLibs.useLegacyPackaging`), strings.xml, store_inventory.tsv (one row added, one reworded), .github/workflows/fork-sync.yml (cache and build the engine before the APK). **Upstream PR:** none. **Re-apply or drop:** keep.
 
-### 167. Graphite, a first test look: charcoal, one orange accent, Space Grotesk headings and keycap transport keys (Duet), Dec 25
+### 172. Graphite, a first test look: charcoal, one orange accent, Space Grotesk headings and keycap transport keys (Duet), Dec 25
 
 - **Change:** Owner, 25 Dec, after the Graphite mockups: "Get a Graphite mode in there too, doesn't have to be perfect but as a test". A Graphite palette (`ThemeMode.GRAPHITE`, `GraphitePalette` in `Graphite.kt`): gi-graphite's tokens in the dark style (background #191B1E, raised #25282D, text #ECECE8, muted #A0A4AA, accent #FF641E) and Porcelain's in the light one (accent #B23B12 for contrast). It sits outside Flow's own catalogue, in `ThemeCatalog.forkPalettes` and `FlowPalettes.forMode`'s fallback (`ForkPalettes`), so Flow Desktop's 26 stay as they are; the theme picker offers `ThemeCatalog.all`. While it shows, headings (display, headline and title styles) are Space Grotesk (SIL Open Font License; `res/font/space_grotesk.ttf`, the 137 KB variable font, licence in `assets/licenses/space-grotesk-OFL.txt`) unless you picked a font of your own, and the music player's transport keys are raised keycaps, lit at the top, shaded at the bottom with a 1 dp edge (`Modifier.keyFace`, `LocalGraphite`). Not yet: the keycaps elsewhere, Plex Mono readouts, Doto, wells and haptics.
 - **Upstream files:** Theme.kt (enum entry, `LocalGraphite`, headings), FlowPalettes.kt (one line, no growth), ThemeCatalog.kt, ThemeViewModel.kt, MediaPlaybackControls.kt, strings.xml (two strings). **Upstream PR:** none. **Re-apply or drop:** keep.
 
-### 168. Mood and lyrics catch up on your whole listening history, in the background (Duet, Milestone 2), Dec 25
+### 173. Mood and lyrics catch up on your whole listening history, in the background (Duet, Milestone 2), Dec 25
 
 - **Change:** Owner, 25 Dec: "Can they catch up my whole history on everything, and run more often?", then "Mood can go faster if the music I have is already downloaded in liked songs". `HistoryCatchUpWorker` runs `HistoryCatchUp` about every 15 minutes (WorkManager's shortest period) on an unmetered network with the battery not low, playing or not; either model coming on schedules it, and it stops scheduling itself once both are off. Each run has an 8-minute budget: mood first reads up to 80 finished audio downloads straight from their files (`DownloadDao.completedAudioSongs`, no network), then streams 8 more songs from the history, most played first, 3 s apart; lyrics reads 40 songs' lyrics through the player's own `LyricsHelper` (`MeaningMemory.readNow`). The history is every song in `imported_listen_events`, Last.fm imports and plays here alike, grouped by artist and title (`ImportedListenDao.historySongs`, a query only, no schema change). A song known only by name is searched once by artist and title, 12 searches a run at most, and used only when `SongIdentity.sameSong` agrees. `MoodHead` fetches only the stretch mood listens to (from 30 s in, 12 s) of the song's smallest audio stream with one ranged request, about a third of a megabyte, decodes it with `MediaCodec` and deletes the part file; `MoodMemory.listenTo` scores it exactly like the tap's copy. Songs tried are kept as key hashes (`TriedSongs`: `mood_catch_up_v1.bin`, `lyrics_catch_up_v1.bin`, profile private) so a song with no lyrics or no stream isn't fetched every run.
 - **Upstream files:** DownloadDao.kt (one query and `DownloadedSong`), store_inventory.tsv (three rows). **Upstream PR:** none. **Re-apply or drop:** keep.
 
-### 169. Liked songs and other collections compose their rows as they scroll in, after a prefetch crash (Duet), Dec 25
+### 174. Liked songs and other collections compose their rows as they scroll in, after a prefetch crash (Duet), Dec 25
 
 - **Change:** Owner's crash report, 25 Dec, build 321 on a Galaxy (Android 17): with about 20 downloads updating a collection's rows at once, just after the app came back from the background, Compose 1.13.0-rc01's lazy-list prefetcher applied a paused composition to a track row whose node had been detached, and the app crashed (`ComposePausableCompositionException`, "onReuse is only expected on attached node"). Compose has no switch for pausable prefetch any more (checked against `ComposeFoundationFlags`, `ComposeUiFlags` and `ComposeRuntimeFlags` on androidx-main), so `MusicCollectionList` now passes a zero cache window (`ComposeAsTheyScrollIn`, `LazyLayoutCacheWindow(0f, 0f)`), and composes no row ahead of time. A workaround, not a fix: it can't be reproduced here, and the same row is used in other lists. The memory peak ten seconds earlier is a separate matter, left for the performance pass.
 - **Upstream files:** MusicCollectionList.kt. **Upstream PR:** none. **Re-apply or drop:** drop once a Compose release fixes paused prefetch.

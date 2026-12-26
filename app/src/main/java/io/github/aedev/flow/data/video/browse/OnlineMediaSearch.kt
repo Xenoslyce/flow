@@ -79,6 +79,7 @@ class OnlineMediaSearch(
     suspend fun discoverProviders(
         title: OnlineTitle,
         episode: OnlineEpisodeRequest? = null,
+        onTitleResolved: ((OnlineTitle) -> Unit)? = null,
     ): OnlineProviderDiscoveryResult {
         val failures = ArrayList<OnlineSearchFailure>()
         var resolved = title
@@ -107,6 +108,9 @@ class OnlineMediaSearch(
                 is MetadataResponse.Failure -> {
                     failures += detail.failure
                 }
+            }
+            if (resolved != title) {
+                onTitleResolved?.invoke(resolved)
             }
         }
         if (resolved.tmdbId == null) {

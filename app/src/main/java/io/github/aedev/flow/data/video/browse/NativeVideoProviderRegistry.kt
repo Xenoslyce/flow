@@ -35,7 +35,7 @@ object NativeVideoProviderRegistry {
     private val adapters: Map<NativeVideoProvider, NativeVideoProviderAdapter> =
         NativeVideoProvider.entries.associateWith(::createAdapter)
 
-    /** The twelve supported native providers in authoritative order. */
+    /** The fourteen supported native providers in authoritative order. */
     val providers: List<NativeVideoProvider> = NativeVideoProvider.entries
     val allProviders: List<NativeVideoProvider> = NativeVideoProvider.allProviders
     val recipeIds: Set<String> = providers.mapTo(LinkedHashSet()) { it.recipeId }
@@ -47,6 +47,8 @@ object NativeVideoProviderRegistry {
     fun policyForRecipeId(recipeId: String): NativeProviderRequestPolicy? = NativeProviderPolicies.forRecipeId(recipeId)
 
     fun adapter(provider: NativeVideoProvider): NativeVideoProviderAdapter = adapters.getValue(provider)
+
+    fun supportsQuerySearch(provider: NativeVideoProvider): Boolean = adapter(provider).supportsQuerySearch
 
     /**
      * Returns the adapter for [provider]. [rightsApproved] is only meaningful for a provider
@@ -103,6 +105,8 @@ object NativeVideoProviderRegistry {
             NativeVideoProvider.EASTERN_EUROPEAN_MOVIES,
             NativeVideoProvider.INTERNET_ARCHIVE,
             NativeVideoProvider.NASA,
+            NativeVideoProvider.NFB,
+            NativeVideoProvider.FRAMATUBE,
             -> {
                 input is VideoRecipeInput.Title && input.category == VideoBrowseCategory.MOVIES
             }
@@ -161,6 +165,41 @@ object NativeVideoProviderRegistry {
             }
         }
 
+    suspend fun searchCatalog(
+        provider: NativeVideoProvider,
+        request: NativeCatalogSearchRequest,
+        category: VideoBrowseCategory? = null,
+        fetcher: RecipePageFetcher = strictPageFetcher,
+        now: Instant = Instant.now(),
+        rightsApproved: Boolean = false,
+    ): NativeProviderSearchResult =
+        when (
+            val loaded =
+                adapter(provider, rightsApproved).searchCatalog(
+                    fetcher = fetcher,
+                    now = now,
+                    request = request,
+                )
+        ) {
+            is NativeCatalogResult.Failed -> {
+                NativeProviderSearchResult.Failed(loaded.reason)
+            }
+
+            is NativeCatalogResult.Loaded -> {
+                val playbackEnabled = !provider.rightsReviewRequired || rightsApproved
+                val index =
+                    NativeProviderCatalogMapping.searchIndex(
+                        page = loaded.page,
+                        playbackEnabled = playbackEnabled,
+                    )
+                NativeProviderSearchResult.Loaded(
+                    provider = provider,
+                    page = loaded.page,
+                    matches = index.search(request.normalizedQuery, category),
+                )
+            }
+        }
+
     suspend fun resolvePlayback(
         provider: NativeVideoProvider,
         input: VideoRecipeInput,
@@ -213,6 +252,8 @@ object NativeVideoProviderRegistry {
             NativeVideoProvider.OTCS -> OtcsNativeAdapter()
             NativeVideoProvider.INTERNET_ARCHIVE -> InternetArchiveNativeAdapter()
             NativeVideoProvider.NASA -> NasaNativeAdapter()
+            NativeVideoProvider.NFB -> NfbNativeAdapter()
+            NativeVideoProvider.FRAMATUBE -> FramatubeNativeAdapter()
             else -> error("Unknown native provider: ${provider.recipeId}")
         }
 }

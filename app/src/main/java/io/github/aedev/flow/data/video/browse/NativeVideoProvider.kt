@@ -20,7 +20,7 @@ enum class NativeVideoFormat {
  * provider namespace used in catalog keys and metadata identities. [rightsReviewRequired] marks
  * a recovered route that must stay metadata-only until the owner explicitly approves it.
  *
- * [entries] is the single authoritative inventory of all twelve supported providers in stable
+ * [entries] is the single authoritative inventory of all fourteen supported providers in stable
  * order; [allProviders] is kept as an alias of the same list.
  */
 class NativeVideoProvider private constructor(
@@ -147,6 +147,24 @@ class NativeVideoProvider private constructor(
                 categories = setOf(VideoBrowseCategory.MOVIES),
                 formats = setOf(NativeVideoFormat.PROGRESSIVE_MP4),
             )
+        val NFB =
+            NativeVideoProvider(
+                recipeId = "a6d9f3c2e814",
+                namespace = "nfb",
+                displayName = "National Film Board of Canada",
+                primaryCategory = VideoBrowseCategory.MOVIES,
+                categories = setOf(VideoBrowseCategory.MOVIES),
+                formats = setOf(NativeVideoFormat.HLS_TS),
+            )
+        val FRAMATUBE =
+            NativeVideoProvider(
+                recipeId = "c4a1f6b2d93e",
+                namespace = "framatube",
+                displayName = "FramaTube (PeerTube)",
+                primaryCategory = VideoBrowseCategory.MOVIES,
+                categories = setOf(VideoBrowseCategory.MOVIES),
+                formats = setOf(NativeVideoFormat.HLS_TS, NativeVideoFormat.PROGRESSIVE_MP4),
+            )
 
         val entries: List<NativeVideoProvider> =
             listOf(
@@ -162,6 +180,8 @@ class NativeVideoProvider private constructor(
                 OTCS,
                 INTERNET_ARCHIVE,
                 NASA,
+                NFB,
+                FRAMATUBE,
             )
 
         val allProviders: List<NativeVideoProvider> = entries

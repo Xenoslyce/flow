@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.Instant
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -72,8 +73,22 @@ class NativeProviderCatalogDiscovery
         /** Fork: when each page was read; search reads a provider again once its page is stale. */
         private val cachedAt = ConcurrentHashMap<NativeVideoProvider, Instant>()
         private val locks = ConcurrentHashMap<NativeVideoProvider, Mutex>()
+        private val searchPages = ConcurrentHashMap<NativeCatalogSearchKey, NativeCatalogPage>()
+        private val searchCachedAt = ConcurrentHashMap<NativeCatalogSearchKey, Instant>()
+        private val searchLocks = ConcurrentHashMap<NativeCatalogSearchKey, Mutex>()
+        private val searchRequests = ConcurrentHashMap<NativeCatalogSearchKey, NativeCatalogSearchRequest>()
 
         fun cachedPage(provider: NativeVideoProvider): NativeCatalogPage? = cachedPages[provider]
+
+        fun cachedSearchPage(
+            provider: NativeVideoProvider,
+            request: NativeCatalogSearchRequest,
+        ): NativeCatalogPage? = searchPages[searchKey(provider, request)]
+
+        fun isSearchFresh(
+            provider: NativeVideoProvider,
+            request: NativeCatalogSearchRequest,
+        ): Boolean = freshSearchPage(searchKey(provider, request)) != null
 
         suspend fun discover(provider: NativeVideoProvider): NativeCatalogResult = load(provider, refresh = false)
 
@@ -81,6 +96,65 @@ class NativeProviderCatalogDiscovery
         fun isFresh(provider: NativeVideoProvider): Boolean = freshPage(provider) != null
 
         suspend fun refresh(provider: NativeVideoProvider): NativeCatalogResult = load(provider, refresh = true)
+
+        suspend fun searchCatalog(
+            provider: NativeVideoProvider,
+            request: NativeCatalogSearchRequest,
+            refresh: Boolean = false,
+        ): NativeCatalogResult {
+            val normalizedQuery = request.normalizedQuery
+            if (normalizedQuery.isBlank()) {
+                return NativeCatalogResult.Loaded(emptyCatalogPage(provider))
+            }
+            val key = searchKey(provider, request)
+            if (!refresh) {
+                freshSearchPage(key)?.let { page -> return NativeCatalogResult.Loaded(page) }
+            }
+            val lock = searchLocks.computeIfAbsent(key) { Mutex() }
+            return lock.withLock {
+                if (!refresh) {
+                    freshSearchPage(key)?.let { page -> return@withLock NativeCatalogResult.Loaded(page) }
+                }
+                val storedRequest =
+                    request.copy(
+                        query = normalizedQuery,
+                        locale = request.locale.trim().lowercase(Locale.ROOT),
+                        region = normalizedRegion(request.region),
+                    )
+                val result =
+                    withContext(ioDispatcher) {
+                        try {
+                            when (
+                                val searched =
+                                    NativeVideoProviderRegistry.searchCatalog(
+                                        provider = provider,
+                                        request = storedRequest,
+                                        fetcher = fetcher,
+                                        now = nowProvider(),
+                                    )
+                            ) {
+                                is NativeProviderSearchResult.Loaded -> {
+                                    NativeCatalogResult.Loaded(searched.page)
+                                }
+
+                                is NativeProviderSearchResult.Failed -> {
+                                    NativeCatalogResult.Failed(searched.reason)
+                                }
+                            }
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            NativeCatalogResult.Failed(ProviderCatalogFailure.NETWORK)
+                        }
+                    }
+                if (result is NativeCatalogResult.Loaded) {
+                    searchRequests[key] = storedRequest
+                    searchCachedAt[key] = nowProvider()
+                    searchPages[key] = result.page
+                }
+                result
+            }
+        }
 
         suspend fun discoverAll(
             providers: List<NativeVideoProvider> = NativeVideoProviderRegistry.providers,
@@ -138,6 +212,25 @@ class NativeProviderCatalogDiscovery
             return page.takeIf { Duration.between(at, nowProvider()) < maxAge }
         }
 
+        private fun freshSearchPage(key: NativeCatalogSearchKey): NativeCatalogPage? {
+            val page = searchPages[key] ?: return null
+            val at = searchCachedAt[key] ?: return page
+            val maxAge = if (key.provider.supportsLive) LIVE_CATALOG_MAX_AGE else CATALOG_MAX_AGE
+            return page.takeIf { Duration.between(at, nowProvider()) < maxAge }
+        }
+
+        private fun searchKey(
+            provider: NativeVideoProvider,
+            request: NativeCatalogSearchRequest,
+        ): NativeCatalogSearchKey =
+            NativeCatalogSearchKey(
+                provider = provider,
+                queryKey = nativeCatalogQueryCacheKey(request.query),
+                locale = request.locale.trim().lowercase(Locale.ROOT),
+                page = request.page,
+                region = normalizedRegion(request.region),
+            )
+
         fun cachedRecord(
             recipeId: String,
             input: VideoRecipeInput,
@@ -149,16 +242,30 @@ class NativeProviderCatalogDiscovery
             if (!NativeVideoProviderRegistry.supports(provider, input)) return null
             val target = nativeInputTargetId(input) ?: return null
             if (!isSafeNativeTargetId(target)) return null
-            val page = cachedPages[provider] ?: return null
-            return matchingRecord(
-                page = page,
-                provider = provider,
-                recipeId = recipeId,
-                target = target,
-                input = input,
-                expectedContentId = expectedContentId,
-                requirePlayable = !allowRightsReview,
-            )
+            cachedPages[provider]?.let { page ->
+                matchingRecord(
+                    page = page,
+                    provider = provider,
+                    recipeId = recipeId,
+                    target = target,
+                    input = input,
+                    expectedContentId = expectedContentId,
+                    requirePlayable = !allowRightsReview,
+                )?.let { return it }
+            }
+            for ((key, page) in searchPages) {
+                if (key.provider != provider) continue
+                matchingRecord(
+                    page = page,
+                    provider = provider,
+                    recipeId = recipeId,
+                    target = target,
+                    input = input,
+                    expectedContentId = expectedContentId,
+                    requirePlayable = !allowRightsReview,
+                )?.let { return it }
+            }
+            return null
         }
 
         /**
@@ -189,7 +296,14 @@ class NativeProviderCatalogDiscovery
             if (provider.rightsReviewRequired) {
                 return NativeCatalogRevalidation.Failed(NativeRevalidationFailure.RIGHTS_REVIEW_REQUIRED)
             }
-            return when (val loaded = load(provider, refresh = true)) {
+            val searchRequest = cachedSearchRequest(provider, recipeId, target)
+            val loaded =
+                if (searchRequest != null) {
+                    searchCatalog(provider, searchRequest, refresh = true)
+                } else {
+                    load(provider, refresh = true)
+                }
+            return when (loaded) {
                 is NativeCatalogResult.Failed -> {
                     NativeCatalogRevalidation.Failed(loaded.reason.toRevalidationFailure())
                 }
@@ -253,6 +367,20 @@ class NativeProviderCatalogDiscovery
                 }
             }
 
+        private fun cachedSearchRequest(
+            provider: NativeVideoProvider,
+            recipeId: String,
+            target: String,
+        ): NativeCatalogSearchRequest? {
+            val key =
+                searchPages.entries
+                    .firstOrNull { (key, page) ->
+                        key.provider == provider &&
+                            page.records.any { it.recipeId == recipeId && it.stableId == target }
+                    }?.key ?: return null
+            return searchRequests[key]
+        }
+
         private fun matchingRecord(
             page: NativeCatalogPage,
             provider: NativeVideoProvider,
@@ -275,6 +403,23 @@ class NativeProviderCatalogDiscovery
             return record
         }
     }
+
+internal data class NativeCatalogSearchKey(
+    val provider: NativeVideoProvider,
+    val queryKey: String,
+    val locale: String,
+    val page: Int,
+    val region: String,
+)
+
+private fun normalizedRegion(raw: String): String = raw.trim().lowercase(Locale.ROOT).ifBlank { DEFAULT_NATIVE_REGION }
+
+private fun emptyCatalogPage(provider: NativeVideoProvider): NativeCatalogPage =
+    NativeCatalogPage(
+        provider = provider,
+        records = emptyList(),
+        mediaFormat = provider.formats.firstOrNull() ?: NativeVideoFormat.HLS_TS,
+    )
 
 private class NativeAwareRecipePageFetcher(
     private val delegate: RecipePageFetcher,
