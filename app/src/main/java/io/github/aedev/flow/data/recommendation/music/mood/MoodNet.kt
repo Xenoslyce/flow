@@ -35,7 +35,10 @@ internal class MoodNet private constructor(
     fun scores(
         patch: FloatArray,
         classes: IntArray,
-    ): FloatArray {
+    ): FloatArray = classify(embed(patch), classes)
+
+    /** Fork: the patch's [EMBEDDING] numbers, YAMNet's own sound fingerprint, which its classes are read from. */
+    fun embed(patch: FloatArray): FloatArray {
         var x = patch
         var height = MoodFeatures.PATCH_FRAMES
         var width = MoodFeatures.BANDS
@@ -96,13 +99,20 @@ internal class MoodNet private constructor(
         val embedding = FloatArray(channels)
         for (p in 0 until positions) for (c in 0 until channels) embedding[c] += x[p * channels + c]
         for (c in 0 until channels) embedding[c] /= positions
-        return FloatArray(classes.size) { i ->
+        return embedding
+    }
+
+    /** The scores (0..1) of [classes] read from an [embed]ding, or from several averaged. */
+    fun classify(
+        embedding: FloatArray,
+        classes: IntArray,
+    ): FloatArray =
+        FloatArray(classes.size) { i ->
             val row = classes[i] * EMBEDDING
             var sum = classBias[classes[i]]
             for (c in 0 until EMBEDDING) sum += embedding[c] * classifier[row + c]
             (1.0 / (1.0 + exp(-sum.toDouble()))).toFloat()
         }
-    }
 
     companion object {
         const val CLASSES = 521

@@ -89,6 +89,15 @@ internal class MoodProfiles {
         return (best to score).takeIf { score >= LEAN_FLOOR }
     }
 
+    /** Fork: [keys]' scores with the library's average taken off and scaled to length one, for many comparisons at once. */
+    fun centered(keys: Collection<Long>): Map<Long, FloatArray> {
+        val (vectors, center) =
+            synchronized(byKey) {
+                keys.mapNotNull { key -> byKey[key]?.let { key to decode(it) } } to (mean ?: average().also { mean = it })
+            }
+        return vectors.associate { (key, v) -> key to unitAfter(v, center) }
+    }
+
     private fun average(): FloatArray {
         val sum = FloatArray(CLASSES.size)
         for (bytes in byKey.values) for (i in sum.indices) sum[i] += (bytes[i].toInt() and BYTE) / MAX

@@ -7,6 +7,14 @@ import java.io.IOException
 import kotlin.math.abs
 import kotlin.math.sqrt
 
+/** Fork: one song's lyrics vector, for comparing many songs at once. */
+internal class MeaningVector(
+    val videoId: String,
+    val title: String,
+    val artist: String,
+    val vector: FloatArray,
+)
+
 /** A song the meaning model has read, and how close its lyrics are to a search. */
 internal data class MeaningHit(
     val videoId: String,
@@ -64,17 +72,51 @@ internal class MeaningIndex(
             .take(limit)
     }
 
-    /** Fork: the [limit] other songs whose lyrics read closest to [videoId]'s, closest first; empty when it isn't read. */
+    /**
+     * Fork: the [limit] other songs whose lyrics read closest to [videoId]'s, closest first; empty when it isn't read.
+     * Compared with the library's average taken off, so what nearly all lyrics share (love, night, baby) doesn't make
+     * every song look alike.
+     */
     fun near(
         videoId: String,
         limit: Int,
         floor: Double,
     ): List<MeaningHit> {
-        val entry = synchronized(entries) { entries[videoId] } ?: return emptyList()
-        val vector = FloatArray(dim) { entry.bytes[it] * entry.scale }
-        val length = sqrt(vector.sumOf { (it * it).toDouble() }).toFloat().takeIf { it > 0f } ?: return emptyList()
-        for (i in vector.indices) vector[i] /= length
-        return search(vector, limit + 1, floor).filter { it.videoId != videoId }.take(limit)
+        val all = vectors(centred = true)
+        val own = all.firstOrNull { it.videoId == videoId } ?: return emptyList()
+        return all
+            .asSequence()
+            .filter { it.videoId != videoId }
+            .map { MeaningHit(it.videoId, it.title, it.artist, dotOf(own.vector, it.vector)) }
+            .filter { it.score >= floor }
+            .sortedByDescending { it.score }
+            .take(limit)
+            .toList()
+    }
+
+    /** Fork: every song's lyrics vector at length one, with the library's average taken off first when [centred]. */
+    fun vectors(centred: Boolean): List<MeaningVector> {
+        val snapshot = synchronized(entries) { entries.entries.map { it.key to it.value } }
+        val raw = snapshot.map { (id, entry) -> Triple(id, entry, FloatArray(dim) { entry.bytes[it] * entry.scale }) }
+        val center = FloatArray(dim)
+        if (centred && raw.isNotEmpty()) {
+            for ((_, _, v) in raw) for (i in center.indices) center[i] += v[i] / raw.size
+        }
+        return raw.map { (id, entry, v) ->
+            for (i in v.indices) v[i] -= center[i]
+            val length = sqrt(v.sumOf { (it * it).toDouble() }).toFloat()
+            if (length > 0f) for (i in v.indices) v[i] /= length
+            MeaningVector(id, entry.title, entry.artist, v)
+        }
+    }
+
+    private fun dotOf(
+        a: FloatArray,
+        b: FloatArray,
+    ): Double {
+        var sum = 0.0
+        for (i in a.indices) sum += a[i] * b[i]
+        return sum
     }
 
     fun write(file: File) {

@@ -72,11 +72,11 @@ Comfort, Blend and Wild set how much of radio is songs you know, songs near them
 
 Two small models, downloaded once and run on the phone. Settings › Your taste shows how many songs each has done.
 
-- **Mood from sound** (YAMNet, Apache 2.0). The first time a song plays, it listens to 12 seconds starting 30 seconds in, and scores it on genres and moods (happy, sad, tender, exciting, angry, scary). A background job catches up the rest of your history, faster for downloaded songs. Flow stations use it to keep songs that sound alike together.
+- **Mood from sound** (YAMNet, Apache 2.0). The first time a song plays, it listens to 12 seconds starting 30 seconds in, and scores it on genres and moods (happy, sad, tender, exciting, angry, scary). A background job catches up the rest of your history, faster for downloaded songs. It also keeps each song's sound fingerprint: the model's own 1,024 numbers, folded to 256. Flow stations and "closest in sound" compare those, with your library's average sound taken off.
 - **Lyrics meaning** (potion-base-8M, MIT). Once a song has played 30 seconds, it reads the lyrics and keeps a compact fingerprint of what they're about (256 numbers). Music search uses it: "About this, from songs you've played" finds your songs whose lyrics match what you typed.
 - **See it per song.** A song's menu › Details › "What Flow knows" shows your plays, the mood and sounds it heard, and your closest songs by sound and by lyrics.
 
-Known weak spot: matching songs by sound and by lyrics is still rough. A check that scores those matches against your own listening, and a richer sound fingerprint, are next.
+- **Check it yourself.** Settings › Your taste › Check closest-song matches tests each way of matching on your own library: for up to 300 songs, how often the closest song is by the same artist, next to what random picks would score. Artist is only a stand-in for "sounds like", but it moves when a method gets better, so the methods get tuned by that number.
 
 Code: `data/recommendation/music/mood/`, `data/recommendation/meaning/`.
 

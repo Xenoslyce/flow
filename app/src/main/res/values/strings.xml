@@ -395,6 +395,15 @@
         <item>Angry music</item>
         <item>Scary music</item>
     </string-array>
+    <string name="match_check_title">Check closest-song matches</string>
+    <string name="match_check_idle">Tap to test how often the closest song by sound or by lyrics is by the same artist, on your own library. It only reads.</string>
+    <string name="match_check_running">Checking your library…</string>
+    <string name="match_check_line">%1$s: %2$d%% same artist, %3$d%% by chance, over %4$d songs</string>
+    <string name="match_check_short">%1$s: not enough songs yet</string>
+    <string name="match_check_prints">Sound fingerprint</string>
+    <string name="match_check_scores">Genre and mood scores</string>
+    <string name="match_check_lyrics_centred">Lyrics, average taken off</string>
+    <string name="match_check_lyrics_plain">Lyrics, as stored</string>
     <string name="song_knowledge_title">What Flow knows</string>
     <plurals name="song_knowledge_plays">
         <item quantity="one">You\'ve played it %d time</item>

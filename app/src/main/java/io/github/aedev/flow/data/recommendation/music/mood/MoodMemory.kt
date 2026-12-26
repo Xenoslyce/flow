@@ -3,10 +3,13 @@ package io.github.aedev.flow.data.recommendation.music.mood
 import android.content.Context
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.aedev.flow.data.music.identity.SongIdentity
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.profile.ProfileFiles
 import io.github.aedev.flow.data.profile.StoreScope
 import io.github.aedev.flow.data.recommendation.catchup.HistoryCatchUpWorker
+import io.github.aedev.flow.data.recommendation.models.MatchCheck
+import io.github.aedev.flow.data.recommendation.models.MatchScore
 import io.github.aedev.flow.data.recommendation.models.ModelDownload
 import io.github.aedev.flow.data.recommendation.models.ModelState
 import io.github.aedev.flow.data.recommendation.music.songKey
@@ -57,6 +60,7 @@ class MoodMemory
         private val client: OkHttpClient,
     ) {
         private val profiles = MoodProfiles()
+        private val prints = SoundPrints()
         private val started = AtomicBoolean(false)
         private val _state = MutableStateFlow<ModelState>(ModelState.Off)
         val state: StateFlow<ModelState> = _state.asStateFlow()
@@ -68,6 +72,7 @@ class MoodMemory
 
         private val modelFile get() = ProfileFiles.file(context, StoreScope.DEVICE, MODEL_FILE)
         private val profileFile get() = ProfileFiles.file(context, StoreScope.PROFILE_PRIVATE, PROFILE_FILE)
+        private val printFile get() = ProfileFiles.file(context, StoreScope.PROFILE_PRIVATE, PRINT_FILE)
 
         /** Starts with the music service: loads what was heard before and, if the model is here, starts listening. */
         fun start() {
@@ -76,6 +81,7 @@ class MoodMemory
             MoodCapture.receiver = ::received
             scope.launch(Dispatchers.IO) {
                 runCatching { profiles.read(profileFile) }.onFailure { Log.w(TAG, "Mood profiles not read", it) }
+                runCatching { prints.read(printFile) }.onFailure { Log.w(TAG, "Sound prints not read", it) }
                 if (MoodCapture.enabled) on()
             }
         }
@@ -113,7 +119,13 @@ class MoodMemory
         fun alike(
             a: MusicTrack,
             b: MusicTrack,
-        ): Double = profiles.alike(hash(a), hash(b))
+        ): Double = alike(hash(a), hash(b))
+
+        /** Fork: the full fingerprints' likeness when both songs have one, else the genre and mood scores'. */
+        private fun alike(
+            a: Long,
+            b: Long,
+        ): Double = prints.alike(a, b) ?: profiles.alike(a, b)
 
         /** Whether the model has heard this song. */
         fun heard(track: MusicTrack): Boolean = profiles.contains(hash(track))
@@ -126,6 +138,32 @@ class MoodMemory
             return MoodReading(lean?.first, profiles.sounds(key, SOUNDS_SHOWN), (lean?.second ?: 0f) >= MoodProfiles.MOOD_FLOOR)
         }
 
+        /**
+         * Fork: the match check (see [MatchCheck]) on [songs]: how often the closest song by the full fingerprint, and by
+         * the genre and mood scores, is by the same artist. Each is null until enough songs have been heard that way.
+         */
+        fun checkMatches(songs: List<MusicTrack>): Pair<MatchScore?, MatchScore?> {
+            val heard =
+                songs
+                    .distinctBy { it.songKey() }
+                    .take(CHECK_SONGS)
+                    .map { CheckSong(hash(it), SongIdentity.credit(it.artist)) }
+                    .filter { profiles.contains(it.key) }
+            val same = { a: CheckSong, b: CheckSong -> SongIdentity.sameArtist(a.credit, b.credit) }
+            val printed = prints.centered(heard.map { it.key })
+            val scored = profiles.centered(heard.map { it.key })
+            return MatchCheck.score(
+                heard.filter { it.key in printed },
+                same,
+            ) { a, b -> dot(printed.getValue(a.key), printed.getValue(b.key)) } to
+                MatchCheck.score(heard, same) { a, b -> dot(scored.getValue(a.key), scored.getValue(b.key)) }
+        }
+
+        private class CheckSong(
+            val key: Long,
+            val credit: SongIdentity.Credit,
+        )
+
         /** Fork: up to [limit] of [among] that sound most like [track], closest first; none that are only loosely alike. */
         fun soundsLike(
             track: MusicTrack,
@@ -135,20 +173,24 @@ class MoodMemory
             val key = hash(track)
             if (!profiles.contains(key)) return emptyList()
             val own = track.songKey()
+            val floor = if (prints.contains(key)) PRINT_ALIKE_MIN else SOUND_ALIKE_MIN
             return among
                 .asSequence()
                 .filter { it.songKey() != own }
                 .distinctBy { it.songKey() }
-                .map { it to profiles.alike(key, hash(it)) }
-                .filter { it.second >= SOUND_ALIKE_MIN }
+                .map { it to alike(key, hash(it)) }
+                .filter { it.second >= floor }
                 .sortedByDescending { it.second }
                 .take(limit)
                 .map { it.first }
                 .toList()
         }
 
-        /** Whether the model has heard the song with this history key. */
-        fun heard(key: String): Boolean = profiles.contains(HistoryKeys.hash(key))
+        /**
+         * Whether the model has heard the song with this history key and kept its full fingerprint; a song heard before
+         * fingerprints were kept is heard once more.
+         */
+        fun heard(key: String): Boolean = prints.contains(HistoryKeys.hash(key))
 
         /** A song's sound fetched outside playback, by the history catch-up: scored the same as one the tap copied. */
         suspend fun listenTo(
@@ -157,7 +199,7 @@ class MoodMemory
             rate: Int,
         ) {
             val hash = HistoryKeys.hash(key)
-            if (profiles.contains(hash) || !synchronized(pending) { pending.add(hash) }) return
+            if (prints.contains(hash) || !synchronized(pending) { pending.add(hash) }) return
             try {
                 withContext(Dispatchers.Default) { analyze(hash, samples, rate) }
             } finally {
@@ -179,7 +221,7 @@ class MoodMemory
                                 player.isPlaying &&
                                 player.duration >= MIN_LENGTH_MS &&
                                 player.position in LISTEN_FROM_MS..LISTEN_UNTIL_MS &&
-                                !profiles.contains(HistoryKeys.hash(key)) &&
+                                !prints.contains(HistoryKeys.hash(key)) &&
                                 synchronized(pending) { HistoryKeys.hash(key) !in pending }
                         key.takeIf { due }
                     }.collect { key ->
@@ -223,13 +265,18 @@ class MoodMemory
             val patches = MoodFeatures.patches(MoodFeatures.logMel(MoodFeatures.resample(samples, rate)), MoodFeatures.PATCH_FRAMES)
             if (patches.isEmpty()) return@withLock
             val sum = FloatArray(MoodProfiles.CLASSES.size)
+            val print = FloatArray(MoodNet.EMBEDDING)
             for (patch in patches) {
-                val scores = model.scores(patch, MoodProfiles.CLASSES)
+                val embedding = model.embed(patch)
+                val scores = model.classify(embedding, MoodProfiles.CLASSES)
                 for (i in sum.indices) sum[i] += scores[i] / patches.size
+                for (i in print.indices) print[i] += embedding[i] / patches.size
                 yield()
             }
             profiles.put(hash, sum)
+            prints.put(hash, print)
             runCatching { profiles.write(profileFile) }.onFailure { Log.w(TAG, "Mood profiles not saved", it) }
+            runCatching { prints.write(printFile) }.onFailure { Log.w(TAG, "Sound prints not saved", it) }
             if (_state.value is ModelState.On) _state.value = ModelState.On(profiles.size)
             unload?.cancel()
             unload =
@@ -252,6 +299,9 @@ class MoodMemory
         private companion object {
             const val SOUNDS_SHOWN = 3
             const val SOUND_ALIKE_MIN = 0.6
+            const val PRINT_ALIKE_MIN = 0.4
+            const val PRINT_FILE = "music_sound_v1.bin"
+            const val CHECK_SONGS = 3_000
             const val TAG = "MoodMemory"
             const val MODEL_FILE = "models/yamnet.h5"
             const val PROFILE_FILE = "music_mood_v1.bin"

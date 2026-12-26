@@ -9,6 +9,8 @@ import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.profile.ProfileFiles
 import io.github.aedev.flow.data.profile.StoreScope
 import io.github.aedev.flow.data.recommendation.catchup.HistoryCatchUpWorker
+import io.github.aedev.flow.data.recommendation.models.MatchCheck
+import io.github.aedev.flow.data.recommendation.models.MatchScore
 import io.github.aedev.flow.data.recommendation.models.ModelDownload
 import io.github.aedev.flow.data.recommendation.models.ModelState
 import io.github.aedev.flow.di.ApplicationScope
@@ -154,6 +156,23 @@ class MeaningMemory
         /** Whether the lyrics of the song with [videoId] have been read. */
         fun knows(videoId: String): Boolean = index.contains(videoId)
 
+        /**
+         * Fork: the match check (see [MatchCheck]) on the lyrics read so far: how often the closest song by lyrics is by
+         * the same artist, with the library's average taken off (as the About section compares) and as stored.
+         */
+        suspend fun checkMatches(): Pair<MatchScore?, MatchScore?> =
+            withContext(Dispatchers.Default) {
+                fun run(centred: Boolean): MatchScore? {
+                    val songs = index.vectors(centred).take(CHECK_SONGS).map { it to SongIdentity.credit(it.artist) }
+                    return MatchCheck.score(songs, { a, b -> SongIdentity.sameArtist(a.second, b.second) }) { a, b ->
+                        var sum = 0.0
+                        for (i in a.first.vector.indices) sum += a.first.vector[i] * b.first.vector[i]
+                        sum
+                    }
+                }
+                run(centred = true) to run(centred = false)
+            }
+
         /** Fork: songs you've played whose lyrics read closest to [track]'s, for its About section; empty until they're read. */
         suspend fun lyricsLike(
             track: MusicTrack,
@@ -210,8 +229,9 @@ class MeaningMemory
             const val MIN_WORDS = 2
             const val RESULTS = 12
             const val FLOOR = 0.2
-            const val LIKE_FLOOR = 0.4
+            const val LIKE_FLOOR = 0.25
             const val LIKE_SLACK = 3
+            const val CHECK_SONGS = 3_000
             const val PERCENT = 100
             val LEAD_IN =
                 Regex("""^(?:songs?|music|tracks?|tunes)\s+(?:about|that\s+say|that\s+talk\s+about|on|for)\s+""", RegexOption.IGNORE_CASE)

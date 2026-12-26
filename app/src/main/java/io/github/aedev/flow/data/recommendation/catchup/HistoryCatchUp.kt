@@ -169,7 +169,9 @@ class HistoryCatchUp
 
         private companion object {
             const val TAG = "HistoryCatchUp"
-            const val MOOD_TRIED_FILE = "mood_catch_up_v1.bin"
+
+            // Fork: v2 since the mood model keeps full fingerprints, so songs tried before are heard once more.
+            const val MOOD_TRIED_FILE = "mood_catch_up_v2.bin"
             const val LYRICS_TRIED_FILE = "lyrics_catch_up_v1.bin"
             const val MAX_SONGS = 50_000
             const val BUDGET_MS = 8 * 60_000L
