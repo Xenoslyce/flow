@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.ui.theme.FlowNextDimensions
 import io.github.aedev.flow.ui.theme.FlowNextStandardMotion
 import io.github.aedev.flow.ui.theme.LocalFlowNextUi
+import io.github.aedev.flow.ui.theme.LocalGraphite
 
 /**
  * The single filter chip for every surface: home feed chips, search filters, browse tabs,
@@ -43,7 +44,8 @@ fun FlowFilterChip(
             onClick = onClick,
             label = {
                 Text(
-                    text = label,
+                    // Fork: Graphite's chips read as mono key labels, in capitals.
+                    text = if (LocalGraphite.current) label.uppercase() else label,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -81,7 +83,8 @@ fun FlowDropdownFilterChip(
             onClick = onClick,
             label = {
                 Text(
-                    text = label,
+                    // Fork: Graphite's chips read as mono key labels, in capitals.
+                    text = if (LocalGraphite.current) label.uppercase() else label,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

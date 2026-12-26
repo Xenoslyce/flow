@@ -16,12 +16,14 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import io.github.aedev.flow.R
 
 /*
  * Fork: Graphite, the OMA Industrial look (GRAPHITE-STYLE.md), as a first test inside Flow: matte charcoal with one
  * orange accent, headings in Space Grotesk, and transport keys drawn as raised keycaps. Its light style is Porcelain,
- * Graphite's off-white sibling. Space Grotesk is under the SIL Open Font License (assets/licenses/space-grotesk-OFL.txt).
+ * Graphite's off-white sibling. Space Grotesk and IBM Plex Mono are under the SIL Open Font License
+ * (assets/licenses/space-grotesk-OFL.txt, assets/licenses/ibm-plex-mono-OFL.txt).
  */
 
 /** Graphite's palette: gi-graphite's tokens in the dark style, Porcelain's in the light one. */
@@ -70,7 +72,13 @@ private val SpaceGrotesk =
 
 private fun TextStyle.heading() = copy(fontFamily = SpaceGrotesk)
 
-/** [this] with Graphite's headings: display, headline and title styles in Space Grotesk; body and labels stay. */
+/** Labels, chips, buttons and readouts in IBM Plex Mono, as on the owner's launcher; Medium is the one weight shipped. */
+private val PlexMono = FontFamily(Font(R.font.ibm_plex_mono_medium, weight = FontWeight.Medium))
+
+/** Graphite labels run wide, as its style sets them. */
+private fun TextStyle.readout() = copy(fontFamily = PlexMono, letterSpacing = LABEL_TRACKING.em)
+
+/** [this] with Graphite's type: display, headline and title styles in Space Grotesk, label styles in IBM Plex Mono; body stays. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 fun Typography.withGraphiteHeadings(): Typography =
     copy(
@@ -92,6 +100,12 @@ fun Typography.withGraphiteHeadings(): Typography =
         titleLargeEmphasized = titleLargeEmphasized.heading(),
         titleMediumEmphasized = titleMediumEmphasized.heading(),
         titleSmallEmphasized = titleSmallEmphasized.heading(),
+        labelLarge = labelLarge.readout(),
+        labelMedium = labelMedium.readout(),
+        labelSmall = labelSmall.readout(),
+        labelLargeEmphasized = labelLargeEmphasized.readout(),
+        labelMediumEmphasized = labelMediumEmphasized.readout(),
+        labelSmallEmphasized = labelSmallEmphasized.readout(),
     )
 
 /**
@@ -111,6 +125,7 @@ fun Modifier.keyFace(
         background(Brush.verticalGradient(listOf(lit, color, shaded))).border(1.dp, Color.White.copy(alpha = HAIR), shape)
     }
 
+private const val LABEL_TRACKING = 0.06f
 private const val CAP_LIGHT = 0.07f
 private const val CAP_SHADE = 0.16f
 private const val HAIR = 0.07f
