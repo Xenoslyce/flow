@@ -26,14 +26,18 @@ import io.github.aedev.flow.data.video.downloader.request.toDownloadRequest
 import io.github.aedev.flow.data.video.downloader.tags.DownloadKind
 import io.github.aedev.flow.data.video.downloader.work.DownloadController
 import io.github.aedev.flow.data.video.storage.DownloadFiles
+import io.github.aedev.flow.di.ApplicationScope
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -66,6 +70,7 @@ class DownloadManager
         private val videoDownloadManager: VideoDownloadManager,
         private val downloadDao: DownloadDao,
         private val controller: DownloadController,
+        @ApplicationScope private val appScope: CoroutineScope,
     ) {
         private val gson = Gson()
         private val migration = Mutex()
@@ -78,7 +83,7 @@ class DownloadManager
         // Only finished rows are read, and a list equal to the last one is not sent again: a
         // running download writes its progress many times a second, and before, each write sent
         // every screen showing downloads the whole list again and checked every file on disk.
-        val downloadedTracks: Flow<List<DownloadedTrack>> =
+        private val trackRows: Flow<List<DownloadedTrack>> =
             combine(
                 videoDownloadManager.audioOnlyDownloads
                     .map { rows -> rows.filter { it.overallStatus == DownloadItemStatus.COMPLETED } }
@@ -93,6 +98,19 @@ class DownloadManager
             }.distinctUntilChanged()
                 .onStart { migrateStoredMetadata() }
                 .flowOn(Dispatchers.IO)
+
+        /**
+         * Fork: every finished audio download, read once for the whole app. Seven screens and the player
+         * watch this list; each used to run its own copy of the query, so while downloads ran, every
+         * progress write loaded every download row seven times over and the heap filled with them (the
+         * 256 MB peak in a bulk download, 25 Dec). One shared reading answers all of them, and is
+         * dropped five seconds after the last one stops watching, so a later reader starts fresh.
+         */
+        val downloadedTracks: Flow<List<DownloadedTrack>> =
+            trackRows.shareIn(appScope, SharingStarted.WhileSubscribed(SHARE_STOP_MS, 0), replay = 1)
+
+        /** The list read anew, every file checked again: for a page that just regained access to its folder. */
+        val freshDownloadedTracks: Flow<List<DownloadedTrack>> get() = trackRows
 
         /** Queues [track]; a song already downloaded or waiting is left as it is. */
         suspend fun downloadTrack(track: MusicTrack): Result<String> =
@@ -221,6 +239,7 @@ class DownloadManager
 
         private companion object {
             const val TAG = "MusicDownloads"
+            const val SHARE_STOP_MS = 5_000L
             val STORED_TRACKS_KEY = stringPreferencesKey("downloaded_tracks")
             val MIGRATED_KEY = booleanPreferencesKey("downloaded_tracks_in_room")
         }

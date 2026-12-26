@@ -114,7 +114,8 @@ class DownloadsViewModel
 
         private fun observeDownloads() {
             viewModelScope.launch {
-                combine(refreshTick.flatMapLatest { musicDownloadManager.downloadedTracks }, hiddenIds) { tracks, pending ->
+                // Fork: a scan or regained folder access re-reads the files, so this page reads its own copy.
+                combine(refreshTick.flatMapLatest { musicDownloadManager.freshDownloadedTracks }, hiddenIds) { tracks, pending ->
                     tracks.filter { it.track.videoId !in pending }
                 }.collect { allTracks.value = it }
             }

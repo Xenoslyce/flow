@@ -30,6 +30,7 @@ import io.github.aedev.flow.data.video.storage.DownloadDestination
 import io.github.aedev.flow.data.video.storage.DownloadFiles
 import io.github.aedev.flow.data.video.storage.DownloadLocation
 import io.github.aedev.flow.data.video.storage.resolveDownloadDestination
+import io.github.aedev.flow.di.ApplicationScope
 import io.github.aedev.flow.innertube.models.response.VideoChapter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,10 +38,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -94,6 +97,7 @@ class VideoDownloadManager
         private val offlineSubtitleStore: OfflineSubtitleStore,
         private val preferences: PlayerPreferences,
         private val waits: DownloadWaits,
+        @ApplicationScope private val appScope: CoroutineScope,
         private val notifier: DownloadNotifier? = null,
     ) {
         companion object {
@@ -245,8 +249,11 @@ class VideoDownloadManager
 
         // ===== Database Operations =====
 
-        /** All downloads with their items */
-        val allDownloads: Flow<List<DownloadWithItems>> = downloadDao.getAllDownloadsWithItems()
+        /** All downloads with their items. Fork: one query for every watcher, not one each per progress write. */
+        val allDownloads: Flow<List<DownloadWithItems>> =
+            downloadDao
+                .getAllDownloadsWithItems()
+                .shareIn(appScope, SharingStarted.WhileSubscribed(5_000L, 0L), replay = 1)
 
         /** Only video downloads */
         val videoDownloads: Flow<List<DownloadWithItems>> = downloadDao.getVideoDownloads()
