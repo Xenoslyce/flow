@@ -96,12 +96,8 @@ internal fun VideoBrowseGroupRow(
                     identity = group.identity,
                     availability = selected.availability,
                 ),
-            supportingColor =
-                if (onClick == null) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.primary
-                },
+            // Fork: details stay quiet; the chevron already says a row plays.
+            supportingColor = MaterialTheme.colorScheme.onSurfaceVariant,
             onClick = onClick,
             actions =
                 if (showUnavailableCue) {
@@ -180,9 +176,12 @@ private fun VideoEntryThumbnail(
     val isYouTube =
         playback is VideoCatalogPlayback.YouTubeVideo ||
             playback is VideoCatalogPlayback.YouTubePlaylist
+    // An open source's own artwork, when its catalog sent one. Its id is not a YouTube id, so it
+    // gets no YouTube fallback image.
+    val artwork = entry.thumbnailUrl.takeIf { !isYouTube && it.isNotBlank() }
     MediaThumbnail(
-        videoId = entry.thumbnailId,
-        thumbnailUrl = entry.thumbnailUrl,
+        videoId = if (isYouTube) entry.thumbnailId else "",
+        thumbnailUrl = if (isYouTube) entry.thumbnailUrl else artwork,
         durationSeconds = entry.durationSeconds.takeIf { it > 0 && !showStatus },
         placeholder =
             when (playback) {
@@ -198,7 +197,7 @@ private fun VideoEntryThumbnail(
                     Icons.Outlined.VideoLibrary
                 }
             },
-        showImage = isYouTube,
+        showImage = isYouTube || artwork != null,
     ) {
         if (showStatus) {
             VideoStatusBadge(

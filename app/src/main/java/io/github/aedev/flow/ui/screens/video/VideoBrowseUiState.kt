@@ -40,6 +40,8 @@ sealed interface VideoBrowseContent {
 data class VideoBrowseUiState(
     val selected: VideoBrowseCategory = VideoBrowseCategory.MOVIES,
     val content: VideoBrowseContent = VideoBrowseContent.Loading,
+    /** Open sources' titles for the selected tab, below [content]'s picks. */
+    val shelves: VideoBrowseShelves = VideoBrowseShelves(),
     val query: String = "",
     val searchCategory: VideoBrowseCategory? = null,
     val searchResults: List<MediaCatalogSearchResult> = emptyList(),

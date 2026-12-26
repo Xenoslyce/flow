@@ -128,6 +128,7 @@ internal fun parseFramatubeCatalogPage(raw: String): NativeCatalogPage {
     val root = parseNativeJsonObject(raw) ?: throw RecipePageInvalidException()
     val docs = root.arrayField("data") ?: throw RecipePageInvalidException()
     val records = LinkedHashMap<String, ProviderCatalogRecord>()
+    val thumbnails = HashMap<String, String>()
     docs.forEach { element ->
         val doc = element as? JsonObject ?: return@forEach
         val id = doc.stringField("uuid")?.takeIf(::isValidFramatubeUuid) ?: return@forEach
@@ -136,7 +137,7 @@ internal fun parseFramatubeCatalogPage(raw: String): NativeCatalogPage {
         if (title.isBlank()) return@forEach
         val channel = (doc["channel"] as? JsonObject)?.stringField("name").orEmpty()
         val duration = doc.numberIntField("duration") ?: 0
-        records[id] =
+        val record =
             ProviderCatalogRecord(
                 recipeId = provider.recipeId,
                 stableId = id,
@@ -148,13 +149,18 @@ internal fun parseFramatubeCatalogPage(raw: String): NativeCatalogPage {
                 availability = VideoEntryAvailability.PLAYABLE,
                 format = VideoEntryFormat.SHORT_CLIP,
             )
+        records[id] = record
+        NativeArtwork.peerTube(doc, FRAMATUBE_HOST)?.let { thumbnails[record.key] = it }
     }
     return NativeCatalogPage(
         provider = provider,
         records = records.values.toList(),
         mediaFormat = NativeVideoFormat.HLS_TS,
+        thumbnails = thumbnails,
     )
 }
+
+private const val FRAMATUBE_HOST = "framatube.org"
 
 private const val CHANNEL_NAME = "FramaTube"
 

@@ -168,6 +168,18 @@ internal fun NavGraphBuilder.liveStreamRoutes(
         LaunchedEffect(Unit) {
             if (playerViewModel.uiState.value.cachedVideo != null) GlobalPlayerState.requestDismiss()
         }
-        LiveStreamScreen(onBack = { navController.popBackStack() })
+        LiveStreamScreen(
+            onBack = { navController.popBackStack() },
+            // Fork: switching channel from under the picture replaces this one rather than stacking on it.
+            onOpenVideo = { video ->
+                navController.popBackStack()
+                playerViewModel.playVideo(video)
+            },
+            onOpenRecipe = { request ->
+                liveRecipeRoute(request)?.let { route ->
+                    navController.navigate(route) { popUpTo(LIVE_RECIPE_ROUTE) { inclusive = true } }
+                }
+            },
+        )
     }
 }

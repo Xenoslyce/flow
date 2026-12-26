@@ -122,6 +122,7 @@ internal fun parseCinemataCatalogPage(raw: String): NativeCatalogPage {
         root.arrayField("results")
             ?: throw RecipePageInvalidException()
     val records = LinkedHashMap<String, ProviderCatalogRecord>()
+    val thumbnails = HashMap<String, String>()
     results.forEach { element ->
         val item = element as? JsonObject ?: return@forEach
         if (item.stringField("state") != "public" || item.stringField("media_type") != "video") return@forEach
@@ -139,7 +140,7 @@ internal fun parseCinemataCatalogPage(raw: String): NativeCatalogPage {
         if (title.isBlank() || stableId in records) return@forEach
         val author = cleanText(item.stringField("author_name").orEmpty()).ifBlank { CinemataPatterns.CHANNEL_NAME }
         val duration = item.numberIntField("duration")?.coerceAtLeast(0) ?: 0
-        records[stableId] =
+        val record =
             ProviderCatalogRecord(
                 recipeId = provider.recipeId,
                 stableId = stableId,
@@ -151,11 +152,16 @@ internal fun parseCinemataCatalogPage(raw: String): NativeCatalogPage {
                 availability = VideoEntryAvailability.PLAYABLE,
                 format = VideoEntryFormat.ORIGINAL_VOD,
             )
+        records[stableId] = record
+        NativeArtwork
+            .httpsImage(item.stringField("thumbnail_url"), CinemataPatterns.IMAGE_HOSTS)
+            ?.let { thumbnails[record.key] = it }
     }
     return NativeCatalogPage(
         provider = provider,
         records = records.values.toList(),
         mediaFormat = NativeVideoFormat.HLS_TS,
+        thumbnails = thumbnails,
     )
 }
 
@@ -174,6 +180,7 @@ internal fun isOpenCinemataLicense(raw: String?): Boolean {
 
 private object CinemataPatterns {
     const val CHANNEL_NAME = "Cinemata"
+    val IMAGE_HOSTS = setOf("cinemata.org")
     val UID = Regex("""[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}""")
     val FRIENDLY_TOKEN = Regex("""[A-Za-z0-9]{6,64}""")
     val OPEN_LICENSE_PREFIXES =

@@ -40,6 +40,8 @@ import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.video.browse.VerifiedPlaybackPlan
 import io.github.aedev.flow.data.video.browse.VideoBrowseCategory
 import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
+import io.github.aedev.flow.ui.components.layout.LocalFlowBottomInsets
+import io.github.aedev.flow.ui.components.layout.floatAboveBottomChrome
 import io.github.aedev.flow.ui.components.layout.topbar.FlowTopBar
 import io.github.aedev.flow.ui.components.shared.FlowEmptyState
 import io.github.aedev.flow.ui.components.shared.FlowErrorState
@@ -103,7 +105,7 @@ fun VideoBrowseScreen(
     BackHandler(enabled = hasOnlineSelection || uiState.query.isNotEmpty(), onBack = handleBack)
     Scaffold(
         modifier = modifier,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { SnackbarHost(snackbarHostState, Modifier.floatAboveBottomChrome(LocalFlowBottomInsets.current)) },
         topBar = {
             FlowTopBar(
                 title = stringResource(R.string.video_browse_title),
@@ -177,6 +179,8 @@ fun VideoBrowseScreen(
                 VideoBrowseBody(
                     category = uiState.selected,
                     content = uiState.content,
+                    shelves = uiState.shelves,
+                    onShowShelves = viewModel::showShelves,
                     onRetry = viewModel::retry,
                     onVideoClick = onVideoClick,
                     onPlaylistClick = onPlaylistClick,
@@ -215,6 +219,8 @@ private fun VideoBrowseCategoryBar(
 private fun VideoBrowseBody(
     category: VideoBrowseCategory,
     content: VideoBrowseContent,
+    shelves: VideoBrowseShelves,
+    onShowShelves: () -> Unit,
     onRetry: () -> Unit,
     onVideoClick: (Video) -> Unit,
     onPlaylistClick: (String) -> Unit,
@@ -244,7 +250,7 @@ private fun VideoBrowseBody(
         }
 
         is VideoBrowseContent.Available -> {
-            if (content.groups.isEmpty()) {
+            if (content.groups.isEmpty() && shelves.items.isEmpty() && !shelves.offered) {
                 FlowEmptyState(
                     title = stringResource(R.string.video_browse_empty_title),
                     subtitle = stringResource(R.string.video_browse_empty_subtitle),
@@ -256,6 +262,8 @@ private fun VideoBrowseBody(
                 key(category) {
                     VideoGroupList(
                         content = content,
+                        shelves = shelves,
+                        onShowShelves = onShowShelves,
                         onVideoClick = onVideoClick,
                         onPlaylistClick = onPlaylistClick,
                         onRecipePlay = onRecipePlay,
@@ -270,6 +278,8 @@ private fun VideoBrowseBody(
 @Composable
 private fun VideoGroupList(
     content: VideoBrowseContent.Available,
+    shelves: VideoBrowseShelves,
+    onShowShelves: () -> Unit,
     onVideoClick: (Video) -> Unit,
     onPlaylistClick: (String) -> Unit,
     onRecipePlay: ((VideoRecipePlaybackRequest) -> Unit)?,
@@ -277,7 +287,7 @@ private fun VideoGroupList(
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp),
+        contentPadding = PaddingValues(bottom = 24.dp + LocalFlowBottomInsets.current.contentBottom),
     ) {
         item(key = "source", contentType = "status") {
             Text(
@@ -327,6 +337,33 @@ private fun VideoGroupList(
                 onPlaylistClick = onPlaylistClick,
                 onRecipePlay = onRecipePlay,
             )
+        }
+        if (shelves.offered) {
+            item(key = "shelves-offer", contentType = "shelves-offer") { VideoShelvesOffer(onShowShelves) }
+        } else if (shelves.loading && shelves.items.isEmpty()) {
+            item(key = "shelves-loading", contentType = "notice") { VideoShelvesLoading() }
+        }
+        shelves.items.forEach { shelf ->
+            item(key = "shelf:${shelf.provider.recipeId}", contentType = "shelf-heading") {
+                Text(
+                    text = shelf.provider.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+                )
+            }
+            itemsIndexed(
+                items = shelf.groups,
+                key = { index, group -> "shelf:${shelf.provider.recipeId}:${group.stableListKey(index)}" },
+                contentType = { _, _ -> "group" },
+            ) { _, group ->
+                VideoBrowseGroupRow(
+                    group = group,
+                    onVideoClick = onVideoClick,
+                    onPlaylistClick = onPlaylistClick,
+                    onRecipePlay = onRecipePlay,
+                )
+            }
         }
     }
 }

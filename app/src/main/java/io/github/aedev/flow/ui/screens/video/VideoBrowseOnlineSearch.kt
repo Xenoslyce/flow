@@ -32,13 +32,12 @@ import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.video.browse.OnlineEpisodeRequest
 import io.github.aedev.flow.data.video.browse.OnlineTitle
 import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
+import io.github.aedev.flow.ui.components.layout.LocalFlowBottomInsets
 import io.github.aedev.flow.ui.components.shared.FlowEmptyState
 import io.github.aedev.flow.ui.components.shared.FlowErrorState
 import io.github.aedev.flow.ui.components.shared.FlowLoadingIndicator
 import io.github.aedev.flow.ui.components.shared.FlowSidePanes
 import io.github.aedev.flow.ui.components.shared.MediaRow
-import io.github.aedev.flow.ui.components.shared.MediaThumbnail
-import io.github.aedev.flow.ui.components.shared.MediaThumbnailDefaults
 import io.github.aedev.flow.ui.components.shared.rememberFlowPaneState
 
 private val OnlineListPaneWidth = 360.dp
@@ -259,7 +258,7 @@ private fun OnlineTitleList(
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp),
+        contentPadding = PaddingValues(bottom = 24.dp + LocalFlowBottomInsets.current.contentBottom),
     ) {
         item(key = "online-source", contentType = "status") {
             Column {
@@ -338,13 +337,6 @@ private fun OnlineTitleRow(
         supporting = supporting,
         selected = selected,
         onClick = onClick,
-        thumbnail = {
-            MediaThumbnail(
-                videoId = "online:${title.kind.catalogType}:${title.imdbId}",
-                thumbnailUrl = title.posterUrl,
-                width = MediaThumbnailDefaults.CollectionWidth,
-                placeholder = Icons.Outlined.VideoLibrary,
-            )
-        },
+        thumbnail = { VideoPosterThumbnail(posterUrl = title.posterUrl) },
     )
 }

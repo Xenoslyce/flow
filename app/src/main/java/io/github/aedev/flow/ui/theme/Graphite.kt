@@ -9,9 +9,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
@@ -58,10 +60,12 @@ internal val ForkPalettes: Map<ThemeMode, PalettePair> = mapOf(ThemeMode.GRAPHIT
 /** Whether the app is showing Graphite right now, for the parts it draws its own way. */
 val LocalGraphite = staticCompositionLocalOf { false }
 
+@OptIn(ExperimentalTextApi::class)
 private val SpaceGrotesk =
     FontFamily(
+        // Space Grotesk ships as one variable file; without a weight setting every weight drew its light default.
         listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
-            .map { Font(R.font.space_grotesk, weight = it) },
+            .map { Font(R.font.space_grotesk, weight = it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight))) },
     )
 
 private fun TextStyle.heading() = copy(fontFamily = SpaceGrotesk)

@@ -51,6 +51,8 @@ import io.github.aedev.flow.data.live.LiveChannel
 import io.github.aedev.flow.data.live.LiveLinks
 import io.github.aedev.flow.data.live.LivePlatform
 import io.github.aedev.flow.data.live.LiveStream
+import io.github.aedev.flow.data.model.Video
+import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
 
 /**
  * A Twitch or Kick channel opened from a shared or pasted link: the stream on top and its chat below,
@@ -59,6 +61,8 @@ import io.github.aedev.flow.data.live.LiveStream
 @Composable
 fun LiveStreamScreen(
     onBack: () -> Unit,
+    onOpenVideo: (Video) -> Unit = {},
+    onOpenRecipe: (VideoRecipePlaybackRequest) -> Unit = {},
     viewModel: LiveStreamViewModel = hiltViewModel(),
 ) {
     val load by viewModel.load.collectAsStateWithLifecycle()
@@ -167,6 +171,8 @@ fun LiveStreamScreen(
                     viewModel = viewModel,
                     onBack = onBack,
                     fullscreenState = recipeFullscreen,
+                    onOpenVideo = onOpenVideo,
+                    onOpenRecipe = onOpenRecipe,
                 )
             }
         }

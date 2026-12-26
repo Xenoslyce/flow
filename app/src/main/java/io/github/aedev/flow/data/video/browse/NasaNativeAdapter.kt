@@ -85,6 +85,7 @@ internal fun parseNasaCatalogPage(raw: String): NativeCatalogPage {
         root.objectField("collection")?.arrayField("items")
             ?: throw RecipePageInvalidException()
     val records = LinkedHashMap<String, ProviderCatalogRecord>()
+    val thumbnails = HashMap<String, String>()
     items.forEach { element ->
         val item = element as? JsonObject ?: return@forEach
         val data = item.arrayField("data")?.firstOrNull() as? JsonObject ?: return@forEach
@@ -94,7 +95,7 @@ internal fun parseNasaCatalogPage(raw: String): NativeCatalogPage {
         val title = cleanText(data.stringField("title").orEmpty())
         if (title.isBlank()) return@forEach
         val center = cleanText(data.stringField("center").orEmpty())
-        records[id] =
+        val record =
             ProviderCatalogRecord(
                 recipeId = provider.recipeId,
                 stableId = id,
@@ -106,15 +107,19 @@ internal fun parseNasaCatalogPage(raw: String): NativeCatalogPage {
                 availability = VideoEntryAvailability.PLAYABLE,
                 format = VideoEntryFormat.STANDARD,
             )
+        records[id] = record
+        NativeArtwork.nasaPreview(item, NASA_ASSET_HOST)?.let { thumbnails[record.key] = it }
     }
     return NativeCatalogPage(
         provider = provider,
         records = records.values.toList(),
         mediaFormat = NativeVideoFormat.PROGRESSIVE_MP4,
+        thumbnails = thumbnails,
     )
 }
 
 private const val CHANNEL_NAME = "NASA"
+private const val NASA_ASSET_HOST = "images-assets.nasa.gov"
 
 private val NASA_ID_PATTERN = Regex("""[A-Za-z0-9][A-Za-z0-9._-]{0,199}""")
 

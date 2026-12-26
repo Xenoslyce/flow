@@ -98,6 +98,7 @@ class VideoBrowseViewModel
         }
         private var mergedSearchIndex: MediaCatalogSearchIndex? = null
         private var querySearchRunning = false
+        private val shelves = VideoBrowseShelfLoader(nativeDiscovery, viewModelScope, _uiState)
         private val nativeQuerySearch =
             NativeProviderQuerySearch(
                 scope = viewModelScope,
@@ -117,6 +118,8 @@ class VideoBrowseViewModel
             if (_uiState.value.selected == category) return
             load(category)
         }
+
+        fun showShelves() = shelves.request(_uiState.value.selected, staticCatalogKeys)
 
         fun retry() {
             load(_uiState.value.selected)
@@ -504,6 +507,7 @@ class VideoBrowseViewModel
         private fun load(category: VideoBrowseCategory) {
             loadJob?.cancel()
             _uiState.update { it.copy(selected = category, content = VideoBrowseContent.Loading) }
+            shelves.load(category, staticCatalogKeys)
             loadJob =
                 viewModelScope.launch {
                     try {

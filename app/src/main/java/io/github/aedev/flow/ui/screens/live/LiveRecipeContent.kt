@@ -32,6 +32,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.exoplayer.ExoPlayer
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.model.Video
+import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
 
 /**
  * A browse pick playing in the live owner. Upright, the picture sits over its title and source;
@@ -48,13 +50,19 @@ internal fun LiveRecipeContent(
     viewModel: LiveStreamViewModel,
     onBack: () -> Unit,
     fullscreenState: MutableState<Boolean>,
+    onOpenVideo: (Video) -> Unit = {},
+    onOpenRecipe: (VideoRecipePlaybackRequest) -> Unit = {},
 ) {
     var fullscreen by fullscreenState
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     RecipeFullscreenEffect(lockLandscape = fullscreen, hideBars = landscape)
     BackHandler(enabled = fullscreen) { fullscreen = false }
+    // Fork: a live channel's badge just says live; the source is named under the picture.
     val badgeLabel =
-        info.format.liveRecipeLabelRes()?.let { stringResource(it) }
+        info.format
+            .liveRecipeLabelRes()
+            ?.takeUnless { info.isLive }
+            ?.let { stringResource(it) }
             ?: stringResource(R.string.player_live_label)
     val currentQualities by rememberUpdatedState(qualities)
     val currentQuality by rememberUpdatedState(quality)
@@ -90,6 +98,9 @@ internal fun LiveRecipeContent(
         Column(Modifier.fillMaxSize()) {
             video(Modifier.fillMaxWidth().aspectRatio(VIDEO_ASPECT))
             RecipeHeader(info)
+            if (info.isLive) {
+                LiveChannelList(info, onOpenVideo, onOpenRecipe, Modifier.fillMaxWidth().weight(1f))
+            }
         }
     }
 }
