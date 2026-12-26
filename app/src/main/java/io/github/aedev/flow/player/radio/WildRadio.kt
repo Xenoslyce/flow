@@ -46,11 +46,18 @@ data class WildSong(
     val colour: CoverColour? = null,
 )
 
-/** What the listener's own history ties to the seed: songs played right [after] it, [with] it, and at [thisHour]. */
+/**
+ * What the listener's own history ties to the seed: songs played right [after] it, [with] it, and at [thisHour].
+ * Fork: and what the monthly ledger shows, [monthTops] (a past month's most played song, with the month), [lastYear]
+ * (played in this month last year) and [faded] (played often, rested a couple of months).
+ */
 data class WildLinks(
     val after: List<String> = emptyList(),
     val with: List<String> = emptyList(),
     val thisHour: List<String> = emptyList(),
+    val monthTops: Map<String, String> = emptyMap(),
+    val lastYear: List<String> = emptyList(),
+    val faded: List<String> = emptyList(),
 )
 
 /**
@@ -101,6 +108,27 @@ internal object WildRadio {
             seedTrack.year
                 ?.let { year -> elsewhere.filter { it.track.year == year }.shuffled(random).map { it to year.toString() } }
                 .orEmpty()
+        // Fork: the decade's songs leave out the seed's own year, which has its own reason.
+        others[RadioSignal.SAME_DECADE] =
+            seedTrack.year
+                ?.let { year ->
+                    elsewhere
+                        .filter { song -> song.track.year?.let { it != year && it / 10 == year / 10 } == true }
+                        .shuffled(random)
+                        .map { it to "${year / 10 * 10}s" }
+                }.orEmpty()
+        others[RadioSignal.MONTH_TOP] =
+            links.monthTops.mapNotNull { (id, month) -> byId[id]?.takeIf { id in awayIds }?.let { it to month } }
+        others[RadioSignal.LAST_YEAR] =
+            links.lastYear
+                .filter { it in awayIds }
+                .mapNotNull(byId::get)
+                .map { it to "" }
+        others[RadioSignal.FADED] =
+            links.faded
+                .filter { it in awayIds }
+                .mapNotNull(byId::get)
+                .map { it to "" }
         others[RadioSignal.TITLE_ECHO] = echoes(seedTrack, elsewhere).shuffled(random)
         others[RadioSignal.COVER_COLOUR] =
             seed.colour

@@ -62,6 +62,18 @@ enum class RadioSignal {
 
     /** Your listening: a song you keep playing at this time of day. */
     THIS_HOUR,
+
+    /** Fork: your listening: a month's most played song ([RadioWhy.about] is the month, "2026-03"). */
+    MONTH_TOP,
+
+    /** Fork: your listening: a song you played in this month last year ([RadioWhy.about] is that month). */
+    LAST_YEAR,
+
+    /** Fork: your listening: a song you played often and haven't for a couple of months. */
+    FADED,
+
+    /** Fork: your listening: another artist's song from the seed's decade, not its year ([RadioWhy.about] is "1990s"). */
+    SAME_DECADE,
 }
 
 /**

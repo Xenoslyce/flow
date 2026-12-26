@@ -46,6 +46,9 @@ internal class FlowDj(
     private var ended: MediaMetadata? = null
     private var endedId: String? = null
     private var radioSongs = 0
+
+    /** Radio songs in a row, the one playing included, that are new to the listener. */
+    private var newRun = 0
     private var ramp: Job? = null
     private var player: Player? = null
     private val clip = DjClip(scope)
@@ -90,8 +93,9 @@ internal class FlowDj(
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && settings.enabled.value && mediaItem != null) {
             val why = EnhancedMusicPlayerManager.radioReasons.value[mediaItem.mediaId]
             val next = mediaItem.mediaMetadata
+            newRun = if (why != null && FlowDjLines.isNew(why)) newRun + 1 else 0
             if (why != null && !next.title.isNullOrBlank() && radioSongs++ % EVERY == 0) {
-                val line = lineFor(previous, next, why)
+                val line = lineFor(previous, next, why, seedOf(previousId, mediaItem.mediaId), newRun)
                 val ahead = prepared?.takeIf { it.key == (previousId to mediaItem.mediaId) && it.line == line }
                 prepared = null
                 talk(line, ahead)
@@ -113,7 +117,8 @@ internal class FlowDj(
         val why = EnhancedMusicPlayerManager.radioReasons.value[upcoming.mediaId] ?: return
         if (upcoming.mediaMetadata.title.isNullOrBlank()) return
         val key = current.mediaId to upcoming.mediaId
-        val line = lineFor(current.mediaMetadata, upcoming.mediaMetadata, why)
+        val run = if (FlowDjLines.isNew(why)) newRun + 1 else 0
+        val line = lineFor(current.mediaMetadata, upcoming.mediaMetadata, why, seedOf(current.mediaId, upcoming.mediaId), run)
         prepared?.let { if (it.key == key && it.line == line && it.voice == voice) return }
         preparing?.cancel()
         prepared = null
@@ -123,10 +128,18 @@ internal class FlowDj(
             }
     }
 
+    /** One break's wording, the same whenever the same two songs meet, so a take made ahead still fits. */
+    private fun seedOf(
+        endedId: String?,
+        nextId: String,
+    ): Int = (endedId.orEmpty() + '|' + nextId).hashCode().let { if (it == 0) 1 else it }
+
     private fun lineFor(
         ended: MediaMetadata?,
         next: MediaMetadata,
         why: RadioWhy,
+        seed: Int,
+        newRun: Int,
     ): String =
         FlowDjLines
             .lines(
@@ -135,6 +148,8 @@ internal class FlowDj(
                 title = next.title?.toString().orEmpty(),
                 artist = next.artist?.toString().orEmpty(),
                 why = why,
+                seed = seed,
+                newRun = newRun,
             ).joinToString(" ") { sentence ->
                 if (sentence.plural) {
                     val count = sentence.args.first() as Int

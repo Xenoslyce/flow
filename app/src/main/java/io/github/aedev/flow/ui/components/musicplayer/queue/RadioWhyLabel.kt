@@ -7,6 +7,7 @@ import androidx.compose.ui.res.stringResource
 import io.github.aedev.flow.R
 import io.github.aedev.flow.player.radio.RadioLane
 import io.github.aedev.flow.player.radio.RadioLeanKind
+import io.github.aedev.flow.player.radio.RadioMonths
 import io.github.aedev.flow.player.radio.RadioNote
 import io.github.aedev.flow.player.radio.RadioSignal
 import io.github.aedev.flow.player.radio.RadioWhy
@@ -20,20 +21,46 @@ internal fun radioWhyLabel(why: RadioWhy): String {
     val lane = stringResource(if (why.fromDownload) R.string.radio_lane_downloads else why.lane.labelRes)
     val picked =
         when {
-            why.leanedOn != null && why.about.isNotBlank() -> stringResource(why.leanedOn.phrase, lane, why.about)
+            why.leanedOn != null && why.about.isNotBlank() -> {
+                stringResource(why.leanedOn.phrase, lane, why.about)
+            }
 
-            why.signal == RadioSignal.STATION && why.about.isNotBlank() -> stringResource(R.string.radio_why_station_from, why.about)
+            why.signal == RadioSignal.STATION && why.about.isNotBlank() -> {
+                stringResource(R.string.radio_why_station_from, why.about)
+            }
 
-            why.signal == RadioSignal.STATION -> stringResource(R.string.radio_why_station)
+            why.signal == RadioSignal.STATION -> {
+                stringResource(R.string.radio_why_station)
+            }
 
-            why.signal == RadioSignal.THIS_HOUR -> stringResource(R.string.radio_why_this_hour, lane)
+            why.signal == RadioSignal.THIS_HOUR -> {
+                stringResource(R.string.radio_why_this_hour, lane)
+            }
 
-            why.about.isBlank() -> lane
+            why.signal == RadioSignal.LAST_YEAR -> {
+                stringResource(R.string.radio_why_last_year, lane)
+            }
+
+            why.signal == RadioSignal.FADED -> {
+                stringResource(R.string.radio_why_faded, lane)
+            }
+
+            why.signal == RadioSignal.MONTH_TOP && why.about.isNotBlank() -> {
+                stringResource(R.string.radio_why_month_top, lane, RadioMonths.name(why.about))
+            }
+
+            why.about.isBlank() -> {
+                lane
+            }
 
             // Fork: an echo from the album is said as one.
-            why.signal == RadioSignal.TITLE_ECHO && why.echoInAlbum -> stringResource(R.string.radio_why_album_echo, lane, why.about)
+            why.signal == RadioSignal.TITLE_ECHO && why.echoInAlbum -> {
+                stringResource(R.string.radio_why_album_echo, lane, why.about)
+            }
 
-            else -> stringResource(why.signal.phrase, lane, why.about)
+            else -> {
+                stringResource(why.signal.phrase, lane, why.about)
+            }
         }
     val copied = why.playedFrom?.let { stringResource(R.string.radio_why_with_copy, picked, stringResource(it.copyLabel)) } ?: picked
     val note = why.note?.let { radioNoteText(it, why.noteAbout) }?.takeIf(String::isNotEmpty) ?: return copied
@@ -108,4 +135,8 @@ private val RadioSignal.phrase: Int
             RadioSignal.TITLE_ECHO -> R.string.radio_why_title_echo
             RadioSignal.COVER_COLOUR -> R.string.radio_why_cover_colour
             RadioSignal.THIS_HOUR -> R.string.radio_why_this_hour
+            RadioSignal.MONTH_TOP -> R.string.radio_why_month_top
+            RadioSignal.LAST_YEAR -> R.string.radio_why_last_year
+            RadioSignal.FADED -> R.string.radio_why_faded
+            RadioSignal.SAME_DECADE -> R.string.radio_why_same_decade
         }

@@ -693,7 +693,7 @@ class MusicBrainEngine
             ensureInitialized()
             val known = sameSong(seed)
             return mutex.withLock {
-                val ids = MusicBrainWild.ids(brain, known.videoId, System.currentTimeMillis(), limit)
+                val ids = MusicBrainWild.ids(brain, ledger, known.videoId, System.currentTimeMillis(), limit)
                 if (ids.songs.isEmpty()) return@withLock null
                 val remembered = trackFromMeta(known.videoId)
                 val filled =
@@ -701,7 +701,7 @@ class MusicBrainEngine
                         album = seed.album.ifBlank { remembered?.album.orEmpty() },
                         year = seed.year ?: remembered?.year,
                     )
-                MusicWildPool(filled, ids.songs.mapNotNull(::trackFromMeta), ids.after, ids.with, ids.thisHour)
+                MusicBrainWild.pool(filled, ids.songs.mapNotNull(::trackFromMeta), ids)
             }
         }
 

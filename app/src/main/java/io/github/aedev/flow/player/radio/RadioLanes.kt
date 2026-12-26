@@ -162,7 +162,8 @@ class RadioLanes
             val song = { track: MusicTrack -> WildSong(track, colours[track.videoId]) }
             // Fork: a fan edit radio once queued doesn't come back through your plays.
             val songs = pool.songs.filter { RadioEdits.keeps(it.title, it.duration, seed) }
-            return WildRadio.picks(song(pool.seed), songs.map(song), WildLinks(pool.after, pool.with, pool.thisHour), limit)
+            val links = WildLinks(pool.after, pool.with, pool.thisHour, pool.monthTops, pool.lastYear, pool.faded)
+            return WildRadio.picks(song(pool.seed), songs.map(song), links, limit)
         }
 
         /** The search hit that is the seed's own song, if the source has it. */
