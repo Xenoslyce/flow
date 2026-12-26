@@ -207,6 +207,11 @@ android {
     }
 
     packaging {
+        // Fork: native libraries go in compressed, so the Flow DJ's voice engine adds about 2 MB to the
+        // download instead of about 5.6. Android unpacks them once, when the app installs.
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             excludes +=
                 listOf(

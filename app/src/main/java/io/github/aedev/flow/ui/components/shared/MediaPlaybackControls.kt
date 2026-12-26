@@ -3,7 +3,6 @@ package io.github.aedev.flow.ui.components.shared
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -67,6 +66,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import io.github.aedev.flow.R
+import io.github.aedev.flow.ui.theme.LocalGraphite
+import io.github.aedev.flow.ui.theme.keyFace
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -321,6 +322,7 @@ private fun RowScope.ElasticControlButton(
     val currentLongPressStart by rememberUpdatedState(onLongPressStart)
     val currentLongPressEnd by rememberUpdatedState(onLongPressEnd)
     val interactionSource = remember { MutableInteractionSource() }
+    val graphite = LocalGraphite.current
     // The gesture below is touch only; these give the button a focus stop, a key press and a click
     // action, so a remote's OK, a keyboard's Enter and TalkBack reach it too.
     Box(
@@ -329,7 +331,7 @@ private fun RowScope.ElasticControlButton(
                 .weight(weight)
                 .fillMaxHeight()
                 .clip(shape)
-                .background(containerColor)
+                .keyFace(containerColor, shape, graphite)
                 .indication(interactionSource, ripple(focusRingShape = shape, enablePressIndication = false))
                 .semantics {
                     role = Role.Button

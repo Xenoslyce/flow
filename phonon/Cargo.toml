@@ -1,0 +1,30 @@
+[package]
+name = "flow-phonon"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+description = "Flow's thin JNI bridge to Phonon (gradium-ai/xn-ptts), the Flow DJ's on-device voice."
+
+[lib]
+name = "flowphonon"
+crate-type = ["cdylib"]
+
+[dependencies]
+# Pinned to one commit, so every build is the same engine.
+ptts = { git = "https://github.com/gradium-ai/xn-ptts", rev = "17250de1522f56e047f6ea9517011ab74c2481f8", features = ["hf"] }
+xn = "0.2.16"
+jni = { version = "0.21", default-features = false }
+
+# Measured on the host: 12.0 MB for Gradium's own Android library, 5.6 MB for this one.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+# Unwind, not abort: a panic in here becomes an error the DJ can skip, not a crash of the music service.
+panic = "unwind"
+strip = "symbols"
+
+# The maths kernels stay fast; everything around them is built for size.
+[profile.release.package.xn]
+opt-level = 3

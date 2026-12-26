@@ -328,7 +328,16 @@
     <string name="meaning_search_title">About this, from songs you\'ve played</string>
     <string name="mood_model_failed">The download didn\'t finish. Turn it on again to try once more.</string>
     <string name="dj_title">Flow DJ</string>
-    <string name="dj_detail">Every few radio songs, it says what just played, what\'s next and why, in your phone\'s own text-to-speech voice, while the music dips under it. Nothing leaves the phone.</string>
+    <string name="dj_detail">Every few radio songs, it says what just played, what\'s next and why, while the music dips under it. Nothing leaves the phone.</string>
+    <string name="dj_voice_title">Voice</string>
+    <string name="dj_voice_phone">Phone voice</string>
+    <string name="dj_voice_micah">Micah</string>
+    <string name="dj_voice_trevor">Trevor</string>
+    <string name="dj_voice_phone_detail">Micah or Trevor downloads once, about 65 MB</string>
+    <string name="dj_voice_downloading">Downloading Micah and Trevor, %1$d%%</string>
+    <string name="dj_voice_ready">Made on your phone a song ahead, with Phonon</string>
+    <string name="dj_voice_failed">Download failed. Pick the voice again to retry</string>
+    <string name="dj_voice_unsupported">This phone can\'t run Phonon, so it uses the phone voice</string>
     <string name="dj_that_was">That was %1$s by %2$s.</string>
     <string name="dj_that_was_untitled_artist">That was %1$s.</string>
     <string name="dj_up_next">Up next, %1$s by %2$s.</string>
@@ -1426,6 +1435,8 @@
     <string name="theme_desc_sky_blue">A light, airy palette with open sky blues.</string>
     <string name="theme_name_cream_paper">Cream Paper</string>
     <string name="theme_desc_cream_paper">Warm paper tones for cosy daytime reading.</string>
+    <string name="theme_name_graphite">Graphite</string>
+    <string name="theme_desc_graphite">Matte charcoal hardware, one orange accent and raised keys. Light is Porcelain</string>
     <string name="theme_name_classic_dark">Flow Default</string>
     <string name="theme_desc_classic_dark">The original Flow palette with the YouTube red accent.</string>
     <string name="theme_name_true_black">True Black</string>

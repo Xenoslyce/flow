@@ -57,6 +57,13 @@ object ThemeCatalog {
             ThemeCatalogEntry(ThemeMode.CREAM_LIGHT, R.string.theme_name_cream_paper, R.string.theme_desc_cream_paper),
         )
 
+    /** Fork: palettes only this fork has, offered after Flow's own. */
+    val forkPalettes: List<ThemeCatalogEntry> =
+        listOf(ThemeCatalogEntry(ThemeMode.GRAPHITE, R.string.theme_name_graphite, R.string.theme_desc_graphite))
+
+    /** Flow's palettes, then the fork's. */
+    val all: List<ThemeCatalogEntry> get() = palettes + forkPalettes
+
     @StringRes
     fun nameRes(mode: ThemeMode): Int =
         when (mode) {
@@ -64,6 +71,6 @@ object ThemeCatalog {
             ThemeMode.LIGHT -> R.string.theme_name_pure_light
             ThemeMode.OLED -> R.string.theme_name_true_black
             ThemeMode.CUSTOM -> R.string.theme_name_custom
-            else -> palettes.first { it.mode == mode }.nameRes
+            else -> all.first { it.mode == mode }.nameRes
         }
 }

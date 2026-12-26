@@ -73,7 +73,7 @@ class ThemeViewModel
 
         /** Palettes on offer: Material You needs Android 12's wallpaper colours. */
         val palettes: List<ThemeCatalogEntry> =
-            ThemeCatalog.palettes.filter { it.mode != ThemeMode.MATERIAL_YOU || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }
+            ThemeCatalog.all.filter { it.mode != ThemeMode.MATERIAL_YOU || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }
 
         /** Every theme's swatch in every style, so switching style or slot never waits on a recompute. */
         val swatches: StateFlow<Map<ThemeVariant, Map<String, ThemeSwatch>>> =

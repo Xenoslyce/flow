@@ -54,6 +54,9 @@ enum class ThemeMode {
     CYBERPUNK,
     ROYAL_GOLD,
     CREAM_LIGHT,
+
+    /** Fork: Graphite, outside Flow's catalogue (ThemeCatalog.forkPalettes). */
+    GRAPHITE,
     MATERIAL_YOU,
     CUSTOM,
     LIGHT,
@@ -192,10 +195,14 @@ fun FlowTheme(
     flowNextUi: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val isSystemDark = isSystemInDarkTheme()
+    val graphite =
+        resolveFlowThemeSlot(isSystemDark, themeMode, themeVariant, systemLightThemeMode, systemDarkThemeMode, systemDarkThemeVariant)
+            .mode == ThemeMode.GRAPHITE
     val colorScheme =
         resolveFlowColorScheme(
             context = LocalContext.current,
-            isSystemDark = isSystemInDarkTheme(),
+            isSystemDark = isSystemDark,
             themeMode = themeMode,
             themeVariant = themeVariant,
             customTheme = customTheme,
@@ -219,13 +226,20 @@ fun FlowTheme(
     CompositionLocalProvider(
         LocalExtendedColors provides extendedColors,
         LocalFlowNextUi provides flowNextUi,
+        LocalGraphite provides graphite,
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
             // Fork: chrome moves on the standard scheme (OMEGA 3.8, 8.6). The music player pins expressive
             // for its own state motion, and the cover morph keeps its own spec (ArtworkMorphSpec).
             motionScheme = MotionScheme.standard(),
-            typography = remember(fontFamily, flowNextUi) { flowTypography(fontFamily, flowNextUi) },
+            typography =
+                remember(fontFamily, flowNextUi, graphite) {
+                    flowTypography(fontFamily, flowNextUi).let {
+                        // Fork: Graphite's headings, unless you picked a font of your own.
+                        if (graphite && fontFamily == FlowFontFamily) it.withGraphiteHeadings() else it
+                    }
+                },
             content = content,
         )
     }

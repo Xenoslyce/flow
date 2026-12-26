@@ -745,7 +745,7 @@ object FlowPalettes {
         )
 
     /** The palette behind [mode], or Flow Default for the modes that are not palettes themselves. */
-    fun forMode(mode: ThemeMode): PalettePair = palettes[mode] ?: palettes.getValue(ThemeMode.DARK)
+    fun forMode(mode: ThemeMode): PalettePair = palettes[mode] ?: ForkPalettes[mode] ?: palettes.getValue(ThemeMode.DARK)
 
     val default: PalettePair get() = palettes.getValue(ThemeMode.DARK)
 }

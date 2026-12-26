@@ -270,6 +270,41 @@ jobs:
           if-no-files-found: ignore
           retention-days: 5
 
+      # Fork: the Flow DJ's own voice, Phonon, is a Rust library (phonon/). Phones only: other
+      # ABIs, the emulator check included, have no library and the DJ uses the phone's own voice.
+      - name: Cache the Flow DJ voice engine's build
+        if: matrix.part == 'apk'
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            phonon/target
+          key: phonon-${{ hashFiles('phonon/Cargo.lock', 'phonon/Cargo.toml', 'phonon/src/**') }}
+          restore-keys: phonon-
+
+      - name: Build the Flow DJ voice engine
+        if: matrix.part == 'apk'
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal --target aarch64-linux-android --no-self-update
+          ndk="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android26-clang"
+          export CC_aarch64_linux_android="$bin/aarch64-linux-android26-clang"
+          export AR_aarch64_linux_android="$bin/llvm-ar"
+          # 16 KB pages for Android 15 phones; the CPU baseline runs on every arm64 phone, and the
+          # engine turns on its faster dot product kernels itself where the CPU has them.
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C target-cpu=generic -C link-arg=-Wl,-z,max-page-size=16384"
+          cargo +stable build --locked --release --target aarch64-linux-android --manifest-path phonon/Cargo.toml
+          out=app/src/main/jniLibs/arm64-v8a
+          mkdir -p "$out"
+          cp phonon/target/aarch64-linux-android/release/libflowphonon.so "$out/"
+          size=$(stat -c %s "$out/libflowphonon.so")
+          zipped=$(gzip -9 -c "$out/libflowphonon.so" | wc -c)
+          echo "::notice title=Flow DJ voice engine::libflowphonon.so is $size bytes, $zipped gzipped"
+
       - name: Decode nightly keystore
         if: matrix.part == 'apk'
         env:

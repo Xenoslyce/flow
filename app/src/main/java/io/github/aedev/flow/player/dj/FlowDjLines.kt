@@ -46,6 +46,19 @@ internal object FlowDjLines {
         return out
     }
 
+    /**
+     * [line] with names in capitals written the usual way ("SOPHIE" as "Sophie"), so a voice says the name rather than
+     * guessing a word or spelling it out. Capitals with no vowel ("MGMT") are initials and stay as they are.
+     */
+    fun speakable(line: String): String =
+        CAPITALS.replace(line) { match ->
+            val word = match.value
+            if (word.any { it in VOWELS }) word.lowercase().replaceFirstChar { it.titlecase() } else word
+        }
+
+    private val CAPITALS = Regex("\\b[A-Z]{4,}\\b")
+    private const val VOWELS = "AEIOUY"
+
     fun reason(why: RadioWhy): DjSentence? {
         val about = why.about.trim()
         val noteAbout = why.noteAbout.trim()
