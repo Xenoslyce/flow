@@ -261,6 +261,25 @@ jobs:
           retention-days: 7
           compression-level: 1
 
+      # Fork: failing tests as annotations, which the API serves without the log, so an agent can read them.
+      - name: Annotate failing unit tests
+        if: failure() && matrix.part == 'test'
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          shown = 0
+          for path in sorted(glob.glob('app/build/test-results/**/*.xml', recursive=True)):
+              for case in ET.parse(path).getroot().iter('testcase'):
+                  for bad in list(case.findall('failure')) + list(case.findall('error')):
+                      if shown >= 20:
+                          break
+                      text = (bad.get('message') or bad.text or '').strip().replace('\n', ' ')[:900]
+                      print(f"::error title={case.get('classname')}.{case.get('name')}::{text}")
+                      shown += 1
+          if shown == 0:
+              print('::error title=No failing unit test::the formatting check or the build of the tests failed')
+          PY
+
       - name: Upload unit test reports
         if: failure() && matrix.part == 'test'
         uses: actions/upload-artifact@v7
