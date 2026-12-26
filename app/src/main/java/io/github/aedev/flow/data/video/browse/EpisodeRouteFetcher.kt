@@ -74,14 +74,6 @@ internal class EpisodeRoutePolicy(
                     "the ArrowTV episode route policy must be registered"
                 },
             )
-
-        /** The Reelix episode route (host-side evaluation record d4c2f0a9). */
-        val Reelix: EpisodeRoutePolicy =
-            EpisodeRoutePolicy(
-                requireNotNull(VideoRecipeRequestPolicies.forRecipe(ProviderRouteEvaluationRecords.REELIX_ROUTE_ID)) {
-                    "the Reelix episode route policy must be registered"
-                },
-            )
     }
 }
 

@@ -45,44 +45,15 @@ class ProviderNativeAdapterRegistry(
         val Empty: ProviderNativeAdapterRegistry = ProviderNativeAdapterRegistry(emptyMap(), emptyMap())
 
         /**
-         * The default registry: the ArrowTV episode route adapter is registered, and the Reelix
-         * episode route adapter is added only when its caller explicitly supplies a transport
-         * for offline/verification use. Reelix has no supported playable media route and is not
-         * part of automatic episode selection.
+         * The default registry: the ArrowTV episode route adapter, registered for the
+         * `arrowtv` provider id Flow's online provider discovery reports.
          */
-        fun default(
-            fetcher: EpisodeRouteFetcher,
-            reelixFetcher: EpisodeRouteFetcher? = null,
-        ): ProviderNativeAdapterRegistry =
-            if (reelixFetcher == null) {
-                forEpisodeSelection(fetcher)
-            } else {
-                ProviderNativeAdapterRegistry(
-                    adapters =
-                        mapOf(
-                            PROVIDER_ARROWTV to ArrowTvEpisodeAdapter(fetcher),
-                            PROVIDER_REELIX to ReelixEpisodeAdapter(reelixFetcher),
-                        ),
-                    names =
-                        mapOf(
-                            PROVIDER_ARROWTV to "ArrowTvEpisodeAdapter",
-                            PROVIDER_REELIX to "ReelixEpisodeAdapter",
-                        ),
-                )
-            }
-
-        /**
-         * The automatic episode-selection registry: only providers with a supported playable
-         * route are contacted on Play, so a Reelix match can neither fetch its watch page nor
-         * delay ArrowTV resolution or the official fallback.
-         */
-        fun forEpisodeSelection(fetcher: EpisodeRouteFetcher): ProviderNativeAdapterRegistry =
+        fun default(fetcher: EpisodeRouteFetcher): ProviderNativeAdapterRegistry =
             ProviderNativeAdapterRegistry(
                 adapters = mapOf(PROVIDER_ARROWTV to ArrowTvEpisodeAdapter(fetcher)),
                 names = mapOf(PROVIDER_ARROWTV to "ArrowTvEpisodeAdapter"),
             )
 
         const val PROVIDER_ARROWTV = "arrowtv"
-        const val PROVIDER_REELIX = "reelix"
     }
 }

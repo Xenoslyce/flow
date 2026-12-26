@@ -36,24 +36,6 @@ class EpisodePlaybackFacadeTest {
             status = ProviderMatchStatus.CONFIRMED,
         )
 
-    private fun matchedReelix(
-        tmdbId: Int = 4658,
-        episode: OnlineEpisodeRequest = OnlineEpisodeRequest(1, 1),
-    ): OnlineProviderMatch =
-        OnlineProviderMatch(
-            providerId = ProviderNativeAdapterRegistry.PROVIDER_REELIX,
-            providerName = "Reelix",
-            host = "reelix.ac",
-            url = "https://reelix.ac/watch/tv/$tmdbId?season=${episode.season}&episode=${episode.episode}",
-            status = ProviderMatchStatus.UNVERIFIED_TEMPLATE,
-            episode =
-                OnlineEpisodeMatch(
-                    request = episode,
-                    url = "https://reelix.ac/watch/tv/$tmdbId?season=${episode.season}&episode=${episode.episode}",
-                    status = EpisodeMatchStatus.UNVERIFIED_TEMPLATE,
-                ),
-        )
-
     private fun routeFetcherResolving(): RecordingRouteFetcher =
         RecordingRouteFetcher { request ->
             val path = request.url.substringBefore('?')
@@ -303,68 +285,5 @@ class EpisodePlaybackFacadeTest {
                 thrown = error
             }
             assertThat(thrown).isNotNull()
-        }
-
-    @Test
-    fun `automatic selection never requests Reelix and still resolves ArrowTV without delay`() =
-        runTest {
-            val routeFetcher = routeFetcherResolving()
-            val officialHttp = officialHttpResolving()
-            val facade =
-                EpisodePlaybackFacade(
-                    http = officialHttp,
-                    nativeAdapters = ProviderNativeAdapterRegistry.forEpisodeSelection(routeFetcher),
-                )
-            val alf = catalogSeries("tt0090390", "ALF", 4658, 1 to "A.L.F.", 2 to "Strangers in the Night")
-
-            val plan =
-                facade.planEpisodePlayback(
-                    alf,
-                    OnlineEpisodeRequest(1, 1),
-                    listOf(matchedReelix(), matchedArrowTv(), matchedSevenMovies()),
-                )
-
-            assertThat(facade.adaptedProviderIds).containsExactly(ProviderNativeAdapterRegistry.PROVIDER_ARROWTV)
-            assertThat(plan.isPlayable).isTrue()
-            assertThat(plan.playable!!.source).isEqualTo(EpisodePlaybackSourceKind.PROVIDER_NATIVE)
-            assertThat(plan.playable.attributionId).isEqualTo(ProviderNativeAdapterRegistry.PROVIDER_ARROWTV)
-            assertThat(plan.officialFallback).isNull()
-            assertThat(officialHttp.requests).isEmpty()
-            assertThat(routeFetcher.requests).isNotEmpty()
-            assertThat(routeFetcher.requests.map { it.url }.none { it.contains("reelix.ac") }).isTrue()
-            val reelixState =
-                plan.providerNative.adapters
-                    .first { it.providerId == ProviderNativeAdapterRegistry.PROVIDER_REELIX }
-            assertThat(reelixState.implemented).isFalse()
-            assertThat(reelixState.adapterName).isNull()
-            assertThat(reelixState.resolution).isNull()
-        }
-
-    @Test
-    fun `automatic selection makes no Reelix request and reaches the official fallback`() =
-        runTest {
-            val routeFetcher =
-                RecordingRouteFetcher { request ->
-                    error("no episode route request expected for Reelix-only match: ${request.url}")
-                }
-            val officialHttp = officialHttpResolving()
-            val facade =
-                EpisodePlaybackFacade(
-                    http = officialHttp,
-                    nativeAdapters = ProviderNativeAdapterRegistry.forEpisodeSelection(routeFetcher),
-                )
-            val bluey =
-                catalogSeries("tt7678620", "Bluey", 82728, 1 to "Magic Xylophone", 2 to "Hospital", 3 to "Keepy Uppy")
-
-            val plan = facade.planEpisodePlayback(bluey, OnlineEpisodeRequest(1, 1), listOf(matchedReelix(82728)))
-
-            assertThat(routeFetcher.requests).isEmpty()
-            assertThat(officialHttp.requests).hasSize(2)
-            val reelixState = plan.providerNative.adapters.single()
-            assertThat(reelixState.implemented).isFalse()
-            assertThat(reelixState.resolution).isNull()
-            assertThat(plan.isPlayable).isTrue()
-            assertThat(plan.playable!!.source).isEqualTo(EpisodePlaybackSourceKind.OFFICIAL_FALLBACK)
-            assertThat(plan.playable.attribution).isEqualTo("Disney Jr.")
         }
 }

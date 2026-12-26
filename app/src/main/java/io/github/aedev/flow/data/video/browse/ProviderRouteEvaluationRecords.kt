@@ -34,21 +34,5 @@ internal object ProviderRouteEvaluationRecords {
      */
     const val SEVEN_MOVIES_RECIPE_ID = "2beac6d9"
 
-    /**
-     * Reelix (reelix.ac, host-side evaluation record d4c2f0a9): the provider server-renders its
-     * exact-episode watch pages, and the watch node's own data attributes carry machine-checkable
-     * identity (data-type, data-id, data-season, data-episode, data-episode-title) plus the
-     * data-embed-url/data-embed-id server options addressed to that exact episode. Verified for
-     * ALF S1E2 on 2026-12-25 (HTTP 200, title "Strangers in the Night"). A wrong season and
-     * episode answers the season-one fallback page instead (2026-12-19), which the data
-     * attributes expose, so the silent substitution is detectable rather than confirmable.
-     * Every embed server (vidrock, vidlink, multiembed probed 2026-12-25; vidbolt, vsembed,
-     * vidy probed 2026-12-25 as new hosts) is client-rendered: no static media URL exists in
-     * any plain-HTTP body, so the route ships as an exact-identity gate with no playback claim
-     * until a verified direct media route exists. Wired as ReelixEpisodeAdapter for the
-     * `reelix` provider id.
-     */
-    const val REELIX_ROUTE_ID = "d4c2f0a9"
-
     const val EVALUATION_DATE = "2026-12-19"
 }

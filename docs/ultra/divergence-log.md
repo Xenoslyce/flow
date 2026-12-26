@@ -3250,3 +3250,8 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
 
 - **Change:** Owner, 26 Dec, handing Astra's media work over: "You can fix it". Astra's nightly 325 and the combined build failed one unit test, `LiveStreamPlayerLifecycleTest` ("retry after an exhausted plan rebuilds the player..."), with "encode(...) must not be null": `encodeLiveRecipeFallbacks` and `parseLiveRecipeFallbacks` used `android.net.Uri.encode` and `decode`, which a plain JVM test gets as stubs returning null. `RecipeFieldCodec` does the same percent-encoding in plain Kotlin (ASCII letters, digits and `_-!.~'()*` kept, everything else as uppercase UTF-8 escapes; checked against `Uri.encode` on known strings and by round trip), and a malformed escape now rejects the entry instead of passing a replacement character on. Routes built by older builds read back the same. The CI test job also posts failing tests as annotations, so they can be read without the log.
 - **Upstream files:** none (`LiveRecipeFallbacks.kt` and the workflow are the fork's). **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 176. The media merge without the Reelix episode adapter (Duet), Dec 26
+
+- **Change:** Owner, 26 Dec. This branch carries Astra's media work without its Reelix episode adapter: commits 223ebc31d and e248dc555 are taken back, so every file they touched (the adapter, its route fetcher and policy, the native adapter registry, `VideoBrowseModule` and their tests) reads as it does on Ultra dd9feb592. The rest of Astra's work, NFB, FramaTube, early title details and the live recipe fallback fixes, stays as it was.
+- **Upstream files:** none. **Upstream PR:** none. **Re-apply or drop:** keep.
