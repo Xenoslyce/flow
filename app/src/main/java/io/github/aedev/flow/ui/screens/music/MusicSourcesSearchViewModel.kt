@@ -98,7 +98,7 @@ class MusicSourcesSearchViewModel
     ) : ViewModel() {
         private val submitted = MutableStateFlow("")
 
-        private val library: Flow<LocalMusicLibrary> = deviceMusic.library
+        private val library: Flow<LocalMusicLibrary> = deviceMusic.searchable
 
         private val deviceSongs: Flow<Pair<String, List<MusicTrack>>> =
             localSearchStates(library, submitted.map { if (ExternalMusicIds.linkKind(it.trim()) != null) "" else it }, debounceMs = 0L)

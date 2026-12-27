@@ -36,6 +36,17 @@ class DeviceMusic
             }.flowOn(Dispatchers.Default)
                 .shareIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS, replayExpirationMillis = 0), replay = 1)
 
+        /**
+         * Fork (Dec 27): the device's songs as music search reads them, Flow's own downloads included. Search has no other
+         * place a downloaded song turns up when YouTube's answer doesn't carry it, so a song the owner downloaded once (an
+         * unreleased track, a SoundCloud find) went missing from search.
+         */
+        val searchable: Flow<LocalMusicLibrary> =
+            combine(repository.library, preferences.settings) { library, settings ->
+                LocalMusicLibrary.fromItems(library.music.filter { it.hiddenReason(settings) == null }, settings.pinnedArtistNames)
+            }.flowOn(Dispatchers.Default)
+                .shareIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS, replayExpirationMillis = 0), replay = 1)
+
         /** Fork (Dec 27): reads the device again, as after access to its files was granted. */
         fun refresh() = repository.refresh()
     }
