@@ -76,8 +76,14 @@ class RadioLanes
                         RadioLane.LISTENING -> listening(seed, limit)
                     }
                 }
+            if (lane != RadioLane.SOUNDCLOUD && lane != RadioLane.BANDCAMP) return picks
+            // Fork (Dec 27): a search by the seed's artist name, where the source had no list of its own for the song, is no
+            // tie to the song: on a fan's upload the "artist" is the uploader. Those finds have to fit too ([RadioFit]).
+            val gate = if (picks.any { it.why.signal == RadioSignal.ARTIST }) fit.gate(seed) else null
+            val kept = picks.filter { gate == null || it.why.signal != RadioSignal.ARTIST || gate.fits(it.track) }
+            if (kept.size < picks.size) log.gated(lane, kept.size, picks.size - kept.size)
             // Fork: a SoundCloud or Bandcamp find plays your file of the song, else YouTube Music's, where either has it.
-            return if (lane == RadioLane.SOUNDCLOUD || lane == RadioLane.BANDCAMP) copies.better(picks) else picks
+            return copies.better(kept)
         }
 
         private suspend fun youTubeVideos(
