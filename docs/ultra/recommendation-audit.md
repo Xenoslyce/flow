@@ -228,7 +228,7 @@ arrive as modules.
 **Done in build 350** (waiting on the owner's yes to publish): YouTube Music's radio first, with the own station only as
 fallback; Start radio opens YouTube Music's mix too; the two-tie gate; one version per radio; the five-place lift cap; the
 scoreboard and the radio log; `SongCompany` from the whole ledger; the gate on SoundCloud and Bandcamp artist searches; the
-"Artist - Song" upload fix; the files access prompt in search.
+"Artist - Song" upload fix; the files access prompt in search, and search finding songs Flow downloaded.
 
 **Next, measurement only:**
 
