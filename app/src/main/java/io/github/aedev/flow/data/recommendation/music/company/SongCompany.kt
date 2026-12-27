@@ -24,7 +24,8 @@ internal class SongCompany(
     /** Each song as the ledger last named it, "artist", "title" and any YouTube id, by row. */
     private val names: Array<String> = Array(keys.size) { "" },
 ) {
-    private val rows = HashMap<Long, Int>(keys.size * 2).apply { keys.forEachIndexed { row, key -> put(key, row) } }
+    // Not apply: inside it, keys would be the map's own (empty) key set, and every lookup would miss.
+    private val rows = HashMap<Long, Int>(keys.size * 2).also { map -> keys.forEachIndexed { row, key -> map[key] = row } }
 
     /** Each song's sittings, built once on first [recall]. */
     private val sittingsOf: Array<IntArray> by lazy {
