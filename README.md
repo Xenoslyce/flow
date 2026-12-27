@@ -14,7 +14,7 @@ Everything upstream Flow does is still here. Ultra's own work is mostly on the m
 
 ### Music that learns from you
 - Your whole Last.fm history comes in, matched to the same song across YouTube, SoundCloud, Bandcamp and your own files
-- Radio that starts from YouTube Music's own and adds your files and history only where they fit the song, with Flow's own stations (This artist, Like this, Related, Wider, Explore) in the radio menu, no more than two songs per artist in any ten
+- Radio that starts from YouTube Music's own and adds your files and history only where they fit the song, using which songs keep company across your whole listening history, with Flow's own stations (This artist, Like this, Related, Wider, Explore) in the radio menu, no more than two songs per artist in any ten
 - A reason on every radio song in Up next: your top song of a past month, this month last year, a favourite that's been resting, the same decade, and more
 - A next-song model trained on your phone, switched on only when it beats "what you usually play next"
 - Like and dislike on the player; replays and queue adds count as a strong yes, skips under 5 seconds count for nothing

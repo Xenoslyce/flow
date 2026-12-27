@@ -54,13 +54,16 @@ Code: `player/radio/MusicRadioSession.kt`, `player/radio/RadioScoreboard.kt`, `p
 
 ## 05 · Every song has a reason, but a reason isn't enough
 
-A song from your files or your listening joins a radio only with two ties to the song it started from:
+A song from your files or your listening joins a radio only with two of four ties:
 
-- its artist is that song's, or one YouTube Music's radio played for it
-- the next-song model, trained on your whole history, has it among its likeliest songs after it
+- its artist is the starting song's, or one YouTube Music's radio played for it
+- your sittings tie it to the starting song: it keeps that song company across your whole history, Last.fm years included, or the next-song model has it among its likeliest songs after it
+- your sittings tie it to the scene: it keeps company with two or more of the songs YouTube Music's radio opened with, even if it never met the starting song
 - its sound fingerprint is close
 
-An artist's crossover song shares only the artist, the next-song model also reads the hour, and a fingerprint alone isn't sure enough, so one tie never does it. Among the songs that fit, the "your listening" lane takes its picks from reasons that take turns, so no single reason runs the station, and no artist comes up more than twice. Each reason is something your history actually shows:
+An artist's crossover song shares only the artist, the next-song model also reads the hour, and a fingerprint alone isn't sure enough, so one tie never does it.
+
+"Keeps company" comes from every listen in your history, not just what Flow has in its working memory. Two songs keep company when they play within five songs of each other in the same sitting (no gap over 30 minutes). They're scored by how many sittings hold both against how many hold each, so a song you play with everything is nobody's close neighbour, and a pair seen only a couple of times counts for little. Each song keeps its closest 64. Songs it ties in that Flow had forgotten come back to radio when your history knows a YouTube copy of them, saying which song they keep company with. Among the songs that fit, the "your listening" lane takes its picks from reasons that take turns, so no single reason runs the station, and no artist comes up more than twice. Each reason is something your history actually shows:
 
 - a past month's clear most-played song ("your top song in March")
 - a song you played this same month last year
@@ -70,7 +73,7 @@ An artist's crossover song shares only the artist, the next-song model also read
 
 The reason shows on each song in Up next, and the DJ says it out loud.
 
-Code: `player/radio/RadioFit.kt`, `player/radio/WildRadio.kt`, `data/recommendation/music/MusicWildLedger.kt`.
+Code: `player/radio/RadioFit.kt`, `data/recommendation/music/company/`, `player/radio/WildRadio.kt`, `data/recommendation/music/MusicWildLedger.kt`.
 
 ## 06 · The Blend dial
 

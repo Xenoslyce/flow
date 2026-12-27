@@ -171,7 +171,6 @@ class RadioLanes
         ): List<RadioPick> {
             val pool = brain.wildPool(seed, WILD_POOL) ?: return emptyList()
             val colours = covers.of(listOf(pool.seed) + pool.songs)
-            val song = { track: MusicTrack -> WildSong(track, colours[track.videoId]) }
             // Fork: a fan edit radio once queued doesn't come back through your plays. Since Dec 27 a song has to fit the seed
             // ([RadioFit]) before any reason can pick it; with no next-song model yet, being played right after the seed is a tie.
             val gate = fit.gate(seed)
@@ -179,10 +178,21 @@ class RadioLanes
             val kept = pool.songs.filter { RadioEdits.keeps(it.title, it.duration, seed) }
             val songs = kept.filter { gate.fits(it, sittings = !gate.learned && it.videoId in after) }
             log.gated(RadioLane.LISTENING, songs.size, kept.size - songs.size)
-            // The songs your sittings keep with the seed are played in the same sittings, so they can say so.
-            val with = (pool.with + songs.filter(gate::company).map { it.videoId }).distinct()
-            val links = WildLinks(pool.after, with, pool.thisHour, pool.monthTops, pool.lastYear, pool.faded)
-            return WildRadio.picks(song(pool.seed), songs.map(song), links, limit)
+            // Songs your whole history ties in that the working memory forgot: the Last.fm years come back here.
+            val known = songs.mapTo(HashSet()) { it.videoId } + pool.seed.videoId
+            val companions = gate.companions(COMPANIONS).filter { it.videoId !in known && RadioEdits.keeps(it.title, it.duration, seed) }
+            val everyone = songs + companions
+            // The songs your sittings keep with the seed, or with the scene's opening songs, are played in the same sittings, so they can say so.
+            val scene = everyone.mapNotNull { track -> gate.scene(track)?.let { track.videoId to it } }.toMap()
+            val with = (pool.with + everyone.filter { gate.company(it) || it.videoId in scene }.map { it.videoId }).distinct()
+            val links = WildLinks(pool.after, with, pool.thisHour, pool.monthTops, pool.lastYear, pool.faded, withAbout = scene)
+            // A companion's cover isn't read: its colour could only label it, and reading it means fetching it.
+            return WildRadio.picks(
+                WildSong(pool.seed, colours[pool.seed.videoId]),
+                everyone.map { WildSong(it, colours[it.videoId]) },
+                links,
+                limit,
+            )
         }
 
         /** The search hit that is the seed's own song, if the source has it. */
@@ -249,6 +259,9 @@ class RadioLanes
 
             /** Fork: how many more files are asked for than radio keeps, so the ones that don't fit the seed leave it full. */
             const val FIT_SLACK = 4
+
+            /** Fork: how many songs your whole history ties in may join one batch's pool. */
+            const val COMPANIONS = 40
 
             /** How many remembered songs your listening chooses from. */
             const val WILD_POOL = 400
