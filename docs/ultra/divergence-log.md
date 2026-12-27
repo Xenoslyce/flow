@@ -3326,3 +3326,8 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
 
 - **Change:** Owner, 27 Dec: "my local library just fuckin disappeared from search … I can't find HOLD TIGHT", with no "On this device" shelf for any song. Search shows your files only when Flow may read the phone's music, and the one screen that asked for that, the local media page, is no longer in Library, so without access the shelf never appeared and nothing said why. Music search now shows "Your music files aren't in search" with an Allow button when Flow can't read music; it asks for the permission, or opens Flow's app settings once Android won't ask again, and rereads the device when access arrives (`MusicSearchFilesAccess`, `DeviceMusic.refresh`).
 - **Upstream files:** MusicSearchBody.kt (one item), strings.xml (three strings). **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 191. A station from a fan's "Artist - Song" upload starts from the named artist, not the uploader (Duet), Dec 27
+
+- **Change:** Owner, 27 Dec, with Astra's trace request: radio from "Lil Uzi Vert - Get Back (Waves)", uploaded by lepreezy, played lepreezy's other uploads labelled "Your station". A track seed took its first credited artist and channel (`StationSeed.track`); on a fan upload that is the uploader, and `StationPool` read the uploader's channel page as the artist's own songs (ring 0). A seed with no album whose title splits as "Artist - Song" naming someone other than the uploader (`SongIdentity.titleCredit`) now starts from that artist and song, with no channel id, so the uploader's channel is never read as the artist's page.
+- **Upstream files:** none. **Upstream PR:** none. **Re-apply or drop:** keep.

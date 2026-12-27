@@ -61,12 +61,16 @@ data class StationSeed(
     companion object {
         fun track(track: MusicTrack): StationSeed {
             val primary = track.artists.firstOrNull()
+            val uploader = primary?.name ?: track.artist
+            // Fork (Dec 27): a fan's upload titled "Artist - Song", with no album, is the named artist's song. Its uploader
+            // is no artist: the uploader's channel page read as the artist's own songs put a fan's other uploads in its station.
+            val credited = SongIdentity.titleCredit(track.title, uploader)?.takeIf { track.album.isBlank() }
             return StationSeed(
                 kind = StationSeedKind.TRACK,
                 id = track.videoId,
-                name = track.title,
-                artist = primary?.name ?: track.artist,
-                artistId = primary?.id ?: track.channelId,
+                name = credited?.second ?: track.title,
+                artist = credited?.first ?: uploader,
+                artistId = if (credited != null) "" else primary?.id ?: track.channelId,
                 album = track.album,
                 albumId = track.albumId.orEmpty(),
                 duration = track.duration,
