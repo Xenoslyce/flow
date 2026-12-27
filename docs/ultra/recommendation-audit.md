@@ -1,6 +1,6 @@
 # Recommendation audit
 
-Written Dec 27, 2026, against `relay/m2-media-polish` as of build 349. Every claim below
+Written Dec 27, 2026, against `relay/m2-media-polish` as of build 350. Every claim below
 names the file it was read from. Where something was not checked, it says so.
 
 ## Why this exists
@@ -53,7 +53,7 @@ Three parts of the video side are worth reusing, because they solve problems mus
 
 ## 2. From seed to playback, every decision
 
-This is radio as of build 349. File paths are under `app/src/main/java/io/github/aedev/flow/`.
+This is radio as of build 350. File paths are under `app/src/main/java/io/github/aedev/flow/`.
 
 1. **The seed.** Start radio, or autoplay at the end of a queue, routes through `ui/screens/music/RadioRoute.kt`
    (`radioRouteFor`) to `MusicRadioSession.start()`. A track seed becomes a `StationSeed` (`StationModels.kt`,
@@ -156,7 +156,7 @@ It's not 500, but it is more signals than evidence.
 |---|---|---|
 | Brain transitions | Replay of real listening: Recall@10 0.221 against 0.026 for activation alone (`MusicBrainRanker` comment, #45) | Earns its 0.60 weight |
 | `NextSongNet` | Offline on the owner's 98k export: 9.36 to 9.42% top-10 against 8.98% for transitions. In-app gate: 93 against 87 hits on 2,116 tests | Wins, and only feeds radio while it keeps winning |
-| `SongCompany` | Its unit tests caught a lookup bug in build 348 (every song came back with no company), fixed for 349. No replay yet | Unproven. Should face the same replay as `NextSongNet` |
+| `SongCompany` | Its unit tests caught a lookup bug in build 348 (every song came back with no company), fixed for 350. No replay yet | Unproven. Should face the same replay as `NextSongNet` |
 | Fit gate | None yet. `RadioLog` now records every gate decision | Unproven until the log has a week of radios |
 | `SoundPrints` | Owner's match check (closest-song same-artist rate against chance): "shaky" | Weak. Kept only as a second tie |
 | `MoodNet` genre and mood | Owner's match check: below chance | Not trusted. Shown as labels only; keep it out of ranking until fixed |
@@ -225,7 +225,7 @@ arrive as modules.
 
 ## 9. Order of work
 
-**Done in build 349** (waiting on the owner's yes to publish): YouTube Music's radio first, with the own station only as
+**Done in build 350** (waiting on the owner's yes to publish): YouTube Music's radio first, with the own station only as
 fallback; Start radio opens YouTube Music's mix too; the two-tie gate; one version per radio; the five-place lift cap; the
 scoreboard and the radio log; `SongCompany` from the whole ledger; the gate on SoundCloud and Bandcamp artist searches; the
 "Artist - Song" upload fix; the files access prompt in search.
