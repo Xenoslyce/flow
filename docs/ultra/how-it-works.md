@@ -32,9 +32,9 @@ Code: `data/recommendation/music/MusicBrainModels.kt`, `MusicBrainEngine.kt`.
 
 Code: `data/recommendation/music/nextsong/`.
 
-## 04 · Flow's own radio
+## 04 · Radio starts from YouTube Music's
 
-Start radio and autoplay build their own station instead of reordering YouTube's. YouTube Music's radio is still there as a fallback and in the radio menu.
+Autoplay starts from YouTube Music's own radio for the song, because it knows which songs go together from everyone's listening, and its chips (Familiar, Discover, Deep cuts, genres) stay in Up next. Ultra ranks within that list with your history, adds songs from your files and your listening only when they fit the song (section 05), and plays one version of each song. Flow's own station takes over when YouTube Music has no radio for a song, and every range is in the radio menu:
 
 | Range | What's in it |
 |---|---|
@@ -46,13 +46,21 @@ Start radio and autoplay build their own station instead of reordering YouTube's
 
 - **At most two songs per artist in any ten in a row**, except on This artist, where every song the artist is credited on is fair game.
 - **It won't start if it can't keep that promise.** Below ten songs it says so instead of looping.
-- **Fan edits stay out.** SoundCloud "fixed" edits, added intros, 8D and bass-boosted copies are filtered. Sped-up and slowed versions stay, as their own versions.
+- **Fan edits stay out.** SoundCloud "fixed" edits, added intros, 8D and bass-boosted copies are filtered. Sped-up and slowed versions stay, but a radio plays one version of each song.
+- **It keeps score against YouTube Music.** Every radio song counts as played or skipped under the source that brought it, next to YouTube Music's radio in its own order. A source you skip clearly more than YouTube Music's own gets half its share until it does better, and if the songs your taste moves up do worse, YouTube Music's order stays. Settings › Playback › Radio mix shows the numbers. They're a rough guide, since songs you know get skipped less.
+- **It writes down what it decided.** Each radio's YouTube Music list, in YouTube Music's order, the songs it served and how each one ended go into a log on your phone, so Ultra can be judged against YouTube Music's radio later on your own listening.
 
-Code: `data/recommendation/music/station/`, `player/radio/RadioEdits.kt`.
+Code: `player/radio/MusicRadioSession.kt`, `player/radio/RadioScoreboard.kt`, `player/radio/RadioLog.kt`, `data/recommendation/music/station/`, `player/radio/RadioEdits.kt`.
 
-## 05 · Every song has a reason
+## 05 · Every song has a reason, but a reason isn't enough
 
-The "your listening" lane of radio takes its picks from reasons that take turns, so no single reason runs the station, and no artist comes up more than twice. Each reason is something your history actually shows:
+A song from your files or your listening joins a radio only with two ties to the song it started from:
+
+- its artist is that song's, or one YouTube Music's radio played for it
+- the next-song model, trained on your whole history, has it among its likeliest songs after it
+- its sound fingerprint is close
+
+An artist's crossover song shares only the artist, the next-song model also reads the hour, and a fingerprint alone isn't sure enough, so one tie never does it. Among the songs that fit, the "your listening" lane takes its picks from reasons that take turns, so no single reason runs the station, and no artist comes up more than twice. Each reason is something your history actually shows:
 
 - a past month's clear most-played song ("your top song in March")
 - a song you played this same month last year
@@ -62,7 +70,7 @@ The "your listening" lane of radio takes its picks from reasons that take turns,
 
 The reason shows on each song in Up next, and the DJ says it out loud.
 
-Code: `player/radio/WildRadio.kt`, `data/recommendation/music/MusicWildLedger.kt`.
+Code: `player/radio/RadioFit.kt`, `player/radio/WildRadio.kt`, `data/recommendation/music/MusicWildLedger.kt`.
 
 ## 06 · The Blend dial
 
@@ -72,7 +80,7 @@ Comfort, Blend and Wild set how much of radio is songs you know, songs near them
 
 Two small models, downloaded once and run on the phone. Settings › Your taste shows how many songs each has done.
 
-- **Mood from sound** (YAMNet, Apache 2.0). The first time a song plays, it listens to 12 seconds starting 30 seconds in, and scores it on genres and moods (happy, sad, tender, exciting, angry, scary). A background job catches up the rest of your history, faster for downloaded songs. It also keeps each song's sound fingerprint: the model's own 1,024 numbers, folded to 256. Flow stations and "closest in sound" compare those, with your library's average sound taken off.
+- **Mood from sound** (YAMNet, Apache 2.0). The first time a song plays, it listens to 12 seconds starting 30 seconds in, and scores it on genres and moods (happy, sad, tender, exciting, angry, scary). A background job catches up the rest of your history, faster for downloaded songs. It also keeps each song's sound fingerprint: the model's own 1,024 numbers, folded to 256. Flow stations, radio's fit check and "closest in sound" compare those, with your library's average sound taken off. The genre and mood scores don't stand in for a missing fingerprint, since the match check found them no better than chance.
 - **Lyrics meaning** (potion-base-8M, MIT). Once a song has played 30 seconds, it reads the lyrics and keeps a compact fingerprint of what they're about (256 numbers). Music search uses it: "About this, from songs you've played" finds your songs whose lyrics match what you typed.
 - **See it per song.** A song's menu › Details › "What Flow knows" shows your plays, the mood and sounds it heard, and your closest songs by sound and by lyrics.
 

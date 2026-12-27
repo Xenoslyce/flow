@@ -1,0 +1,40 @@
+package io.github.aedev.flow.player.radio
+
+import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
+import io.github.aedev.flow.data.recommendation.music.MusicBrainRanker
+import io.github.aedev.flow.player.MusicRadioPlanner
+
+/** The music brain's orders for a radio's picks, shared by the radio session and its leans (moved out of the session, Dec 27). */
+internal class RadioOrder(
+    private val brain: MusicBrainEngine,
+) {
+    /** A lane's picks as the radio orders them: your listening keeps its reasons' turns, the others go in Flow's taste order. */
+    suspend fun lane(
+        lane: RadioLane,
+        picks: List<RadioPick>,
+    ): List<RadioPick> = if (lane == RadioLane.LISTENING) unhidden(picks) else taste(picks)
+
+    /** [picks] in the music brain's order for radio (Flow's taste), the ones it hides left out. */
+    suspend fun taste(picks: List<RadioPick>): List<RadioPick> {
+        if (picks.isEmpty()) return picks
+        val byId = picks.associateBy { it.track.videoId }
+        return brain.rankTracks(picks.map { it.track }, MusicBrainRanker.SURFACE_RADIO).mapNotNull { byId[it.videoId] }
+    }
+
+    /** [picks] in their own order, less the ones the music brain hides from radio. */
+    suspend fun unhidden(picks: List<RadioPick>): List<RadioPick> {
+        if (picks.isEmpty()) return picks
+        val shown = brain.rankTracks(picks.map { it.track }, MusicBrainRanker.SURFACE_RADIO).mapTo(HashSet()) { it.videoId }
+        return picks.filter { it.track.videoId in shown }
+    }
+
+    /** [picks] spread so no artist bunches up after [after]. */
+    fun spread(
+        picks: List<RadioPick>,
+        after: MusicTrack?,
+    ): List<RadioPick> {
+        val byId = picks.associateBy { it.track.videoId }
+        return brain.sequenceRadioBatch(picks.map { it.track }, after, MusicRadioPlanner.MAX_POOL_SIZE).mapNotNull { byId[it.videoId] }
+    }
+}

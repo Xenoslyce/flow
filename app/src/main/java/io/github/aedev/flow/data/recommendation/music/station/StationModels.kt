@@ -299,6 +299,12 @@ internal fun stationSongKey(
 ): String = SongIdentity.titleKey(title, artist) + "|" + musicArtistKey(artist)
 
 /**
+ * Fork (Dec 27): a [stationSongKey] without the version its title part names (sped up, slowed, a remix, live), so every
+ * version of one song shares it and a radio can play just one of them.
+ */
+internal fun stationBaseKey(key: String): String = if (" | " in key) key.substringBefore(" | ") + "|" + key.substringAfterLast('|') else key
+
+/**
  * [stationSongKey] before it kept recording qualifiers: every bracketed part was dropped, so a
  * song's live and remix uploads keyed as the song. Feedback written under this key is still read
  * (see the station engine); only the current key is ever written.

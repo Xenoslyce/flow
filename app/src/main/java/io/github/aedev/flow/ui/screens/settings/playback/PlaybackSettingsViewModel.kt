@@ -50,6 +50,7 @@ class PlaybackSettingsViewModel
         private val preferences: PlayerPreferences,
         private val lyricsHelper: io.github.aedev.flow.data.lyrics.LyricsHelper,
         private val crossfadePause: io.github.aedev.flow.player.crossfade.CrossfadeSessionPause,
+        scoreboard: io.github.aedev.flow.player.radio.RadioScoreboard,
     ) : SettingsViewModel() {
         private val overlay = PlayerOverlayPreferences()
 
@@ -144,6 +145,9 @@ class PlaybackSettingsViewModel
 
         val endlessRadio = preferences.musicEndlessRadioEnabled.asState(true)
         val radioShares = preferences.musicRadioShares.asState(RadioShares())
+
+        /** Fork (Dec 27): how each radio source does against YouTube Music's radio, on the listener's skips. */
+        val radioScores = scoreboard.board
         val musicVideoSwitch = preferences.musicVideoSwitch.asState(false)
         val pauseMusicWhenMuted = preferences.pauseMusicWhenMuted.asState(false)
         val musicNormalizeVolume = preferences.musicLoudnessNormalizationEnabled.asState(true)

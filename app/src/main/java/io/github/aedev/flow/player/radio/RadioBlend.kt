@@ -2,6 +2,8 @@ package io.github.aedev.flow.player.radio
 
 import io.github.aedev.flow.data.music.identity.SongIdentity
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.recommendation.music.station.stationBaseKey
+import io.github.aedev.flow.data.recommendation.music.station.stationSongKey
 import java.util.IdentityHashMap
 
 /**
@@ -224,6 +226,8 @@ internal object RadioBlend {
         val credit = HashMap<RadioLane, Int>()
         val out = ArrayList<RadioPick>(limit)
         val taken = SongIndex(readings)
+        // Fork (Dec 27): each song's version key under its versionless key, so one batch plays one version of a song.
+        val versions = HashMap<String, String>()
         var offered = 0
         var skippedServed = 0
         var duplicate = 0
@@ -265,6 +269,11 @@ internal object RadioBlend {
             // says nothing about a substituted best copy another lane holds (ULTRA-041, B03).
             if (skip(emitted.track)) {
                 emittedSkipped++
+                continue
+            }
+            val key = emitted.track.stationSongKey()
+            if (versions.getOrPut(stationBaseKey(key)) { key } != key) {
+                duplicate++
                 continue
             }
             if (emitted.track.videoId != pick.track.videoId) substituted++

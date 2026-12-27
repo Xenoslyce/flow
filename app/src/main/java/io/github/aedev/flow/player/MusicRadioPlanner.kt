@@ -4,6 +4,7 @@ import io.github.aedev.flow.data.music.identity.SongIdentity
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.recommendation.music.primaryArtistKey
+import io.github.aedev.flow.data.recommendation.music.station.stationBaseKey
 import io.github.aedev.flow.data.recommendation.music.station.stationSongKey
 
 /**
@@ -116,11 +117,15 @@ internal object MusicRadioPlanner {
 
     /**
      * Fork (R.2): every key [track] goes by, as given and as an "Artist - Song" title names it, so a reupload titled
-     * that way is known as the song it copies.
+     * that way is known as the song it copies. Fork (Dec 27): and each without its version ([stationBaseKey]), so a radio
+     * that played the song doesn't play its sped up or slowed version too.
      */
-    fun keysOf(track: MusicTrack): List<String> =
-        listOf(track.songKey()) +
-            SongIdentity.readings(track.title, track.artist).drop(1).map { (title, artist) -> stationSongKey(title, artist) }
+    fun keysOf(track: MusicTrack): List<String> {
+        val keys =
+            listOf(track.songKey()) +
+                SongIdentity.readings(track.title, track.artist).drop(1).map { (title, artist) -> stationSongKey(title, artist) }
+        return (keys + keys.map(::stationBaseKey)).distinct()
+    }
 
     /** Drops candidates the station already served, so a refill cannot bring a song back. */
     fun unserved(

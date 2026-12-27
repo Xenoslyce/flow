@@ -5,7 +5,6 @@ import androidx.media3.common.Player
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.recommendation.music.ListenEndCause
 import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
-import io.github.aedev.flow.data.recommendation.music.MusicBrainRanker
 import io.github.aedev.flow.data.recommendation.music.station.StationEngine
 import io.github.aedev.flow.data.recommendation.music.station.StationParams
 import io.github.aedev.flow.innertube.models.MusicQueueFilter
@@ -93,6 +92,7 @@ internal class MusicRadioSession(
     @Volatile private var stationRowActive: Boolean? = null
 
     /** Fork: songs the listener queued or played again lean the radio toward them. */
+    private val order = RadioOrder(brain)
     private val leans = RadioLeans(scope, feed, lanes, brain, LeanRadio())
 
     init {
@@ -143,7 +143,7 @@ internal class MusicRadioSession(
         player.play()
     }
 
-    /** A finished listen: a station counts a skip against the song it played. */
+    /** A finished listen: the scoreboard and the radio log count it, and a station counts a skip against the song it played. */
     fun onListenFinished(
         track: MusicTrack,
         playedFraction: Double,
@@ -151,6 +151,9 @@ internal class MusicRadioSession(
     ) {
         // Station-local skip learning honors the same censorship as the music brain (ULTRA-039).
         if (cause == ListenEndCause.CENSORED || cause == ListenEndCause.REPLACED || cause == ListenEndCause.REPEAT_ONE) return
+        val why = manager.radioReasons.value[track.videoId]
+        lanes.scores.record(why, track, playedFraction)
+        lanes.log.ended(why, track, playedFraction)
         if (stationMode) {
             stations.recordListenAsync(track, playedFraction)
             // Heard past the skip threshold: the song now counts as emitted (ULTRA-025 B).
@@ -343,7 +346,7 @@ internal class MusicRadioSession(
                         youTubeMusic(page?.tracks.orEmpty())
                     }
                 if (!answered) return@launch run { if (mixed.generation == runs.generation()) tuning = before } // Up next stays
-                val picks = spread(mixed.picks, current)
+                val picks = order.spread(mixed.picks, current)
                 manager.setRadioFilters(
                     filters
                         .ifEmpty { manager.radioFilters.value }
@@ -391,7 +394,10 @@ internal class MusicRadioSession(
         if (append(batch) > 0) Log.d(TAG, "Tune chip queued ${batch.size} tracks")
     }
 
-    /** A radio for [seedId] or [playlistId]'s mix; a song's autoplay tries Flow's own station first unless [own] is off (fork, M2 A1). */
+    /**
+     * A radio for [seedId] or [playlistId]'s mix. Fork (Dec 27): YouTube Music's radio leads a song's autoplay, and Flow's own
+     * station (M2 A1) takes over only when it has none for the song, unless [own] is off.
+     */
     private fun start(
         seedId: String,
         playlistId: String? = null,
@@ -404,20 +410,22 @@ internal class MusicRadioSession(
         ) {
             try {
                 val seed = manager.currentTrack.value?.takeIf { host.listenId(it.videoId) == seedId }
-                seedTrack = seed
-                val opening = if (own && autoplay && playlistId == null && seed != null) stations.ownRadio(seed) else null
-                if (opening != null) return@launch withContext(Dispatchers.Main) { claimStation(resumed = false, opening) }
+                seedTrack = seed.also(lanes.fit::reset).also(lanes.log::began)
+                var none = true
                 val gathered =
                     gather(seed, START_BATCH) {
                         val page = feed.start(seedId, playlistId, manager.currentTrack.value, served)
                         if (page == null) Log.d(TAG, "No YouTube Music radio for seed $seedId")
                         manager.setRadioFilters(page?.filters.orEmpty())
+                        none = page?.tracks.isNullOrEmpty()
                         youTubeMusic(page?.tracks.orEmpty())
                     }
+                val opening = if (none && own && autoplay && playlistId == null && seed != null) stations.ownRadio(seed) else null
+                if (opening != null) return@launch withContext(Dispatchers.Main) { claimStation(resumed = false, opening) }
                 Log.d(TAG, "Radio seeded from $seedId: ${gathered.picks.size} songs, continuation=${feed.continues}")
                 // Ordered once, here: the pool is the up-next list the listener reads, taken from the head.
                 publish(
-                    spread(gathered.picks, seed),
+                    order.spread(gathered.picks, seed),
                     replace = true,
                     artistCap = MusicRadioPlanner.MAX_TRACKS_PER_ARTIST,
                     generation = gathered.generation,
@@ -457,7 +465,7 @@ internal class MusicRadioSession(
             Log.d(TAG, "Radio pool topped up with ${gathered.picks.size} songs (station=$station)")
             // A station's own window already spread its artists.
             publish(
-                if (station) gathered.picks else spread(gathered.picks, tail),
+                if (station) gathered.picks else order.spread(gathered.picks, tail),
                 replace = false,
                 artistCap = if (station) MusicRadioPlanner.NO_ARTIST_CAP else MusicRadioPlanner.MAX_TRACKS_PER_ARTIST,
                 generation = gathered.generation,
@@ -531,7 +539,7 @@ internal class MusicRadioSession(
                     try {
                         val picks = lanes.fetch(lane, seed, feed.youTubeSeedId, count)
                         // Your listening's order is its reasons taking turns; the brain only leaves out what it hides.
-                        stash(lane, if (lane == RadioLane.LISTENING) unhidden(picks) else tasteOrder(picks), generation)
+                        stash(lane, order.lane(lane, picks), generation)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -563,9 +571,12 @@ internal class MusicRadioSession(
             laneJobs.clear()
         }
 
-    /** The dials as they apply now: a station always keeps its lane, and with every dial off YouTube Music plays alone. */
+    /**
+     * The dials as they apply now: a station always keeps its lane, and with every dial off YouTube Music plays alone. Fork
+     * (Dec 27): a source that loses to YouTube Music's radio on the listener's skips gets half its dial ([RadioScoreboard]).
+     */
     private fun currentShares(): RadioShares {
-        val dials = shares.takeIf { it.active.isNotEmpty() } ?: YOUTUBE_MUSIC_ONLY
+        val dials = lanes.scores.weigh(shares.takeIf { it.active.isNotEmpty() } ?: YOUTUBE_MUSIC_ONLY)
         return if (stationMode && dials.youTubeMusic == 0) dials.with(RadioLane.YOUTUBE_MUSIC, 1) else dials
     }
 
@@ -573,36 +584,20 @@ internal class MusicRadioSession(
     private suspend fun taste(picks: List<RadioPick>): RadioTaste =
         RadioTaste(brain.trackSignals(picks.map { it.track }).plays, brain.listenedArtistKeys())
 
-    /** A YouTube Music radio page in Flow's taste order, less fan-edit uploads ([RadioEdits.page]). */
-    private suspend fun youTubeMusic(page: List<MusicTrack>): List<RadioPick> =
-        tasteOrder(RadioEdits.page(page, seedTitle).map { RadioPick(it, RadioWhy(RadioLane.YOUTUBE_MUSIC, RadioSignal.RADIO, seedTitle)) })
+    /**
+     * A YouTube Music radio page in Flow's taste order, less fan-edit uploads ([RadioEdits.page]); its artists fit the radio.
+     * Fork (Dec 27): in YouTube Music's own order when the songs Flow's taste moves up do worse ([RadioScoreboard]).
+     */
+    private suspend fun youTubeMusic(page: List<MusicTrack>): List<RadioPick> {
+        lanes.fit.learn(page)
+        lanes.log.page(page)
+        val picks = RadioEdits.page(page, seedTitle).map { RadioPick(it, RadioWhy(RadioLane.YOUTUBE_MUSIC, RadioSignal.RADIO, seedTitle)) }
+        return if (lanes.scores.raisingLoses()) order.unhidden(picks) else order.taste(picks).also { lanes.scores.raised(picks, it) }
+    }
 
-    private suspend fun stationPicks(count: Int): List<RadioPick> = stations.refill(count).map(::stationPick)
+    private suspend fun stationPicks(count: Int): List<RadioPick> = stations.refill(count).also(lanes.fit::learn).map(::stationPick)
 
     private fun stationPick(track: MusicTrack) = RadioPick(track, RadioWhy(RadioLane.YOUTUBE_MUSIC, RadioSignal.STATION, seedTitle))
-
-    /** A lane's picks in the music brain's order for radio (Flow's taste), the ones it hides left out. */
-    private suspend fun tasteOrder(picks: List<RadioPick>): List<RadioPick> {
-        if (picks.isEmpty()) return picks
-        val byId = picks.associateBy { it.track.videoId }
-        return brain.rankTracks(picks.map { it.track }, MusicBrainRanker.SURFACE_RADIO).mapNotNull { byId[it.videoId] }
-    }
-
-    /** [picks] in their own order, less the ones the music brain hides from radio. */
-    private suspend fun unhidden(picks: List<RadioPick>): List<RadioPick> {
-        if (picks.isEmpty()) return picks
-        val shown = brain.rankTracks(picks.map { it.track }, MusicBrainRanker.SURFACE_RADIO).mapTo(HashSet()) { it.videoId }
-        return picks.filter { it.track.videoId in shown }
-    }
-
-    /** The mixed batch spread so no artist bunches up after [after]. */
-    private fun spread(
-        picks: List<RadioPick>,
-        after: MusicTrack?,
-    ): List<RadioPick> {
-        val byId = picks.associateBy { it.track.videoId }
-        return brain.sequenceRadioBatch(picks.map { it.track }, after, MusicRadioPlanner.MAX_POOL_SIZE).mapNotNull { byId[it.videoId] }
-    }
 
     /** Puts [picks] in the pool with their reasons: [replace] starts a new pool, else it grows. */
     private suspend fun publish(
@@ -620,9 +615,9 @@ internal class MusicRadioSession(
             if (runs.generation() != generation) return@withContext Unit.also { Log.d(TAG, "publish dropped: stale radio generation") }
             if (replace) manager.updateAutomixItems(tracks, artistCap) else manager.appendAutomixItems(tracks, artistCap)
             // Served from here on, so a later refill cannot re-mix them (ULTRA-041); fork: a pick the artist cap turned away was never served.
-            manager.automixItems.value
-                .mapTo(HashSet()) { it.videoId }
-                .let { pooled -> remember(tracks.filter { it.videoId in pooled }) }
+            val pooled = manager.automixItems.value.mapTo(HashSet()) { it.videoId }
+            remember(tracks.filter { it.videoId in pooled })
+            lanes.log.served(picks.filter { it.track.videoId in pooled })
             manager.addRadioReasons(reasons)
             maybeExtend() // The queue may already be short, or ended, by the time the songs arrive.
         }
@@ -649,7 +644,7 @@ internal class MusicRadioSession(
         ) {
             try {
                 val seed = manager.currentTrack.value
-                seedTrack = seed
+                seedTrack = seed.also(lanes.fit::reset).also(lanes.log::began)
                 val gathered = gather(seed, StationParams.BATCH) { opening.ifEmpty { null }?.map(::stationPick) ?: stationPicks(it) }
                 Log.d(TAG, "Station claimed the queue (resumed=$resumed): ${gathered.picks.size} songs in the pool")
                 publish(
@@ -721,7 +716,7 @@ internal class MusicRadioSession(
         override suspend fun order(
             lane: RadioLane,
             picks: List<RadioPick>,
-        ): List<RadioPick> = if (lane == RadioLane.LISTENING) unhidden(picks) else tasteOrder(picks)
+        ): List<RadioPick> = this@MusicRadioSession.order.lane(lane, picks)
 
         override fun lead(
             tracks: List<MusicTrack>,
