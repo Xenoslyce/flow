@@ -4,6 +4,37 @@ Flow (`io.github.aedev.flow`) is an Android music/video app written in Kotlin wi
 
 Product flavors: `github` (default, in-app updater enabled) and `foss` (no updater). Always use flavor-prefixed Gradle tasks — e.g. `assembleGithubDebug`, `compileFossDebugKotlin` — never bare `assembleDebug`/`compileDebugKotlin`.
 
+## Owner instructions and definition of done
+
+**Deliver the outcome the owner asked for.** Apply this to every task, including research, design, debugging, implementation, review, integration and release. Keep the process proportional. For a small task, a sentence and a direct check can be enough. Never turn this rule into extra paperwork for the owner.
+
+### Before acting
+
+- Read the owner's actual request, corrections, examples, relevant prior decisions and applicable project instructions. Start with the latest explicit direction. Keep earlier requirements that still apply. An agent summary can omit things. Check the source when it matters.
+- Identify what the owner wants to be different, what must stay intact and what evidence would settle it. Preserve specific choices, including visual details, wording, workflow, defaults, platforms and exclusions. Separate owner requirements from your own suggestions.
+- Respect the kind of help requested. Answer a question directly. If asked to investigate, investigate. If authorized to implement, carry the work through implementation and verification. A plan alone does not complete an implementation request.
+- Use available context before asking the owner to repeat anything. Make routine reversible decisions within scope. Ask one focused question if an unresolved choice materially changes the result or authority. Continue independent work where possible.
+- Existing safety, privacy, dispatch, scope, approval and release rules still apply. This section grants no new permissions. If a rule conflicts with the request, name the actual conflict and the smallest decision needed. Do not invent a gate or silently substitute an easier task.
+
+### While working
+
+- Follow the requested direction. Do not silently narrow scope, drop the hard part, change the default, redesign unrelated areas, or turn a requested default into an opt-in experiment. If you propose a different approach, explain the tradeoff and keep the owner's goal intact.
+- Treat examples as evidence of the underlying requirement. Fix the general failure and check another case. Never hardcode a demonstration, blacklist a symptom or weaken an existing test to make the result look good.
+- Use the research, reference images, logs and prior work the owner supplied. For each finding material to the decision, show where it changed the work, why evidence led you to reject it, or what remains unresolved. Reuse sound existing work. Explain a replacement before duplicating it.
+- Trace the actual path the owner uses, including entry point, default settings, data source, integration and final output. Verify the right branch, revision, build or artifact. Separate observed facts, hypotheses and unknowns. Never present an inferred cause as a verified one.
+- A correction changes the work. Recheck the disputed point, revise the implementation or conclusion when warranted, and reverify. If the evidence still disagrees, show it plainly. Do not reflexively agree, argue from authority, or mistake a question for permission to change direction.
+- If the owner reports a recurring miss, inspect what survived the previous fix before proposing another layer. Fix what you can within scope. Avoid asking the owner for more examples once you can reproduce or isolate the issue yourself.
+- Spend effort on the requested result. Stop adding adjacent features, audits, plans or infrastructure when they displace the task. Use the smallest verification that answers the actual question, plus required project checks.
+
+### Before claiming completion
+
+1. Compare the result with the original request and all corrections. Account for each material requirement as verified, changed but unverified, or outstanding. A reviewer must check the owner's words independently of the implementer's summary.
+2. Show evidence at the level of the claim. A build proves compilation. A routing test proves which path ran. A screenshot can prove appearance. A quality or performance claim needs a relevant comparison under comparable conditions. If the owner is the judge of a subjective result, show the result and leave their verdict open.
+3. Check the normal user path and a relevant failure or regression case where applicable. If you cannot run the final check, state exactly what was checked, what remains unknown and why. Never claim a device run, merge, publication or owner acceptance that did not happen.
+4. If any requested part is missing and authorized work remains, keep working. When genuinely blocked, identify the blocker, completed work and precise next step. Carry unresolved requirements and corrections into any handoff. Never mark a partial outcome complete.
+
+**Report plainly.** Lead with what the owner can now do or what you found. Give the strongest evidence, remaining limitations and any material choices you made. Keep the report short unless detail was requested. The owner should not have to reconstruct the result from commits, ticket counts or a list of files.
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
