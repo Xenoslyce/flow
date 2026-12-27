@@ -592,7 +592,7 @@ internal class MusicRadioSession(
         lanes.fit.learn(page)
         lanes.log.page(page)
         val picks = RadioEdits.page(page, seedTitle).map { RadioPick(it, RadioWhy(RadioLane.YOUTUBE_MUSIC, RadioSignal.RADIO, seedTitle)) }
-        return if (lanes.scores.raisingLoses()) order.unhidden(picks) else order.taste(picks).also { lanes.scores.raised(picks, it) }
+        return if (lanes.scores.raisingLoses()) order.unhidden(picks) else order.youTube(picks).also { lanes.scores.raised(picks, it) }
     }
 
     private suspend fun stationPicks(count: Int): List<RadioPick> = stations.refill(count).also(lanes.fit::learn).map(::stationPick)

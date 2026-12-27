@@ -22,6 +22,18 @@ internal class RadioOrder(
         return brain.rankTracks(picks.map { it.track }, MusicBrainRanker.SURFACE_RADIO).mapNotNull { byId[it.videoId] }
     }
 
+    /**
+     * Fork (Dec 27): YouTube Music's radio [page] in Flow's taste order, but no song more than [MAX_LIFT] places ahead of
+     * where YouTube Music put it, so its order stays the backbone; a song may still drop as far as taste sends it.
+     */
+    suspend fun youTube(page: List<RadioPick>): List<RadioPick> {
+        val was = page.withIndex().associate { it.value.track.videoId to it.index }
+        val ranked = taste(page).withIndex()
+        // A song sits at its taste place, or no earlier than MAX_LIFT ahead of YouTube Music's; taste breaks ties.
+        val place = { song: IndexedValue<RadioPick> -> maxOf(song.index, (was[song.value.track.videoId] ?: song.index) - MAX_LIFT) }
+        return ranked.sortedWith(compareBy(place).thenBy { it.index }).map { it.value }
+    }
+
     /** [picks] in their own order, less the ones the music brain hides from radio. */
     suspend fun unhidden(picks: List<RadioPick>): List<RadioPick> {
         if (picks.isEmpty()) return picks
@@ -36,5 +48,10 @@ internal class RadioOrder(
     ): List<RadioPick> {
         val byId = picks.associateBy { it.track.videoId }
         return brain.sequenceRadioBatch(picks.map { it.track }, after, MusicRadioPlanner.MAX_POOL_SIZE).mapNotNull { byId[it.videoId] }
+    }
+
+    private companion object {
+        /** How far Flow's taste may move a YouTube Music radio song up its list. */
+        const val MAX_LIFT = 5
     }
 }

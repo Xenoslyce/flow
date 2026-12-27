@@ -191,8 +191,8 @@ internal fun StationPage(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var seedKey by rememberSaveable { mutableStateOf(options.first().key) }
-    // Fork (Milestone 2, A1): the dial opens on Flow's own station; YouTube's mix is one tap away.
-    var picked by rememberSaveable { mutableStateOf(RadioRange.of(StationDepth.DEFAULT)) }
+    // Fork (Dec 27): the dial opens on the song's own YouTube Music mix where it has one; Flow's own station is one tap away.
+    var picked by rememberSaveable { mutableStateOf(RadioRange.MIX) }
     var starting by remember { mutableStateOf(false) }
     var tooSmall by remember { mutableStateOf<Int?>(null) }
     val option = options.firstOrNull { it.key == seedKey } ?: options.first()

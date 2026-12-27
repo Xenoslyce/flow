@@ -34,7 +34,7 @@ Code: `data/recommendation/music/nextsong/`.
 
 ## 04 · Radio starts from YouTube Music's
 
-Autoplay starts from YouTube Music's own radio for the song, because it knows which songs go together from everyone's listening, and its chips (Familiar, Discover, Deep cuts, genres) stay in Up next. Ultra ranks within that list with your history, adds songs from your files and your listening only when they fit the song (section 05), and plays one version of each song. Flow's own station takes over when YouTube Music has no radio for a song, and every range is in the radio menu:
+Autoplay and Start radio begin from YouTube Music's own radio for the song, because it knows which songs go together from everyone's listening, and its chips (Familiar, Discover, Deep cuts, genres) stay in Up next. Ultra ranks within that list with your history, never moving a song more than five places ahead of where YouTube Music put it, adds songs from your files and your listening only when they fit the song (section 05), and plays one version of each song. Flow's own station takes over when YouTube Music has no radio for a song, and every range is in the radio menu:
 
 | Range | What's in it |
 |---|---|

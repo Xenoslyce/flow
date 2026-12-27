@@ -17,9 +17,9 @@ internal fun radioRouteFor(track: MusicTrack): RadioRoute =
     if (MusicIds.isOffYouTube(track.videoId)) RadioRoute.STATION else RadioRoute.PLAIN_YOUTUBE
 
 /**
- * Fork (Milestone 2, A1): where a one-tap Start radio goes by default. Every song with an id starts
- * Flow's own station; YouTube Music's mix stays one tap away on the Start radio dial. [radioRouteFor]
- * still says which songs have no YouTube radio to fall back to.
+ * Fork (Milestone 2, A1): where a one-tap Start radio went by default, Flow's own station for every song with an id.
+ * Since Dec 27 a one-tap Start radio follows [radioRouteFor] instead, so a YouTube song starts from its YouTube Music mix;
+ * nothing calls this now, and it stays only for its test.
  */
 internal fun defaultRadioRouteFor(track: MusicTrack): RadioRoute =
     if (track.videoId.isBlank()) RadioRoute.PLAIN_YOUTUBE else RadioRoute.STATION
