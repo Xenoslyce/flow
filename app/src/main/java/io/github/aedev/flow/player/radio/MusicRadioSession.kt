@@ -204,9 +204,8 @@ internal class MusicRadioSession(
         served.clear()
         clearBacklog()
         leans.reset()
-        manager.currentTrack.value
-            ?.takeIf { host.listenId(it.videoId) == currentId }
-            ?.let { remember(listOf(it)) }
+        // Fork (Dec 27): the whole queue counts as served, so radio adds no song, nor another version of one, that is already queued.
+        remember(manager.queue.value + listOfNotNull(manager.currentTrack.value?.takeIf { host.listenId(it.videoId) == currentId }))
         resumeWhenAppended = false
         manager.setRadioStationActive(context.explicit)
         if (host.isPodcastEpisode(currentId)) return endStation()

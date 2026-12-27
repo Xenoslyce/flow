@@ -159,7 +159,7 @@ It's not 500, but it is more signals than evidence.
 | `SongCompany` | Its unit tests caught a lookup bug in build 348 (every song came back with no company), fixed for 350. No replay yet | Unproven. Should face the same replay as `NextSongNet` |
 | Fit gate | None yet. `RadioLog` now records every gate decision | Unproven until the log has a week of radios |
 | `SoundPrints` | Owner's match check (closest-song same-artist rate against chance): "shaky" | Weak. Kept only as a second tie |
-| `MoodNet` genre and mood | Owner's match check: below chance | Not trusted. Shown as labels only; keep it out of ranking until fixed |
+| `MoodNet` genre and mood | Owner's match check: 0 of 21 songs, where chance would give about 0.6. Too few songs to call it worse than chance, and nothing shows it's better | Unproven. Shown as labels only; keep it out of ranking |
 | `MeaningModel` | Match check exists in `MeaningMemory`; not reported | Unknown |
 | Time of day (`ctx`), genre affinity (`prox`) | None | Unproven, but narrow: tagged songs only. The "5:30 PM" complaint was the listening lane's "this hour" reason, not this term |
 | Scoreboard | Played against skipped per lane | Rough: a lane that only gets the songs most likely to be skipped looks worse than it is |
@@ -201,8 +201,9 @@ same seed, personalization has failed.
    harness. Low priority, since they rarely touch YouTube songs.
 5. **Gate the own station, or keep it fallback only.** It now runs only when YouTube returns nothing. Its picks should pass
    the same two ties as everything else before it opens more often.
-6. **Fix or hide the mood model's genres.** Find why `MoodNet`'s genres do worse than chance (a class-order or threshold
-   bug is the first suspect). Until then they are labels only, and nothing new should read them.
+6. **Give the mood model's genres a fair check.** The match check only sees songs that are both in your history list and
+   heard by the model, which left 21. Until a bigger check says they work, they are labels only, and nothing new should
+   read them.
 7. **One replay harness for video and music**, so every change on either side is checked the same way.
 
 The target is two co-listening signals (`NextSongNet`, `SongCompany`), one audio model, one text model, and the counting
