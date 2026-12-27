@@ -91,7 +91,7 @@ data class MusicSourcesResults(
 class MusicSourcesSearchViewModel
     @Inject
     constructor(
-        deviceMusic: DeviceMusic,
+        private val deviceMusic: DeviceMusic,
         private val soundCloud: SoundCloudClient,
         private val bandcamp: BandcampClient,
         private val meanings: MeaningMemory,
@@ -160,6 +160,9 @@ class MusicSourcesSearchViewModel
                 val withDevice = if (deviceQuery == web.query && web.query.isNotEmpty()) web.copy(device = songs) else web
                 if (meaningQuery == web.query && web.query.isNotEmpty()) withDevice.copy(aboutIt = about) else withDevice
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(SHARING_TIMEOUT_MS), MusicSourcesResults())
+
+        /** Fork (Dec 27): reads the device's files again, after search was given access to them. */
+        fun refreshDevice() = deviceMusic.refresh()
 
         /** Searches the other sources for [query]; an empty one clears them. */
         fun search(

@@ -24,7 +24,7 @@ private const val STOP_TIMEOUT_MS = 5_000L
 class DeviceMusic
     @Inject
     constructor(
-        repository: LocalMediaRepository,
+        private val repository: LocalMediaRepository,
         preferences: LocalMediaPreferences,
         downloads: DownloadManager,
         @param:ApplicationScope scope: CoroutineScope,
@@ -35,4 +35,7 @@ class DeviceMusic
                 LocalMusicLibrary.fromItems(FlowDownloadFiles(rows).viewersOwn(shown), settings.pinnedArtistNames)
             }.flowOn(Dispatchers.Default)
                 .shareIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS, replayExpirationMillis = 0), replay = 1)
+
+        /** Fork (Dec 27): reads the device again, as after access to its files was granted. */
+        fun refresh() = repository.refresh()
     }
