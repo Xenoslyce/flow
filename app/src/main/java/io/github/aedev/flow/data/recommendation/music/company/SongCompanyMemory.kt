@@ -61,7 +61,10 @@ class SongCompanyMemory
         }
 
         /** The songs that keep [songKey] company, closest first; empty until the first build. */
-        internal fun neighbours(songKey: String): List<Pair<Long, Float>> = current()?.neighbours(HistoryKeys.hash(songKey)).orEmpty()
+        internal fun neighbours(songKey: String): List<Pair<Long, Float>> = neighbours(HistoryKeys.hash(songKey))
+
+        /** [neighbours] for a song key's hash. */
+        internal fun neighbours(key: Long): List<Pair<Long, Float>> = current()?.neighbours(key).orEmpty()
 
         /** Songs from old sittings like [songKeys] (the radio's seed first), likeliest first; empty until the first build. */
         internal fun recall(

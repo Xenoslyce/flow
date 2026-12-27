@@ -68,7 +68,7 @@ internal class SongCompany(
         context: LongArray,
         limit: Int,
     ): List<Pair<Long, Float>> {
-        val known = context.mapNotNull { rows[it] }
+        val known = context.toList().mapNotNull { rows[it] }
         if (known.isEmpty() || limit <= 0) return emptyList()
         val total = sittings.toDouble()
         val rarity = { song: Int -> ln(1.0 + total / maxOf(1, sittingsOf[song].size)) }
