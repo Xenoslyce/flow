@@ -3331,3 +3331,8 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
 
 - **Change:** Owner, 27 Dec, with Astra's trace request: radio from "Lil Uzi Vert - Get Back (Waves)", uploaded by lepreezy, played lepreezy's other uploads labelled "Your station". A track seed took its first credited artist and channel (`StationSeed.track`); on a fan upload that is the uploader, and `StationPool` read the uploader's channel page as the artist's own songs (ring 0). A seed with no album whose title splits as "Artist - Song" naming someone other than the uploader (`SongIdentity.titleCredit`) now starts from that artist and song, with no channel id, so the uploader's channel is never read as the artist's page.
 - **Upstream files:** none. **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 192. Radio reasons name the tie that let a song in, and the radio log can be saved (Duet), Dec 28
+
+- **Change:** Owner, 28 Dec, "Radios next", after radio screenshots where songs read "what you play around this time". In the listening lane a song your sittings tie to the seed (played after it, or with it or the radio's opening songs) is now named for that tie; the looser reasons (the hour, a year, a month, a word, a cover colour) name only songs that fit the seed some other way. The Radio mix dialog gains Save radio log, which copies `radio_log_v1.jsonl` (older part first) to a file the listener picks, so they can send what their radios played and skipped.
+- **Upstream files:** PlaybackDialogs.kt (passes the save), PlaybackSettingsViewModel.kt (`saveRadioLog`), strings.xml (three strings). **Upstream PR:** none. **Re-apply or drop:** keep.

@@ -1,5 +1,8 @@
 package io.github.aedev.flow.ui.screens.settings.playback
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,7 +17,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -27,6 +32,9 @@ import io.github.aedev.flow.player.radio.RadioShares
 import io.github.aedev.flow.player.radio.RadioSource
 import io.github.aedev.flow.ui.components.musicplayer.queue.labelRes
 import io.github.aedev.flow.ui.components.shared.FlowAlertDialog
+import io.github.aedev.flow.ui.utils.rememberDocumentPickerAvailable
+import kotlinx.coroutines.launch
+import java.time.LocalDate
 import kotlin.math.roundToInt
 
 private val DialSpacing = 4.dp
@@ -42,7 +50,15 @@ internal fun RadioMixDialog(
     scores: List<RadioScore>,
     onChange: (RadioShares) -> Unit,
     onDismiss: () -> Unit,
+    onSaveLog: suspend (Uri) -> Boolean = { false },
 ) {
+    val canPick = rememberDocumentPickerAvailable()
+    val scope = rememberCoroutineScope()
+    var saved by remember { mutableStateOf<Boolean?>(null) }
+    val saveLog =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-ndjson")) { uri ->
+            if (uri != null) scope.launch { saved = onSaveLog(uri) }
+        }
     FlowAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.settings_radio_mix_title)) },
@@ -59,6 +75,19 @@ internal fun RadioMixDialog(
                     RadioDial(lane, shares.of(lane)) { onChange(shares.with(lane, it)) }
                 }
                 RadioScores(scores)
+                // Fork (Dec 28): the radio log, saved where the listener picks, so they can send what their radios did.
+                if (canPick) {
+                    TextButton(onClick = { saveLog.launch("flow_radio_log_${LocalDate.now()}.jsonl") }) {
+                        Text(stringResource(R.string.radio_log_save))
+                    }
+                }
+                saved?.let {
+                    Text(
+                        text = stringResource(if (it) R.string.radio_log_saved else R.string.radio_log_save_failed),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         },
         confirmButton = {

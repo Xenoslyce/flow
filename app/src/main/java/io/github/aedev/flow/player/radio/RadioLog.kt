@@ -16,6 +16,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -124,6 +125,17 @@ class RadioLog
                 }
             lines.trySend(line)
         }
+
+        /** Fork (Dec 28): the log as it stands, older part first, into [out] for the listener to share; false when nothing could be read. */
+        fun copyTo(out: OutputStream): Boolean =
+            try {
+                val parts = listOf(File(file.path + OLD), file).filter(File::isFile)
+                parts.forEach { part -> part.inputStream().use { it.copyTo(out) } }
+                parts.isNotEmpty()
+            } catch (e: IOException) {
+                Log.w(TAG, "Radio log not copied: ${e.message}")
+                false
+            }
 
         private fun write(line: String) {
             try {

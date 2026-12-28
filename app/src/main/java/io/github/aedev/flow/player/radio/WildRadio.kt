@@ -141,7 +141,13 @@ internal object WildRadio {
                         .sortedBy { it.second }
                         .map { it.first to seedTrack.title }
                 }.orEmpty()
-        others.keys.shuffled(random).forEach { offer(it, others.getValue(it)) }
+        // Fork (Dec 28): a song your sittings tie to the seed is named for that tie. A looser reason (the hour, a year, a colour)
+        // names only songs that fit the seed some other way, so it never reads as the reason a song got in.
+        val tied = (links.after + links.with).toHashSet()
+        others.keys.shuffled(random).forEach { signal ->
+            val found = others.getValue(signal)
+            offer(signal, if (signal == RadioSignal.PLAYED_WITH) found else found.filterNot { it.first.track.videoId in tied })
+        }
         // Fork: a word the song's album shares, not its name, is said as its album's.
         return takeTurns(reasons, limit).map { pick ->
             val inAlbum = pick.why.signal == RadioSignal.TITLE_ECHO && pick.why.about !in echoWords(pick.track.title)
