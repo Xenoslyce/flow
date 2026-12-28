@@ -52,6 +52,12 @@ class RadioLanes
         private val covers: CoverColours,
         private val downloads: DownloadManager,
         private val copies: RadioCopies,
+        /** Fork (Dec 27): what fits a seed, which gates your files and your listening; the radio session teaches it. */
+        val fit: RadioFit,
+        /** Fork (Dec 27): how each source does against YouTube Music's radio, kept for the radio session. */
+        val scores: RadioScoreboard,
+        /** Fork (Dec 27): what each radio decided, for judging Ultra against YouTube Music's radio later. */
+        val log: RadioLog,
     ) {
         suspend fun fetch(
             lane: RadioLane,
@@ -70,8 +76,14 @@ class RadioLanes
                         RadioLane.LISTENING -> listening(seed, limit)
                     }
                 }
+            if (lane != RadioLane.SOUNDCLOUD && lane != RadioLane.BANDCAMP) return picks
+            // Fork (Dec 27): a search by the seed's artist name, where the source had no list of its own for the song, is no
+            // tie to the song: on a fan's upload the "artist" is the uploader. Those finds have to fit too ([RadioFit]).
+            val gate = if (picks.any { it.why.signal == RadioSignal.ARTIST }) fit.gate(seed) else null
+            val kept = picks.filter { gate == null || it.why.signal != RadioSignal.ARTIST || gate.fits(it.track) }
+            if (kept.size < picks.size) log.gated(lane, kept.size, picks.size - kept.size)
             // Fork: a SoundCloud or Bandcamp find plays your file of the song, else YouTube Music's, where either has it.
-            return if (lane == RadioLane.SOUNDCLOUD || lane == RadioLane.BANDCAMP) copies.better(picks) else picks
+            return copies.better(kept)
         }
 
         private suspend fun youTubeVideos(
@@ -104,10 +116,16 @@ class RadioLanes
                     .music
                     .filter { it.hiddenReason(settings) == null }
             val flowFiles = FlowDownloadFiles(withTimeoutOrNull(DOWNLOADS_WAIT_MS) { downloads.downloadedTracks.first() }.orEmpty())
-            // Fork: the files lane leaves fan edits and long mixes out too, as every other lane does.
-            return FileRadio
-                .around(seed, music, limit) { file -> flowFiles.downloadOf(file)?.track }
-                .filter { RadioEdits.keeps(it.track.title, it.track.duration, seed) }
+            val gate = fit.gate(seed)
+            // Fork: the files lane leaves fan edits and long mixes out too, as every other lane does; and since Dec 27 a genre
+            // tag alone brings no file in: the file has to fit the seed ([RadioFit]).
+            val around =
+                FileRadio
+                    .around(seed, music, limit * FIT_SLACK) { file -> flowFiles.downloadOf(file)?.track }
+                    .filter { RadioEdits.keeps(it.track.title, it.track.duration, seed) }
+            val fitting = around.filter { gate.fits(it.track) }
+            log.gated(RadioLane.FILES, fitting.size, around.size - fitting.size)
+            return fitting.take(limit)
         }
 
         private suspend fun soundCloud(
@@ -159,11 +177,28 @@ class RadioLanes
         ): List<RadioPick> {
             val pool = brain.wildPool(seed, WILD_POOL) ?: return emptyList()
             val colours = covers.of(listOf(pool.seed) + pool.songs)
-            val song = { track: MusicTrack -> WildSong(track, colours[track.videoId]) }
-            // Fork: a fan edit radio once queued doesn't come back through your plays.
-            val songs = pool.songs.filter { RadioEdits.keeps(it.title, it.duration, seed) }
-            val links = WildLinks(pool.after, pool.with, pool.thisHour, pool.monthTops, pool.lastYear, pool.faded)
-            return WildRadio.picks(song(pool.seed), songs.map(song), links, limit)
+            // Fork: a fan edit radio once queued doesn't come back through your plays. Since Dec 27 a song has to fit the seed
+            // ([RadioFit]) before any reason can pick it; with no next-song model yet, being played right after the seed is a tie.
+            val gate = fit.gate(seed)
+            val after = pool.after.toHashSet()
+            val kept = pool.songs.filter { RadioEdits.keeps(it.title, it.duration, seed) }
+            val songs = kept.filter { gate.fits(it, sittings = !gate.learned && it.videoId in after) }
+            log.gated(RadioLane.LISTENING, songs.size, kept.size - songs.size)
+            // Songs your whole history ties in that the working memory forgot: the Last.fm years come back here.
+            val known = songs.mapTo(HashSet()) { it.videoId } + pool.seed.videoId
+            val companions = gate.companions(COMPANIONS).filter { it.videoId !in known && RadioEdits.keeps(it.title, it.duration, seed) }
+            val everyone = songs + companions
+            // The songs your sittings keep with the seed, or with the scene's opening songs, are played in the same sittings, so they can say so.
+            val scene = everyone.mapNotNull { track -> gate.scene(track)?.let { track.videoId to it } }.toMap()
+            val with = (pool.with + everyone.filter { gate.company(it) || it.videoId in scene }.map { it.videoId }).distinct()
+            val links = WildLinks(pool.after, with, pool.thisHour, pool.monthTops, pool.lastYear, pool.faded, withAbout = scene)
+            // A companion's cover isn't read: its colour could only label it, and reading it means fetching it.
+            return WildRadio.picks(
+                WildSong(pool.seed, colours[pool.seed.videoId]),
+                everyone.map { WildSong(it, colours[it.videoId]) },
+                links,
+                limit,
+            )
         }
 
         /** The search hit that is the seed's own song, if the source has it. */
@@ -227,6 +262,12 @@ class RadioLanes
             /** Fork: how many more a list is asked for than radio keeps, so the fan edits left out ([RadioEdits]) leave it full. */
             const val EDIT_SLACK = 10
             const val DOWNLOADS_WAIT_MS = 3_000L
+
+            /** Fork: how many more files are asked for than radio keeps, so the ones that don't fit the seed leave it full. */
+            const val FIT_SLACK = 4
+
+            /** Fork: how many songs your whole history ties in may join one batch's pool. */
+            const val COMPANIONS = 40
 
             /** How many remembered songs your listening chooses from. */
             const val WILD_POOL = 400

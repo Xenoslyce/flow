@@ -243,6 +243,7 @@ internal fun MusicSearchBody(
                 contentPadding = PaddingValues(bottom = flowBottomContentPadding()),
             ) {
                 if (uiState.activeFilter == null) {
+                    item(key = "files_access") { MusicSearchFilesAccess(onGranted = sourcesViewModel::refreshDevice) }
                     sourcesLeadResults(sources, ::playSourceSong, musicMenus::openSong)
                 }
                 if (uiState.activeFilter == null && (summaries == null || !hasResults)) {

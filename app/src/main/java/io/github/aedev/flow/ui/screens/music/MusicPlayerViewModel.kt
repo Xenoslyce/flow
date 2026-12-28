@@ -498,12 +498,12 @@ class MusicPlayerViewModel
             loadAndPlayTrack(tracks.firstOrNull() ?: return, tracks, sourceName)
         }
 
-        /** Flow's own station from [track] (fork, Milestone 2 A1), or YouTube Music's mix when [youTubeMix]. */
+        /** YouTube Music's mix for a YouTube song; Flow's own station (fork, Milestone 2 A1) for a file or web song (Dec 27). */
         fun startRadio(
             track: MusicTrack,
             youTubeMix: Boolean = false,
         ) {
-            if (!youTubeMix && defaultRadioRouteFor(track) == RadioRoute.STATION) {
+            if (!youTubeMix && radioRouteFor(track) == RadioRoute.STATION) {
                 // Cleared first, so no stale seed can be claimed while the station gathers, or left behind when it can't start.
                 EnhancedMusicPlayerManager.pendingRadioSeedId = null
                 EnhancedMusicPlayerManager.pendingStationSeedId = null

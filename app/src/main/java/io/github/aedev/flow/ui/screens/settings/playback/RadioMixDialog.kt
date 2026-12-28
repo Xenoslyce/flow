@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -20,7 +21,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.player.radio.RadioLane
+import io.github.aedev.flow.player.radio.RadioScore
+import io.github.aedev.flow.player.radio.RadioScoreboard
 import io.github.aedev.flow.player.radio.RadioShares
+import io.github.aedev.flow.player.radio.RadioSource
 import io.github.aedev.flow.ui.components.musicplayer.queue.labelRes
 import io.github.aedev.flow.ui.components.shared.FlowAlertDialog
 import kotlin.math.roundToInt
@@ -35,6 +39,7 @@ private val DialSpacing = 4.dp
 @Composable
 internal fun RadioMixDialog(
     shares: RadioShares,
+    scores: List<RadioScore>,
     onChange: (RadioShares) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -53,6 +58,7 @@ internal fun RadioMixDialog(
                 RadioLane.entries.forEach { lane ->
                     RadioDial(lane, shares.of(lane)) { onChange(shares.with(lane, it)) }
                 }
+                RadioScores(scores)
             }
         },
         confirmButton = {
@@ -89,6 +95,62 @@ private fun RadioDial(
         )
     }
 }
+
+/**
+ * Fork (Dec 27): how each source did with the listener, each against YouTube Music's own radio: the songs it brought and the
+ * share skipped. A source that loses says so, because the radio then plays it half as often ([RadioScoreboard]).
+ */
+@Composable
+private fun RadioScores(scores: List<RadioScore>) {
+    val shown = scores.filter { it.songs >= 1.0 }
+    if (shown.isEmpty()) return
+    val board = shown.associateBy { it.source }
+    Text(
+        text = stringResource(R.string.radio_score_title),
+        style = MaterialTheme.typography.titleSmall,
+        modifier = Modifier.padding(top = ScoreGap),
+    )
+    Text(
+        text = stringResource(R.string.radio_score_body),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    shown.forEach { score ->
+        val line =
+            when {
+                !RadioScoreboard.loses(board, score.source) -> R.string.radio_score_line
+                score.source == RadioSource.YOUTUBE_MUSIC_RAISED -> R.string.radio_score_line_kept_order
+                score.source == RadioSource.STATION -> R.string.radio_score_line
+                else -> R.string.radio_score_line_losing
+            }
+        Text(
+            text =
+                stringResource(
+                    line,
+                    stringResource(score.source.labelRes),
+                    score.songs.roundToInt(),
+                    (score.skipRate * PERCENT).roundToInt(),
+                ),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+private val RadioSource.labelRes: Int
+    get() =
+        when (this) {
+            RadioSource.YOUTUBE_MUSIC -> R.string.radio_source_youtube_music
+            RadioSource.YOUTUBE_MUSIC_RAISED -> R.string.radio_source_raised
+            RadioSource.STATION -> R.string.radio_source_station
+            RadioSource.YOUTUBE_VIDEO -> RadioLane.YOUTUBE_VIDEO.labelRes
+            RadioSource.FILES -> RadioLane.FILES.labelRes
+            RadioSource.SOUNDCLOUD -> RadioLane.SOUNDCLOUD.labelRes
+            RadioSource.BANDCAMP -> RadioLane.BANDCAMP.labelRes
+            RadioSource.LISTENING -> RadioLane.LISTENING.labelRes
+        }
+
+private val ScoreGap = 12.dp
+private const val PERCENT = 100
 
 /** The dials in one line: each source that is on, with its share. */
 @Composable

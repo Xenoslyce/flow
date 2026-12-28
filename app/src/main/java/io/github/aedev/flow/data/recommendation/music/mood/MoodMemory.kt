@@ -121,11 +121,14 @@ class MoodMemory
             b: MusicTrack,
         ): Double = alike(hash(a), hash(b))
 
-        /** Fork: the full fingerprints' likeness when both songs have one, else the genre and mood scores'. */
+        /**
+         * Fork: the full fingerprints' likeness, 0 unless both songs have one. The genre and mood scores no longer stand in:
+         * the match check found them worse than chance at finding a song's own artist (Dec 27).
+         */
         private fun alike(
             a: Long,
             b: Long,
-        ): Double = prints.alike(a, b) ?: profiles.alike(a, b)
+        ): Double = prints.alike(a, b) ?: 0.0
 
         /** Whether the model has heard this song. */
         fun heard(track: MusicTrack): Boolean = profiles.contains(hash(track))
@@ -171,15 +174,14 @@ class MoodMemory
             limit: Int,
         ): List<MusicTrack> {
             val key = hash(track)
-            if (!profiles.contains(key)) return emptyList()
+            if (!prints.contains(key)) return emptyList()
             val own = track.songKey()
-            val floor = if (prints.contains(key)) PRINT_ALIKE_MIN else SOUND_ALIKE_MIN
             return among
                 .asSequence()
                 .filter { it.songKey() != own }
                 .distinctBy { it.songKey() }
                 .map { it to alike(key, hash(it)) }
-                .filter { it.second >= floor }
+                .filter { it.second >= PRINT_ALIKE_MIN }
                 .sortedByDescending { it.second }
                 .take(limit)
                 .map { it.first }
@@ -298,7 +300,6 @@ class MoodMemory
 
         private companion object {
             const val SOUNDS_SHOWN = 3
-            const val SOUND_ALIKE_MIN = 0.6
             const val PRINT_ALIKE_MIN = 0.4
             const val PRINT_FILE = "music_sound_v1.bin"
             const val CHECK_SONGS = 3_000

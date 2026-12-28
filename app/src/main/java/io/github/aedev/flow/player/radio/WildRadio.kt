@@ -58,6 +58,8 @@ data class WildLinks(
     val monthTops: Map<String, String> = emptyMap(),
     val lastYear: List<String> = emptyList(),
     val faded: List<String> = emptyList(),
+    /** Fork (Dec 27): for a song in [with], the song it keeps company with when that isn't the seed. */
+    val withAbout: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -97,7 +99,8 @@ internal object WildRadio {
 
         offer(RadioSignal.PLAYED_AFTER, links.after.mapNotNull(byId::get).map { it to seedTrack.title })
         val others = LinkedHashMap<RadioSignal, List<Pair<WildSong, String>>>()
-        others[RadioSignal.PLAYED_WITH] = links.with.mapNotNull(byId::get).map { it to seedTrack.title }
+        others[RadioSignal.PLAYED_WITH] =
+            links.with.mapNotNull(byId::get).map { it to (links.withAbout[it.track.videoId] ?: seedTrack.title) }
         val awayIds = elsewhere.mapTo(HashSet()) { it.track.videoId }
         others[RadioSignal.THIS_HOUR] =
             links.thisHour
