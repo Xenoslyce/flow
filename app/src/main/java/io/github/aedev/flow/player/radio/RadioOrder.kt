@@ -9,6 +9,25 @@ import io.github.aedev.flow.player.MusicRadioPlanner
 internal class RadioOrder(
     private val brain: MusicBrainEngine,
 ) {
+    /** What a tune reads about the listener for [picks]: their plays and the artists they play (moved out of the session, Dec 28). */
+    suspend fun tuneTaste(picks: List<RadioPick>): RadioTaste =
+        RadioTaste(brain.trackSignals(picks.map { it.track }).plays, brain.listenedArtistKeys())
+
+    /**
+     * A YouTube Music radio page in Flow's taste order, less fan-edit uploads ([RadioEdits.page]); its artists fit the radio.
+     * Fork (Dec 27): in YouTube Music's own order when the songs Flow's taste moves up do worse ([RadioScoreboard]).
+     */
+    suspend fun youTubeMusic(
+        page: List<MusicTrack>,
+        lanes: RadioLanes,
+        seedTitle: String,
+    ): List<RadioPick> {
+        lanes.fit.learn(page)
+        lanes.log.page(page)
+        val picks = RadioEdits.page(page, seedTitle).map { RadioPick(it, RadioWhy(RadioLane.YOUTUBE_MUSIC, RadioSignal.RADIO, seedTitle)) }
+        return if (lanes.scores.raisingLoses()) unhidden(picks) else youTube(picks).also { lanes.scores.raised(picks, it) }
+    }
+
     /** A lane's picks as the radio orders them: your listening keeps its reasons' turns, the others go in Flow's taste order. */
     suspend fun lane(
         lane: RadioLane,

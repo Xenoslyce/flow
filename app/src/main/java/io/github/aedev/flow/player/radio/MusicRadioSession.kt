@@ -77,6 +77,8 @@ internal class MusicRadioSession(
     /** The tune chip the listener picked, which the radio's other sources follow too. */
     @Volatile private var tuning = RadioTune.ALL
 
+    private var waitingSeed = false
+
     /** The song the radio started from: its songs' reasons name it, and the other lanes refill from it (fork, R.1). */
     @Volatile private var seedTrack: MusicTrack? = null
     private val seedTitle: String get() = seedTrack?.title.orEmpty()
@@ -207,6 +209,7 @@ internal class MusicRadioSession(
         // Fork (Dec 27): the whole queue counts as served, so radio adds no song, nor another version of one, that is already queued.
         remember(manager.queue.value + listOfNotNull(manager.currentTrack.value?.takeIf { host.listenId(it.videoId) == currentId }))
         resumeWhenAppended = false
+        waitingSeed = false
         manager.setRadioStationActive(context.explicit)
         if (host.isPodcastEpisode(currentId)) return endStation()
         when {
@@ -222,7 +225,7 @@ internal class MusicRadioSession(
             // A saved queue loaded around the song playing: never the station's, whatever it holds.
             newQueue -> {
                 endStation()
-                start(currentId, explicitPlaylistId)
+                seed(currentId, explicitPlaylistId)
             }
 
             stationRowActive != false -> {
@@ -252,15 +255,24 @@ internal class MusicRadioSession(
                         claimStation(resumed = true)
                     } else {
                         endStation()
-                        start(currentId, explicitPlaylistId)
+                        seed(currentId, explicitPlaylistId)
                     }
                 }
             }
 
             else -> {
-                start(currentId, explicitPlaylistId)
+                seed(currentId, explicitPlaylistId)
             }
         }
+    }
+
+    /** Fork (Dec 28): a queue of several songs gets its radio near its end, from the song then playing ([QueueTail]). */
+    private fun seed(
+        currentId: String,
+        playlistId: String?,
+    ) {
+        waitingSeed = QueueTail.waits(manager.queue.value.size, playlistId, MIN_UPCOMING)
+        if (!waitingSeed) start(currentId, playlistId)
     }
 
     /**
@@ -273,6 +285,10 @@ internal class MusicRadioSession(
         // Repeat already makes the queue endless; a podcast episode has no music radio after it.
         if (player.repeatMode != Player.REPEAT_MODE_OFF || player.currentMediaItem?.mediaId?.let(host::isPodcastEpisode) == true) return
         val ended = player.playbackState == Player.STATE_ENDED
+        if (waitingSeed && QueueTail.due(player, ended, MIN_UPCOMING)) {
+            waitingSeed = false
+            return player.currentMediaItem?.mediaId?.let { start(host.listenId(it), null) } ?: Unit
+        }
         // Shuffle means "shuffle MY queue" while it plays; once the shuffled queue is done the radio carries on.
         if (manager.shuffleEnabled.value && !ended) return
         // At the end every item has played, whatever the timeline says (shuffle).
@@ -342,7 +358,7 @@ internal class MusicRadioSession(
                         val page = feed.tune(playlistId, params, current?.videoId, queueIds, served)
                         answered = page != null
                         filters = page?.filters.orEmpty()
-                        youTubeMusic(page?.tracks.orEmpty())
+                        order.youTubeMusic(page?.tracks.orEmpty(), lanes, seedTitle)
                     }
                 if (!answered) return@launch run { if (mixed.generation == runs.generation()) tuning = before } // Up next stays
                 val picks = order.spread(mixed.picks, current)
@@ -417,7 +433,7 @@ internal class MusicRadioSession(
                         if (page == null) Log.d(TAG, "No YouTube Music radio for seed $seedId")
                         manager.setRadioFilters(page?.filters.orEmpty())
                         none = page?.tracks.isNullOrEmpty()
-                        youTubeMusic(page?.tracks.orEmpty())
+                        order.youTubeMusic(page?.tracks.orEmpty(), lanes, seedTitle)
                     }
                 val opening = if (none && own && autoplay && playlistId == null && seed != null) stations.ownRadio(seed) else null
                 if (opening != null) return@launch withContext(Dispatchers.Main) { claimStation(resumed = false, opening) }
@@ -459,7 +475,7 @@ internal class MusicRadioSession(
             // Fork (R.1): the other lanes start from the radio's own seed, so a long radio doesn't chain away from it.
             val gathered =
                 gather(if (station) tail else seedTrack ?: tail, REFILL_BATCH) { count ->
-                    if (station) stationPicks(count) else youTubeMusic(feed.more(tail, served).orEmpty())
+                    if (station) stationPicks(count) else order.youTubeMusic(feed.more(tail, served).orEmpty(), lanes, seedTitle)
                 }
             Log.d(TAG, "Radio pool topped up with ${gathered.picks.size} songs (station=$station)")
             // A station's own window already spread its artists.
@@ -510,7 +526,7 @@ internal class MusicRadioSession(
         if (wantsPrimary) stash(RadioLane.YOUTUBE_MUSIC, primary(dials.quota(RadioLane.YOUTUBE_MUSIC, batch)), generation)
         withTimeoutOrNull(LANE_WAIT_MS) { others.joinAll() }
         val tune = tuning
-        val taste = if (tune == RadioTune.ALL) RadioTaste() else taste(synchronized(backlog) { backlog.values.flatten() })
+        val taste = if (tune == RadioTune.ALL) RadioTaste() else order.tuneTaste(synchronized(backlog) { backlog.values.flatten() })
         return synchronized(backlog) {
             if (generation != runs.generation()) return GatheredPicks(emptyList(), generation)
             // YouTube Music tuned its own songs already; the other sources follow the same chip here.
@@ -577,21 +593,6 @@ internal class MusicRadioSession(
     private fun currentShares(): RadioShares {
         val dials = lanes.scores.weigh(shares.takeIf { it.active.isNotEmpty() } ?: YOUTUBE_MUSIC_ONLY)
         return if (stationMode && dials.youTubeMusic == 0) dials.with(RadioLane.YOUTUBE_MUSIC, 1) else dials
-    }
-
-    /** What a tune reads about the listener for [picks]: their plays and the artists they play. */
-    private suspend fun taste(picks: List<RadioPick>): RadioTaste =
-        RadioTaste(brain.trackSignals(picks.map { it.track }).plays, brain.listenedArtistKeys())
-
-    /**
-     * A YouTube Music radio page in Flow's taste order, less fan-edit uploads ([RadioEdits.page]); its artists fit the radio.
-     * Fork (Dec 27): in YouTube Music's own order when the songs Flow's taste moves up do worse ([RadioScoreboard]).
-     */
-    private suspend fun youTubeMusic(page: List<MusicTrack>): List<RadioPick> {
-        lanes.fit.learn(page)
-        lanes.log.page(page)
-        val picks = RadioEdits.page(page, seedTitle).map { RadioPick(it, RadioWhy(RadioLane.YOUTUBE_MUSIC, RadioSignal.RADIO, seedTitle)) }
-        return if (lanes.scores.raisingLoses()) order.unhidden(picks) else order.youTube(picks).also { lanes.scores.raised(picks, it) }
     }
 
     private suspend fun stationPicks(count: Int): List<RadioPick> = stations.refill(count).also(lanes.fit::learn).map(::stationPick)

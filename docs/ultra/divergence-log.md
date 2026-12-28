@@ -3336,3 +3336,8 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
 
 - **Change:** Owner, 28 Dec, "Radios next", after radio screenshots where songs read "what you play around this time". In the listening lane a song your sittings tie to the seed (played after it, or with it or the radio's opening songs) is now named for that tie; the looser reasons (the hour, a year, a month, a word, a cover colour) name only songs that fit the seed some other way. The Radio mix dialog gains Save radio log, which copies `radio_log_v1.jsonl` (older part first) to a file the listener picks, so they can send what their radios played and skipped.
 - **Upstream files:** PlaybackDialogs.kt (passes the save), PlaybackSettingsViewModel.kt (`saveRadioLog`), strings.xml (three strings). **Upstream PR:** none. **Re-apply or drop:** keep.
+
+### 193. Endless radio after a queue starts from the song playing near its end (Duet), Dec 28
+
+- **Change:** Owner, 28 Dec: "Part of the issue seems to be radio versus endless radio being different quality". Start radio seeds from the song picked, at once. Endless radio seeded every new queue when it began, from the song it began with, so after an album, a playlist or a shuffled queue the radio followed a song from long before. A new queue of more than four songs now waits until three songs are left in play order (shuffle included) and seeds from the song then playing (`QueueTail`); a queue of four or fewer, and a playlist's own mix, start at once as before. `MusicRadioSession.youTubeMusic` and `taste` moved to `RadioOrder` to keep the session under its size.
+- **Upstream files:** none. **Upstream PR:** none. **Re-apply or drop:** keep.
