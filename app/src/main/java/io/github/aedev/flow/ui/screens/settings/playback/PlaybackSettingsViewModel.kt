@@ -51,6 +51,7 @@ class PlaybackSettingsViewModel
         private val lyricsHelper: io.github.aedev.flow.data.lyrics.LyricsHelper,
         private val crossfadePause: io.github.aedev.flow.player.crossfade.CrossfadeSessionPause,
         scoreboard: io.github.aedev.flow.player.radio.RadioScoreboard,
+        private val radioLog: io.github.aedev.flow.player.radio.RadioLog,
     ) : SettingsViewModel() {
         private val overlay = PlayerOverlayPreferences()
 
@@ -148,6 +149,13 @@ class PlaybackSettingsViewModel
 
         /** Fork (Dec 27): how each radio source does against YouTube Music's radio, on the listener's skips. */
         val radioScores = scoreboard.board
+
+        /** Fork (Dec 28): copies the radio log into the file the listener picked; false when there was nothing or it failed. */
+        suspend fun saveRadioLog(uri: android.net.Uri): Boolean =
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { context.contentResolver.openOutputStream(uri)?.use(radioLog::copyTo) ?: false }.getOrDefault(false)
+            }
+
         val musicVideoSwitch = preferences.musicVideoSwitch.asState(false)
         val pauseMusicWhenMuted = preferences.pauseMusicWhenMuted.asState(false)
         val musicNormalizeVolume = preferences.musicLoudnessNormalizationEnabled.asState(true)

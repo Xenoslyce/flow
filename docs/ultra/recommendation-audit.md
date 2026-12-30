@@ -58,7 +58,9 @@ This is radio as of build 350. File paths are under `app/src/main/java/io/github
 1. **The seed.** Start radio, or autoplay at the end of a queue, routes through `ui/screens/music/RadioRoute.kt`
    (`radioRouteFor`) to `MusicRadioSession.start()`. A track seed becomes a `StationSeed` (`StationModels.kt`,
    `StationSeed.track`). Since commit `a2a1d1c9a`, an upload with no album whose title splits as "Artist - Song" naming
-   someone other than the uploader seeds as that artist and song, with no channel id.
+   someone other than the uploader seeds as that artist and song, with no channel id. Since Dec 28, autoplay after a queue of
+   more than four songs waits until three are left in play order and seeds from the song then playing (`QueueTail`); before,
+   it seeded from the song the queue began with, so after an album or a shuffled playlist it followed a song heard long before.
 2. **The gather.** `start()` runs `gather()`, which fetches every lane in parallel (`RadioLanes.kt`): YouTube Music's radio
    (`YouTubeRadioFeed`), YouTube's up next for the video, your files (`FileRadio`), SoundCloud, Bandcamp and your
    listening (`WildRadio`). Each lane gets a quota from the radio dials (`RadioShares`, defaults 6/1/2/1/1/1).

@@ -104,7 +104,13 @@ internal fun PlaybackDialogs(
         PlaybackDialog.RADIO_MIX -> {
             val shares by viewModel.radioShares.collectAsStateWithLifecycle()
             val scores by viewModel.radioScores.collectAsStateWithLifecycle()
-            RadioMixDialog(shares = shares, scores = scores, onChange = viewModel::setRadioShares, onDismiss = onDismiss)
+            RadioMixDialog(
+                shares = shares,
+                scores = scores,
+                onChange = viewModel::setRadioShares,
+                onDismiss = onDismiss,
+                onSaveLog = viewModel::saveRadioLog,
+            )
         }
 
         PlaybackDialog.SEEK_ZONE_WIDTH -> {
