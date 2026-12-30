@@ -143,7 +143,7 @@ Commit `a2a1d1c9a` fixes the "Artist - Song" case at the seed. The general fix i
 | `MoodNet` | Audio classifier over YAMNet embeddings: moods and genres (`mood/MoodProfiles.kt`) | A downloaded model, run on what you play | Mood and genre labels in a song's knowledge section and Your taste. Nothing in radio reads them |
 | `SoundPrints` | YAMNet embedding mean projected to 256 numbers, centred cosine | Same audio pass | The gate's sound tie, file radio, "closest in sound" |
 | `NextSongNet` | Song and artist embeddings, 32 numbers, one attention block, window 16, with a time bucket | Your whole listening ledger, on the phone (`nextsong/`) | The gate's seed tie, station picks, the ranker's transition term when it wins replay |
-| `SongCompany` | Not a vector: the 64 strongest neighbours per song, scored by how often two songs share a sitting within five plays, with shrinkage | Your whole ledger, rebuilt after 300 new listens | The gate's seed and scene ties, companions in your listening |
+| `SongCompany` | Its unit tests caught a lookup bug in build 348, fixed for 350. Replay on the owner's export (Dec 30, later 10% of 97k plays): next song in the top 10 for 5.4% of songs, against 8.2% for whole-history transitions and 5.2% for the brain's capped pairs; company first, then transitions, 8.3%. Songs from your 50 most played hold 6% of its neighbour slots, against 1.5% by chance | About as good as the brain's capped pairs at next song, weaker than whole-history transitions. Shuffled listening counts as company, so it is a second tie, never a first |
 | Brain pairs | `trackCooc` and `trackTransitions` counters | Plays in Flow, capped at 2,000 pairs (keep 1,500) | The ranker's `cooc` and `trans` terms |
 | `CreativeGraph` | Credits from MusicBrainz | MusicBrainz lookups | Song knowledge, some related picks |
 | `MusicGraphStore` | Related artists | YouTube Music pages | Stations, discovery |
@@ -235,9 +235,10 @@ scoreboard and the radio log; `SongCompany` from the whole ledger; the gate on S
 
 **Next, measurement only:**
 
-1. A reader for `radio_log_v1.jsonl` that reports skip rate by lane, by YouTube rank, and cross-seed overlap.
+1. A reader for `radio_log_v1.jsonl` that reports skip rate by lane, by YouTube rank, and cross-seed overlap. Done Dec 30
+   (`radio_log_report.py` in the project files); the app saves the log from Radio mix since build 353.
 2. The regression seeds as a written checklist with the expectations above.
-3. A `SongCompany` replay against the brain pairs.
+3. A `SongCompany` replay against the brain pairs. Done Dec 30 (section 6).
 4. A replay with `ctx` and `prox` at zero for radio (low priority).
 5. Control radios, if the owner says yes.
 

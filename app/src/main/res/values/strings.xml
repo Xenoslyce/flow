@@ -2910,17 +2910,6 @@
     <string name="settings_radio_mix_reset">Reset</string>
     <string name="settings_radio_mix_share">%1$s %2$d</string>
     <string name="settings_radio_mix_youtube_only">YouTube Music only</string>
-    <string name="radio_log_save">Save radio log</string>
-    <string name="radio_log_saved">Saved. It lists what your radios played and how much of each song you heard, so you can send it to look into a radio.</string>
-    <string name="radio_log_save_failed">Nothing saved. Play some radio first, or pick another place to save it.</string>
-    <string name="radio_score_title">How each source does</string>
-    <string name="radio_score_body">Songs each source brought to your radio and how many you skipped. It\'s a rough guide, since songs you already know get skipped less. A source you skip clearly more than YouTube Music\'s own radio plays half as often until it does better, and older songs count less over time.</string>
-    <string name="radio_score_line">%1$s: %2$d songs, %3$d%% skipped</string>
-    <string name="radio_score_line_losing">%1$s: %2$d songs, %3$d%% skipped, playing half as often</string>
-    <string name="radio_score_line_kept_order">%1$s: %2$d songs, %3$d%% skipped, so YouTube Music\'s order stays</string>
-    <string name="radio_source_youtube_music">YouTube Music radio, its own order</string>
-    <string name="radio_source_raised">YouTube Music radio, moved up by your taste</string>
-    <string name="radio_source_station">Flow\'s own station</string>
     <string name="settings_keywords_radio_mix">radio, mix, sources, soundcloud, bandcamp, local files, youtube, autoplay, dials, blend</string>
     <string name="radio_lane_youtube_music">YouTube Music</string>
     <string name="radio_lane_youtube_video">YouTube</string>
@@ -6400,9 +6389,6 @@
         <item quantity="other">%1$d albums</item>
     </plurals>
     <string name="music_source_on_device">On this device</string>
-    <string name="music_search_files_access_title">Your music files aren\'t in search</string>
-    <string name="music_search_files_access_body">Flow isn\'t allowed to read the music on this phone.</string>
-    <string name="music_search_files_access_allow">Allow</string>
     <string name="music_source_web">Web</string>
     <string name="web_music_search_placeholder">Search SoundCloud and Bandcamp, or paste a link</string>
     <string name="web_music_hint">Type a song or an artist, or paste a SoundCloud or Bandcamp link.</string>
@@ -6778,4 +6764,18 @@
     <string name="video_browse_online_play_from">Play from %1$s</string>
     <string name="video_browse_online_provider_details_hide">Hide provider details</string>
     <string name="video_browse_online_provider_details_show">Show provider details</string>
+    <string name="radio_log_save">Save radio log</string>
+    <string name="radio_log_saved">Saved. It lists what your radios played and how much of each song you heard, so you can send it to look into a radio.</string>
+    <string name="radio_log_save_failed">Nothing saved. Play some radio first, or pick another place to save it.</string>
+    <string name="music_search_files_access_title">Your music files aren\'t in search</string>
+    <string name="music_search_files_access_body">Flow isn\'t allowed to read the music on this phone.</string>
+    <string name="music_search_files_access_allow">Allow</string>
+    <string name="radio_score_title">How each source does</string>
+    <string name="radio_score_body">Songs each source brought to your radio and how many you skipped. It\'s a rough guide, since songs you already know get skipped less. A source you skip clearly more than YouTube Music\'s own radio plays half as often until it does better, and older songs count less over time.</string>
+    <string name="radio_score_line">%1$s: %2$d songs, %3$d%% skipped</string>
+    <string name="radio_score_line_losing">%1$s: %2$d songs, %3$d%% skipped, playing half as often</string>
+    <string name="radio_score_line_kept_order">%1$s: %2$d songs, %3$d%% skipped, so YouTube Music\'s order stays</string>
+    <string name="radio_source_youtube_music">YouTube Music radio, its own order</string>
+    <string name="radio_source_raised">YouTube Music radio, moved up by your taste</string>
+    <string name="radio_source_station">Flow\'s own station</string>
 </resources>
