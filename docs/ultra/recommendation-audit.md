@@ -96,7 +96,7 @@ This is radio as of build 350. File paths are under `app/src/main/java/io/github
 |---|---|---|
 | Taste order of YouTube's picks | Move a song up | Five places at most; turned off when the scoreboard shows it losing |
 | Taste order of other lanes | Choose which of a lane's picks make its quota | Only within that lane |
-| Fit gate | Drop a file, listening, or SoundCloud or Bandcamp artist pick | Never drops YouTube Music's picks |
+| Fit gate | `RadioLog` now records every gate decision. Replay on the owner's export (Dec 30): your 50 most played sit in a median 20 songs' company lists against 3 for other songs, but even the five biggest of them tie to the opening songs of a random radio (10 known songs) only 0.5 to 1% of the time | The scene tie resists favourites by chance. Whether the gate beats YouTube alone waits on a week of radio logs |
 | Tune chip | Reorder non-YouTube picks | Adds nothing |
 | Dials and scoreboard | Change how many songs each lane gets | A losing lane's share is halved at run time only; stored dials never change |
 | Blend dedupe | Drop a second version, or a song already served | One version per radio |
