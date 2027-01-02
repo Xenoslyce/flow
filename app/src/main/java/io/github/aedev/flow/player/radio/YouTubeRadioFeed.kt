@@ -236,9 +236,10 @@ class YouTubeRadioFeed
             val artist = track.artist.takeUnless(RadioPlaceholders::isPlaceholder)
             val lead = artist?.split(CreditLead)?.firstOrNull { it.isNotBlank() }?.trim()
             val queries = listOfNotNull(artist?.let { "$it $title" }, lead?.let { "$it $title" }, title).distinct()
-            return queries.firstNotNullOfOrNull { query ->
-                credibleSeedCopy(YouTubeMusicService.searchMusic(query, SEED_SEARCH), track, title, artist)
-            }?.videoId
+            return queries
+                .firstNotNullOfOrNull { query ->
+                    credibleSeedCopy(YouTubeMusicService.searchMusic(query, SEED_SEARCH), track, title, artist)
+                }?.videoId
         }
 
         private companion object {
