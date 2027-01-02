@@ -6788,4 +6788,5 @@
     <string name="live_guide_channels">Channels</string>
     <string name="live_guide_watched">Channels you watched</string>
     <string name="live_guide_empty">No other live channels right now</string>
+    <string name="error_playback_gave_up">Playback stopped after several tries (%1$s). Tap Retry to try again.</string>
 </resources>

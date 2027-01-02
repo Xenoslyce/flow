@@ -83,6 +83,9 @@ class PlayerErrorHandler(
 
     private val decoderRecovery = VideoDecoderRecoveryPolicy()
 
+    // Fork (Jan 2, B4): blind reloads per video for timeouts, unknown codes and network errors under a pinned quality.
+    private val retries = PlaybackRetryBudget()
+
     // ── Public entry point ────────────────────────────────────────────────────
 
     /**
@@ -107,6 +110,7 @@ class PlayerErrorHandler(
             }
 
             PlaybackException.ERROR_CODE_TIMEOUT -> {
+                if (!retries.spend()) return giveUp(error).let { false }
                 PlayerDiagnostics.logWarning(TAG, "Playback timeout — attempting reload")
                 setRecoveryState()
                 reloadPlaybackManager()
@@ -258,6 +262,7 @@ class PlayerErrorHandler(
     fun resetForNewVideo() {
         denialRecovery.resetExpiryCounter()
         decoderRecovery.reset()
+        retries.reset()
     }
 
     fun onFirstFrameRendered() {
@@ -361,7 +366,8 @@ class PlayerErrorHandler(
         if (videoContent != null) {
             incrementStreamErrors()
             if (getStreamErrorCount() >= PlayerConfig.MAX_STREAM_ERRORS) {
-                if (isAdaptiveQualityEnabled()) {
+                // Fork (Jan 2, B4): a pinned quality reloads a few times, then steps down as Auto does.
+                if (isAdaptiveQualityEnabled() || !retries.spend()) {
                     markStreamFailed(videoContent)
                     onQualityDowngrade()
                 } else {
@@ -449,8 +455,21 @@ class PlayerErrorHandler(
             "Unknown error code=${error.errorCode} msg=${error.message?.take(120)}",
             error.cause,
         )
+        if (!retries.spend()) return giveUp(error)
         setRecoveryState()
         reloadPlaybackManager()
+    }
+
+    /** Fork (Jan 2, B4): the video's reloads ran out; playback stops and the error names what failed, never a silent stop. */
+    private fun giveUp(error: PlaybackException) {
+        PlayerDiagnostics.logError(TAG, "Giving up after ${PlaybackRetryBudget.LIMIT} reloads (${error.errorCodeName})")
+        onPlaybackShutdown()
+        stateFlow.value =
+            stateFlow.value.copy(
+                error = appContext.getString(R.string.error_playback_gave_up, error.errorCodeName),
+                isPlaying = false,
+                isBuffering = false,
+            )
     }
 
     // ── State helpers ────────────────────────────────────────────────────────
