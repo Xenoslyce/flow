@@ -177,30 +177,36 @@ class YouTubeRadioFeed
                     ?.lastOrNull { it !in usedAnchors }
                     ?.also { usedAnchors = usedAnchors + it }
             val page =
-                if (fresh != null) {
-                    YouTube.next(MusicRadioRequest.song(fresh)).getOrNull()
-                } else if (from != null && token != null) {
-                    YouTube.next(from, token).getOrNull()
-                } else {
-                    // Fork: a tuned or playlist mix that ran out is read from its start once more (it may
-                    // hold songs not yet served), then hands over to the anchors: read again and again it
-                    // gave only served songs, and the YouTube Music lane went dry for good.
-                    val mix = tuneEndpoint ?: seedPlaylistId?.let(MusicRadioRequest::playlist)
-                    tuneEndpoint = null
-                    seedPlaylistId = null
-                    val anchorId =
-                        if (mix != null) {
-                            null
-                        } else {
-                            MusicRadioPlanner.nextAnchor(anchors, usedAnchors)?.also { usedAnchors = usedAnchors + it }
-                        }
-                    val next =
-                        mix
-                            ?: anchorId?.let(MusicRadioRequest::song)
-                            ?: streamingSeedId?.let(MusicRadioRequest::song)
-                            ?: tail?.videoId?.takeUnless(MusicIds::isOffYouTube)?.let(MusicRadioRequest::song)
-                            ?: return null
-                    YouTube.next(next).getOrNull()
+                when {
+                    fresh != null -> {
+                        YouTube.next(MusicRadioRequest.song(fresh)).getOrNull()
+                    }
+
+                    from != null && token != null -> {
+                        YouTube.next(from, token).getOrNull()
+                    }
+
+                    else -> {
+                        // Fork: a tuned or playlist mix that ran out is read from its start once more (it may
+                        // hold songs not yet served), then hands over to the anchors: read again and again it
+                        // gave only served songs, and the YouTube Music lane went dry for good.
+                        val mix = tuneEndpoint ?: seedPlaylistId?.let(MusicRadioRequest::playlist)
+                        tuneEndpoint = null
+                        seedPlaylistId = null
+                        val anchorId =
+                            if (mix != null) {
+                                null
+                            } else {
+                                MusicRadioPlanner.nextAnchor(anchors, usedAnchors)?.also { usedAnchors = usedAnchors + it }
+                            }
+                        val next =
+                            mix
+                                ?: anchorId?.let(MusicRadioRequest::song)
+                                ?: streamingSeedId?.let(MusicRadioRequest::song)
+                                ?: tail?.videoId?.takeUnless(MusicIds::isOffYouTube)?.let(MusicRadioRequest::song)
+                                ?: return null
+                        YouTube.next(next).getOrNull()
+                    }
                 } ?: return null
             continuation = page.continuation
             endpoint = page.endpoint
