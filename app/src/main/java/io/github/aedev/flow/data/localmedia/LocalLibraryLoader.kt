@@ -6,12 +6,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.shareIn
@@ -52,6 +54,8 @@ internal class LocalLibraryLoader(
     private val scope: CoroutineScope,
     changeDebounceMs: Long,
     stopTimeoutMs: Long,
+    // Fork (Jan 2): the least time between two reads for reported changes, see [library].
+    minReloadGapMs: Long = 0L,
 ) {
     private val lock = Mutex()
     private val latest = MutableStateFlow<LocalLibrary?>(null)
@@ -77,7 +81,14 @@ internal class LocalLibraryLoader(
     val library: Flow<LocalLibrary> =
         channelFlow {
             launch { reload(force = false) }
-            launch { source.changes().debounce(changeDebounceMs).collect { reload(force = true) } }
+            // Fork (Jan 2): a bulk download reports every file it finishes. While reports keep coming the device is read at most
+            // once per [minReloadGapMs], and once more after the last, instead of in full, tags and all, after every file.
+            launch {
+                source.changes().debounce(changeDebounceMs).conflate().collect {
+                    reload(force = true)
+                    delay(minReloadGapMs)
+                }
+            }
             launch { latest.filterNotNull().collect { send(it) } }
             awaitClose()
         }.shareIn(scope, SharingStarted.WhileSubscribed(stopTimeoutMs, replayExpirationMillis = 0), replay = 1)

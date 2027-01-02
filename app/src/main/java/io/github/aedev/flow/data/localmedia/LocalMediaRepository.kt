@@ -21,6 +21,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val CHANGE_DEBOUNCE_MS = 750L
+
+// Fork (Jan 2): a bulk download's files reach the library within this long of each other, not one full re-read per file.
+private const val MIN_RELOAD_GAP_MS = 10_000L
 private const val STOP_TIMEOUT_MS = 5_000L
 
 /**
@@ -41,6 +44,7 @@ class LocalMediaRepository
                 scope = CoroutineScope(SupervisorJob() + PerformanceDispatcher.diskIO),
                 changeDebounceMs = CHANGE_DEBOUNCE_MS,
                 stopTimeoutMs = STOP_TIMEOUT_MS,
+                minReloadGapMs = MIN_RELOAD_GAP_MS,
             )
 
         /** True from a pull to refresh until the device has been read again. */
