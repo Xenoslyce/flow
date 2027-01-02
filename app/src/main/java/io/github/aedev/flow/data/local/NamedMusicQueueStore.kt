@@ -77,7 +77,8 @@ class NamedMusicQueueStore internal constructor(
 
     suspend fun remove(id: String): NamedMusicQueues = update { it.withoutQueue(id) }
 
-    private suspend fun update(change: (NamedMusicQueues) -> NamedMusicQueues): NamedMusicQueues {
+    /** One read-change-write of every queue, as one edit, so a change never drops another that landed meanwhile. */
+    suspend fun update(change: (NamedMusicQueues) -> NamedMusicQueues): NamedMusicQueues {
         var result = NamedMusicQueues()
         store.edit { prefs ->
             result = change(NamedMusicQueues.decode(prefs[queuesKey]))

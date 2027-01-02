@@ -11,7 +11,6 @@ import io.github.aedev.flow.data.local.LikedVideosRepository
 import io.github.aedev.flow.data.local.LyricsAnimationStyle
 import io.github.aedev.flow.data.local.LyricsBackgroundStyle
 import io.github.aedev.flow.data.local.LyricsGlow
-import io.github.aedev.flow.data.local.NamedMusicQueueStore
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.ViewHistory
 import io.github.aedev.flow.data.localmedia.LocalLyricsReader
@@ -42,6 +41,7 @@ import io.github.aedev.flow.data.scrobble.Scrobbler
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.player.PlaybackTarget
 import io.github.aedev.flow.player.musicvideo.MusicVideoSwitch
+import io.github.aedev.flow.player.queue.SavedQueues
 import io.github.aedev.flow.player.radio.RadioCopySwitch
 import io.github.aedev.flow.ui.components.music.sheet.resolveTrackArtists
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueueSwipes
@@ -76,7 +76,7 @@ class MusicPlayerViewModel
         private val likedVideosRepository: LikedVideosRepository,
         private val viewHistory: ViewHistory,
         private val musicBrain: MusicBrainEngine,
-        private val namedQueueStore: NamedMusicQueueStore,
+        private val savedQueues: SavedQueues,
         private val scrobbler: Scrobbler,
         private val lyricsHelper: LyricsHelper,
         private val artistLookup: MusicArtistLookup,
@@ -89,14 +89,11 @@ class MusicPlayerViewModel
         private val _uiState = MutableStateFlow(MusicPlayerUiState())
         val uiState: StateFlow<MusicPlayerUiState> = _uiState.asStateFlow()
 
-        /** Saved queues for the header picker; stable across playback changes so the actions object stays put. */
+        /** Saved queues for the switcher, the one playing marked; stable across playback changes so the actions object stays put. */
         val namedQueueOptions: StateFlow<List<SavedQueueChoice>> =
-            _uiState
-                .map { state ->
-                    state.namedQueues.queues.map { queue ->
-                        SavedQueueChoice(queue.id, queue.name, queue.tracks.size)
-                    }
-                }.distinctUntilChanged()
+            savedQueues.withPlaying
+                .map { (queues, playing) -> SavedQueueChoice.of(queues, playing) }
+                .distinctUntilChanged()
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         /**
@@ -252,12 +249,6 @@ class MusicPlayerViewModel
             viewModelScope.launch {
                 EnhancedMusicPlayerManager.queue.collect { queue ->
                     _uiState.update { it.copy(queue = queue) }
-                }
-            }
-
-            viewModelScope.launch {
-                namedQueueStore.queues.collect { queues ->
-                    _uiState.update { it.copy(namedQueues = queues) }
                 }
             }
 
@@ -576,40 +567,29 @@ class MusicPlayerViewModel
 
         fun saveQueueAs(name: String) {
             val trimmed = name.trim().takeIf { it.isNotBlank() } ?: return
-            viewModelScope.launch(Dispatchers.IO) {
-                namedQueueStore.create(name = trimmed, tracks = _uiState.value.queue, activate = true)
-            }
+            viewModelScope.launch(Dispatchers.IO) { savedQueues.keep(trimmed) }
         }
 
         /**
-         * Switches to a saved queue, under its own name and as a new queue: a running station ends and
-         * the radio starts over. When the song playing is in it, that song carries on with the saved
-         * queue around it; otherwise the queue plays from its first song.
+         * Switches to a saved queue (fork, Jan 2): the queue playing is kept where it is, and this one picks up at the song and
+         * place it was left, its radio running again if it had one. When that song is the one playing it goes on uninterrupted.
          */
         fun loadNamedQueue(id: String) {
             viewModelScope.launch {
-                val queue = withContext(Dispatchers.IO) { namedQueueStore.load().queue(id) } ?: return@launch
-                val first = queue.tracks.firstOrNull() ?: return@launch
-                val playing = EnhancedMusicPlayerManager.currentTrack.value
-                val keepsPlaying =
-                    playing != null &&
-                        queue.tracks.any { it.videoId == playing.videoId } &&
-                        EnhancedMusicPlayerManager.replaceQueue(
-                            queue.tracks,
-                            newQueue = true,
-                            sourceName = musicSourceLabel(context, queue.name, playing),
-                        )
-                if (keepsPlaying) {
+                val queue = withContext(Dispatchers.IO) { savedQueues.switchTo(id) } ?: return@launch
+                val track = queue.resumeTrack ?: return@launch
+                val label = queue.source.ifBlank { queue.name }
+                val playing = EnhancedMusicPlayerManager.currentTrack.value?.videoId == track.videoId
+                if (playing && EnhancedMusicPlayerManager.replaceQueue(queue.tracks, newQueue = true, sourceName = label)) {
                     EnhancedMusicPlayerManager.playContextGenre = null
-                } else {
-                    loadAndPlayTrack(first, queue.tracks, sourceName = queue.name, keepMixedQueue = true)
+                    return@launch
                 }
-                withContext(Dispatchers.IO) { namedQueueStore.setActive(id) }
+                loadAndPlayTrack(track, queue.tracks, label, queue.radio, queue.resumePositionMs, keepMixedQueue = true)
             }
         }
 
         fun deleteNamedQueue(id: String) {
-            viewModelScope.launch(Dispatchers.IO) { namedQueueStore.remove(id) }
+            viewModelScope.launch(Dispatchers.IO) { savedQueues.remove(id) }
         }
 
         fun playNextFromQueuePosition(index: Int) {

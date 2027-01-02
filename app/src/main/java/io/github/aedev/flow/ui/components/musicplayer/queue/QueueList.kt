@@ -51,14 +51,6 @@ import io.github.aedev.flow.ui.components.shared.FlowSelectionToolbar
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-/** One saved queue as the picker shows it: stable id, name and how many songs it holds. */
-@Immutable
-data class SavedQueueChoice(
-    val id: String,
-    val name: String,
-    val trackCount: Int,
-)
-
 /** What the queue can ask the player to do; one instance per player so rows stay skippable. */
 @Immutable
 internal class QueueActions(

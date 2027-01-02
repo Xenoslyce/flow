@@ -6778,4 +6778,10 @@
     <string name="video_browse_online_play_from">Play from %1$s</string>
     <string name="video_browse_online_provider_details_hide">Hide provider details</string>
     <string name="video_browse_online_provider_details_show">Show provider details</string>
+    <string name="queue_switcher_title">Your queues</string>
+    <string name="queue_keep_current">Keep this queue</string>
+    <string name="queue_switcher_empty">Keep the queue playing, then switch between your queues here. Each one picks up where you left it.</string>
+    <string name="queue_playing_now">Playing now</string>
+    <string name="queue_left_on">Left on %1$s</string>
+    <string name="queue_switch_to">Switch to %1$s</string>
 </resources>
