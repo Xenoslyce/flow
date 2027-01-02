@@ -219,7 +219,8 @@ class YouTubeRadioFeed
          * A local file or a SoundCloud or Bandcamp song has no watch page, so its radio starts from
          * the YouTube Music copy of the same song: the one a downloaded file's tags name, the one the
          * music graph already knows, else a search match that is credibly the same song
-         * ([credibleSeedCopy]). Null when no close enough match exists, never just the first hit.
+         * ([credibleSeedCopy]). With none, one of the same artist's songs ([artistStandIn]). Null when neither exists,
+         * never just the first hit.
          */
         private suspend fun streamingSeedFor(
             rawSeedId: String,
@@ -236,11 +237,16 @@ class YouTubeRadioFeed
             val artist = track.artist.takeUnless(RadioPlaceholders::isPlaceholder)
             val lead = artist?.split(CreditLead)?.firstOrNull { it.isNotBlank() }?.trim()
             val queries = listOfNotNull(artist?.let { "$it $title" }, lead?.let { "$it $title" }, title).distinct()
-            return queries
-                .firstNotNullOfOrNull { query ->
+            val copy =
+                queries.firstNotNullOfOrNull { query ->
                     credibleSeedCopy(YouTubeMusicService.searchMusic(query, SEED_SEARCH), track, title, artist)
-                }?.videoId
+                }
+            // Fork (Jan 2): with no copy of the song, one of its artist's own songs on YouTube Music starts the radio ("my back
+            // hurts" for eddison's "bee sex"), so an underground upload gets its own scene, not Flow's station guessing at it.
+            return copy?.videoId ?: listOfNotNull(artist, lead).distinct().firstNotNullOfOrNull { artistSong(it) }?.videoId
         }
+
+        private suspend fun artistSong(name: String): MusicTrack? = artistStandIn(YouTubeMusicService.searchMusic(name, SEED_SEARCH), name)
 
         private companion object {
             const val SEED_SEARCH = 8
@@ -290,6 +296,18 @@ private fun taggedUpload(
         upload.subList(0, song.size) == song &&
         RadioEdits.markers(title) == RadioEdits.markers(candidate.title) &&
         SongIdentity.sameArtist(candidate.artist, artist)
+}
+
+/**
+ * Fork (Jan 2): the search hit that stands in for a song YouTube Music doesn't carry: a song by the same [artist], their
+ * own take ahead of a fan edit (8D, bass boosted, an added intro). Null when no hit is theirs, so a namesake never seeds it.
+ */
+internal fun artistStandIn(
+    candidates: List<MusicTrack>,
+    artist: String,
+): MusicTrack? {
+    val theirs = candidates.filter { !RadioPlaceholders.isPlaceholder(it.artist) && SongIdentity.sameArtist(it.artist, artist) }
+    return theirs.firstOrNull { RadioEdits.markers(it.title).isEmpty() } ?: theirs.firstOrNull()
 }
 
 private fun String.normalizedSeedText(): String = lowercase().filter(Char::isLetterOrDigit)

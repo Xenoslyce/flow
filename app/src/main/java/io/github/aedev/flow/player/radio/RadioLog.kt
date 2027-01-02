@@ -46,10 +46,11 @@ class RadioLog
             scope.launch(Dispatchers.IO) { for (line in lines) write(line) }
         }
 
-        /** A new radio from [seed]; since Jan 2 with what started it and the seed's own upload. */
+        /** A new radio from [seed]; since Jan 2 with what started it, the seed's own upload and the [dials] it started with. */
         fun began(
             seed: MusicTrack?,
             how: RadioStart,
+            dials: RadioShares,
         ) {
             radio = System.currentTimeMillis()
             synchronized(ranks) { ranks.clear() }
@@ -57,6 +58,7 @@ class RadioLog
                 put("seed", seed?.songKey().orEmpty())
                 put("id", seed?.videoId.orEmpty())
                 put("how", how.word)
+                put("dials", JSONObject(RadioLane.entries.associate { it.name to dials.of(it) }))
             }
         }
 
@@ -114,7 +116,10 @@ class RadioLog
                             .put("youtube", synchronized(ranks) { ranks[pick.track.videoId] } ?: JSONObject.NULL)
                     },
                 )
-            add("served") { put("songs", songs) }
+            add("served") {
+                put("mix", JSONObject(servedMix(picks)))
+                put("songs", songs)
+            }
         }
 
         /** How a radio song ended: the share of it heard, and since Jan 2 its upload and whether it ran out or was left. */
@@ -181,6 +186,12 @@ class RadioLog
             const val MAX_BYTES = 4L * 1024 * 1024
         }
     }
+
+/** Fork (Jan 2): how many of a batch each source brought, a station's own songs apart from YouTube Music's radio. */
+internal fun servedMix(picks: List<RadioPick>): Map<String, Int> =
+    picks.groupingBy { if (it.why.signal == RadioSignal.STATION) STATION_MIX else it.why.lane.name }.eachCount()
+
+private const val STATION_MIX = "STATION"
 
 /** Fork (Jan 2): what started a radio, as the log names it. */
 enum class RadioStart(
