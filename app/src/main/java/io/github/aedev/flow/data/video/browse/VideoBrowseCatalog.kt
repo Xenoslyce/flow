@@ -25,16 +25,18 @@ object VideoBrowseCatalog {
                 )
             }
 
+            // Fork (Jan 2, Milestone 2 B1): episodes, not clips and fan edits. A search for the bare word filled Anime with
+            // AMVs and TV with trailers; it asks for full episodes now.
             VideoBrowseCategory.ANIME -> {
                 VideoProviderInput.Search(
-                    query = "anime",
+                    query = "anime full episode official",
                     filter = SearchFilter(contentType = ContentType.VIDEOS),
                 )
             }
 
             VideoBrowseCategory.TV_SERIES -> {
                 VideoProviderInput.Search(
-                    query = "tv series",
+                    query = "tv series full episode",
                     filter = SearchFilter(contentType = ContentType.VIDEOS),
                 )
             }
