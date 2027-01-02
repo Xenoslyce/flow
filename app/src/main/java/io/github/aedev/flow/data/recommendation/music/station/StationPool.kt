@@ -8,6 +8,11 @@ import io.github.aedev.flow.data.music.model.RelatedMusic
 import io.github.aedev.flow.data.music.model.musicArtistKey
 import io.github.aedev.flow.data.music.sources.MusicIds
 import io.github.aedev.flow.data.recommendation.music.musicAlbumKey
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /**
  * Everything a station may read (OMEGA 10.2). None of it needs a signed-in account: the device's
@@ -108,6 +113,25 @@ internal class StationPoolBuilder(
         const val SIMILAR_ARTISTS = 3
         const val SEARCH_ARTISTS = 2
         const val ARTIST_ANCHORS = 2
+
+        /** Fork (Jan 2, Milestone 2 A5, ULTRA-016): how many of a stage's reads run at once. */
+        const val PARALLEL_READS = 4
+    }
+
+    /**
+     * Fork (Jan 2, Milestone 2 A5, ULTRA-016): [read] for every key of one stage at once, at most [PARALLEL_READS] in
+     * flight, each failure an empty answer as before; the answers come back in [keys]' order, so what the stage folds in is
+     * exactly what the one-at-a-time loop made, only sooner. A cancel stops every read of the stage.
+     */
+    private suspend fun <K, T> readAll(
+        keys: List<K>,
+        read: suspend (K) -> T,
+    ): List<T?> {
+        if (keys.size <= 1) return keys.map { key -> runSuspendCatching { read(key) }.getOrNull() }
+        val gate = Semaphore(PARALLEL_READS)
+        return coroutineScope {
+            keys.map { key -> async { gate.withPermit { runSuspendCatching { read(key) }.getOrNull() } } }.awaitAll()
+        }
     }
 
     suspend fun gather(
@@ -134,22 +158,24 @@ internal class StationPoolBuilder(
         val anchors = plan.anchors.toMutableList()
         if (!plan.localOnly) {
             // The stored channel page answers offline too; only a page never fetched needs the network.
-            for (channelId in plan.channelIds) {
-                val details = runSuspendCatching { sources.artist(channelId) }.getOrNull() ?: continue
+            val channelPages = readAll(plan.channelIds.toList()) { sources.artist(it) }
+            val albumPages = readAll(plan.albumIds.toList()) { sources.albumTracks(it) }
+            for ((channelId, page) in plan.channelIds.zip(channelPages)) {
+                val details = page ?: continue
                 details.topTracks.forEach { sightings += StationSighting(it, 0, StationSource.CHANNEL, via = channelId) }
                 details.relatedArtists.filter { it.channelId.isNotBlank() }.forEach { ring1Artists.putIfAbsent(it.channelId, it.name) }
                 // An artist seed has no song of its own, so its best-known songs anchor the related graph.
                 if (plan.anchors.isEmpty()) details.topTracks.take(ARTIST_ANCHORS).forEach { anchors += it.videoId }
             }
-            for (albumId in plan.albumIds) {
-                runSuspendCatching { sources.albumTracks(albumId) }.getOrDefault(emptyList()).forEach {
+            for ((albumId, tracks) in plan.albumIds.zip(albumPages)) {
+                tracks.orEmpty().forEach {
                     sightings += StationSighting(it, 0, StationSource.CHANNEL, via = albumId)
                 }
             }
             if (online && sightings.count { it.ring == 0 } < StationParams.MIN_VIABLE_POOL) {
-                for (name in plan.artistNames.take(SEARCH_ARTISTS)) {
-                    runSuspendCatching { sources.search(name) }
-                        .getOrDefault(emptyList())
+                readAll(plan.artistNames.take(SEARCH_ARTISTS)) { sources.search(it) }.forEach { found ->
+                    found
+                        .orEmpty()
                         .filter { it.stationArtistKey() in seedArtists }
                         .forEach { sightings += StationSighting(it, 0, StationSource.ARTIST_SEARCH) }
                 }
@@ -173,8 +199,9 @@ internal class StationPoolBuilder(
 
                 else -> {
                     var graphRead = false
-                    for (anchor in anchors.distinct()) {
-                        val related = runSuspendCatching { sources.related(anchor) }.getOrNull() ?: continue
+                    val ring1Keys = anchors.distinct()
+                    for ((anchor, answer) in ring1Keys.zip(readAll(ring1Keys) { sources.related(it) })) {
+                        val related = answer ?: continue
                         graphRead = true
                         (related.tracks + related.radioTracks).forEach {
                             sightings += StationSighting(it, 1, StationSource.RELATED_GRAPH, via = anchor)
@@ -187,8 +214,9 @@ internal class StationPoolBuilder(
                             )
                         }
                     }
-                    for ((channelId, _) in ring1Artists.entries.take(SIMILAR_ARTISTS)) {
-                        val details = runSuspendCatching { sources.artist(channelId) }.getOrNull() ?: continue
+                    val similar = ring1Artists.keys.take(SIMILAR_ARTISTS)
+                    for ((channelId, page) in similar.zip(readAll(similar) { sources.artist(it) })) {
+                        val details = page ?: continue
                         graphRead = true
                         details.topTracks.forEach { sightings += StationSighting(it, 1, StationSource.CHANNEL, via = channelId) }
                     }
@@ -217,8 +245,8 @@ internal class StationPoolBuilder(
 
                 else -> {
                     var graphRead = false
-                    for (anchor in anchors) {
-                        val related = runSuspendCatching { sources.related(anchor) }.getOrNull() ?: continue
+                    for ((anchor, answer) in anchors.zip(readAll(anchors) { sources.related(it) })) {
+                        val related = answer ?: continue
                         graphRead = true
                         (related.tracks + related.radioTracks).forEach {
                             sightings += StationSighting(it, 2, StationSource.RELATED_GRAPH, via = anchor)
@@ -239,8 +267,9 @@ internal class StationPoolBuilder(
                     sightings += StationSighting(it.toMusicTrack(), 3, StationSource.LOCAL_INDEX, genre = it.genre)
                 }
                 if (online && !plan.localOnly) {
-                    for (genre in genres.take(2)) {
-                        runSuspendCatching { sources.search(genre) }.getOrDefault(emptyList()).forEach {
+                    val searchGenres = genres.take(2)
+                    for ((genre, found) in searchGenres.zip(readAll(searchGenres) { sources.search(it) })) {
+                        found.orEmpty().forEach {
                             sightings += StationSighting(it, 3, StationSource.GENRE_SEARCH, genre = genre)
                         }
                     }
