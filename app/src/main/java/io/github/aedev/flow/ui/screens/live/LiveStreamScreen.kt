@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +64,7 @@ fun LiveStreamScreen(
     onBack: () -> Unit,
     onOpenVideo: (Video) -> Unit = {},
     onOpenRecipe: (VideoRecipePlaybackRequest) -> Unit = {},
+    onOpenLive: (LiveChannel) -> Unit = {},
     viewModel: LiveStreamViewModel = hiltViewModel(),
 ) {
     val load by viewModel.load.collectAsStateWithLifecycle()
@@ -142,13 +144,17 @@ fun LiveStreamScreen(
                         }
                     }
                 val chatPane = remember { movableContentOf { modifier: Modifier -> LiveChatPane(currentChat, modifier) } }
+                LaunchedEffect(state.stream) { WatchedLiveChannels.add(state.stream) }
+                val guide = @Composable { modifier: Modifier ->
+                    LiveGuidePane(state.stream.channel, chatPane, onOpenLive, onOpenVideo, onOpenRecipe, modifier)
+                }
                 if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
                     Row(Modifier.fillMaxSize()) {
                         video(Modifier.weight(1f).fillMaxHeight())
                         Column(Modifier.width(SIDE_CHAT_WIDTH.dp).fillMaxHeight()) {
                             ChannelHeader(state.stream)
                             HorizontalDivider()
-                            chatPane(Modifier.weight(1f))
+                            guide(Modifier.weight(1f))
                         }
                     }
                 } else {
@@ -156,7 +162,7 @@ fun LiveStreamScreen(
                         video(Modifier.fillMaxWidth().aspectRatio(VIDEO_ASPECT))
                         ChannelHeader(state.stream)
                         HorizontalDivider()
-                        chatPane(Modifier.weight(1f))
+                        guide(Modifier.weight(1f))
                     }
                 }
             }
@@ -173,6 +179,7 @@ fun LiveStreamScreen(
                     fullscreenState = recipeFullscreen,
                     onOpenVideo = onOpenVideo,
                     onOpenRecipe = onOpenRecipe,
+                    onOpenLive = onOpenLive,
                 )
             }
         }

@@ -6,6 +6,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
+import io.github.aedev.flow.data.live.LiveLinks
 import io.github.aedev.flow.data.video.browse.AnantPlayRecipeCatalog
 import io.github.aedev.flow.data.video.browse.NativeVideoProviderRegistry
 import io.github.aedev.flow.data.video.browse.VerifiedPlaybackPlan
@@ -114,7 +115,22 @@ internal fun NavGraphBuilder.liveStreamRoutes(
         LaunchedEffect(Unit) {
             if (playerViewModel.uiState.value.cachedVideo != null) GlobalPlayerState.requestDismiss()
         }
-        LiveStreamScreen(onBack = { navController.popBackStack() })
+        // Fork (Jan 2): a channel picked from the guide beside the chat replaces this one rather than stacking on it.
+        LiveStreamScreen(
+            onBack = { navController.popBackStack() },
+            onOpenVideo = { video ->
+                navController.popBackStack()
+                playerViewModel.playVideo(video)
+            },
+            onOpenRecipe = { request ->
+                liveRecipeRoute(request)?.let { route ->
+                    navController.navigate(route) { popUpTo(LIVE_STREAM_ROUTE) { inclusive = true } }
+                }
+            },
+            onOpenLive = { channel ->
+                navController.navigate(LiveLinks.route(channel)) { popUpTo(LIVE_STREAM_ROUTE) { inclusive = true } }
+            },
+        )
     }
     page(
         LIVE_RECIPE_ROUTE,
@@ -155,6 +171,9 @@ internal fun NavGraphBuilder.liveStreamRoutes(
                 liveRecipeRoute(request)?.let { route ->
                     navController.navigate(route) { popUpTo(LIVE_RECIPE_ROUTE) { inclusive = true } }
                 }
+            },
+            onOpenLive = { channel ->
+                navController.navigate(LiveLinks.route(channel)) { popUpTo(LIVE_RECIPE_ROUTE) { inclusive = true } }
             },
         )
     }

@@ -6784,4 +6784,8 @@
     <string name="queue_playing_now">Playing now</string>
     <string name="queue_left_on">Left on %1$s</string>
     <string name="queue_switch_to">Switch to %1$s</string>
+    <string name="live_guide_chat">Chat</string>
+    <string name="live_guide_channels">Channels</string>
+    <string name="live_guide_watched">Channels you watched</string>
+    <string name="live_guide_empty">No other live channels right now</string>
 </resources>

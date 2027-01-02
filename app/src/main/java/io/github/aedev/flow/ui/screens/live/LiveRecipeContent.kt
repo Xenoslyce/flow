@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.exoplayer.ExoPlayer
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.live.LiveChannel
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
 
@@ -52,6 +53,7 @@ internal fun LiveRecipeContent(
     fullscreenState: MutableState<Boolean>,
     onOpenVideo: (Video) -> Unit = {},
     onOpenRecipe: (VideoRecipePlaybackRequest) -> Unit = {},
+    onOpenLive: (LiveChannel) -> Unit = {},
 ) {
     var fullscreen by fullscreenState
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -99,7 +101,7 @@ internal fun LiveRecipeContent(
             video(Modifier.fillMaxWidth().aspectRatio(VIDEO_ASPECT))
             RecipeHeader(info)
             if (info.isLive) {
-                LiveChannelList(info, onOpenVideo, onOpenRecipe, Modifier.fillMaxWidth().weight(1f))
+                LiveChannelList(info, onOpenVideo, onOpenRecipe, Modifier.fillMaxWidth().weight(1f), onOpenLive = onOpenLive)
             }
         }
     }

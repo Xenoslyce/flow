@@ -53,6 +53,9 @@ class YouTubeRadioFeed
 
         @Volatile private var usedAnchors: Set<String> = emptySet()
 
+        /** Fork (Jan 2): the radio's songs the listener played to the end, newest last: refills start from them ([more]). */
+        @Volatile private var landed: List<String> = emptyList()
+
         /** Fork (Jan 2): this radio's mix came back cold and nothing near the seed warmed it ([warmStart]): it was dropped. */
         @Volatile var wentCold = false
             private set
@@ -61,6 +64,7 @@ class YouTubeRadioFeed
         fun reset(seed: String?) {
             seedId = seed
             wentCold = false
+            landed = emptyList()
             streamingSeedId = null
             seedPlaylistId = null
             tuneEndpoint = null
@@ -165,8 +169,17 @@ class YouTubeRadioFeed
         ): List<MusicTrack>? {
             val from = endpoint
             val token = continuation
+            // Fork (Jan 2): a song the listener played to the end starts the next page, the best of its own radio, ahead of
+            // the mix's deeper pages, which the Jan 2 log skipped more (35% of a second batch against 23% of the first).
+            val fresh =
+                landed
+                    .takeIf { tuneEndpoint == null && seedPlaylistId == null }
+                    ?.lastOrNull { it !in usedAnchors }
+                    ?.also { usedAnchors = usedAnchors + it }
             val page =
-                if (from != null && token != null) {
+                if (fresh != null) {
+                    YouTube.next(MusicRadioRequest.song(fresh)).getOrNull()
+                } else if (from != null && token != null) {
                     YouTube.next(from, token).getOrNull()
                 } else {
                     // Fork: a tuned or playlist mix that ran out is read from its start once more (it may
@@ -247,6 +260,12 @@ class YouTubeRadioFeed
             wentCold = true
         }
 
+        /** Fork (Jan 2): [track], one of this radio's songs, played to the end; the next refill starts from it. */
+        fun landed(track: MusicTrack) {
+            val id = track.videoId.takeUnless(MusicIds::isOffYouTube) ?: return
+            if (id !in usedAnchors) landed = (landed - id + id).takeLast(MAX_LANDED)
+        }
+
         /** Whether the next page continues the mix rather than starting another. */
         val continues: Boolean get() = continuation != null
 
@@ -288,6 +307,7 @@ class YouTubeRadioFeed
 
         private companion object {
             const val SEED_SEARCH = 8
+            const val MAX_LANDED = 5
             val CreditLead = Regex(""",|&|;|/|\s+(?:x|feat\.?|ft\.?|with)\s+""", RegexOption.IGNORE_CASE)
         }
     }

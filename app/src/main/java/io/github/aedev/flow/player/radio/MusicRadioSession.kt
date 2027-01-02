@@ -157,12 +157,12 @@ internal class MusicRadioSession(
         val why = manager.radioReasons.value[track.videoId]
         lanes.scores.record(why, track, playedFraction)
         lanes.log.ended(why, track, playedFraction, cause)
-        if (stationMode) {
-            stations.recordListenAsync(track, playedFraction)
-            // Heard past the skip threshold: the song now counts as emitted (ULTRA-025 B).
-            if (playedFraction >= StationParams.SKIP_THRESHOLD) {
-                stations.recordPlayedAsync(track)
-            }
+        // Fork (Jan 2): a radio song played to the end starts the next refill ([YouTubeRadioFeed.landed]).
+        if (!stationMode) return Unit.also { if (cause == ListenEndCause.COMPLETED && why != null) feed.landed(track) }
+        stations.recordListenAsync(track, playedFraction)
+        // Heard past the skip threshold: the song now counts as emitted (ULTRA-025 B).
+        if (playedFraction >= StationParams.SKIP_THRESHOLD) {
+            stations.recordPlayedAsync(track)
         }
     }
 
