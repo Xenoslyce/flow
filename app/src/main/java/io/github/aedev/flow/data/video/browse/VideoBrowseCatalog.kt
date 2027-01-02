@@ -7,7 +7,6 @@
 package io.github.aedev.flow.data.video.browse
 
 import io.github.aedev.flow.data.local.ContentType
-import io.github.aedev.flow.data.local.Duration
 import io.github.aedev.flow.data.local.SearchFilter
 import io.github.aedev.flow.data.model.Playlist
 import io.github.aedev.flow.data.model.Video
@@ -26,19 +25,17 @@ object VideoBrowseCatalog {
                 )
             }
 
-            // Fork (Jan 2, Milestone 2 B1): episodes, not clips and fan edits. A search for the bare word filled Anime with
-            // AMVs and TV with trailers; only videos over 20 minutes, asked for as full episodes, come back now.
             VideoBrowseCategory.ANIME -> {
                 VideoProviderInput.Search(
-                    query = "anime full episode official",
-                    filter = SearchFilter(contentType = ContentType.VIDEOS, duration = Duration.OVER_20_MINUTES),
+                    query = "anime",
+                    filter = SearchFilter(contentType = ContentType.VIDEOS),
                 )
             }
 
             VideoBrowseCategory.TV_SERIES -> {
                 VideoProviderInput.Search(
-                    query = "tv series full episode",
-                    filter = SearchFilter(contentType = ContentType.VIDEOS, duration = Duration.OVER_20_MINUTES),
+                    query = "tv series",
+                    filter = SearchFilter(contentType = ContentType.VIDEOS),
                 )
             }
 

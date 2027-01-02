@@ -3367,8 +3367,3 @@ Bandit answered the owner calls on relay #66 ("I think all of these seem fine, g
 - **Change:** Milestone 2 B4 (relay #73), with relay #66 item 1.3. A playback timeout and an error code the player has no recovery for each reloaded the video with no limit, and a network error under a quality the listener pinned reloaded that same quality every time after the second. Each video now gets three such reloads (`PlaybackRetryBudget`, reset with the video): a timeout or unknown error past them stops playback with "Playback stopped after several tries" and the error's name, and a pinned quality steps down a quality, as Auto does. HTTP statuses keep their own handling (an unhandled status still goes to the error screen, which names it).
 - **Upstream files:** PlayerErrorHandler.kt (the budget on those three paths and the stop with its message), strings.xml (one string). **Upstream PR:** none. **Re-apply or drop:** keep.
 
-### 199. Anime and TV series open on full episodes, not clips (Duet), Jan 2
-
-- **Change:** Milestone 2 B1 (relay #70), owner's test: "Opening Anime shows series with episodes, not random clips and AMVs." The Anime and TV series tabs searched YouTube for the bare words "anime" and "tv series", which brought fan edits, clips and trailers. They now search for "anime full episode official" and "tv series full episode", videos over 20 minutes only; the approved recipe picks still lead each tab, and Movies, Live TV and Sports are unchanged. Native-provider catalogs grouped by title are still to do.
-- **Upstream files:** VideoBrowseCatalog.kt (the two searches). **Upstream PR:** none. **Re-apply or drop:** keep.
-
