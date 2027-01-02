@@ -584,7 +584,7 @@ class MusicPlayerViewModel
                     EnhancedMusicPlayerManager.playContextGenre = null
                     return@launch
                 }
-                loadAndPlayTrack(track, queue.tracks, label, queue.radio, queue.resumePositionMs, keepMixedQueue = true)
+                loadAndPlayTrack(track, queue.tracks, label, queue.restartsRadio, queue.resumePositionMs, keepMixedQueue = true)
             }
         }
 

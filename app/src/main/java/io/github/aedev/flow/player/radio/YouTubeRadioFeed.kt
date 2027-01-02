@@ -53,9 +53,14 @@ class YouTubeRadioFeed
 
         @Volatile private var usedAnchors: Set<String> = emptySet()
 
+        /** Fork (Jan 2): this radio's mix came back cold and nothing near the seed warmed it ([warmStart]): it was dropped. */
+        @Volatile var wentCold = false
+            private set
+
         /** Forgets the last radio; [seed] is the song the next one is for. */
         fun reset(seed: String?) {
             seedId = seed
+            wentCold = false
             streamingSeedId = null
             seedPlaylistId = null
             tuneEndpoint = null
@@ -207,6 +212,39 @@ class YouTubeRadioFeed
                 .filterNot { it.videoId == id || it.videoId == track.videoId }
                 .distinctBy { it.videoId }
                 .let { MusicRadioPlanner.unserved(it, served) }
+        }
+
+        /**
+         * Fork (Jan 2): YouTube Music's radio for [anchorId], a song near the seed, becomes this radio's mix in place of the seed's
+         * cold one, refills included; the radio is still the seed's. Null when it has nothing new.
+         */
+        suspend fun restart(
+            anchorId: String,
+            served: Set<String>,
+        ): Page? {
+            val page = YouTube.next(MusicRadioRequest.song(anchorId)).getOrNull() ?: return null
+            val mapped =
+                page.items
+                    .mapNotNull { InnertubeMusicService.convertToMusicTrack(it) }
+                    .filterNot { it.videoId == anchorId || it.videoId == seedId }
+                    .distinctBy { it.videoId }
+                    .let { MusicRadioPlanner.unserved(it, served) }
+            if (mapped.isEmpty()) return null
+            streamingSeedId = anchorId
+            continuation = page.continuation
+            endpoint = page.endpoint
+            anchors = MusicRadioPlanner.radioAnchors(anchorId, mapped)
+            usedAnchors = setOf(anchorId)
+            return Page(mapped, page.filters)
+        }
+
+        /** Fork (Jan 2): a cold mix nothing warmed is dropped, so no refill reads it again; refills start from the radio's tail. */
+        fun dropMix() {
+            streamingSeedId = null
+            continuation = null
+            endpoint = null
+            anchors = emptyList()
+            wentCold = true
         }
 
         /** Whether the next page continues the mix rather than starting another. */

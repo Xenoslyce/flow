@@ -13,15 +13,21 @@ internal class RadioOrder(
     suspend fun tuneTaste(picks: List<RadioPick>): RadioTaste =
         RadioTaste(brain.trackSignals(picks.map { it.track }).plays, brain.listenedArtistKeys())
 
+    /** Fork (Jan 2): every artist the listener has played, by key and as written, which a cold radio is judged by ([ColdRadio]). */
+    suspend fun knownArtists(): Set<String> = brain.listenedArtistKeys()
+
     /**
      * A YouTube Music radio page in Flow's taste order, less fan-edit uploads ([RadioEdits.page]); its artists fit the radio.
-     * Fork (Dec 27): in YouTube Music's own order when the songs Flow's taste moves up do worse ([RadioScoreboard]).
+     * Fork (Dec 27): in YouTube Music's own order when the songs Flow's taste moves up do worse ([RadioScoreboard]). Fork (Jan 2):
+     * a refill of [refillOf]'s radio that came back cold brings nothing ([warm]).
      */
     suspend fun youTubeMusic(
-        page: List<MusicTrack>,
+        songs: List<MusicTrack>,
         lanes: RadioLanes,
         seedTitle: String,
+        refillOf: MusicTrack? = null,
     ): List<RadioPick> {
+        val page = if (refillOf == null) songs else warm(songs, refillOf, lanes)
         lanes.fit.learn(page)
         lanes.log.page(page)
         val picks = RadioEdits.page(page, seedTitle).map { RadioPick(it, RadioWhy(RadioLane.YOUTUBE_MUSIC, RadioSignal.RADIO, seedTitle)) }

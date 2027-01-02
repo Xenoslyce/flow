@@ -272,6 +272,7 @@ internal class MusicRadioSession(
         currentId: String,
         playlistId: String?,
     ) {
+        if (KeptRadioPool.adopt(currentId, served)) return Unit.also { seedTrack = manager.currentTrack.value }
         waitingSeed = QueueTail.waits(manager.queue.value.size, playlistId, MIN_UPCOMING)
         if (!waitingSeed) start(currentId, playlistId, RadioStart.NEW_QUEUE)
     }
@@ -431,14 +432,13 @@ internal class MusicRadioSession(
                 var none = true
                 val gathered =
                     gather(seed, START_BATCH) {
-                        val page = feed.start(seedId, playlistId, manager.currentTrack.value, served)
-                        if (page == null) Log.d(TAG, "No YouTube Music radio for seed $seedId")
+                        val page = order.warmStart(feed, lanes, seedId, playlistId, manager.currentTrack.value, served)
                         manager.setRadioFilters(page?.filters.orEmpty())
                         none = page?.tracks.isNullOrEmpty()
                         order.youTubeMusic(page?.tracks.orEmpty(), lanes, seedTitle)
                     }
-                val wanted = autoplay || how == RadioStart.START_RADIO
-                val own = if (none && seed != null) openingSources(seed, gathered) { lateLanes(seed) } else null
+                val wanted = (autoplay || how == RadioStart.START_RADIO) && !feed.wentCold
+                val own = if (none && seed != null) openingSources(seed, gathered, feed.wentCold) { lateLanes(seed) } else null
                 val opening = if (own == null && none && wanted && playlistId == null && seed != null) stations.ownRadio(seed) else null
                 if (opening != null) return@launch withContext(Dispatchers.Main) { claimStation(resumed = false, opening) }
                 val mixed = own ?: if (gathered.picks.isEmpty() && seed != null) lateLanes(seed) else gathered
@@ -487,7 +487,7 @@ internal class MusicRadioSession(
             // Fork (R.1): the other lanes start from the radio's own seed, so a long radio doesn't chain away from it.
             val gathered =
                 gather(if (station) tail else seedTrack ?: tail, REFILL_BATCH) { count ->
-                    if (station) stationPicks(count) else order.youTubeMusic(feed.more(tail, served).orEmpty(), lanes, seedTitle)
+                    if (station) stationPicks(count) else order.youTubeMusic(feed.more(tail, served).orEmpty(), lanes, seedTitle, seedTrack)
                 }
             Log.d(TAG, "Radio pool topped up with ${gathered.picks.size} songs (station=$station)")
             // A station's own window already spread its artists.
@@ -744,7 +744,7 @@ internal class MusicRadioSession(
         const val REFILL_BATCH = 25
         const val REFILL_TRIES = 3
         const val LANE_SLACK = 4
-        const val LANE_WAIT_MS = 1_500L
+        const val LANE_WAIT_MS = 4_000L
         const val LATE_LANES_MS = 12_000L
         val YOUTUBE_MUSIC_ONLY = RadioShares(youTubeMusic = 1, youTubeVideo = 0, files = 0, soundCloud = 0, bandcamp = 0, listening = 0)
     }

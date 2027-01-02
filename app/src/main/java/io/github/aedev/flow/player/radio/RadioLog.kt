@@ -92,6 +92,20 @@ class RadioLog
             }
         }
 
+        /**
+         * Fork (Jan 2): a page of YouTube Music's radio that came back cold ([ColdRadio]): its first songs, how many of them
+         * were warm, and the song near the seed that restarted the radio (none: the page was dropped).
+         */
+        fun cold(
+            tracks: List<MusicTrack>,
+            warm: Int,
+            anchor: MusicTrack?,
+        ) = add("cold") {
+            put("songs", JSONArray(tracks.take(ColdRadio.LOOK).map { it.songKey() }))
+            put("warm", warm)
+            anchor?.let { put("from", it.songKey()) }
+        }
+
         /** What the fit check did to one source's batch: songs kept, songs turned away. */
         fun gated(
             lane: RadioLane,

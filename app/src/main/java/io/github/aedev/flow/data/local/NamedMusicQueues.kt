@@ -18,7 +18,8 @@ data class NamedMusicQueues(
      * Newest last; [id] is stable across renames and is what the player keeps as its active key. Fork (Jan 2): a queue also
      * keeps where it was left, the song [currentId] at [positionMs], so switching back picks it up there; [source] is the
      * "Playing from" name it had, [radio] whether a radio was running on it, and [kept] false for one kept for you when you
-     * switched away from it unsaved. [touchedAt] is when you were last on it. Older saves read these as not set.
+     * switched away from it unsaved. [touchedAt] is when you were last on it. [pool] is the radio's up-next songs below the
+     * Endless radio switch, which the radio plays on from when you come back. Older saves read these as not set.
      */
     @Serializable
     data class NamedMusicQueue(
@@ -31,7 +32,11 @@ data class NamedMusicQueues(
         val radio: Boolean = false,
         val kept: Boolean = true,
         val touchedAt: Long = 0,
+        val pool: List<MusicTrack> = emptyList(),
     ) {
+        /** Whether switching back starts a new radio: a Start radio with none of its own songs kept. */
+        val restartsRadio: Boolean get() = radio && pool.isEmpty()
+
         /** The song to pick up at: the one it was left on, else its first. */
         val resumeTrack: MusicTrack? get() = tracks.firstOrNull { it.videoId == currentId } ?: tracks.firstOrNull()
 
@@ -50,7 +55,8 @@ data class NamedMusicQueues(
         activate: Boolean = false,
     ): NamedMusicQueues {
         if (queue.id.isBlank()) return this
-        val cleaned = queue.copy(id = queue.id.trim(), name = queue.name.trim(), tracks = cleanTracks(queue.tracks))
+        val cleaned =
+            queue.copy(id = queue.id.trim(), name = queue.name.trim(), tracks = cleanTracks(queue.tracks), pool = cleanPool(queue.pool))
         val next = capped(queues.filterNot { it.id == cleaned.id } + cleaned)
         val nextActive =
             if (activate || activeId.isBlank() || next.none { it.id == activeId }) {
@@ -89,6 +95,7 @@ data class NamedMusicQueues(
         positionMs: Long,
         radio: Boolean,
         touchedAt: Long,
+        pool: List<MusicTrack>? = null,
     ): NamedMusicQueues {
         val existing = queue(id) ?: return this
         val place =
@@ -98,6 +105,7 @@ data class NamedMusicQueues(
                 positionMs = positionMs.coerceAtLeast(0L),
                 radio = radio,
                 touchedAt = touchedAt,
+                pool = pool ?: existing.pool,
             )
         return if (place == existing) this else withQueue(place)
     }
@@ -151,6 +159,11 @@ data class NamedMusicQueues(
             val first = (kept.filterNot { it.kept } + kept.filter { it.kept }).take(over).mapTo(HashSet()) { it.id }
             return kept.filterNot { it.id in first }
         }
+
+        /** The radio's songs a queue keeps: the pool never holds more than the radio's own pool does. */
+        const val MAX_POOL_TRACKS = 200
+
+        private fun cleanPool(tracks: List<MusicTrack>): List<MusicTrack> = cleanTracks(tracks).take(MAX_POOL_TRACKS)
 
         private fun cleanTracks(tracks: List<MusicTrack>): List<MusicTrack> =
             tracks.filter { it.videoId.isNotBlank() }.distinctBy { it.videoId }.take(MAX_TRACKS_PER_QUEUE)

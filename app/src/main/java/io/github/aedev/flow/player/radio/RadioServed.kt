@@ -29,13 +29,15 @@ internal fun MutableSet<String>.remember(tracks: List<MusicTrack>) {
  * Fork (Jan 2): what opens the radio of a song off YouTube (SoundCloud, Bandcamp, a file) that YouTube Music had nothing for:
  * the songs its own sources found, the slower ones waited for ([late]). Flow's station knows nothing of such a song and
  * followed whatever YouTube lists beside an obscure upload (nursery rhymes and New Year's songs for eddison's "bee sex"), so
- * it opens only when this is null: a song on YouTube, or sources that found nothing.
+ * it opens only when this is null: a song on YouTube, or sources that found nothing. A song on YouTube whose radio came
+ * back [cold] ([ColdRadio]) opens the same way.
  */
 internal suspend fun openingSources(
     seed: MusicTrack,
     gathered: GatheredPicks,
+    cold: Boolean = false,
     late: suspend () -> GatheredPicks,
 ): GatheredPicks? {
-    if (!MusicIds.isOffYouTube(seed.videoId)) return null
+    if (!cold && !MusicIds.isOffYouTube(seed.videoId)) return null
     return gathered.takeIf { it.picks.isNotEmpty() } ?: late().takeIf { it.picks.isNotEmpty() }
 }

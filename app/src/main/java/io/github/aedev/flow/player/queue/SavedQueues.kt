@@ -8,6 +8,7 @@ import io.github.aedev.flow.data.local.NamedMusicQueues
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.di.ApplicationScope
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
+import io.github.aedev.flow.player.radio.KeptRadioPool
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +27,7 @@ internal data class LiveQueue(
     val positionMs: Long,
     val source: String,
     val radio: Boolean,
+    val pool: List<MusicTrack> = emptyList(),
 )
 
 /**
@@ -55,7 +57,7 @@ internal fun NamedMusicQueues.keeping(
     if (live.tracks.isEmpty()) return this
     val current = active?.takeIf { it.isLive(live) }
     if (current != null) {
-        val moved = withPlace(current.id, live.tracks, live.currentId, live.positionMs, live.radio, now)
+        val moved = withPlace(current.id, live.tracks, live.currentId, live.positionMs, live.radio, now, live.pool)
         if (name == null) return moved
         val named = moved.queue(current.id)?.copy(name = name, kept = true) ?: return moved
         return moved.withQueue(named, activate = activate)
@@ -71,6 +73,7 @@ internal fun NamedMusicQueues.keeping(
             radio = live.radio,
             kept = name != null,
             touchedAt = now,
+            pool = live.pool,
         )
     return withQueue(queue, activate = activate)
 }
@@ -121,6 +124,8 @@ class SavedQueues
                 val kept = saved.keeping(live, name = null, fallbackName(saved), activate = false, now(), ::newId)
                 kept.queue(id)?.let { kept.withQueue(it.copy(touchedAt = now()), activate = true) } ?: kept
             }
+            // The radio's songs wait for the queue to start at its song, where the radio takes them as its pool.
+            target?.let { queue -> queue.resumeTrack?.let { KeptRadioPool.leave(it.videoId, queue.pool, queue.radio) } }
             return target
         }
 
@@ -131,14 +136,18 @@ class SavedQueues
         /** While a saved queue plays, its song and songs follow each song change, so any way out of it leaves it where you were. */
         @OptIn(FlowPreview::class)
         private suspend fun follow() {
-            combine(EnhancedMusicPlayerManager.queue, EnhancedMusicPlayerManager.currentTrack) { tracks, track -> tracks to track?.videoId }
+            combine(
+                EnhancedMusicPlayerManager.queue,
+                EnhancedMusicPlayerManager.currentTrack,
+                EnhancedMusicPlayerManager.automixItems,
+            ) { tracks, track, pool -> Triple(tracks, track?.videoId, pool) }
                 .distinctUntilChanged()
                 .debounce(FOLLOW_MS)
                 .collect {
                     val live = live()
                     store.update { saved ->
                         val playing = saved.active?.takeIf { it.isLive(live) } ?: return@update saved
-                        saved.withPlace(playing.id, live.tracks, live.currentId, live.positionMs, live.radio, now())
+                        saved.withPlace(playing.id, live.tracks, live.currentId, live.positionMs, live.radio, now(), live.pool)
                     }
                 }
         }
@@ -150,6 +159,7 @@ class SavedQueues
                 positionMs = EnhancedMusicPlayerManager.currentPosition.value,
                 source = EnhancedMusicPlayerManager.playingFrom.value,
                 radio = EnhancedMusicPlayerManager.radioStationActive.value,
+                pool = EnhancedMusicPlayerManager.automixItems.value,
             )
 
         private fun fallbackName(saved: NamedMusicQueues): String = context.getString(R.string.queue_default_name, saved.queues.size + 1)
