@@ -61,14 +61,17 @@ class RadioLog
         }
 
         /**
-         * Fork (Jan 2): the player moved to [id], a new queue when [newQueue]. Every move, the ones too quick to count as a
-         * listen included, so a song that comes back right after a skip shows what came between.
+         * Fork (Jan 2): the player moved to the upload [id], which counts as the song [songId] (another when it is the song's
+         * video), a new queue when [newQueue]. Every move, the ones too quick to count as a listen included, so a song that
+         * comes back right after a skip shows what came between.
          */
         fun moved(
             id: String,
+            songId: String,
             newQueue: Boolean,
         ) = add("move") {
             put("id", id)
+            if (songId != id) put("song", songId)
             if (newQueue) put("new", true)
         }
 

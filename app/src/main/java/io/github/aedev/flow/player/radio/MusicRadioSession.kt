@@ -125,7 +125,7 @@ internal class MusicRadioSession(
         playlistChanged: Boolean,
     ) {
         if (mediaId.isNullOrBlank()) return
-        lanes.log.moved(host.listenId(mediaId), playlistChanged)
+        lanes.log.moved(mediaId, host.listenId(mediaId), playlistChanged)
         // Only a genuinely new queue seeds a fresh radio. Queue taps and skips that had to rebuild
         // also arrive as a playlist change, so what decides is whether the queue's contents changed.
         if (playlistChanged) onQueueContextChanged(mediaId) else maybeExtend()
