@@ -6,6 +6,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.profile.ProfileFiles
 import io.github.aedev.flow.data.profile.StoreScope
+import io.github.aedev.flow.data.recommendation.music.ListenEndCause
 import io.github.aedev.flow.data.recommendation.music.songKey
 import io.github.aedev.flow.di.ApplicationScope
 import kotlinx.coroutines.CoroutineScope
@@ -45,11 +46,30 @@ class RadioLog
             scope.launch(Dispatchers.IO) { for (line in lines) write(line) }
         }
 
-        /** A new radio from [seed]. */
-        fun began(seed: MusicTrack?) {
+        /** A new radio from [seed]; since Jan 2 with what started it and the seed's own upload. */
+        fun began(
+            seed: MusicTrack?,
+            how: RadioStart,
+        ) {
             radio = System.currentTimeMillis()
             synchronized(ranks) { ranks.clear() }
-            add("start") { put("seed", seed?.songKey().orEmpty()) }
+            add("start") {
+                put("seed", seed?.songKey().orEmpty())
+                put("id", seed?.videoId.orEmpty())
+                put("how", how.word)
+            }
+        }
+
+        /**
+         * Fork (Jan 2): the player moved to [id], a new queue when [newQueue]. Every move, the ones too quick to count as a
+         * listen included, so a song that comes back right after a skip shows what came between.
+         */
+        fun moved(
+            id: String,
+            newQueue: Boolean,
+        ) = add("move") {
+            put("id", id)
+            if (newQueue) put("new", true)
         }
 
         /** A page of YouTube Music's radio, in its own order, before Flow drops or moves anything. */
@@ -94,17 +114,20 @@ class RadioLog
             add("served") { put("songs", songs) }
         }
 
-        /** How a radio song ended: the share of it heard. */
+        /** How a radio song ended: the share of it heard, and since Jan 2 its upload and whether it ran out or was left. */
         fun ended(
             why: RadioWhy?,
             track: MusicTrack,
             playedFraction: Double,
+            cause: ListenEndCause,
         ) {
             if (why == null) return
             add("ended") {
                 put("song", track.songKey())
+                put("id", track.videoId)
                 put("lane", why.lane.name)
                 put("heard", playedFraction)
+                put("cause", cause.name)
             }
         }
 
@@ -155,3 +178,13 @@ class RadioLog
             const val MAX_BYTES = 4L * 1024 * 1024
         }
     }
+
+/** Fork (Jan 2): what started a radio, as the log names it. */
+enum class RadioStart(
+    val word: String,
+) {
+    START_RADIO("start radio"),
+    NEW_QUEUE("new queue"),
+    QUEUE_END("queue end"),
+    STATION("station"),
+}

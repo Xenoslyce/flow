@@ -231,9 +231,19 @@ class YouTubeRadioFeed
             val track = current?.takeIf { it.videoId == rawSeedId } ?: return null
             graph.youTubeCopy(track)?.let { return it.videoId }
             val title = track.displayTitle.ifBlank { return null }
-            val artist = track.artist.takeUnless { it.isBlank() || it.equals("Unknown Artist", ignoreCase = true) }
-            val candidates = YouTubeMusicService.searchMusic(listOfNotNull(artist, title).joinToString(" "), 8)
-            return credibleSeedCopy(candidates, track, title, artist)?.videoId
+            // Fork (Jan 2): SoundCloud's "user-906753258" names no artist. When the whole credit finds nothing, the first artist
+            // of an upload crediting four accounts does, or the title alone past an uploader's tag ("Magic In My Cup 89gbs").
+            val artist = track.artist.takeUnless(RadioPlaceholders::isPlaceholder)
+            val lead = artist?.split(CreditLead)?.firstOrNull { it.isNotBlank() }?.trim()
+            val queries = listOfNotNull(artist?.let { "$it $title" }, lead?.let { "$it $title" }, title).distinct()
+            return queries.firstNotNullOfOrNull { query ->
+                credibleSeedCopy(YouTubeMusicService.searchMusic(query, SEED_SEARCH), track, title, artist)
+            }?.videoId
+        }
+
+        private companion object {
+            const val SEED_SEARCH = 8
+            val CreditLead = Regex(""",|&|;|/|\s+(?:x|feat\.?|ft\.?|with)\s+""", RegexOption.IGNORE_CASE)
         }
     }
 
@@ -254,7 +264,7 @@ internal fun credibleSeedCopy(
     return candidates.firstOrNull { candidate ->
         val sameSong =
             if (artist != null) {
-                SongIdentity.sameSong(candidate.title, candidate.artist, title, artist)
+                SongIdentity.sameSong(candidate.title, candidate.artist, title, artist) || taggedUpload(candidate, title, artist)
             } else {
                 wanted.isNotEmpty() && candidate.title.normalizedSeedText() == wanted
             }
@@ -262,4 +272,27 @@ internal fun credibleSeedCopy(
     }
 }
 
+/**
+ * Fork (Jan 2): an upload's title is the song's with an uploader's tag after it ("Magic In My Cup 89gbs" for "Magic In My
+ * Cup"), by an artist the upload credits. The song's title has to be two words at least and the tag can't make the upload
+ * a fan edit ([RadioEdits.markers]), so "Cup" doesn't stand in for "Cup Of Tea" and "Song Extended Intro" stays its own.
+ */
+private fun taggedUpload(
+    candidate: MusicTrack,
+    title: String,
+    artist: String,
+): Boolean {
+    val song = candidate.title.seedWords()
+    val upload = title.seedWords()
+    return song.size >= 2 &&
+        upload.size > song.size &&
+        upload.subList(0, song.size) == song &&
+        RadioEdits.markers(title) == RadioEdits.markers(candidate.title) &&
+        SongIdentity.sameArtist(candidate.artist, artist)
+}
+
 private fun String.normalizedSeedText(): String = lowercase().filter(Char::isLetterOrDigit)
+
+private fun String.seedWords(): List<String> = lowercase().split(SeedWordGap).filter(String::isNotEmpty)
+
+private val SeedWordGap = Regex("""[^\p{L}\p{N}]+""")
