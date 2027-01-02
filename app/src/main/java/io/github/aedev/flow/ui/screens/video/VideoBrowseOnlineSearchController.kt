@@ -117,10 +117,7 @@ internal class VideoBrowseOnlineSearchController(
         }
         runLookup(title, episode = null, force = false)
         val progress = series?.takeIf { title.kind == OnlineMediaKind.SERIES } ?: return
-        scope.launch {
-            val last = progress.lastEpisode(title.catalogKey) ?: return@launch
-            if (state.value.selectedOnlineTitleKey == title.catalogKey && state.value.selectedOnlineEpisode == null) selectEpisode(last)
-        }
+        progress.lastEpisode(title.catalogKey)?.let(::selectEpisode)
     }
 
     fun selectEpisode(request: OnlineEpisodeRequest) {

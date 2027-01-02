@@ -10,7 +10,6 @@ prefs_datastore	fork_recognition	main:data/recognition/RecognitionSettings.kt	DE
 prefs_datastore	fork_recognition_queue	main:data/recognition/offline/OfflineRecognitionQueueStore.kt	DEVICE	-	Fork only: offline recognition retries; never backed up or synced.
 files_dir	recognition_queue	main:data/recognition/MusicRecognitionRepository.kt	DEVICE	-	Fork only: queued recognition samples waiting for retry; never backed up or synced.
 prefs_datastore	fork_music_queues	main:data/local/NamedMusicQueueStore.kt	PROFILE	private	Fork only: named music queues and their order; never backed up or synced.
-prefs_datastore	fork_series_progress	main:data/video/browse/SeriesProgress.kt	PROFILE	private	Fork only: the episode you were last on in each series, so reopening the show lands on it.
 prefs_datastore	fork_music_titles	main:data/recommendation/musictitles/ForkMusicTitleSeeding.kt	DEVICE	-	Fork only: music-title topic overlay switch; never backed up or synced.
 prefs_datastore	scrobble_lists	main:data/scrobble/normalize/ScrobbleListsStore.kt	DEVICE	-	Fork only: editable Last.fm naming lists (canon, joint acts, protect, not-artists); never backed up or synced.
 prefs_datastore	subscriptions	main:data/local/SubscriptionRepository.kt	PROFILE	library	Followed channels.
