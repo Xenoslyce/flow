@@ -30,6 +30,7 @@ import io.github.aedev.flow.data.video.browse.OnlinePlaybackCandidate
 import io.github.aedev.flow.data.video.browse.OnlineProviderCapabilityGap
 import io.github.aedev.flow.data.video.browse.ResolvedEpisodePlayback
 import io.github.aedev.flow.data.video.browse.VideoRecipePlaybackRequest
+import io.github.aedev.flow.data.video.browse.watchVideo
 import io.github.aedev.flow.ui.components.shared.FlowActionButton
 
 @Composable
@@ -143,22 +144,9 @@ private fun OnlineEpisodePlayableRow(
             }
 
             EpisodePlaybackKind.YOUTUBE_WATCH -> {
-                val videoId = resolved.videoId
-                if (videoId != null && videoClick != null) {
-                    {
-                        videoClick(
-                            Video(
-                                id = videoId,
-                                title = resolved.title,
-                                channelName = resolved.attribution,
-                                channelId = resolved.attributionId,
-                                thumbnailUrl = "",
-                                duration = resolved.durationSeconds,
-                                viewCount = 0,
-                                uploadDate = "",
-                            ),
-                        )
-                    }
+                val video = resolved.watchVideo()
+                if (video != null && videoClick != null) {
+                    { videoClick(video) }
                 } else {
                     null
                 }

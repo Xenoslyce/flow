@@ -31,6 +31,7 @@ import io.github.aedev.flow.data.video.browse.ProviderCatalogMapping
 import io.github.aedev.flow.data.video.browse.ProviderCatalogPage
 import io.github.aedev.flow.data.video.browse.ProviderCatalogRecord
 import io.github.aedev.flow.data.video.browse.RedBullCatalogDiscovery
+import io.github.aedev.flow.data.video.browse.SeriesAutoplay
 import io.github.aedev.flow.data.video.browse.VerifiedPlaybackPlan
 import io.github.aedev.flow.data.video.browse.VideoBrowseCategory
 import io.github.aedev.flow.data.video.browse.VideoCatalogEntry
@@ -65,11 +66,12 @@ class VideoBrowseViewModel
         private val nativeDiscovery: NativeProviderCatalogDiscovery? = null,
         private val onlineSearch: OnlineMediaSearch? = null,
         private val episodePlayback: EpisodePlaybackFacade? = null,
+        private val seriesAutoplay: SeriesAutoplay? = null,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(VideoBrowseUiState())
         val uiState: StateFlow<VideoBrowseUiState> = _uiState.asStateFlow()
         private val onlineSearchController =
-            VideoBrowseOnlineSearchController(onlineSearch, nativeDiscovery, episodePlayback, viewModelScope, _uiState)
+            VideoBrowseOnlineSearchController(onlineSearch, nativeDiscovery, episodePlayback, viewModelScope, _uiState, seriesAutoplay)
         private var loadJob: Job? = null
         private var discoveryJob: Job? = null
         private var discoveriesRunning = 0

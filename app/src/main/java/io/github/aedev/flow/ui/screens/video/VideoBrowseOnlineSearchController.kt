@@ -23,8 +23,10 @@ import io.github.aedev.flow.data.video.browse.OnlineSearchFailure
 import io.github.aedev.flow.data.video.browse.OnlineTitle
 import io.github.aedev.flow.data.video.browse.OnlineTitleSearchResult
 import io.github.aedev.flow.data.video.browse.ProviderMatchStatus
+import io.github.aedev.flow.data.video.browse.SeriesAutoplay
 import io.github.aedev.flow.data.video.browse.assessOnlinePlayback
 import io.github.aedev.flow.data.video.browse.implementedProviderIds
+import io.github.aedev.flow.data.video.browse.watchVideo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -46,6 +48,8 @@ internal class VideoBrowseOnlineSearchController(
     private val episodePlayback: EpisodePlaybackFacade? = null,
     private val scope: CoroutineScope,
     private val state: MutableStateFlow<VideoBrowseUiState>,
+    /** Fork (Jan 2, M2 B2): the next episode follows the one you play, and a show opens on the episode you were on. */
+    private val series: SeriesAutoplay? = null,
 ) {
     private var activeQuery: String? = null
     private var selectedTitle: OnlineTitle? = null
@@ -112,6 +116,11 @@ internal class VideoBrowseOnlineSearchController(
             )
         }
         runLookup(title, episode = null, force = false)
+        val progress = series?.takeIf { title.kind == OnlineMediaKind.SERIES } ?: return
+        scope.launch {
+            val last = progress.lastEpisode(title.catalogKey) ?: return@launch
+            if (state.value.selectedOnlineTitleKey == title.catalogKey && state.value.selectedOnlineEpisode == null) selectEpisode(last)
+        }
     }
 
     fun selectEpisode(request: OnlineEpisodeRequest) {
@@ -263,6 +272,7 @@ internal class VideoBrowseOnlineSearchController(
             val cached = lookupCache[key]
             if (cached != null) {
                 selectedTitle = cached.providerResult.title
+                announce(cached.providerResult.title, episode, cached.playback)
                 state.update { current ->
                     current.copy(
                         onlineDiscoveryState =
@@ -375,6 +385,7 @@ internal class VideoBrowseOnlineSearchController(
                 if (isCurrentLookup(generation, title, episode)) {
                     lookupCache[key] = CachedOnlineLookup(result, playback)
                     selectedTitle = result.title
+                    announce(result.title, episode, playback)
                     state.update { current ->
                         current.copy(
                             onlineDiscoveryState =
@@ -430,6 +441,16 @@ internal class VideoBrowseOnlineSearchController(
                     ),
             )
         }
+
+    private fun announce(
+        title: OnlineTitle,
+        episode: OnlineEpisodeRequest?,
+        playback: OnlinePlaybackAssessment,
+    ) {
+        val resolved = playback.episodePlan?.playable ?: return
+        val videoId = resolved.watchVideo()?.id ?: return
+        if (episode != null) series?.follow(title, episode, videoId)
+    }
 
     private data class CachedOnlineLookup(
         val providerResult: OnlineProviderDiscoveryResult,
